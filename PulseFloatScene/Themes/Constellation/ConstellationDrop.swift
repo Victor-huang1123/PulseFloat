@@ -31,7 +31,7 @@ struct ConstellationDrop {
         }
         if beat.dropHit != nil { used = true }
         burst = beat.drop
-        tension = approach(tension, beat.tension, dt: beat.dt, attack: 0.35, release: isBurst ? 0.10 : 0.55)
+        tension = approach(tension, beat.tension, dt: beat.dt, attack: 0.35, release: isBurst ? 0.10 : 0.50, snap: 4e-3)
         spin = Float(beat.angle(0.4))
     }
 

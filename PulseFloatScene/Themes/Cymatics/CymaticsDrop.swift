@@ -26,7 +26,7 @@ struct CymaticsDrop {
             charge = max(0.35, gather)
             gather = 0
         }
-        gather = approach(gather, beat.tension, dt: beat.dt, attack: 0.25, release: 0.45)
+        gather = approach(gather, beat.tension, dt: beat.dt, attack: 0.25, release: 0.45, snap: 4e-3)
     }
 
     /// 接在振幅場與沙粒的共用函式之後。

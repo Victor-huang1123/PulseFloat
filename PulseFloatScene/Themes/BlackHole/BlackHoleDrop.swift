@@ -23,7 +23,7 @@ struct BlackHoleDropState: Equatable {
         }
         strength = beat.drop.strength * (0.45 + 0.55 * effects)
         // 大場面演完之前不理會新的張力，結束時才不會跳
-        pull = approach(pull, strength > 0 ? 0 : beat.tension, dt: beat.dt, attack: 0.22, release: 0.5)
+        pull = approach(pull, strength > 0 ? 0 : beat.tension, dt: beat.dt, attack: 0.22, release: 0.5, snap: 4e-3)
         // 爆點那一幀噴流就已經離開兩極
         age = strength > 0 ? beat.drop.age + 0.03 : 0
         seed = strength > 0 ? beat.drop.seed : 0
