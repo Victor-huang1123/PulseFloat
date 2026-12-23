@@ -49,7 +49,9 @@ struct KoiDragon {
         while index < path.count {
             let u = Float(index) / Float(path.count - 1), a = u * 2 * .pi
             let leaving = 1 - KoiFishState.smooth(0, 0.34, u), arriving = KoiFishState.smooth(0.66, 1, u)
-            let p = middle + SIMD2(sin(a), sin(2 * a)) * reach * flip + (start - middle) * leaving + (gate - middle) * arriving
+            var p = middle + SIMD2(sin(a), sin(2 * a)) * reach * flip + (start - middle) * leaving + (gate - middle) * arriving
+            // 貼著岸邊時柔和地壓回來，鬚鬃才不會碰到視窗邊緣。
+            p.y = middle.y + 47 * tanh((p.y - middle.y) / 47)
             if index > 0 { walked += simd_length(p - SIMD2(path[index - 1].x, path[index - 1].y)) }
             path[index] = SIMD3(p, walked)
             index += 1

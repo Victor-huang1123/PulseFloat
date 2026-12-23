@@ -16,14 +16,16 @@ enum KoiWaterShaders {
         if (open < 0.05) return float4(0);
         float2 c = state.sample(linearClamp, in.uv).rg;
         // 九點拉普拉斯，圓環才不會變成八角形；岸裡的鄰格不算，波就在岸邊反射。
-        float sum = 0;
+        float sum = 0, drag = 0;
         for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
             if (x == 0 && y == 0) continue;
             float2 uv = in.uv + float2(x, y) * t;
             float weight = (x == 0 || y == 0 ? 0.6667 : 0.16667) * smoothstep(0.05, 0.5, mask.sample(linearClamp, uv).g);
-            sum += weight * (state.sample(linearClamp, uv).r - c.r);
+            float2 near = state.sample(linearClamp, uv).rg - c;
+            sum += weight * near.r;
+            drag += weight * near.g;
         }
-        float v = (c.g + s.setup.z * sum) * s.setup.w;
+        float v = (c.g + s.setup.z * sum + 0.035 * drag) * s.setup.w;
         float2 p = in.uv * s.world.xy;
         if (first > 0) {
             int count = int(s.setup.x);
@@ -152,10 +154,10 @@ enum KoiWaterShaders {
         float2 look = in.uv + clamp(slope, -0.8, 0.8) * float2(0.16, 0.42);
         float cloud = fbm(look * float2(3.2, 2.1) + 4.0, 3);
         float dusk = smoothstep(0.30, 0.78, cloud * 0.75 + 0.42 * (1 - look.y) * (0.45 + 0.55 * look.x));
-        color = mix(color, f.sky.rgb, dusk * 0.13);
+        color = mix(color, f.sky.rgb, dusk * 0.10);
         // 最後的夕照：左上一抹暖光，跟著波面晃。
         float2 west = (look - float2(0.20, 0.02)) * float2(1.5, 1.0);
-        color += mix(f.gold.rgb, f.lotus.rgb, 0.35) * 0.20 * exp(-dot(west, west) * 5.0) * (0.55 + 0.9 * cloud);
+        color += mix(f.gold.rgb, f.lotus.rgb, 0.45) * float3(1.0, 0.75, 0.70) * 0.21 * exp(-dot(west, west) * 5.0) * (0.55 + 0.9 * cloud);
         float tilt = dot(slope, float2(-0.55, -0.83));
         color += f.sky.rgb * max(tilt, 0.0) * 0.55;
         color *= 1 - 0.30 * saturate(-tilt * 1.5);

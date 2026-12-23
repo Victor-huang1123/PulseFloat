@@ -140,7 +140,7 @@ final class KoiRenderer {
             if isLeap {
                 lift = sin(rise * .pi * 0.5)
                 grow = 1 + 0.95 * lift
-                shine = 0.25 + 0.6 * lift
+                shine = 0.12 + 0.30 * lift
                 alpha = dragon.isFlying ? (1 - KoiFishState.smooth(0.55, 1, rise)) * scene.radiance : 0
             }
             state.spine(breed, length: breed.length * grow, into: &fish, at: base)

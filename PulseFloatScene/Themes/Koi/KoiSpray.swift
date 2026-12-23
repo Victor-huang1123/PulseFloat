@@ -36,8 +36,8 @@ struct KoiSpray {
         while index < count, drops.count < Self.capacity {
             let angle = (Float(index) + random()) / Float(max(1, count)) * 2 * .pi, d = SIMD2(cos(angle), sin(angle))
             let push = power * (0.45 + 0.75 * random())
-            drops.append(Drop(position: p + d * ring, velocity: d * push * 0.62 + drift, height: 0.5, rise: push * (0.75 + 0.5 * random()),
-                              size: size * (0.45 + 0.75 * random()), warm: warm * random()))
+            drops.append(Drop(position: p + d * ring * (0.75 + 0.5 * random()), velocity: d * push * 0.62 + drift, height: 0.5, rise: push * (0.75 + 0.5 * random()),
+                              size: size * (0.35 + 0.80 * random() * random()), warm: warm * random()))
             index += 1
         }
     }
@@ -74,8 +74,8 @@ struct KoiSpray {
         while index < drops.count {
             let d = drops[index], lift = SIMD2<Float>(0, -d.height * 0.40)
             let moving = d.velocity + SIMD2(0, -d.rise * 0.40), speed = simd_length(moving)
-            let grow = d.size * (1 + d.height * 0.016), along = speed > 1 ? moving / speed : SIMD2(1, 0)
-            marks.append(KoiMark(at: d.position + lift, facing: along, size: SIMD2(grow * (1 + min(0.9, speed / 170)), grow), kind: .droplet,
+            let grow = d.size * (1 + d.height * 0.010), along = speed > 1 ? moving / speed : SIMD2(1, 0)
+            marks.append(KoiMark(at: d.position + lift, facing: along, size: SIMD2(grow * (1 + min(1.6, speed / 95)), grow), kind: .droplet,
                                  alpha: alpha * min(1, d.height / 2), tone: water + (gold - water) * d.warm))
             index += 1
         }
