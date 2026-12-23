@@ -58,6 +58,30 @@ final class CityThemeTests: XCTestCase {
         XCTAssertTrue(theme.show.isEmpty)
     }
 
+    /// 張力時不再升空，爆點演完之前要補上，否則落地時是一片空的夜空；燈也要全部亮回來。
+    func testLaunchesPauseForTheDropAndResumeBeforeItEnds() throws {
+        let theme = CityTheme(context: try XCTUnwrap(GPUContext.shared, "這台機器沒有 Metal 裝置"))
+        theme.apply(SceneSettings())
+        var i = 0
+        while i < 240 {
+            var f = frame(i)
+            f.features.tension = 0.8
+            theme.update(frame: f, dt: dt)
+            i += 1
+        }
+        XCTAssertGreaterThan(theme.drop.dark, 0.7)
+        XCTAssertFalse(theme.show.shells.contains { $0.progress < 0.9 }, "張力時沒有新的煙火升空")
+        var hit = frame(i, kick: 1)
+        hit.features.drop = 1
+        theme.update(frame: hit, dt: dt)
+        XCTAssertTrue(theme.drop.isActive)
+        XCTAssertEqual(theme.drop.dark, 0, "爆點那一刻起由燈光的波前接手")
+        var step = 0
+        while step < 150 { theme.update(frame: frame(i + step + 1), dt: dt); step += 1 }
+        XCTAssertFalse(theme.drop.isStaged, "2.4 秒後完全回到平常的畫面")
+        XCTAssertFalse(theme.show.shells.isEmpty, "落地時天空已經有煙火在路上")
+    }
+
     func testWindowsLightUpOnlyWhereTheBandIsLoud() throws {
         func light(_ values: [Float]) throws -> (left: Int, right: Int) {
             let renderer = try XCTUnwrap(SceneRenderer(), "這台機器沒有 Metal 裝置")
