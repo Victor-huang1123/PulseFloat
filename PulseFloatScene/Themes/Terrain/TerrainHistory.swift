@@ -263,6 +263,8 @@ final class TerrainHistory {
         accumulator += delta * rate
         var commits = 0
         while accumulator >= 1 && commits < 6 {
+            // 掉幀時一次跨過好幾列：中間的列沿用上一刻的形狀，不然會露出環狀緩衝裡最舊的內容。
+            if commits > 0 { writeLiveRow() }
             commit()
             accumulator -= 1
             commits += 1

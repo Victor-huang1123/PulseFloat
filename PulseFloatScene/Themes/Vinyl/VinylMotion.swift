@@ -60,7 +60,6 @@ struct VinylMotion: Sendable {
     /// 這張唱片播放了多久（秒），決定唱針多靠內。
     private(set) var played: Float = 0
     private var fall: Float = 0
-    private var age: Float = 0
 
     var isSettled: Bool {
         phase == .playing && speed == 0 && left.isSettled && right.isSettled && warmth == 0 && plasma == 0 && strobe == 0
@@ -71,7 +70,6 @@ struct VinylMotion: Sendable {
     mutating func changeRecord() {
         guard phase != .leaving else { return }
         phase = .leaving
-        age = 0
     }
 
     /// 前進一幀；回傳 true 表示舊唱片剛離開畫面，該換上新的圓標。
@@ -99,7 +97,6 @@ struct VinylMotion: Sendable {
 
     /// 換唱片約 0.9 秒：唱臂抬起讓開（0–0.2）、舊片滑出（0.12–0.42）、新片落下（–0.72）、唱針落回（–0.95）。
     private mutating func advanceRecord(dt: Float) -> Bool {
-        age += dt
         let away = phase != .playing
         armLift = Self.step(armLift, toward: away || armOut > 0.25 ? 1 : 0, by: dt / 0.14)
         armOut = Self.step(armOut, toward: away ? 1 : 0, by: dt / 0.22)

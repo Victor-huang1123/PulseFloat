@@ -97,14 +97,8 @@ final class FerroTheme: GPUTheme {
             lattice: SIMD4(FerroField.spacing, FerroField.origin.x, FerroField.origin.y, FerroField.spacing * 1.15),
             pool: SIMD4(FerroField.radii.x, FerroField.radii.y, thickness, 0.11),
             grid: SIMD4(Float(FerroField.columns), Float(FerroField.rows), look.exposure, look.film),
-            lights: SIMD4(0.16 * wave(0.21), 0.10 * wave(0.16, 1.2), 1 + 0.45 * surge, look.halo * (0.62 + 0.18 * beat.energy + 0.30 * surge)),
+            lights: SIMD4(0.16 * beat.wave(0.21), 0.10 * beat.wave(0.16, 1.2), 1 + 0.45 * surge, look.halo * (0.62 + 0.18 * beat.energy + 0.30 * surge)),
             low: SIMD4(look.low, 1), mid: SIMD4(look.mid, 1), high: SIMD4(look.high, 1), key: SIMD4(look.key, 1))
-    }
-
-    /// 音訊時鐘的正弦波；頻率取成 6 小時內整數圈，`BeatField.time` 回捲時不會跳。
-    private func wave(_ omega: Double, _ phase: Double = 0) -> Float {
-        let turn = 2 * Double.pi / 21_600
-        return Float(sin(beat.time * (omega / turn).rounded() * turn + phase))
     }
 
     private func prepareTargets(_ pass: GPUPass) {

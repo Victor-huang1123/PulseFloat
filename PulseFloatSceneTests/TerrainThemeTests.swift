@@ -104,6 +104,26 @@ final class TerrainThemeTests: XCTestCase {
         XCTAssertEqual(history.value(k: 10, column: 20), frozen.4)
     }
 
+    func testDroppedFramesLeaveNoStaleRows() {
+        // 每秒 44 列、每幀 50 毫秒：一幀跨過兩列以上，中間的列也要寫入，不能露出上一輪的內容。
+        let history = TerrainHistory(columns: 64, rows: 48, rowsPerSecond: 44, lineStep: 2, device: nil)
+        var time = 0.0
+        func play(_ height: Float, seconds: Double) {
+            let end = time + seconds
+            while time < end {
+                time += 0.05
+                _ = history.advance(values: [Float](repeating: height, count: 64), features: features(time: time), dt: 0.05)
+            }
+        }
+        play(0, seconds: 2)
+        play(1, seconds: 2)
+        var k = 1
+        while k < 40 {
+            XCTAssertGreaterThan(history.value(k: k, column: 32), 0.5, "第 \(k) 列是舊的內容")
+            k += 1
+        }
+    }
+
     func testKickWaveCrossesTheLandscapeAndFinishesAfterTheMusicStops() {
         let history = TerrainHistory(columns: 64, rows: 48, rowsPerSecond: 30, lineStep: 2, device: nil)
         let values = [Float](repeating: 0.5, count: 64)

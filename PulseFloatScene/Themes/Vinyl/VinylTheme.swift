@@ -48,10 +48,12 @@ final class VinylTheme: GPUTheme {
 
     private var baked: [any MTLTexture] = []
     private var bakeKey: BakeKey?
+    /// 拖動縮放中：先把舊的底圖拉伸著用，尺寸停下來才重算。
+    private var pendingSize = SIMD2(0, 0), steadyFrames = 0, bakeIsStale = false
 
     init(context: GPUContext) { self.context = context }
 
-    var isAtRest: Bool { beat.isAtRest && motion.isSettled && waiting == nil && bandsAreZero }
+    var isAtRest: Bool { beat.isAtRest && motion.isSettled && waiting == nil && bandsAreZero && !bakeIsStale }
 
     private var bandsAreZero: Bool {
         var index = 0
@@ -140,10 +142,15 @@ final class VinylTheme: GPUTheme {
     private func bake(_ pass: GPUPass) {
         let pixels = pass.width * pass.height
         let wanted = settings.quality == .low ? 2 : (settings.quality == .medium ? 3 : 4)
-        // 大視窗的像素本來就密，少取樣一點，拖動縮放時才不會卡。
+        // 大視窗的像素本來就密，少取樣一點。
         let samples = min(wanted, pixels > 900_000 ? 2 : (pixels > 450_000 ? 3 : 4))
         let key = BakeKey(width: pass.width, height: pass.height, samples: samples, scale: pass.scale, palette: settings.palette)
-        guard key != bakeKey else { return }
+        guard key != bakeKey else {
+            bakeIsStale = false
+            return
+        }
+        bakeIsStale = isStretching(to: key)
+        if bakeIsStale { return }
         if baked.count != 3 || baked[0].width != pass.width || baked[0].height != pass.height {
             baked.removeAll()
             while baked.count < 3 {
@@ -168,6 +175,17 @@ final class VinylTheme: GPUTheme {
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
         bakeKey = key
+    }
+
+    /// 只有尺寸在變、比例幾乎不變，而且還沒停住六幀：重算一次要 20...35 ms，拖動時每幀都算會卡。
+    private func isStretching(to key: BakeKey) -> Bool {
+        guard baked.count == 3, let old = bakeKey, old.palette == key.palette, old.scale == key.scale, old.height > 0, key.height > 0,
+              abs(Float(old.width) / Float(old.height) / (Float(key.width) / Float(key.height)) - 1) < 0.02,
+              old.width != key.width || old.height != key.height else { return false }
+        let size = SIMD2(key.width, key.height)
+        steadyFrames = size == pendingSize ? steadyFrames + 1 : 0
+        pendingSize = size
+        return steadyFrames < 6
     }
 
     private func makeUniforms(_ pass: GPUPass, art: any MTLTexture) -> Uniforms {

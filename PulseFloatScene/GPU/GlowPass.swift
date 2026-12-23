@@ -54,6 +54,12 @@ public final class GlowPass {
         return chain[0]
     }
 
+    /// 放掉光暈的中間貼圖；下一次 `blur` 會重新配置。
+    public func releaseTextures() {
+        chain.removeAll()
+        key = SIMD3(0, 0, 0)
+    }
+
     /// 把光暈疊到 target 現有的內容上。haze 是光暈自帶的 alpha 比例：0 是純加法光，
     /// 0.3...0.6 讓它在淺色桌布上看得見。edge 大於 0 時光暈在視窗邊緣（14 pt 圓角）內側 edge pt 內淡出，不會被切成矩形；scale 是每 pt 的像素數。
     public func composite(_ glow: any MTLTexture, over target: any MTLTexture, commandBuffer: any MTLCommandBuffer,

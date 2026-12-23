@@ -64,8 +64,14 @@ final class PrismTheme: GPUTheme {
         let hit = beat.snapNow
         if hit > 0 { opening = max(opening, 0.34 * pow(hit, 1.5) * amount) }
         if let snap = beat.snapHit, snap.strength > 0.3 { glintCorner = min(4, Int(snap.seed * 5)) }
-        openingSpeed += (-opening * 620 - openingSpeed * 26) * beat.dt
-        opening += openingSpeed * beat.dt
+        // 分四小步積分，掉到 20 fps 時彈簧仍然穩定。
+        let step = beat.dt / 4
+        var i = 0
+        while i < 4 {
+            openingSpeed += (-opening * 620 - openingSpeed * 26) * step
+            opening += openingSpeed * step
+            i += 1
+        }
         if abs(opening) < 5e-4, abs(openingSpeed) < 0.02 { opening = 0; openingSpeed = 0 }
     }
 
@@ -78,7 +84,7 @@ final class PrismTheme: GPUTheme {
             pass.encoder()?.endEncoding()
             return
         }
-        optics.update(yaw: -0.36 + 0.09 * wave(0.21) + 0.03 * wave(0.47, 1.1), spread: 1.36 + opening)
+        optics.update(yaw: -0.36 + 0.09 * beat.wave(0.21) + 0.03 * beat.wave(0.47, 1.1), spread: 1.36 + opening)
         let audio = beat.uniforms(pass, colors: colors, effects: settings.effects)
         let uniforms = makeUniforms(pass)
         func bind(_ encoder: any MTLRenderCommandEncoder) {
@@ -134,12 +140,6 @@ final class PrismTheme: GPUTheme {
         if haze?.width != half.x || haze?.height != half.y {
             haze = context.texture(width: half.x, height: half.y, label: "prism haze")
         }
-    }
-
-    /// 音訊時鐘的正弦波；頻率取成 6 小時內整數圈，`BeatField.time` 回捲時不會跳。
-    private func wave(_ omega: Double, _ phase: Double = 0) -> Float {
-        let turn = 2 * Double.pi / 21_600
-        return Float(sin(beat.time * (omega / turn).rounded() * turn + phase))
     }
 
     /// 小陣列（< 4 KB）直接寫進指令，不必管理 buffer。

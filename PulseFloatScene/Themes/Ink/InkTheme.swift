@@ -101,7 +101,7 @@ final class InkTheme: GPUTheme {
         let quality: Float = pass.isThumbnail || settings.quality == .low ? 0 : settings.quality == .medium ? 1 : 2
         u.clock = SIMD4(Float(beat.time), beat.activity, quality, pigments.isIndigo ? 1 : 0)
         u.beat = SIMD4(beat.kick * settings.effects.amount, beat.snap, beat.bass, beat.energy)
-        let drift = Float(sin(beat.time * 0.11)) * 0.035
+        let drift = beat.wave(0.11) * 0.035
         u.boat = SIMD4(0.545 + drift, 0.828, marks.boat.x * 0.22, marks.boat.y * 0.55)
         u.paper = SIMD4(pigments.paper, 1)
         u.ink = SIMD4(pigments.ink, 1)

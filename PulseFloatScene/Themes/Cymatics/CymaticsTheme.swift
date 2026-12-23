@@ -59,8 +59,11 @@ final class CymaticsTheme: GPUTheme {
         pass.fullscreen(context.renderPipeline(source, fragment: "cymatics_field", format: .rgba16Float), to: field, label: "cymatics field") { encoder in
             encoder.setFragmentBuffer(uniforms, offset: 0, index: 0)
         }
-        simulate(pass, sand: sand, field: field, uniforms: uniforms, afresh: isNew || abs(settledAspect - stage.aspect) > 0.02 || motion.pending > CymaticsMotion.longestCatchUp)
-        settledAspect = stage.aspect
+        // 板子的比例變了：播放中的小變化交給模擬慢慢跟上；靜音時沒有模擬，直接重排。
+        let drift = abs(settledAspect - stage.aspect)
+        let afresh = isNew || drift > 0.02 || (motion.pending == 0 && drift > 0) || motion.pending > CymaticsMotion.longestCatchUp
+        simulate(pass, sand: sand, field: field, uniforms: uniforms, afresh: afresh)
+        if afresh { settledAspect = stage.aspect }
         motion.consume()
         pile(pass, stage: stage, sand: sand, heap: heap, uniforms: uniforms)
 

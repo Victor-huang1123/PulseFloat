@@ -141,10 +141,8 @@ final class MobiusTheme: GPUTheme {
 
     private func makeUniforms(_ pass: GPUPass, skip: Int, shadowTaps: Float) -> Uniforms {
         let size = SIMD2(Float(pass.width), Float(pass.height))
-        // 音訊時鐘驅動的緩慢漂移；頻率是六小時的整數分之一，時鐘繞回時不會跳。
-        let turn = 2 * Double.pi / 21_600
-        let yaw = motion.sway * MobiusGeometry.yawRange * Float(sin(beat.time * 1300 * turn))
-        let tilt = MobiusGeometry.pitch + motion.sway * MobiusGeometry.pitchRange * Float(sin(beat.time * 830 * turn)) - motion.recoil.y
+        let yaw = motion.sway * MobiusGeometry.yawRange * beat.wave(0.378)
+        let tilt = MobiusGeometry.pitch + motion.sway * MobiusGeometry.pitchRange * beat.wave(0.241) - motion.recoil.y
         let view = MobiusGeometry.basis(yaw: yaw, pitch: tilt)
         let key = simd_normalize(view.right * -0.50 + view.up * 0.70 + view.forward * 0.51)
         let lightRight = simd_normalize(simd_cross(SIMD3(0, 1, 0), key)), lightUp = simd_cross(key, lightRight)

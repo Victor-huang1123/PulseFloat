@@ -71,6 +71,12 @@ final class TransitionPass {
         glow = GlowPass(context: context)
     }
 
+    /// 轉場結束後放掉粒子光暈的貼圖；命令緩衝區自己會留住還在用的那些。
+    func releaseTextures() {
+        glowSource = nil
+        glow.releaseTextures()
+    }
+
     /// 把 from → to 的過渡畫進 target。progress 0...1；seed 0...1 決定方向與噪聲；accent 是新主題的主色（sRGB）。
     func encode(_ commandBuffer: any MTLCommandBuffer, from: any MTLTexture, to: any MTLTexture, target: any MTLTexture,
                 style: Style, progress: Float, scale: Float, seed: Float, kick: Float, amount: Float, accent: SIMD3<Float>) {

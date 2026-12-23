@@ -155,7 +155,7 @@ enum TunnelShaders {
         // 遠處的細節化進霧裡，不留下閃爍的細線。
         float fog = 1.0 - exp(-pow(z / (exit * 0.62), 2.2));
         float3 light = 0;
-        float seed = hash21(float2(h.row + u.portal.w, h.lane + h.side * 31.0 + 7.0));
+        float seed = hash21(float2(fmod(h.row + u.portal.w, 4096.0), h.lane + h.side * 31.0 + 7.0));
         float gap = 0.0;
 
         float2 toPortal = -h.q;

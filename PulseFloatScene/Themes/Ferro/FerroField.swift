@@ -56,7 +56,7 @@ struct FerroField {
                 let inside = Self.depth(position)
                 let edge = min(1, max(0, (inside - 0.055) / 0.17))
                 // 前排壓低，主角站在中後排，前景留一片鏡面。
-                let front = exp(-pow((position.y + 0.04) / (position.y > -0.04 ? 0.36 : 0.36), 2))
+                let front = exp(-pow((position.y + 0.04) / 0.36, 2))
                 made.append(Anchor(position: position, weight: edge * edge * (3 - 2 * edge) * front,
                                    distance: simd_length(position * SIMD2(1, 1.25)),
                                    band: min(1, max(0, 0.5 + position.x / (2 * Self.radii.x * 0.93))), random: random))

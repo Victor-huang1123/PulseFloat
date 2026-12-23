@@ -78,6 +78,22 @@ final class GPUFoundationTests: XCTestCase {
         XCTAssertTrue(beat.kicks.slots.contains { $0.strength == 1 }, "重拍的波不能被密集的輕拍擠掉")
     }
 
+    func testSlowClockDoesNotJumpWhenTimeWraps() {
+        func angle(at time: Double, _ speed: Double) -> Double {
+            var beat = BeatField(), frame = SpectrumFrame.silent(bandCount: 8)
+            frame.features.time = time
+            beat.update(frame: frame, dt: 1.0 / 60)
+            return beat.angle(speed)
+        }
+        for speed in [0.11, 0.23, 0.62, 1.15] {
+            let before = angle(at: 21_599.99, speed), after = angle(at: 21_600.01, speed)
+            XCTAssertEqual(sin(before), sin(after), accuracy: 0.03)
+            XCTAssertEqual(cos(before), cos(after), accuracy: 0.03)
+            // 取整數圈之後的轉速仍然接近要求的速度。
+            XCTAssertEqual(angle(at: 1, speed), speed, accuracy: 2e-4)
+        }
+    }
+
     func testBeatFieldRejectsNonFiniteInput() {
         var beat = BeatField()
         var frame = SpectrumFrame(values: [.nan], peaks: [.infinity], bass: .nan)

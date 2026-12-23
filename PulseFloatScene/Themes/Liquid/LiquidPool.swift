@@ -308,7 +308,7 @@ struct LiquidPool {
 
         // 越往高頻的液滴漂得越快；相位用音訊時鐘，靜音時 motion 為 0，目標就是固定位置。
         let phase = Float(index) * 2.399
-        let clock = Float((beat.time * Double(0.55 + 0.11 * Float(index))).truncatingRemainder(dividingBy: 2 * .pi))
+        let clock = Float(beat.angle(0.55 + 0.11 * Double(index)))
         var target = body.home
         if index == Self.main {
             target += SIMD2(0.030 * sin(clock + phase), 0.018 * cos(clock + phase * 1.7)) * motion

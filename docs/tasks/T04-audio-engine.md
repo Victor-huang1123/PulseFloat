@@ -24,6 +24,6 @@
 
 ## 已知限制（留給 T05/T06）
 
-- 同一裝置的取樣率在執行中被改動時不會重建（換裝置會）。
+- 同一裝置的取樣率在執行中被改動時會重建（T07 起監聽 `kAudioTapPropertyFormat`）；還沒有用真的裝置切換取樣率驗證過。
 - ad-hoc 簽章每次重 build 權限會失效（SPEC §8 開發注意）。
 - 設定（頻帶數等）尚未接到 UI，`LiveSpectrumSource.setConfig` 已備好。

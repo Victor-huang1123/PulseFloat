@@ -48,7 +48,8 @@ struct ChipMotion {
         sway = approach(sway, presence, dt: dt, attack: 2.5, release: 0.38, snap: 0.004)
         traffic = approach(traffic, presence * min(1, 0.35 + 0.9 * beat.energy), dt: dt, attack: 0.1, release: 0.25, snap: 0.003)
         flow += dt * presence * (16 + 34 * beat.energy)
-        if flow > 36_000 { flow -= 36_000 }
+        // 光點全部熄滅時才歸零：每條線的光點位置都由 flow 推算，播放中歸零會整批跳動。
+        if traffic == 0, flow > 36_000 { flow = 0 }
 
         i = active.count - 1
         while i >= 0 {

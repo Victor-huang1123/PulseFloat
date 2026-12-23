@@ -94,8 +94,8 @@ final class RadialTheme: GPUTheme {
 
     // MARK: - 幾何
 
-    /// 每秒約 0.11 弧度；6 小時剛好 378 圈，`BeatField.time` 回捲時不會跳。shader 裡隨時鐘擺動、繞行的部分也取整數圈。
-    private var rotation: Float { Float((beat.time * (378 * 2 * .pi / 21_600)).truncatingRemainder(dividingBy: 2 * .pi)) }
+    /// 每秒約 0.11 弧度。shader 裡隨時鐘擺動、繞行的部分也取六小時整數圈，時鐘回到 0 時不會跳。
+    private var rotation: Float { Float(beat.angle(0.11)) }
 
     private func geometry(_ size: SIMD2<Float>) -> Geometry {
         let short = min(size.x, size.y)

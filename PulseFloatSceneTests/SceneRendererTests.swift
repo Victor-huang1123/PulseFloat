@@ -110,17 +110,48 @@ final class SceneRendererTests: XCTestCase {
 
     func testIdleTicksNeverWakeARestingTheme() throws {
         // 靜止時 FrameClock 降到 10 fps，dt 夾在 0.05；有一次不靜止，更新率就會跳回全速。
-        for theme in Self.themes {
+        // 音樂也用 20 fps 播一次：彈簧在大步長下不能發散。
+        for theme in Self.themes { for step in [dt, 0.05] {
             let renderer = try makeRenderer(theme)
             let audio = DemoAudio(seed: 9), silence = SpectrumFrame.silent(bandCount: 64)
-            play(renderer, audio, seconds: 2, program: .music)
+            audio.program = .music
+            while audio.seconds < 2 { renderer.advance(frame: audio.next(dt: step), dt: step) }
             for _ in 0..<80 { renderer.advance(frame: silence, dt: 0.05) }
             var awake = 0
             for _ in 0..<100 {
                 renderer.advance(frame: silence, dt: 0.05)
                 if !renderer.isAtRest { awake += 1 }
             }
-            XCTAssertEqual(awake, 0, "\(theme) 靜止後又動了起來")
+            XCTAssertEqual(awake, 0, "\(theme) 以 \(step) 秒一幀播放後，靜止了又動起來")
+        } }
+    }
+
+    func testResizingInSilenceEndsOnTheSamePictureAsOpeningAtThatSize() throws {
+        // 黑膠唱機的底圖與沙畫的沙粒都依視窗比例預先算好，拖動縮放時沿用舊的，停下來要跟上。
+        // 沙畫用窄視窗：寬視窗的板子比例已經到上限，縮放不會改變它。
+        let drags: [(ThemeID, [(Int, Int)])] = [
+            (.vinyl, [(520, 200), (530, 204), (545, 210), (560, 214)]),
+            (.cymatics, [(300, 200), (302, 200), (304, 200), (306, 200), (308, 200), (310, 200)]),
+        ]
+        for (theme, sizes) in drags {
+            let resized = try makeRenderer(theme), fresh = try makeRenderer(theme)
+            let audio = DemoAudio(seed: 4), silence = SpectrumFrame.silent(bandCount: 64)
+            var i = 0
+            while i < 360 {
+                audio.program = i < 120 ? .music : .silence
+                let frame = audio.next(dt: dt)
+                resized.advance(frame: frame, dt: dt)
+                fresh.advance(frame: frame, dt: dt)
+                i += 1
+            }
+            for (w, h) in sizes { _ = resized.renderOffscreen(frame: silence, dt: dt, width: w, height: h) }
+            let end = try XCTUnwrap(sizes.last)
+            i = 0
+            while i < 8 { _ = resized.renderOffscreen(frame: silence, dt: dt, width: end.0, height: end.1); i += 1 }
+            XCTAssertTrue(resized.isAtRest, "\(theme) 縮放結束後應該回到靜止")
+            let a = try XCTUnwrap(resized.renderOffscreen(frame: silence, dt: dt, width: end.0, height: end.1))
+            let b = try XCTUnwrap(fresh.renderOffscreen(frame: silence, dt: dt, width: end.0, height: end.1))
+            XCTAssertTrue(a.pixels == b.pixels, "\(theme) 縮放後的畫面和直接用這個尺寸打開不同")
         }
     }
 

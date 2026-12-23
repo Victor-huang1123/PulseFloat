@@ -80,10 +80,10 @@ final class LiquidTheme: GPUTheme {
         var uniforms = Uniforms(
             view: SIMD4(width / 2, height / 2, 1 / unit, min(0.09, 10 * pass.scale / unit)),
             surface: SIMD4(cohesion, Float(balls.count), Float(pool.ripples.count), detail),
-            lights: SIMD4(0.30 * wave(0.23), 0.10 * wave(0.17), 0.45 * beat.kick * min(1, settings.effects.amount), look.film),
+            lights: SIMD4(0.30 * beat.wave(0.23), 0.10 * beat.wave(0.17), 0.45 * beat.kick * min(1, settings.effects.amount), look.film),
             material: SIMD4(look.roughness, look.exposure, look.tint, 0.34),
-            phase0: SIMD4(wave(8.7), wave(10.1, 1.3), wave(11.9, 2.6), 0),
-            phase1: SIMD4(wave(14.3), wave(16.9, 0.8), wave(19.1, 2.1), 0),
+            phase0: SIMD4(beat.wave(8.7), beat.wave(10.1, 1.3), beat.wave(11.9, 2.6), 0),
+            phase1: SIMD4(beat.wave(14.3), beat.wave(16.9, 0.8), beat.wave(19.1, 2.1), 0),
             key: SIMD4(look.key, 1), fill: SIMD4(look.fill, 1), rim: SIMD4(look.rim, 1), metal: SIMD4(look.metal, 1))
         setRipples(&uniforms, spread: spread)
 
@@ -130,7 +130,7 @@ final class LiquidTheme: GPUTheme {
         // 主體內部兩顆副球：有低中頻時沿著慢速軌道探出，讓主體是有機的一團；安靜時完全縮回球內。
         let core = pool.bodies[LiquidPool.main]
         let push = core.radius * pool.motion * (0.16 + 0.08 * core.level + 0.22 * core.surge)
-        let turn = Float((beat.time * 0.62).truncatingRemainder(dividingBy: 2 * .pi))
+        let turn = Float(beat.angle(0.62))
         append(core.position + SIMD2(cos(turn), 0.62 * sin(turn)) * push, z: 0, radius: core.radius * 0.76, stretch: core.wobble,
                tone: core.tone, ripple: capillary * 0.5 * beat.treble, spread: spread)
         append(core.position - SIMD2(cos(turn * 2 + 0.9) * 0.9, 0.5 * sin(turn + 0.9)) * push, z: 0, radius: core.radius * 0.70, stretch: core.wobble,
@@ -174,12 +174,6 @@ final class LiquidTheme: GPUTheme {
         }
         uniforms.ripple0 = pack(0); uniforms.ripple1 = pack(1); uniforms.ripple2 = pack(2); uniforms.ripple3 = pack(3)
         uniforms.ripple4 = pack(4); uniforms.ripple5 = pack(5); uniforms.ripple6 = pack(6); uniforms.ripple7 = pack(7)
-    }
-
-    /// 音訊時鐘的正弦波；頻率取成 6 小時內整數圈，`BeatField.time` 回捲時不會跳。
-    private func wave(_ omega: Double, _ phase: Double = 0) -> Float {
-        let turn = 2 * Double.pi / 21_600
-        return Float(sin(beat.time * (omega / turn).rounded() * turn + phase))
     }
 
     private func prepareTargets(_ pass: GPUPass) {

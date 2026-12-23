@@ -113,13 +113,25 @@ public struct BeatField: Sendable {
         silent && kick == 0 && snap == 0 && kickHit == nil && snapHit == nil && kicks.isEmpty && snaps.isEmpty
     }
 
+    /// `time` 每六小時回到 0。
+    private static let wrap = 21_600.0
+
+    /// 跟著音訊時鐘轉的角度（弧度，0..<2π）。轉速取成六小時內整數圈，`time` 回到 0 時不會跳；慢速的漂移與擺動都用它。
+    public func angle(_ speed: Double) -> Double {
+        let turn = 2 * Double.pi / Self.wrap
+        return (time * (speed / turn).rounded() * turn).truncatingRemainder(dividingBy: 2 * .pi)
+    }
+
+    /// 同一個時鐘的正弦波 -1...1。
+    public func wave(_ speed: Double, _ phase: Double = 0) -> Float { Float(sin(angle(speed) + phase)) }
+
     /// 前進一幀；非有限值一律當成 0。
     public mutating func update(frame: SpectrumFrame, dt rawDT: Double) {
         let step = rawDT.isFinite ? Float(min(0.05, max(0, rawDT))) : 0
         let f = frame.features
         dt = step
         // Float 的 uniform 在六小時後仍有 2 ms 以下的解析度。
-        time = f.time.isFinite ? f.time.truncatingRemainder(dividingBy: 21_600) : 0
+        time = f.time.isFinite ? f.time.truncatingRemainder(dividingBy: Self.wrap) : 0
         activity = Self.unit(f.activity)
         bass = Self.unit(f.bass)
         mid = Self.unit(f.mid)

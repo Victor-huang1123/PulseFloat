@@ -288,7 +288,12 @@ public final class SceneRenderer {
 
     /// 把目前的畫面（可能本身就在轉場）凍結成貼圖，接著由新狀態淡入。還沒有即時畫面時不做事。
     private func beginTransition(_ style: TransitionPass.Style) {
-        guard transitionsEnabled, hasTheme, let size = lastLiveSize else { return }
+        guard transitionsEnabled else {
+            // 視窗隱藏時換主題：隱藏前還沒跑完的轉場也作廢，下次顯示直接是新主題。
+            transition = nil
+            return
+        }
+        guard hasTheme, let size = lastLiveSize else { return }
         guard let snapshot = context.texture(width: size.width, height: size.height, format: .bgra8Unorm, label: "transition from"),
               let commandBuffer = queue.makeCommandBuffer() else { return }
         encode(commandBuffer, target: snapshot)
@@ -306,7 +311,10 @@ public final class SceneRenderer {
     /// 目前的完整畫面：轉場中先畫進中繼貼圖再合成，否則直接畫到 target。
     private func encode(_ commandBuffer: any MTLCommandBuffer, target: any MTLTexture) {
         guard let transition else {
-            stageTexture = nil
+            if stageTexture != nil {
+                stageTexture = nil
+                transitionPass.releaseTextures()
+            }
             encodeTheme(commandBuffer, target: target)
             return
         }

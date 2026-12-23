@@ -9,6 +9,9 @@ enum InkShaders {
     constant int inkSamples = 640;
     constant float inkWater = 0.735;   // 水面的高度
 
+    // 霧與水的流速：六小時走 cycles 個整數週期，時鐘回到 0 時剛好接上。
+    static float inkDrift(float cycles) { return cycles / 21600.0; }
+
     // 一個像素周圍共用的東西。
     struct InkScene {
         constant InkUniforms &u;
@@ -97,9 +100,9 @@ enum InkShaders {
             float lit = fine ? ink_tap(s, (q + float2(0.012, 0.004)) * float2(0.95, 0.42) + shift, 0.95).b : 0.52;
             float shade = saturate(0.42 + (fold - lit) * 3.4 + (0.62 - fold) * 0.9);
 
-            float fog = p.y + (s.noise.sample(inkTiled, float2(p.x * 0.30 - t * (0.010 + 0.004 * k), p.y * 0.85 + k * 0.31 + t * 0.003), level(0)).r - 0.5) * (fine ? 0.34 : 0.26);
+            float fog = p.y + (s.noise.sample(inkTiled, float2(p.x * 0.30 - t * inkDrift(216.0 + 86.0 * k), p.y * 0.85 + k * 0.31 + t * inkDrift(65.0)), level(0)).r - 0.5) * (fine ? 0.34 : 0.26);
             // 霧本身也有濃淡：一縷一縷橫著走。
-            float veil = s.noise.sample(inkTiled, float2(p.x * 0.42 - t * (0.014 + 0.005 * k), p.y * 1.9 + k * 0.43), level(0)).r;
+            float veil = s.noise.sample(inkTiled, float2(p.x * 0.42 - t * inkDrift(302.0 + 108.0 * k), p.y * 1.9 + k * 0.43), level(0)).r;
             float foot = inkWater - mix(0.045, 0.235, far);
             float mist = smoothstep(foot - 0.13, foot + 0.035, fog - wind.x * 0.30);
 
@@ -149,13 +152,13 @@ enum InkShaders {
             line += fade * (exp(-near * near) + 0.5 * exp(-pow((r - front * 0.52) / 0.006, 2)));
             bend += v / max(r, 0.01) * exp(-near * near * 0.4) * fade * 0.010;
         }
-        float ripple = ink_tap(s, float2(p.x * 0.55 + t * 0.010, p.y * 3.1 - t * 0.022), 3.1).r - 0.5;
+        float ripple = ink_tap(s, float2(p.x * 0.55 + t * inkDrift(216.0), p.y * 3.1 - t * inkDrift(475.0)), 3.1).r - 0.5;
         float2 q = float2(p.x + ripple * (0.020 + 0.055 * depth) * (1 + 0.7 * u.beat.z) + bend.x, inkWater - (p.y - inkWater) * 1.75 + bend.y);
         float3 mirror = ink_landscape(s, q, paper, 0.5, 0.004 + 0.012 * depth, wind);
         float3 tone = s.indigo ? mix(paper * 0.86, u.mineral[1].rgb, 0.12) : ink_apply(paper, u.mineral[1].rgb, 0.09, false);
         float3 col = mix(mirror, tone, 0.34 + 0.46 * depth);
         // 橫筆：近水處少，越近岸越長。
-        float dash = ink_tap(s, float2(p.x * 0.21 + t * 0.004, p.y * 5.3), 5.3).g;
+        float dash = ink_tap(s, float2(p.x * 0.21 + t * inkDrift(86.0), p.y * 5.3), 5.3).g;
         float strokes = smoothstep(0.60, 0.74, dash) * (0.25 + 0.75 * depth) * (0.6 + 0.8 * grain);
         col = ink_apply(col, u.ink.rgb, strokes * (s.indigo ? 0.26 : 0.17), s.indigo);
         return ink_apply(col, u.ink.rgb, min(line, 1.4) * (s.indigo ? 0.52 : 0.34), s.indigo);

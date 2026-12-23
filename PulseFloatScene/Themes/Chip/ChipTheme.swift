@@ -180,8 +180,8 @@ final class ChipTheme: GPUTheme {
     }
 
     private func makeUniforms(_ pass: GPUPass) -> Uniforms {
-        let size = pass.size, amount = settings.effects.amount, clock = Float(beat.time)
-        let yaw = -0.105 + motion.sway * 0.075 * sin(clock * 0.23), pitch = 0.72 + motion.sway * 0.030 * sin(clock * 0.31 + 1)
+        let size = pass.size, amount = settings.effects.amount
+        let yaw = -0.105 + motion.sway * 0.075 * beat.wave(0.23), pitch = 0.72 + motion.sway * 0.030 * beat.wave(0.31, 1)
         let forward = SIMD3(sin(yaw) * cos(pitch), cos(yaw) * cos(pitch), sin(pitch))
         let right = simd_normalize(simd_cross(SIMD3(0, 0, 1), forward)) * -1, up = simd_cross(forward, right) * -1
         // 高度固定容納整個晶粒的前後緣；左右超出視窗。窄視窗改為以寬度為準。
@@ -189,7 +189,7 @@ final class ChipTheme: GPUTheme {
         let sy = 2 / tall, sx = sy / aspect, stretch = 1 + motion.lift
         let isSmall = pass.isThumbnail
         func z(_ base: Float) -> Float { base * stretch }
-        let drift = motion.sway * 2.6 * sin(clock * 0.17)
+        let drift = motion.sway * 2.6 * beat.wave(0.17)
         return Uniforms(
             right: SIMD4(right, sx), up: SIMD4(up, sy), forward: SIMD4(forward, 1 / 120), target: SIMD4(drift, 1.5, 0, 0.02),
             z0: SIMD4(z(1.5), z(2.2), z(3.2), z(4.0)), z1: SIMD4(z(6.2), z(7.0), 0, ChipGeometry.slabHeight),

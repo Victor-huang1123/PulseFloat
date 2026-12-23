@@ -39,8 +39,8 @@ struct CoverMotion {
         bass = approach(bass, beat.bass, dt: dt, attack: 0.03, release: 0.22)
         mid = approach(mid, beat.mid, dt: dt, attack: 0.05, release: 0.25)
         treble = approach(treble, beat.treble, dt: dt, attack: 0.02, release: 0.12)
-        flowPhase = Float((beat.time / Double(Self.travel)).truncatingRemainder(dividingBy: 1))
-        spin = Float((beat.time * Self.spinSpeed).truncatingRemainder(dividingBy: 2 * .pi))
+        flowPhase = Float(beat.angle(2 * .pi / Double(Self.travel)) / (2 * .pi))
+        spin = Float(beat.angle(Self.spinSpeed))
         pushCone(beat.kick * amount, dt: dt)
         record(values, beat: beat)
     }

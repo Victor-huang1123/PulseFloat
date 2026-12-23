@@ -1,8 +1,8 @@
 # GPU 主題：架構、工具與驗收規則（T07）
 
-T07 把所有主題搬到 GPU，並加入三個新主題（流體極光、液態金屬、封面粒子）、全主題共用的鼓點偵測與轉場。
-每個 2D 主題是一個 `GPUTheme`（`PulseFloatScene/GPU/GPUTheme.swift`，**先讀它的規則**），由 `SceneRenderer` 畫進 `CAMetalLayer`；
-黑洞、粒子球、地形仍是 SceneKit 主題（`PulseFloatScene/Themes/*Theme.swift`），兩種由同一個 `SceneRenderer` 管理與轉場。
+T07 把所有主題搬到 GPU，並加入十一個新主題、全主題共用的鼓點偵測與四種轉場。
+每個 Metal 主題是一個 `GPUTheme`（`PulseFloatScene/GPU/GPUTheme.swift`，**先讀它的規則**），由 `SceneRenderer` 畫進 `CAMetalLayer`；
+黑洞、粒子球、地形仍是 SceneKit 主題（`PulseFloatScene/Themes/*Theme.swift`，鼓點直接讀 `frame.features.kick`／`snap`），兩種由同一個 `SceneRenderer` 管理與轉場。
 
 第二批主題（城市煙火、稜鏡、晶片、水墨山水、磁流體、聲紋沙畫、黑膠唱機、時空隧道）的設計見 [new-themes.md](new-themes.md)。
 
@@ -10,7 +10,7 @@ T07 把所有主題搬到 GPU，並加入三個新主題（流體極光、液態
 
 | 檔案 | 內容 |
 |---|---|
-| `GPUContext.swift` | shader／pipeline 快取、`GPUPass`（目標、pt 尺寸、`fullscreen`）、`GPURing`（每幀上傳）、`setUniforms`。著色器宣告成 `static let source = GPUShader("""…""")`：快取以物件識別碼為鍵，不會每幀雜湊原始碼 |
+| `GPUContext.swift` | shader／pipeline 快取（混合方式 `none`／`premultiplied`／`additive`／`mask`，可帶深度格式）、`GPUPass`（目標、pt 尺寸、`fullscreen`）、`GPURing`（每幀上傳）、`setUniforms`。著色器宣告成 `static let source = GPUShader("""…""")`：快取以物件識別碼為鍵，不會每幀雜湊原始碼 |
 | `GPUShaders.swift` | 共用 MSL：`fullscreen_vertex`、`GPUAudio`、hash／vnoise／fbm／curl、`palette3`、`softClip`、`dither`、SDF、`edge_mask` |
 | `BeatField.swift` | 清理過的音訊特徵與鼓點（見下）、`uniforms(…)`、`approach(…)` |
 | `Canvas2D.swift` | 向量畫布：矩形、圓、弧、線、四邊形、網格、帶狀填色、文字（`measure` 量寬度）、圖片，每個圖形都能發光；`end(…, edge:)` 讓光暈在視窗邊緣淡出 |
@@ -34,7 +34,8 @@ T07 把所有主題搬到 GPU，並加入三個新主題（流體極光、液態
 1. `ThemeID` 加 case、`title`、放進 `ThemeID.groups` 的一組（選單與快速切換都照這個順序）。
 2. `PulseFloatScene/Themes/<Name>/` 放主題與著色器，在 `GPUThemeFactory.make` 建立、把 shader 加進 `GPUThemeFactory.shaders`（啟動後在背景先編譯，第一次切過去才不會停頓）。
 3. 中央放封面的主題要加進 `ThemeID.showsCenterArtwork`。
-4. pipeline 有增減時重新產生背景預先編譯的清單：`scripts/shots.sh --pipelines PulseFloatScene/GPU/PipelineCatalog.swift`（`PipelineCatalogTests` 會檢查）；只涵蓋經由 `GPUContext` 建立的 pipeline。
+4. pipeline 有增減時重新產生背景預先編譯的清單：`scripts/shots.sh --pipelines PulseFloatScene/GPU/PipelineCatalog.swift`（`PipelineCatalogTests` 會檢查）；pipeline 一律用 `GPUContext` 建立，自己建的不會預先編譯，第一次切換會卡 50...100 ms。
+5. 一次性的烘焙（底圖、文字、佈局）放在第一次 `encode`：切換主題時主執行緒的停頓控制在兩幀以內（目前最長的是水墨山水，約 29 ms）。
 
 ## 鼓點
 
