@@ -107,7 +107,7 @@ enum ConcertLightShaders {
         // 橫向的鏡頭眩光，只在燈頭轉向觀眾時出現。
         float streak = exp(-abs(in.at.y) * 2.4) * exp(-abs(in.at.x) / (2 + 7 * f)) * f * 1.4;
         float rim = 1 - smoothstep(0.7, 1.0, d / ((6.5 + 13 * f)));
-        return float4((in.color + 0.16 * luma(in.color)) * (core * 3.2 + (halo + streak) * rim), 0);
+        return float4((in.color + 0.16 * luma(in.color)) * (core * (2.2 + 2.0 * saturate(1 - d * d)) + (halo + streak) * rim), 0);
     }
     """
 }

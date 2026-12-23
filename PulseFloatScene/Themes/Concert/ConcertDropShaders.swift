@@ -51,7 +51,7 @@ enum ConcertDropShaders {
         float over = jet_density(noise, in.at, in.age, in.seed, float2(0.22, 0.5));
         float shade = saturate(0.62 + (d - over) * 0.9);
         float3 white = mix(float3(0.90, 0.93, 0.97), v.tone[3].rgb, 0.25);
-        float3 c = white * mix(0.42, 0.94, shade) + in.light * 0.3 * shade;
+        float3 c = white * mix(0.46, 0.97, shade) + in.light * 0.3 * shade;
         float a = d * in.power * (1 - smoothstep(0.75, 1.75, in.age)) * 0.9;
         a *= edge_mask(in.position.xy / v.frame.z, audio.view.xy / v.frame.z, 14);
         return float4(min(c, 1.0) * a, a);
@@ -66,10 +66,10 @@ enum ConcertDropShaders {
         float m = noise.sample(linearRepeat, float2(p.x * 0.6 + in.seed, p.y * 0.30 - in.age * 2.6)).a;
         float x = p.x + (n - 0.5) * 1.4 * h;
         float wide = (0.34 + 0.85 * sqrt(saturate(h))) * (1.15 - h * 0.9);
-        float body = saturate(1 - abs(x) / max(wide, 0.02)) * smoothstep(1.05, 0.5, h + (m - 0.5) * 1.1) * smoothstep(0.12, 0.6, n * 0.6 + m * 0.6 + 0.25 - h * 0.35);
+        float body = saturate(1 - abs(x) / max(wide, 0.02)) * smoothstep(1.05, 0.5, h + (m - 0.5) * 1.1) * smoothstep(-0.05, 0.55, n * 0.6 + m * 0.5 + 0.2 - h * 0.45);
         body *= smoothstep(life * 1.3 - 0.35, life * 1.3 - 0.05, h + 0.3 + (n - 0.5) * 0.3);
         float hot = smoothstep(0.1, 0.9, body * (0.55 + m));
-        float3 c = mix(v.tone[2].rgb, v.tone[0].rgb, saturate(h * 1.2)) * body * (0.5 + 1.2 * m) + v.tone[3].rgb * hot * hot * 1.5;
+        float3 c = mix(v.tone[2].rgb, v.tone[0].rgb, saturate(h * 1.2)) * body * (0.9 + 1.4 * m) + v.tone[3].rgb * hot * hot * 1.7;
         return float4(c * (1 - smoothstep(0.6, 1.0, life)) * in.power, 0);
     }
 
@@ -108,13 +108,13 @@ enum ConcertDropShaders {
         float spin = t * (7 + 9 * h.x) + h.y * TAU, turn = t * (2 + 4 * g.x) + g.y * TAU;
         float face = cos(spin);
         float2 across = float2(cos(turn), sin(turn)), along = float2(-across.y, across.x) * max(abs(face), 0.1);
-        float size = mix(0.05, 0.098, g.x);
+        float size = mix(0.066, 0.125, g.x);
         // 剛射出時拖成一條線。
         float3 before = confetti_path(from, speed, 3.3, fall, max(0.0, t - 0.018));
         float3 s = stage_project(v, p), last = stage_project(v, before);
         float unit = v.cam.z / s.z;
-        float2 streak = (s.xy - last.xy) * 0.5;
-        float2 corner = (across * out.at.x * 0.62 + along * out.at.y) * size * unit;
+        float2 streak = (s.xy - last.xy) * 0.5 * exp(-t * 4);
+        float2 corner = (across * out.at.x * 0.62 + along * out.at.y) * size * unit * (0.55 + 0.45 * smoothstep(0.05, 0.35, t));
         corner += streak * (dot(corner, streak) > 0 ? 1 : -1);
         out.position = stage_clip(v, audio, s.xy + corner);
         float gone = 1 - smoothstep(1.55 + 0.45 * h.z, 1.95 + 0.42 * h.z, v.drop.x);
