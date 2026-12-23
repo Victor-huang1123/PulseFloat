@@ -6,7 +6,7 @@ import QuartzCore
 /// 實機檢查用的 App：真正的浮動視窗、選單列圖示、FrameClock 與 CAMetalLayer，但由示範音樂推動。
 /// 不收系統音訊（不需要錄音權限），bundle id 也和正式 App 不同，不會動到使用者的設定。
 ///
-///     PulseFloatLive "bars:4,fluid:4,silence:7,music:2,hide:2,show:2,occlude:2,reveal:2" [--palette glacier] [--size 402x155] [--mono-icon] [--icon out.png] [--hold]
+///     PulseFloatLive "bars:4,fluid:4,silence:7,music:2,hide:2,show:2,occlude:2,reveal:2" [--palette glacier] [--style graphite] [--opacity 0.77] [--size 402x155] [--mono-icon] [--icon out.png] [--hold]
 ///
 /// 每一段結束印出：每秒更新次數、最長的更新間隔（掉幀）、每幀 CPU／GPU 時間、行程的 CPU 使用率與記憶體、主題是否已經靜止。
 @main
@@ -52,6 +52,8 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
         config.look.quality = .high
         config.menubar.colored = !arguments.contains("--mono-icon")
         config.look.palette = option("--palette").flatMap(PaletteID.init(rawValue:)) ?? .glacier
+        config.look.sculptureStyle = option("--style").flatMap(SculptureStyle.init(rawValue:)) ?? .graphite
+        config.look.opacity = option("--opacity").flatMap(Double.init) ?? 1
         config.look.theme = steps.lazy.compactMap { ThemeID(rawValue: $0.name) }.first ?? .bars
         let panel = FloatingPanelController(config: config)
         let status = StatusItemController(panelController: panel, audioStatus: { "音訊：示範音樂" }, isDockIconVisible: { false }, setDockIconVisible: { _ in },
@@ -63,7 +65,11 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
         self.clock = clock
         panel.show()
         clock.start()
-        print("window \(NSApp.windows.first { $0 is FloatingPanel }?.windowNumber ?? 0)")
+        if let window = NSApp.windows.first(where: { $0 is FloatingPanel }), let screen = NSScreen.screens.first {
+            // region 是 screencapture -R 用的座標（主螢幕左上角為原點），連同後面真正的桌布一起截。
+            let frame = window.frame
+            print(String(format: "window %d  region %.0f,%.0f,%.0f,%.0f", window.windowNumber, frame.minX, screen.frame.maxY - frame.maxY, frame.width, frame.height))
+        }
         Task { await run(hold: arguments.contains("--hold")) }
     }
 
