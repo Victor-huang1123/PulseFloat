@@ -149,7 +149,13 @@ struct ConcertMotion {
             }
             let target = stride > 0 ? min(1, max(-1, sum / Float(2 * stride) * 1.6)) : 0
             let slot = Self.bandCount + i
-            signal[slot] = playing && stride > 0 ? signal[slot] + (target - signal[slot]) * 0.55 : approach(signal[slot], 0, dt: dt, attack: 0.1, release: 0.1, snap: 3e-3)
+            signal[slot] = playing && stride > 0 ? signal[slot] + (target - signal[slot]) * 0.3 : approach(signal[slot], 0, dt: dt, attack: 0.1, release: 0.1, snap: 3e-3)
+            i += 1
+        }
+        // 沿著時間軸再磨平一次。
+        i = Self.bandCount + 1
+        while playing, i < signal.count - 1 {
+            signal[i] = signal[i] * 0.5 + (signal[i - 1] + signal[i + 1]) * 0.25
             i += 1
         }
     }

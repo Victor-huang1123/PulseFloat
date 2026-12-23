@@ -15,7 +15,7 @@ enum ConcertDropShaders {
         float n = float(i) / 7 * 2 - 1, seed = hash11(float(i) * 3.7 + v.drop.z * 41 + float(fire) * 17);
         float3 base = fire ? float3(n * 9.6, 0, -2.2) : float3(n * 10.4, 0, 3.6);
         float delay = fire ? 0.10 + 0.17 * abs(n) : float(i) * 0.042;
-        float2 local = fire ? float2(k.x * 1.7, k.y * 6.2) : float2(k.x * 3.2, k.y * 9.6);
+        float2 local = fire ? float2(k.x * 2.1, k.y * 8.2) : float2(k.x * 3.2, k.y * 9.6);
         float3 s = stage_project(v, base + float3(local, 0));
         JetOut out;
         out.age = v.drop.x - delay;
@@ -38,11 +38,11 @@ enum ConcertDropShaders {
         float n = noise.sample(linearRepeat, q).b, m = noise.sample(linearRepeat, q * 2.6 + 0.31).a;
         float warp = (n - 0.5) * 1.5 + (m - 0.5) * 0.6;
         float old = saturate(age - 0.45);
-        float wide = 0.13 + 0.10 * p.y + 0.62 * smoothstep(front - 3.0, front - 0.4, p.y) + old * (0.3 + 0.10 * p.y);
+        float wide = 0.2 + 0.125 * p.y + 0.85 * smoothstep(front - 3.0, front - 0.4, p.y) + old * (0.3 + 0.10 * p.y);
         float d = 1 - smoothstep(0.35, 1.0, (abs(p.x) - warp * (0.10 + 0.085 * p.y)) / wide);
         d *= 1 - smoothstep(front - 0.9, front + 0.15, p.y + warp * 1.1);
         d *= smoothstep(tail - 1.6, tail + 1.2, p.y + 0.01 + step(age, 0.62) * 4);
-        return d * mix(1.0, smoothstep(0.18, 0.72, n * 0.6 + m * 0.5), saturate(0.3 + old * 1.2));
+        return d * mix(1.0, smoothstep(0.15, 0.75, n * 0.65 + m * 0.4), saturate(0.12 + old * 1.3));
     }
     fragment float4 concert_jet_fragment(JetOut in [[stage_in]], constant ConcertView &v [[buffer(0)]], constant GPUAudio &audio [[buffer(1)]], texture2d<float> noise [[texture(0)]]) {
         float d = jet_density(noise, in.at, in.age, in.seed, float2(0));
@@ -51,7 +51,7 @@ enum ConcertDropShaders {
         float over = jet_density(noise, in.at, in.age, in.seed, float2(0.22, 0.5));
         float shade = saturate(0.62 + (d - over) * 0.9);
         float3 white = mix(float3(0.90, 0.93, 0.97), v.tone[3].rgb, 0.25);
-        float3 c = white * mix(0.30, 0.86, shade) + in.light * 0.35 * shade;
+        float3 c = white * mix(0.42, 0.94, shade) + in.light * 0.3 * shade;
         float a = d * in.power * (1 - smoothstep(0.75, 1.75, in.age)) * 0.9;
         a *= edge_mask(in.position.xy / v.frame.z, audio.view.xy / v.frame.z, 14);
         return float4(min(c, 1.0) * a, a);
@@ -60,16 +60,16 @@ enum ConcertDropShaders {
         float life = in.age / 0.85;
         if (life > 1) discard_fragment();
         float2 p = in.at;
-        float high = 5.4 * (1 - exp(-in.age * 11)) * (0.8 + 0.4 * in.seed) * (1 - 0.5 * life * life);
+        float high = 7.0 * (1 - exp(-in.age * 11)) * (0.8 + 0.4 * in.seed) * (1 - 0.5 * life * life);
         float h = p.y / max(high, 0.05);
         float n = noise.sample(linearRepeat, float2(p.x * 0.28 + in.seed * 3, p.y * 0.13 - in.age * 1.5)).b;
         float m = noise.sample(linearRepeat, float2(p.x * 0.6 + in.seed, p.y * 0.30 - in.age * 2.6)).a;
         float x = p.x + (n - 0.5) * 1.4 * h;
-        float wide = (0.24 + 0.62 * sqrt(saturate(h))) * (1.15 - h * 0.9);
-        float body = saturate(1 - abs(x) / max(wide, 0.02)) * smoothstep(1.05, 0.55, h + (m - 0.5) * 0.7);
+        float wide = (0.34 + 0.85 * sqrt(saturate(h))) * (1.15 - h * 0.9);
+        float body = saturate(1 - abs(x) / max(wide, 0.02)) * smoothstep(1.05, 0.5, h + (m - 0.5) * 1.1) * smoothstep(0.12, 0.6, n * 0.6 + m * 0.6 + 0.25 - h * 0.35);
         body *= smoothstep(life * 1.3 - 0.35, life * 1.3 - 0.05, h + 0.3 + (n - 0.5) * 0.3);
         float hot = smoothstep(0.1, 0.9, body * (0.55 + m));
-        float3 c = mix(v.tone[2].rgb, v.tone[0].rgb, saturate(h * 1.2)) * body * 1.4 + v.tone[3].rgb * hot * 1.7;
+        float3 c = mix(v.tone[2].rgb, v.tone[0].rgb, saturate(h * 1.2)) * body * (0.5 + 1.2 * m) + v.tone[3].rgb * hot * hot * 1.5;
         return float4(c * (1 - smoothstep(0.6, 1.0, life)) * in.power, 0);
     }
 
@@ -97,8 +97,8 @@ enum ConcertDropShaders {
         out.color = float4(0);
         out.soft = 0;
         if (t <= 0) return out;
-        float3 from = float3(side * (12.8 + h.y), 0.2, 4 + 7 * g.y);
-        float angle = mix(0.72, 1.45, h.x), push = mix(17.0, 47.0, sqrt(h.z));
+        float3 from = float3(side * ((g.y < 0.42 ? 5.5 : 12.6) + h.y), 0.2, 4 + 7 * h.x);
+        float angle = mix(0.72, 1.45, h.x), push = mix(14.0, 46.0, sqrt(h.z));
         float3 speed = float3(-side * cos(angle) * push * 1.05, sin(angle) * push * 0.86, (g.x - 0.42) * 13);
         float fall = mix(2.2, 4.2, g.y);
         float3 p = confetti_path(from, speed, 3.3, fall, t);
@@ -108,7 +108,7 @@ enum ConcertDropShaders {
         float spin = t * (7 + 9 * h.x) + h.y * TAU, turn = t * (2 + 4 * g.x) + g.y * TAU;
         float face = cos(spin);
         float2 across = float2(cos(turn), sin(turn)), along = float2(-across.y, across.x) * max(abs(face), 0.1);
-        float size = mix(0.075, 0.125, g.x);
+        float size = mix(0.05, 0.098, g.x);
         // 剛射出時拖成一條線。
         float3 before = confetti_path(from, speed, 3.3, fall, max(0.0, t - 0.018));
         float3 s = stage_project(v, p), last = stage_project(v, before);

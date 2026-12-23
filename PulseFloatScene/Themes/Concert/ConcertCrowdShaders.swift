@@ -34,7 +34,7 @@ enum ConcertCrowdShaders {
         out.still = float2(((p.look.z < 0.5 ? 4 : 7) + u) / 8, k.y);
         out.pt = s.xy;
         float3 head = stage_project(v, p.place.xyz);
-        out.light = stage_tone(glow.sample(linearZero, stage_uv(v, audio, head.xy - float2(0, 14)), level(0)).rgb * 1.5);
+        out.light = stage_tone(glow.sample(linearZero, stage_uv(v, audio, float2(head.x, mix(104.0, 96.0, p.look.w))), level(0)).rgb * 1.5);
         out.depth = p.look.w;
         out.fine = 1 / (0.24 * v.cam.z / s.z * p.place.w * v.frame.z);
         return out;
@@ -51,7 +51,10 @@ enum ConcertCrowdShaders {
         if (a <= 0) discard_fragment();
         // 頭頂與手臂上緣的勾邊光。
         float rim = saturate((d - above) * 7.5) * smoothstep(0.86, 0.52, d);
-        float3 c = v.dark.rgb * mix(1.25, 0.3, in.depth) + in.light * (rim * mix(0.5, 0.95, in.depth) + 0.05 * (1 - in.depth));
+        // 肩膀以下被前後的人擋住：只有頭與舉起的手勾邊，剪影才會連成一片。
+        float open = smoothstep(0.64, 0.53, in.uv.y);
+        rim *= open;
+        float3 c = v.dark.rgb * mix(0.95, 0.22, in.depth) + in.light * (rim * mix(0.5, 1.15, in.depth) + 0.16 * (1 - in.depth) * open);
         float2 frame = audio.view.xy / v.frame.z;
         float fade = saturate(stage_body(v, in.pt, 0.5) * 1.7) * edge_mask(in.position.xy / v.frame.z, frame, 12);
         return float4(min(c, 1.0), 1) * a * fade * 0.97;
@@ -80,7 +83,7 @@ enum ConcertCrowdShaders {
         float swing = (v.crowd.x * cos(phase * 1.9) + v.crowd.y * sin(phase * 1.9)) * 0.62 * k.hand.z + (phase - 0.5) * 0.35 * (1 - v.mood.z);
         float2 axis = float2(sin(swing), -cos(swing));
         bool phone = kind > 0.5 && kind < 1.5;
-        float2 half_size = phone ? float2(0.05, 0.095) * unit : float2(max(0.021 * unit, 0.5 / v.frame.z), (kind > 1.5 ? 0.13 : 0.17) * unit);
+        float2 half_size = phone ? float2(0.045, 0.085) * unit : float2(max(0.021 * unit, 0.5 / v.frame.z), (kind > 1.5 ? 0.06 : 0.17) * unit);
         if (phone) axis = float2(1, 0);
         float2 center = base.xy + (phone ? float2(0) : axis * half_size.y);
         float pad = max(half_size.x * 5.5, 1.6 / v.frame.z);
@@ -91,12 +94,12 @@ enum ConcertCrowdShaders {
         out.position = stage_clip(v, audio, at);
         float hue = k.look.z;
         float3 tone = hue < 0.66 ? v.tone[0].rgb : hue < 0.88 ? v.tone[2].rgb : v.tone[3].rgb;
-        if (phone) tone = mix(v.tone[3].rgb, float3(0.8, 0.88, 1), 0.5) * 0.7;
+        if (phone) tone = mix(v.tone[3].rgb, float3(0.8, 0.88, 1), 0.5) * 0.36;
         float spark = step(0.90, hash21(float2(seed * 91, floor(audio.clock.x * 16)))) * audio.beat.w * v.mood.y * show;
         float beat = 0.62 + 0.34 * v.cell.y * v.mood.y + 0.3 * v.crowd.w + 0.9 * spark;
         float2 frame = audio.view.xy / v.frame.z, screen = center + float2(0, v.frame.y);
         float fade = smoothstep(0.04, 0.35, stage_body(v, center, 0.5)) * edge_mask(screen, frame, 14);
-        out.color = tone * power * (kind > 1.5 ? 0.62 : 0.9) * beat * fade;
+        out.color = tone * power * (kind > 1.5 ? 0.3 + 0.35 * seed : 0.9) * beat * fade;
         out.phone = phone;
         return out;
     }

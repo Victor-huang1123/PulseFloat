@@ -97,10 +97,10 @@ enum ConcertScreenShaders {
             c *= 1 + 0.10 * exp(-band * band * 30) * show;
             float at = (w.x * 0.5 + 0.5) * 126.99;
             int k = clamp(int(at), 0, 126);
-            float y0 = signal[64 + k], y1 = signal[65 + k], grow = 0.55 * (1 - pow(abs(w.x), 3.0));
+            float y0 = signal[64 + k], y1 = signal[65 + k], grow = 0.26 * (1 - pow(abs(w.x), 3.0));
             float slope = (y1 - y0) * grow * 127 * in.size.y / in.size.x;
-            float line = abs(w.y - 0.62 + mix(y0, y1, fract(at)) * grow) / sqrt(1 + slope * slope) * in.size.y * 0.5;
-            float wide = max(1.0, 0.45 * v.frame.w);
+            float line = abs(w.y - 0.70 + mix(y0, y1, fract(at)) * grow) / sqrt(1 + slope * slope) * in.size.y * 0.5;
+            float wide = max(0.7, 0.32 * v.frame.w);
             float bright = show * (1 - 0.9 * v.mood.z);
             c = mix(c, v.tone[3].rgb, (0.9 * smoothstep(wide + 0.8, wide - 0.4, line) + 0.28 * exp(-line / (wide * 3.5))) * bright);
             // 爆點：一圈光由中央推到牆邊。
@@ -108,7 +108,7 @@ enum ConcertScreenShaders {
                 float a = v.drop.x, d = r - 0.1 - a * 3.6;
                 c += v.tone[2].rgb * v.drop.y * exp(-d * d * 22) * exp(-a * 2.2) * 1.2;
             }
-            float hat = step(0.985, hash21(cell * 1.7 + floor(audio.clock.x * 24))) * twinkle * show;
+            float hat = step(0.994, hash21(cell * 1.7 + floor(audio.clock.x * 24))) * twinkle * show;
             c += v.tone[3].rgb * hat * 0.55;
             if (n > 1.5) {
                 float2 q = abs((in.position.xy - in.origin) / n - cell - 0.5) * 2;
@@ -129,16 +129,16 @@ enum ConcertScreenShaders {
             }
             float up = smoothstep(0.02, 0.1, level + 0.12 - (1 - in.uv.y) * 0.9);
             float3 tone = palette3(v.tone, in.uv.x);
-            float gate = 1 - smoothstep(0.55, 0.95, v.mood.z + 0.5 * abs(x) * step(0.01, v.mood.z));
-            float3 c = tone * (0.05 + (0.18 + 0.75 * level) * up) * gate + mix(tone, v.tone[3].rgb, 0.5) * run * v.mood.y * 1.1;
-            return float4(stage_emit(saturate(c)) * gap * 1.3 * mix(0.25, 1.0, show), 0);
+            float gate = 1 - smoothstep(0.35, 0.75, v.mood.z * (0.7 + 0.5 * abs(x)));
+            float3 c = tone * (0.04 + (0.10 + 0.55 * level) * up) * gate + mix(tone, v.tone[3].rgb, 0.3) * run * v.mood.y * 0.75;
+            return float4(stage_emit(saturate(c)) * gap * mix(0.25, 1.0, show), 0);
         }
         // 側屏：左邊低頻、右邊高頻，每邊 16 柱。
         float2 grid = float2(16, 20), g = in.uv * grid, id = floor(g), f = abs(fract(g) - 0.5);
         float2 aa = max(fwidth(g), 0.001);
         float2 inside = smoothstep(0.5, 0.5 - max(aa, 0.12), f + float2(0.09, 0.07));
         float at = ((in.kind == 2 ? 16 : 0) + id.x + 0.5) / 32;
-        float value = signal[int(at * 63)] * show * (1 - 0.92 * smoothstep(0.1, 0.8, v.mood.z));
+        float value = signal[int(at * 63)] * show * (1 - 0.97 * smoothstep(0.05, 0.6, v.mood.z));
         float height = (grid.y - id.y - 0.5) / grid.y;
         float lit = smoothstep(-0.04, 0.02, value - height);
         float cap = exp(-pow((value - height) * 16, 2.0)) * step(0.04, value);

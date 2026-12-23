@@ -192,7 +192,7 @@ final class ConcertTheme: GPUTheme {
         }
         if let paper = overlay("concert_paper_vertex", "concert_paper_fragment") {
             encoder.setRenderPipelineState(paper)
-            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: thumbnail ? 60 : quality == 0 ? 220 : quality == 1 ? 480 : 850)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: thumbnail ? 60 : quality == 0 ? 220 : quality == 1 ? 640 : 1200)
         }
     }
 }

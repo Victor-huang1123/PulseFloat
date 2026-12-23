@@ -89,10 +89,10 @@ enum ConcertBakeShaders {
         if (pose == 4) d = smin(d, length(p - float2(0.02, 0.15)) - 0.052, 0.03);
         if (pose == 7) d = min(d, max(length((p - float2(0, 0.045)) * float2(0.92, 1.25)) - 0.128, 0.02 - p.y));
         if (pose == 7) d = min(d, concert_limb(p, float2(0.05, 0.045), float2(0.2, 0.03), 0.022, 0.012));
-        d = smin(d, concert_limb(p, float2(0, -0.1), float2(0, -0.24), 0.055, 0.07), 0.05);
-        float slope = pose == 3 || pose == 4 ? 0.19 : 0.205;
-        d = smin(d, concert_limb(p, float2(-slope, -0.30), float2(slope, -0.30), 0.075, 0.075), 0.09);
-        d = smin(d, sdBox(p - float2(0, -0.80), float2(0.2, 0.46), 0.12), 0.08);
+        d = smin(d, concert_limb(p, float2(0, -0.1), float2(0, -0.25), 0.06, 0.09), 0.07);
+        float slope = pose == 3 || pose == 4 ? 0.165 : 0.185;
+        d = smin(d, concert_limb(p, float2(-slope, -0.33), float2(slope, -0.33), 0.085, 0.085), 0.14);
+        d = smin(d, sdBox(p - float2(0, -0.86), float2(0.275, 0.56), 0.1), 0.06);
         float2 l = float2(-0.22, -0.27), r = float2(0.22, -0.27);
         if (pose == 0) d = smin(d, min(concert_arm(p, r, float2(0.335, 0.10), float2(0.36, 0.47)), concert_arm(p, l, float2(-0.36, 0.06), float2(-0.31, 0.42))), 0.03);
         if (pose == 1) d = smin(d, concert_arm(p, r, float2(0.29, 0.13), float2(0.22, 0.52)), 0.03);

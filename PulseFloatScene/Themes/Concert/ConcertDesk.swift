@@ -56,7 +56,8 @@ struct ConcertDesk {
             // 每一下大鼓輪流讓一半的燈特別亮，密集的鼓點才有層次。
             let odd = (lamp.index + beat.kickCount) % 2 == 0
             var power = motion.show * gate * weight * (0.1 + 0.95 * pow(level, 1.4) + kick * (odd ? 0.95 : 0.4))
-            power += fan * drop.strength * 0.5 + blast * 2.2
+            // 往上的燈撐起整個扇形，桁架上的退一步，不蓋住大螢幕。
+            power += (fan * drop.strength * 0.5 + blast * 2.2) * (lamp.group == .truss ? 0.62 : 1.35)
             var tone = colors.lamps[lamp.index % 2 == group % 2 ? last.a : last.b]
             tone += (colors.lamps[lamp.index % 2 == group % 2 ? program.a : program.b] - tone) * turn
             if fan > 0 {
@@ -72,7 +73,7 @@ struct ConcertDesk {
                 power += work * still
                 tone += (colors.work - tone) * still
             }
-            beams[i] = Self.beam(lamp, angle: angle, color: tone, power: power, radius: 0.105, spread: 0.019)
+            beams[i] = Self.beam(lamp, angle: angle, color: tone, power: power, radius: 0.115, spread: 0.029)
             i += 1
         }
         fillSolo(motion, colors: colors)
@@ -156,9 +157,9 @@ struct ConcertDesk {
         let sweep = 0.2 * sin(max(0, age - 0.3) * 3.1) * min(1, age * 2)
         switch lamp.group {
         case .truss: return SIMD2(lamp.u * 1.72 * open + sweep * 0.6, 0.12 + 0.2 * (1 - abs(lamp.u)))
-        case .crown: return SIMD2(lamp.u * 1.2 * open - sweep, 0.1)
+        case .crown: return SIMD2(lamp.u * 1.5 * open - sweep, 0.1)
         case .tower: return SIMD2((lamp.u < 0 ? -1 : 1) * (-0.75 + 0.42 * Float(lamp.index)) * open - sweep, 0.1)
-        case .floor: return SIMD2(lamp.u * 1.05 * open + sweep, 0.14)
+        case .floor: return SIMD2(lamp.u * 1.3 * open + sweep, 0.14)
         }
     }
 }
