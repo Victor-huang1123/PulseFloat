@@ -119,9 +119,9 @@ extension TerrainShaders {
         o.height = base + side * height * power * (swell * body - 0.10 * trough * rise * smoothstep(0.05, 0.25, q));
         o.height = mix(h, o.height, side);
         // 光從浪頂透下來：最高處一道亮邊，往浪腹漸暗；背面很快收掉
-        float lip = pow(body, 26.0);
+        float lip = pow(body, 30.0) * (0.45 + 0.75 * tr_noise(float2(u * 46.0 + S.w * 9.0, t * 7.0)));
         float shine = x < 0.0 ? 0.62 * body * body + 0.6 * lip : 1.22 * exp(-x * 22.0);
-        o.crest = side * min(1.0, 0.7 + 3.0 * t) * power * shine;
+        o.crest = side * min(1.0, 0.7 + 3.0 * t) * min(power, 1.05) * shine;
         o.dim = flat * smoothstep(0.1, 0.5, q) * 0.8;
         o.curl = side * rise * body * body;
         return o;

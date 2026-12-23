@@ -303,7 +303,7 @@ final class BlackHoleArtworkTests: XCTestCase {
         var beat = BeatField(), drop = BlackHoleDropState()
         var frame = SpectrumFrame.silent(bandCount: 64)
         frame.features.activity = 1
-        func step() { beat.update(frame: frame, dt: dt); drop.advance(beat, effects: 1) }
+        func step() { beat.update(frame: frame, dt: 1.0 / 60); drop.advance(beat, effects: 1) }
         frame.features.tension = 1
         for _ in 0..<120 { step() }
         XCTAssertGreaterThan(drop.squeeze, 0.9)
