@@ -13,6 +13,8 @@ enum InkBakeShaders {
         float4 gusts[6];   // x、y、經過秒數、強度
         float4 rings[8];   // x、y、經過秒數、強度
         float4 blooms[10]; // 每滴墨兩個：x、y、半徑、秒數；濃度、樣式、旋轉、顏色
+        float4 veil;       // 張力（爆點時停在當下的值）；爆點的經過秒數、強度、種子
+        float4 path;       // 橫掃那一筆的筆勢（見 InkDrop.path）
     };
 
     // MARK: 可重複鋪貼的噪聲（R 雲狀、G 細絲、B 稜狀、A 顆粒）

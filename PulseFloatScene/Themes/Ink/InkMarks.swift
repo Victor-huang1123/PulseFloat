@@ -52,21 +52,21 @@ struct InkMarks {
 
     mutating func update(beat: BeatField, ridges: InkRidges, amount: Float) {
         advance(beat.dt)
-        if let hit = beat.kickHit { strike(hit, amount: amount) }
-        if let hit = beat.snapHit { scatter(hit, ridges: ridges, amount: amount) }
+        if let hit = beat.kickHit { strike(hit, inkless: beat.dropHit != nil, amount: amount) }
+        if let hit = beat.snapHit { scatter(hit, ridges: ridges, amount: amount, flock: beat.drop.strength > 0 && beat.drop.age < 1.9) }
         rebuildSprites()
     }
 
     // MARK: - 打擊
 
-    private mutating func strike(_ hit: BeatPulse, amount: Float) {
+    private mutating func strike(_ hit: BeatPulse, inkless: Bool, amount: Float) {
         let spot = Self.spots[bloomCount % Self.spots.count] + (SIMD2(hit.seed, Self.scramble(hit.seed)) - 0.5) * SIMD2(0.06, 0.05)
         gusts[gustCursor] = SIMD4(spot.x, spot.y, 0, min(1.5, hit.strength * (0.45 + 0.55 * amount)))
         gustCursor = (gustCursor + 1) % gusts.count
         boatVelocity += SIMD2(0.30, hit.seed > 0.5 ? 1.5 : -1.5) * hit.strength * amount
         living = true
-        // 弱的一下（多半是貝斯）只推動霧。
-        guard hit.strength >= 0.5 else { return }
+        // 弱的一下（多半是貝斯）只推動霧；爆點有自己的一筆。
+        guard hit.strength >= 0.5, !inkless else { return }
         // 拍子越密，墨滴越小。
         let room = min(1, 0.62 + 0.45 * max(0, sinceBloom - 0.25))
         let radius = (0.20 + 0.17 * hit.strength) * room * (0.78 + 0.22 * amount)
@@ -86,12 +86,13 @@ struct InkMarks {
         }
     }
 
-    private mutating func scatter(_ hit: BeatPulse, ridges: InkRidges, amount: Float) {
+    private mutating func scatter(_ hit: BeatPulse, ridges: InkRidges, amount: Float, flock: Bool) {
         living = true
         let r = Self.scramble(hit.seed)
         rings[ringCursor] = SIMD4(0.06 + 0.88 * hit.seed, 0.80 + 0.16 * r, 0, hit.strength * (0.6 + 0.4 * amount))
         ringCursor = (ringCursor + 1) % rings.count
-        guard hit.strength >= 0.55 else { return }
+        // 鶴群在飛的時候，小鳥先不出來。
+        guard hit.strength >= 0.55, !flock else { return }
         if sinceBirds > 0.85 {
             sinceBirds = 0
             // 從前山的稜線上驚起，往空曠的右上方飛。

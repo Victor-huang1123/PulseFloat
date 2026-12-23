@@ -17,6 +17,7 @@ final class InkTheme: GPUTheme {
         var ring0 = SIMD4<Float>.zero, ring1 = SIMD4<Float>.zero, ring2 = SIMD4<Float>.zero, ring3 = SIMD4<Float>.zero
         var ring4 = SIMD4<Float>.zero, ring5 = SIMD4<Float>.zero, ring6 = SIMD4<Float>.zero, ring7 = SIMD4<Float>.zero
         var bloom0 = InkMarks.Bloom(), bloom1 = InkMarks.Bloom(), bloom2 = InkMarks.Bloom(), bloom3 = InkMarks.Bloom(), bloom4 = InkMarks.Bloom()
+        var veil = SIMD4<Float>.zero, path = SIMD4<Float>.zero
     }
 
     private struct SheetKey: Equatable {
@@ -28,11 +29,17 @@ final class InkTheme: GPUTheme {
     private let context: GPUContext
     private let ridgeRing: GPURing
     private let spriteRing: GPURing
+    private let splashRing: GPURing
+    private let craneRing: GPURing
     private var settings = SceneSettings()
     private var pigments = InkPigments(.aurora)
     private var beat = BeatField()
     private var ridges = InkRidges()
     private var marks = InkMarks()
+    /// 張力（低通過）；爆點時停在當下的值，等山重新染好才歸零。
+    private var gate: Float = 0
+    private var splashes: [InkMarks.Sprite] = []
+    private var cranes: [InkDrop.Crane] = []
 
     private var noise: (any MTLTexture)?
     private var arrival: (any MTLTexture)?
@@ -45,9 +52,14 @@ final class InkTheme: GPUTheme {
         self.context = context
         ridgeRing = GPURing(device: context.device, label: "ink ridges")
         spriteRing = GPURing(device: context.device, label: "ink sprites")
+        splashRing = GPURing(device: context.device, label: "ink splashes")
+        craneRing = GPURing(device: context.device, label: "ink cranes")
+        splashes.reserveCapacity(InkDrop.mostSplashes)
+        cranes.reserveCapacity(InkDrop.mostCranes)
     }
 
-    var isAtRest: Bool { beat.isAtRest && beat.activity == 0 && ridges.isAtRest && marks.isAtRest }
+    var ownsDrop: Bool { true }
+    var isAtRest: Bool { beat.isAtRest && gate == 0 && beat.activity == 0 && ridges.isAtRest && marks.isAtRest }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings
@@ -56,6 +68,11 @@ final class InkTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
+        if beat.drop.strength > 0 {
+            if beat.drop.age > 2.1 { gate = 0 }
+        } else {
+            gate = approach(gate, beat.tension, dt: beat.dt, attack: 0.30, release: 0.45, snap: 0.004)
+        }
         ridges.update(beat: beat, values: frame.values, amount: settings.effects.amount)
         marks.update(beat: beat, ridges: ridges, amount: settings.effects.amount)
     }
@@ -67,7 +84,7 @@ final class InkTheme: GPUTheme {
         prepareMaterials(pass)
         prepareSheet(pass, uniforms)
         guard let noise, let arrival, let art, let paper, let frame, let heights = ridgeRing.upload(ridges.heights),
-              let scene = context.renderPipeline(InkShaders.source, fragment: "ink_scene"),
+              let scene = context.renderPipeline(InkShaders.source, fragment: gate > 0 || beat.drop.strength > 0 ? "ink_drop_scene" : "ink_scene"),
               let encoder = pass.encoder(label: "ink scene") else {
             pass.encoder(label: "ink clear")?.endEncoding()
             return
@@ -87,7 +104,27 @@ final class InkTheme: GPUTheme {
             encoder.setVertexBuffer(sprites, offset: 0, index: 1)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: marks.sprites.count)
         }
+        if beat.drop.strength > 0, !pass.isThumbnail { drawDrop(encoder, uniforms) }
         encoder.endEncoding()
+    }
+
+    /// 甩出的墨點與鶴群。
+    private func drawDrop(_ encoder: any MTLRenderCommandEncoder, _ uniforms: Uniforms) {
+        let drop = InkDrop(beat.drop), amount = settings.effects.amount
+        drop.splashes(into: &splashes, aspect: uniforms.sheet.z / uniforms.sheet.w, amount: amount)
+        drop.cranes(into: &cranes, amount: amount)
+        if let sprites = splashRing.upload(splashes),
+           let sprite = context.renderPipeline(InkShaders.source, vertex: "ink_sprite_vertex", fragment: "ink_sprite_fragment", blend: .premultiplied) {
+            encoder.setRenderPipelineState(sprite)
+            encoder.setVertexBuffer(sprites, offset: 0, index: 1)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: splashes.count)
+        }
+        if let flock = craneRing.upload(cranes),
+           let crane = context.renderPipeline(InkShaders.source, vertex: "ink_crane_vertex", fragment: "ink_crane_fragment", blend: .premultiplied) {
+            encoder.setRenderPipelineState(crane)
+            encoder.setVertexBuffer(flock, offset: 0, index: 1)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 26, instanceCount: cranes.count * 3)
+        }
     }
 
     private func makeUniforms(_ pass: GPUPass) -> Uniforms {
@@ -116,6 +153,8 @@ final class InkTheme: GPUTheme {
         (u.ring0, u.ring1, u.ring2, u.ring3) = (rings[0], rings[1], rings[2], rings[3])
         (u.ring4, u.ring5, u.ring6, u.ring7) = (rings[4], rings[5], rings[6], rings[7])
         (u.bloom0, u.bloom1, u.bloom2, u.bloom3, u.bloom4) = (blooms[0], blooms[1], blooms[2], blooms[3], blooms[4])
+        u.veil = SIMD4(gate, beat.drop.age, beat.drop.strength, beat.drop.seed)
+        u.path = InkDrop(beat.drop).path
         return u
     }
 

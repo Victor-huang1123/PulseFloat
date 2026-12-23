@@ -53,6 +53,30 @@ final class InkThemeTests: XCTestCase {
         XCTAssertGreaterThan(ridges.height(layer: 4, at: 0.2), calm[4] * 1.05)
     }
 
+    func testCranesRiseFromTheStrokeAndAreGoneWhenTheDropEnds() {
+        var cranes: [InkDrop.Crane] = [], splashes: [InkMarks.Sprite] = []
+        for step in 0..<12 {
+            for amount: Float in [0.5, 1, 1.6] {
+                func scene(_ age: Float) {
+                    let drop = InkDrop(BeatPulse(age: age, strength: 1, seed: Float(step) / 12))
+                    drop.cranes(into: &cranes, amount: amount)
+                    drop.splashes(into: &splashes, aspect: 2.6, amount: amount)
+                    XCTAssertLessThanOrEqual(cranes.count, InkDrop.mostCranes)
+                    XCTAssertLessThanOrEqual(splashes.count, InkDrop.mostSplashes)
+                    XCTAssertTrue(cranes.allSatisfy { ($0.place + $0.look).sum().isFinite })
+                }
+                scene(0)
+                XCTAssertTrue(cranes.isEmpty, "一筆寫完鶴才飛起來")
+                scene(1.3)
+                XCTAssertGreaterThanOrEqual(cranes.filter { $0.look.y > 0.5 }.count, 5)
+                // 最後一幀之前就全部淡掉，拿掉時不會跳。
+                scene(BeatField.dropLifetime - 0.02)
+                XCTAssertTrue(cranes.allSatisfy { $0.look.y < 0.01 })
+                XCTAssertTrue(splashes.allSatisfy { $0.look.z < 0.01 })
+            }
+        }
+    }
+
     func testPictureSettlesWithinThreeSecondsEvenRightAfterAHit() throws {
         let context = try XCTUnwrap(GPUContext.shared)
         let theme = InkTheme(context: context)
