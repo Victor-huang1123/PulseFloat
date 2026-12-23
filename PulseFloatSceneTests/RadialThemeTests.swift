@@ -47,6 +47,31 @@ final class RadialThemeTests: XCTestCase {
         return [Int(image.pixels[i + 2]), Int(image.pixels[i + 1]), Int(image.pixels[i]), Int(image.pixels[i + 3])]
     }
 
+    /// 張力累積的落後角度一定要還清、爆點的每個值都要正好回到平常，圓環才不會永遠歪著。
+    func testDropSceneReturnsEveryValueToNormal() {
+        for drops in [false, true] {
+            var beat = BeatField(), drop = RadialDrop()
+            func step(tension: Float, hit: Float = 0) {
+                var input = frame(low: 0.6, onset: hit)
+                (input.features.tension, input.features.drop) = (tension, hit)
+                beat.update(frame: input, dt: dt)
+                drop.update(beat, amount: 1.6)
+            }
+            for _ in 0..<1800 { step(tension: 0.7) }
+            XCTAssertLessThan(drop.spin, -0.5, "張力讓圓環轉得比較慢")
+            if drops { step(tension: 0, hit: 1) }
+            var last = drop.pop
+            for _ in 0..<175 {
+                step(tension: 0)
+                XCTAssertLessThan(abs(drop.pop - last), 0.2)
+                last = drop.pop
+            }
+            for _ in 0..<60 { step(tension: 0) }
+            XCTAssertFalse(drop.isActive)
+            XCTAssertEqual([drop.open, drop.spin, drop.twist, drop.glass, drop.pop], [0, 0, 0, 0, 1])
+        }
+    }
+
     func testKickSendsAWaveOutwardsAndEffectsScaleIt() throws {
         // 同樣的音量，一個有打鼓、一個沒有；兩者的差就是鼓的反應。回傳差異的總量與離中心的平均距離。
         func reaction(_ effects: EffectLevel, frames: Int) throws -> (total: Double, distance: Double) {

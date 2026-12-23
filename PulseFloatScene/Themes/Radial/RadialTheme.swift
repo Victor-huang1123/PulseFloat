@@ -23,10 +23,13 @@ final class RadialTheme: GPUTheme {
         var color0, color1, color2, color3, color4: SIMD4<Float>
         /// 波環：前緣半徑（pt）、亮度、尾巴長度（pt）、整圈波環（1）或只有細紋（0）
         var wave0, wave1, wave2, wave3: SIMD4<Float>
+        /// 張力、放射線甩開、玻璃感、是否正在演出
+        var drop: SIMD4<Float>
+        var halo0, halo1, halo2: SIMD4<Float>
     }
 
     /// 一幀用到的幾何（pt）。
-    private struct Geometry {
+    struct Geometry {
         var size: SIMD2<Float>
         var center: SIMD2<Float>
         var disc: Float
@@ -46,6 +49,7 @@ final class RadialTheme: GPUTheme {
     private var stage: (any MTLTexture)?
     private var beat = BeatField()
     private var pulse = RadialPulse()
+    private var drop = RadialDrop()
     private var values: [Float] = []
     private var peaks: [Float] = []
     private var settings = SceneSettings()
@@ -67,8 +71,10 @@ final class RadialTheme: GPUTheme {
     }
 
     var isAtRest: Bool {
-        beat.isAtRest && pulse.isSettled && embers.isEmpty && artwork.isSettled && artMix == artTarget
+        beat.isAtRest && pulse.isSettled && embers.isEmpty && artwork.isSettled && artMix == artTarget && !drop.isActive
     }
+
+    var ownsDrop: Bool { true }
 
     private var artTarget: Float { artwork.current == nil ? 0 : 1 }
 
@@ -84,9 +90,14 @@ final class RadialTheme: GPUTheme {
         values = frame.values
         peaks = frame.peaks
         pulse.update(frame: frame, beat: beat, amount: settings.effects.amount)
+        drop.update(beat, amount: settings.effects.amount)
         artwork.update(dt: dt, duration: 0.35)
         artMix = approach(artMix, artTarget, dt: beat.dt, attack: 0.2, release: 0.2)
         if let hit = beat.kickHit { throwEmbers(strength: hit.strength) }
+        if beat.dropHit != nil {
+            var burst = 0
+            while burst < 4 { throwEmbers(strength: 1); burst += 1 }
+        }
         if let hit = beat.snapHit { glintSeed = hit.seed }
         // 熱空氣讓餘燼慢慢往上飄。
         embers.update(dt: beat.dt, gravity: -16, drag: 2.1)
@@ -95,7 +106,7 @@ final class RadialTheme: GPUTheme {
     // MARK: - 幾何
 
     /// 每秒約 0.11 弧度。shader 裡隨時鐘擺動、繞行的部分也取六小時整數圈，時鐘回到 0 時不會跳。
-    private var rotation: Float { Float(beat.angle(0.11)) }
+    private var rotation: Float { drop.isActive ? Float(beat.angle(0.11)) + drop.spin : Float(beat.angle(0.11)) }
 
     private func geometry(_ size: SIMD2<Float>) -> Geometry {
         let short = min(size.x, size.y)
@@ -106,7 +117,11 @@ final class RadialTheme: GPUTheme {
         let reach = max(1, short * 0.462 - base)
         let spokes = min(80, max(6, Int(.pi * base / 2.95)))
         let width = max(0.7, min(3.4, .pi * base / Float(spokes) * 0.56))
-        return Geometry(size: size, center: size / 2, disc: disc, base: base, reach: reach, spokes: spokes, width: width)
+        guard drop.isActive else { return Geometry(size: size, center: size / 2, disc: disc, base: base, reach: reach, spokes: spokes, width: width) }
+        // 根數與粗細照平常的大小算：封面彈大時放射線才不會忽多忽少。
+        let popped = disc * drop.pop, gap = max(1, short * 0.024) * (1 - 0.45 * drop.squeeze) + short * 0.05 * drop.glass
+        return Geometry(size: size, center: size / 2, disc: popped, base: popped + gap, reach: max(1, short * 0.462 - base) * (1 - 0.7 * drop.squeeze),
+                        spokes: spokes, width: width * (1 + 0.25 * max(0, drop.open)))
     }
 
     /// 側邊 side（−1 左、+1 右）第 index 根放射線的角度。
@@ -117,7 +132,13 @@ final class RadialTheme: GPUTheme {
     /// 這根放射線的長度（pt）。橫向空間比較多：轉到左右兩側的可以長一點。
     private func spokeLength(_ value: Float, _ direction: SIMD2<Float>, _ g: Geometry) -> Float {
         let x = abs(direction.x), stretch = 1 + 0.4 * x * x * x * min(1, g.size.x / g.size.y - 1)
-        return max(g.width * 0.4, value * g.reach * stretch)
+        let normal = max(g.width * 0.4, value * g.reach * stretch)
+        guard drop.open != 0 else { return normal }
+        // 爆點：甩到貼著視窗內側的橢圓（以彎過去之後的末端方向算），仍依頻譜有長有短。
+        let bend = SIMD2(cos(drop.twist), -sin(drop.twist))
+        let end = SIMD2(direction.x * bend.x - direction.y * bend.y, direction.x * bend.y + direction.y * bend.x)
+        let rim = 1 / max(1e-4, simd_length(end / (g.size * 0.5 - SIMD2(g.size.x * 0.03, g.size.y * 0.035))))
+        return max(g.width * 0.4, normal + (max(0, rim - g.base) * (0.32 + 0.68 * value.squareRoot()) - normal) * drop.open)
     }
 
     /// 餘燼從最響的放射線末端脫落：往外、也被圓環的轉動帶向切線方向。重拍一把，輕拍只有一兩顆。
@@ -174,6 +195,7 @@ final class RadialTheme: GPUTheme {
         // 2 向量層：波環、放射線、餘燼，帶 bloom；低畫質的光暈由底層直接算，省下整條模糊鏈。
         canvas.begin(pass)
         if !pass.isThumbnail { drawWaves(g) }
+        if drop.squeeze > 0, !pass.isThumbnail { drop.drawInflow(on: canvas, g, rotation: rotation, palette: palette, count: settings.quality == .low ? 32 : 64) }
         drawSpokes(g, thumbnail: pass.isThumbnail)
         if !pass.isThumbnail { drawEmbers(g) }
         canvas.end(pass, to: stage, clear: false, bloom: settings.quality == .low ? 0 : 0.55 + 0.25 * settings.effects.amount, haze: 0.95, spread: 0.5)
@@ -204,7 +226,9 @@ final class RadialTheme: GPUTheme {
                        artwork.kind == .appIcon ? 1 : 0, artwork.previousKind == .appIcon ? 1 : 0),
             look: SIMD4(settings.quality == .low ? 0 : (settings.quality == .medium ? 1 : 2), Float(g.spokes), 0, 0),
             color0: palette.stops.0, color1: palette.stops.1, color2: palette.stops.2, color3: palette.stops.3, color4: palette.stops.4,
-            wave0: wave(0), wave1: wave(1), wave2: wave(2), wave3: wave(3))
+            wave0: wave(0), wave1: wave(1), wave2: wave(2), wave3: wave(3),
+            drop: SIMD4(drop.squeeze, max(0, drop.open), drop.glass, drop.isActive ? 1 : 0),
+            halo0: drop.ring(0, size: g.size, disc: g.disc), halo1: drop.ring(1, size: g.size, disc: g.disc), halo2: drop.ring(2, size: g.size, disc: g.disc))
     }
 
     /// 波環前緣的半徑：從放射線的中段出發，走到視窗兩端以外。
@@ -251,7 +275,7 @@ final class RadialTheme: GPUTheme {
     }
 
     /// 波環靠近視窗邊緣時提早淡出。
-    private static func edge(_ p: SIMD2<Float>, _ size: SIMD2<Float>) -> Float {
+    static func edge(_ p: SIMD2<Float>, _ size: SIMD2<Float>) -> Float {
         let x = min(p.x, size.x - p.x) / 46, y = min(p.y, size.y - p.y) / 15
         let ex = min(1, max(0, x)), ey = min(1, max(0, y))
         return ex * ex * (3 - 2 * ex) * ey * ey * (3 - 2 * ey)
@@ -274,6 +298,11 @@ final class RadialTheme: GPUTheme {
                 let a = angle(index, side: side, of: g.spokes), direction = SIMD2(cos(a), sin(a))
                 let length = spokeLength(value, direction, g)
                 let from = g.center + direction * (g.base + g.width * 0.5), to = from + direction * length
+                if drop.twist != 0 {
+                    drop.drawSwirl(on: canvas, g, angle: a, length: length, root: root, tip: tip, value: value, ghosts: settings.quality == .low ? 0 : 2)
+                    side += 2
+                    continue
+                }
                 canvas.line(from: from, to: to, width: g.width, color: SIMD4(root, 0.95), endColor: SIMD4(tip, 1), glow: 0.3 + 0.6 * value)
                 if !thumbnail {
                     let dot = g.center + direction * (g.base + g.width * 1.9 + max(length, spokeLength(peak, direction, g)))
@@ -301,7 +330,7 @@ final class RadialTheme: GPUTheme {
         }
     }
 
-    static let source = GPUShader(VividPalette.msl + """
+    static let source = GPUShader(VividPalette.msl + RadialDrop.shader + """
     struct RadialUniforms {
         float4 view;   // 寬、高 pt、每 pt 像素數、音訊時鐘
         float4 disc;   // 中心、半徑 pt、旋轉角
@@ -311,6 +340,8 @@ final class RadialTheme: GPUTheme {
         float4 look;   // 畫質 0…2、半圈的放射線數
         float4 color[5];
         float4 wave[4]; // 前緣半徑、亮度、尾巴長度、整圈波環
+        float4 drop;    // 張力、放射線甩開、玻璃感、是否正在演出
+        float4 halo[3]; // 光環：半徑、扁平程度、傾斜角、亮度
     };
 
     // 半圈位置：0 是低音（跟著圓環轉），1 是高音，左右對稱。
@@ -392,6 +423,7 @@ final class RadialTheme: GPUTheme {
                 float comb = 0.5 + 0.5 * cos(TAU * (t * u.look.y - 0.5));
                 shaft *= mix(1.0, 0.2 + 1.9 * comb * comb, exp(-beyond / (u.view.x * 0.16)));
             }
+            if (u.drop.w > 0) shaft *= (1 - 0.75 * u.drop.x) * (1 + 0.9 * u.drop.y);
             ray *= shaft * exp(-beyond / (u.view.x * 0.17)) * (0.5 + 0.5 * u.ring.w) * away;
             ray = 0.62 * (1 - exp(-ray * 1.15));
             out = float4(broad, 1) * ray + out * (1 - ray);
@@ -453,11 +485,31 @@ final class RadialTheme: GPUTheme {
         out = saturate(out) * edge_mask(p, u.view.xy, 9);
         float2 q = p - u.disc.xy;
         float r = length(q), R = u.disc.z, px = u.view.z;
+        float bezel = 0.13 * R * u.drop.z, border = u.drop.w > 0 ? edge_mask(p, u.view.xy, 16) : 1.0, clock = u.disc.w * 0.22;
+        if (u.drop.w > 0) {
+            // 蓄力：圓環邊上一圈越來越亮的光。
+            float charge = u.drop.x * u.drop.x * (exp(-abs(r - u.ring.x) / 5.0) * 0.45 + exp(-pow(r - u.ring.x + 1, 2.0) / 1.2));
+            out = float4(vivid_hot(vivid(u.color, radial_position(q, u)), 0.4 * u.drop.x), 1) * saturate(charge) + out * (1 - saturate(charge));
+            for (int k = 0; k < 3; k++) {
+                float4 back = radial_ring(q, u.halo[k], 0, clock + 0.33 * k, u.color) * border;
+                out = back + out * (1 - back.a);
+            }
+            if (bezel > 0.3 && r < R + bezel + 1.5) out = radial_bezel(out, q, u.disc, bezel, u.drop.z, u.view, vivid(u.color, radial_position(q, u)), stage);
+        }
         if (r < R + 8) {
             // 圓盤浮在圓環上方的影子。
             float shadow = 0.42 * exp(-max(0.0, r - R) / 1.8) * (1 - u.flow.z);
             out = float4(0, 0, 0, shadow) + out * (1 - shadow);
-            float2 n = q / R;
+            float2 n = q / R, flatN = n;
+            float3 fringe = 0;
+            if (u.drop.z > 0) {
+                // 玻璃圓頂：中央放大，靠近邊緣急遽壓縮，邊上看得到被折進來的畫面。
+                float rr = min(1.0, r / R), dome = rr * rr * rr * rr;
+                n *= mix(1.0, 0.80 + 0.42 * dome, u.drop.z);
+                float2 off = flatN * dome * 0.055 * u.drop.z;
+                float4 near_ = radial_picture(art, n - off, u.art.z), far_ = radial_picture(art, n + off, u.art.z), own_ = radial_picture(art, n, u.art.z);
+                fringe = float3(near_.r - own_.r, 0, far_.b - own_.b) * u.art.x;
+            }
             float3 face = radial_vinyl(n, u);
             // App 圖示放在黑膠的深色玻璃上，先把標籤壓暗。
             float icon = u.art.x * u.art.z + u.art.y * u.art.w;
@@ -466,6 +518,7 @@ final class RadialTheme: GPUTheme {
             face = old.rgb + face * (1 - old.a);
             float4 now = radial_picture(art, n, u.art.z) * u.art.x;
             face = now.rgb + face * (1 - now.a);
+            if (u.drop.z > 0) { face = saturate(face + fringe); n = flatN; }
             // 邊緣略暗、左上略亮：像一片有厚度的圓鏡。
             face *= 1 - 0.26 * smoothstep(0.8, 1.0, r / R);
             face += 0.05 * saturate(dot(n, float2(-0.55, -0.83))) * smoothstep(0.2, 1.0, r / R);
@@ -490,6 +543,17 @@ final class RadialTheme: GPUTheme {
             float3 rim = mix(own, float3(1), saturate(comet * 0.85 + near * 0.3));
             float ra = line * saturate(0.55 + 0.45 * comet);
             out = float4(rim, 1) * ra + out * (1 - ra);
+            if (u.drop.z > 0 && r < R) {
+                // 圓頂左上的反光：一道柔的新月、一個小亮點。
+                float moon = smoothstep(0.93, 0.80, r / R) * smoothstep(0.80, 0.98, length(n - float2(0.10, 0.16))) * saturate(dot(n, float2(-0.6, -0.8)));
+                float spot = exp(-dot(n - float2(-0.42, -0.60), n - float2(-0.42, -0.60)) * 90);
+                float gleam = saturate(0.55 * moon + 0.5 * spot) * u.drop.z;
+                out = float4(gleam) + out * (1 - gleam);
+            }
+        }
+        if (u.drop.w > 0) for (int k = 0; k < 3; k++) {
+            float4 front = radial_ring(q, u.halo[k], 1, clock + 0.33 * k, u.color) * border;
+            out = front + out * (1 - front.a);
         }
         return dither(out, in.position.xy);
     }
