@@ -104,7 +104,7 @@ final class SnowTheme: GPUTheme {
             cabin: SIMD4(layout.cabin.x, layout.cabin.y, 1.12, lights.windowPower(motion: motion, beat: beat, ring: radius, layout: layout)),
             air: SIMD4(motion.air, motion.density, motion.fall, motion.drift),
             mood: SIMD4(Float(quality), amount, motion.tension, motion.air),
-            drop: SIMD4(drop.age, drop.strength * (0.65 + 0.35 * min(1.3, amount)), aurora, motion.smoke),
+            drop: SIMD4(drop.age, drop.strength * (0.65 + 0.35 * min(1.3, amount)), aurora, Float(motion.smoke)),
             meteor: SIMD4(motion.meteorProgress, motion.meteor.seed, motion.meteor.strength * min(1.2, 0.5 + 0.5 * amount), 0),
             sky: SIMD4(colors.sky, 1), gold: SIMD4(colors.gold, 1),
             tone0: SIMD4(colors.tones[0], colors.neutral ? 0 : 1), tone1: SIMD4(colors.tones[1], 1), tone2: SIMD4(colors.tones[2], 1))
