@@ -22,13 +22,13 @@ final class CoverThemeTests: XCTestCase {
     }
 
     /// 穩定的音樂；onset 為 true 的那一幀是一個大鼓。
-    private func music(_ index: Int, onset: Bool = false, level: Float = 0.5) -> SpectrumFrame {
+    private func music(_ index: Int, onset: Bool = false, strength: Float = 1, level: Float = 0.5) -> SpectrumFrame {
         var features = AudioFeatures()
         features.activity = 1
         features.time = Double(index) * dt
         features.bass = 0.6
         features.mid = 0.4
-        features.kick = onset ? 1 : 0
+        features.kick = onset ? strength : 0
         features.onsetEnvelope = onset ? 1 : 0
         let values = [Float](repeating: level, count: 64)
         return SpectrumFrame(values: values, peaks: values, bass: 0.6, features: features)
@@ -73,6 +73,26 @@ final class CoverThemeTests: XCTestCase {
         XCTAssertGreaterThan(inner[innerPeak], 4, "鼓點要看得見")
         XCTAssertGreaterThan(outer[outerPeak], 1, "波前要走到兩側的絲流")
         XCTAssertGreaterThan(outerPeak, innerPeak + 6, "波前是由內往外走，不是整個畫面一起閃")
+    }
+
+    /// 輕的起音只有淡淡一圈，而且兩種都在打下的那一幀就開始動。
+    func testWeakKicksOnlySendAFaintRippleAndBothStartOnTheHitFrame() throws {
+        func strike(_ strength: Float) throws -> (first: Double, peak: Double) {
+            let struck = try makeRenderer(DemoArtwork.artwork(0)), steady = try makeRenderer(DemoArtwork.artwork(0))
+            var first = 0.0, peak = 0.0
+            for i in 0..<45 {
+                let a = try draw(struck, music(i, onset: i == 20, strength: strength)), b = try draw(steady, music(i))
+                let change = difference(a, b, in: 0..<0.6)
+                if i == 20 { first = change }
+                peak = max(peak, change)
+            }
+            return (first, peak)
+        }
+        let weak = try strike(0.3), strong = try strike(1)
+        XCTAssertGreaterThan(weak.first, 0)
+        XCTAssertGreaterThan(strong.first, 0)
+        XCTAssertGreaterThan(weak.peak, 0.3, "輕的也要看得見")
+        XCTAssertGreaterThan(strong.peak, weak.peak * 2.5)
     }
 
     func testTrackChangeFinishesInSilenceAndLandsExactlyOnTheNewCover() throws {

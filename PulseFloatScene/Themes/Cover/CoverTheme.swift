@@ -44,7 +44,7 @@ final class CoverTheme: GPUTheme {
         historyRing = GPURing(device: context.device, label: "cover history")
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 1, height: 1, mipmapped: false)
         descriptor.usage = .shaderRead
-        descriptor.storageMode = .shared
+        descriptor.storageMode = context.uploadStorageMode
         blank = context.device.makeTexture(descriptor: descriptor)
         var clear: UInt32 = 0
         blank?.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &clear, bytesPerRow: 4)
@@ -220,7 +220,7 @@ final class CoverTheme: GPUTheme {
             let room = max(1, 0.41 * min(height, width))
             let spacing: Float, limit: Int, density: Float
             switch quality {
-            case .low: (spacing, limit, density) = (1.5, 110, 0.55)
+            case .low: (spacing, limit, density) = (2, 90, 0.5)
             case .medium: (spacing, limit, density) = (1.5, 150, 0.8)
             case .high: (spacing, limit, density) = (1, 200, 1)
             }

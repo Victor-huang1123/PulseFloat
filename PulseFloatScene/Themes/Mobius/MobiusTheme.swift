@@ -252,7 +252,7 @@ final class MobiusTheme: GPUTheme {
         scene.drawFins(encoder, scene.pipelines.finGlow)
         encoder.endEncoding()
         guard let light = bloom.blur(glowSource, commandBuffer: pass.commandBuffer, levels: pass.isThumbnail ? 3 : 5, spread: 0.55) else { return }
-        bloom.composite(light, over: pass.target, commandBuffer: pass.commandBuffer, intensity: 0.55, haze: look.isLight ? 0.3 : 0.4)
+        bloom.composite(light, over: pass.target, commandBuffer: pass.commandBuffer, intensity: 0.55, haze: 0.75)
     }
 
     /// 標本標籤：實心小色塊配反白字，不依賴桌布深淺（顏色來自風格的標籤色）。

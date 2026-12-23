@@ -52,12 +52,14 @@ enum HUDShaders {
     }
 
     // 近白色的配色端（冰川、單色）換成同一組配色的中間色：光暈與填色才有顏色，淺色桌布上也不會糊成一片白。
-    inline float3 rich(float3 c, constant Plot &u) { return mix(c, mix(u.color[1].rgb, u.color[2].rgb, 0.22), 0.72 * smoothstep(0.70, 0.95, min(c.r, min(c.g, c.b)))); }
+    inline float3 rich(float3 c, constant Plot &u) { return mix(c, mix(u.color[1].rgb, u.color[2].rgb, 0.30), 0.85 * smoothstep(0.45, 0.80, min(c.r, min(c.g, c.b)))); }
 
     // 填色底層的有色玻璃：中間明度、加深飽和度，疊在米白或灰色桌布上仍看得出配色。
     inline float3 stained(float3 c) {
-        float3 m = middle(c, 0.40);
-        return saturate(mix(float3(luma(m)), m, 1.5));
+        // 沒有色相可用的配色（單色、石墨）改用更深的煙燻色撐出對比。
+        float chroma = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+        float3 m = middle(c, mix(0.24, 0.40, smoothstep(0.05, 0.22, chroma)));
+        return saturate(mix(float3(luma(m)), m, mix(1.1, 1.9, smoothstep(0.05, 0.22, chroma))));
     }
 
     struct Layers { float3 rgb; float a; float3 light; float cover; };
@@ -96,9 +98,9 @@ enum HUDShaders {
                 // 填色：燻黑玻璃打底，貼著曲線最亮，往下淡出；細掃描線照著像素對齊
                 float g = exp(-drop / max(amp * 0.30, 1.0)), floorGlow = exp(-(baseY - p.y) / 7.0);
                 float line = u.tone.w > 0 ? step(fmod(floor(pixel.x), u.tone.w), 0.5) : 0.4;
-                float alpha = (0.22 + 0.32 * g) * ends * saturate(drop * 0.6);
-                under(out, mix(stained(deepTint), deepTint, g), alpha);
-                under(out, mix(deepTint, float3(1), 0.25 * g), line * (0.05 + 0.34 * g + 0.10 * floorGlow) * ends * saturate(drop * 0.5));
+                float alpha = (0.36 + 0.30 * g) * ends * saturate(drop * 0.6);
+                under(out, mix(stained(deepTint), deepTint, 0.55 * g), alpha);
+                under(out, mix(deepTint, float3(1), 0.25 * g), line * (0.07 + 0.32 * g + 0.10 * floorGlow) * ends * saturate(drop * 0.5));
                 out.light += deepTint * g * line * 0.10 * body;
                 seen = mix(1.0, 0.06, ends);
             }

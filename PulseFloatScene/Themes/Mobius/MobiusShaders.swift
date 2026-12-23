@@ -223,6 +223,10 @@ enum MobiusShaders {
         color += (0.35 * plain + 0.10) * rim * mix(0.35, 1.0, ao);
         // 脈衝照亮前方的鰭片，以及從旁邊交叉過去的另一段緞帶；發光的那幾片自己不重複計算。
         color += pulseLight(in.p, n, s, 34) * (diffuseColor * 0.9 + f0 * 0.5 + 0.03) * mix(0.35, 1.0, ao) * (1 - hot.x) * 1.5;
+        // 淺色材質的板面往導軌方向壓暗，正對光的寬面也不會白成一片：淺色桌布上靠明暗分出每一片，不靠描邊。
+        float pale = smoothstep(0.35, 0.75, luma(plain)), along = saturate(abs(in.local.x) / max(in.dims.x, 1e-3));
+        float3 core = mix(float3(0.50, 0.51, 0.58), float3(0.95, 0.94, 0.93), along * along);
+        color *= mix(float3(1), core, pale * inner);
         // 遠處稍暗：在透明背景上也看得出前後。
         color *= mix(0.66, 1.05, smoothstep(-0.85, 0.75, in.view.z));
         // 脈衝經過時材質本身變成脈衝色並自己發光；尖端只在大聲時接住一點光。

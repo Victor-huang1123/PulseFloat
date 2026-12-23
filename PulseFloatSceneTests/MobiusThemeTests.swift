@@ -1,6 +1,7 @@
 import PulseFloatCore
-import PulseFloatScene
+@testable import PulseFloatScene
 import XCTest
+import simd
 
 /// 可以精確安排的節拍：頻譜固定不動，只有起音由測試決定（儀表的測試也用它）。
 struct ScriptedBeat {
@@ -137,5 +138,34 @@ final class MobiusThemeTests: XCTestCase {
         XCTAssertTrue(renderer.isAtRest, "靜音 3 秒內要收斂")
         fresh.advance(frame: silence, dt: ScriptedBeat.dt)
         XCTAssertTrue(try image(renderer, silence).pixels == image(fresh, silence).pixels)
+    }
+
+    /// 最大聲、強烈特效、連續大鼓：波前兩側傾角不同，扣掉板厚之後相鄰鰭片之間仍要看得到縫（貼在一起看起來就像互相穿過）。
+    func testNeighbouringFinsKeepAGapWhileAKickRacesPast() {
+        let frames = MobiusGeometry.frames()
+        var motion = MobiusMotion(frames: frames), field = BeatField()
+        var beat = ScriptedBeat(values: [Float](repeating: 1, count: 64))
+        func lean(_ v: SIMD3<Float>, _ axis: SIMD3<Float>, _ a: Float) -> SIMD3<Float> {
+            v * cos(a) + simd_cross(axis, v) * sin(a) + axis * simd_dot(axis, v) * (1 - cos(a))
+        }
+        var closest = Float.infinity
+        for step in 0..<120 {
+            let frame = beat.next(step % 20 == 0 ? .kick : .none)
+            field.update(frame: frame, dt: ScriptedBeat.dt)
+            motion.update(beat: field, frame: frame, amount: 1.6)
+            for i in 0..<frames.count {
+                let j = (i + 1) % frames.count, f = frames[i], g = frames[j], a = motion.fins[i].a, b = motion.fins[j].a
+                let normal = simd_cross(lean(f.width.xyz, f.binormal.xyz, a.z), lean(f.normal.xyz, f.binormal.xyz, a.z))
+                let base = g.position.xyz + g.lift.xyz * b.y - f.position.xyz - f.lift.xyz * a.y
+                let long = lean(g.width.xyz, g.binormal.xyz, b.z), short = lean(g.normal.xyz, g.binormal.xyz, b.z)
+                for x in [-b.x, b.x] {
+                    for y in [Float(-0.021), 0.021] {
+                        let corner = long * x + short * y, spread = max(0.34, 1 - simd_dot(g.curvature.xyz, corner))
+                        closest = min(closest, simd_dot(base + corner, normal) - 0.0104 * (0.15 + 0.85 * spread))
+                    }
+                }
+            }
+        }
+        XCTAssertGreaterThan(closest, 0.003)
     }
 }

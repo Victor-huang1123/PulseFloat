@@ -179,13 +179,15 @@ enum CoverShaders {
         for (int i = 0; i < 6; i++) {
             float4 pulse = audio.kicks[i];
             if (pulse.y <= 0) continue;
-            float tau = pulse.x - back - r / 4.3;
-            float weight = pulse.y / (1 + 0.55 * r);
+            // 提早一幀：打下的那一幀中心就已經動了。
+            float tau = pulse.x + 0.017 - back - r / 4.3;
+            // 輕的只是一圈細細的漣漪，重的才是整面震開。
+            float weight = pulse.y * pulse.y * (1.9 - 0.9 * pulse.y) / (1 + 0.55 * r), thin = 1 - pulse.y;
             if (tau < 0) {
                 push -= weight * 0.16 * exp(tau * 26);
             } else {
                 push += weight * (exp(-tau * 9.0) * sin(tau * 24.0) * 1.15 - 0.16 * exp(-tau * 60));
-                flash += weight * exp(-tau * 15.0) * (1 - exp(-tau * 90)) * 1.25;
+                flash += weight * exp(-tau * (15.0 + 22.0 * thin)) * (1 - exp(-tau * 90)) * 1.25;
             }
         }
         return float2(push, flash) * u.frame.w;
@@ -295,9 +297,10 @@ enum CoverShaders {
     inline float3 coverThread(float side, float up, float f, float w, float s, float change, constant CoverUniforms &u, const device float2 *h, thread float2 &e) {
         e = coverHistory(h, u, f, s * u.history.w);
         // 起點貼著主體的邊：封面是直線，唱片是傾斜的橢圓。
-        float2 square = float2(0.93, up * f * 0.90);
+        float2 square = float2(0.93, up * f * 0.90), badge = float2(0.70, up * f * 0.72);
         float2 rim = float2(RECORD_RADIUS * 0.98 * sqrt(max(0.0, 1 - f * f * 0.90)), up * f * 0.80 + 0.05);
-        float2 root = mix(u.kind.x > 1.5 ? rim : square, u.kind.y > 1.5 ? rim : square, change);
+        // App 圖示四周有留白：由圖示背後長出來，邊上才沒有缺口。
+        float2 root = mix(u.kind.x > 1.5 ? rim : (u.kind.x > 0.5 ? badge : square), u.kind.y > 1.5 ? rim : (u.kind.y > 0.5 ? badge : square), change);
         float x = root.x + (u.frame.y + 0.03 - root.x) * (0.22 * s + 0.78 * pow(s, 1.55));
         float leave = smoothstep(0.0, 0.42, s);
         float spread = 0.012 + 0.12 * f + 1.45 * e.y;
@@ -310,6 +313,12 @@ enum CoverShaders {
         // 靜止時留一點固定的弧度，不是直線。
         y += 0.05 * leave * sin(x * 2.6 + f * 5.0 + side * 2.0);
         return float3(side * x, y, z);
+    }
+
+    // 圖的邊緣色；圖示往內取樣並除回透明度。
+    inline float3 coverRim(texture2d<float> art, float2 g, float kind, float mip) {
+        float4 c = art.sample(mipClamp, g * (kind > 0.5 ? 0.74 : 1.0) * 0.5 + 0.5, level(mip));
+        return c.rgb / max(c.a, 0.05);
     }
 
     inline CoverParticle coverFlow(uint id, constant CoverUniforms &u, constant GPUAudio &audio, const device float2 *h,
@@ -335,10 +344,10 @@ enum CoverShaders {
         p.xy += push; q.xy += push;
         p.z += shock.x * 0.5; q.z += shock.x * 0.5;
 
-        float hush = 1;
+        float hush = 1, bump = 0;
         if (u.change.w < 0.5) {
             // 換圖時絲流跟著漩渦捲進去、變淡，再重新吹出來。
-            float bump = smoothstep(0.08, 0.40, u.change.x) * (1 - smoothstep(0.95, 1.45, u.change.x));
+            bump = smoothstep(0.08, 0.40, u.change.x) * (1 - smoothstep(0.95, 1.45, u.change.x));
             float swirl = bump * 0.75 / (0.4 + r);
             p.xy = rotate2(p.xy, swirl); q.xy = rotate2(q.xy, swirl);
             hush = 1 - 0.80 * bump;
@@ -349,7 +358,8 @@ enum CoverShaders {
         // 有聲音時由能量決定亮度與長度；沒有聲音時只剩貼著封面的幾縷。
         float energy = pow(e.x, 0.8);
         float wisp = exp(-s * 6.5) * step(0.40, rnd.y) * 0.60;
-        float fade = smoothstep(0.0, 0.05, s) * pow(1 - s, 0.75);
+        // 封面離開時根部也要散開，否則會露出一道筆直的切口。
+        float fade = smoothstep(0.0, 0.05 + 0.60 * bump, s) * pow(1 - s, 0.75);
         float body = max(energy * 1.75, wisp);
         float sheen = 0.62 + 0.38 * sin(f * 23.0 + p.x * 2.2 * side - u.clock.x * 1.3);
         float alpha = saturate(body) * fade * hush * mix(0.55, 1.0, sheen) * (0.74 + 0.26 * rnd.w);
@@ -359,9 +369,9 @@ enum CoverShaders {
         float2 g = float2(side * (0.96 - 0.25 * rnd.w), up * f * 0.92);
         float3 tint = mix(coverTint(u, 0, u.kind.x > 1.5 ? 0.22 + 0.78 * f : f), coverTint(u, 1, u.kind.y > 1.5 ? 0.22 + 0.78 * f : f), change);
         float3 rim = tint;
-        if (u.kind.x < 0.5 || u.kind.y < 0.5) {
-            float3 ra = u.kind.x < 0.5 ? artA.sample(mipClamp, g * 0.5 + 0.5, level(u.kind.z + 2)).rgb : coverTint(u, 0, f);
-            float3 rb = u.kind.y < 0.5 ? artB.sample(mipClamp, g * 0.5 + 0.5, level(u.kind.w + 2)).rgb : coverTint(u, 1, f);
+        if (u.kind.x < 1.5 || u.kind.y < 1.5) {
+            float3 ra = u.kind.x < 1.5 ? coverRim(artA, g, u.kind.x, u.kind.z + 2) : coverTint(u, 0, f);
+            float3 rb = u.kind.y < 1.5 ? coverRim(artB, g, u.kind.y, u.kind.w + 2) : coverTint(u, 1, f);
             rim = mix(ra, rb, change);
         }
         float3 rgb = mix(rim, tint, 0.45 + 0.45 * smoothstep(0.0, 0.5, s));
@@ -378,7 +388,8 @@ enum CoverShaders {
         out.shape = float4(u.frame.z * a.z * (0.60 + 0.55 * rnd.x * rnd.x + 0.50 * e.x) * (1 + blur), saturate(0.25 + blur),
                            (0.30 + 0.45 * energy + 0.5 * flash) * hush + 2.5 * twinkle, twinkle);
         // 每條絲線下面墊一層寬而薄的紗，整片看起來是綢緞而不是一根根的線。
-        out.under = float4(3.4, 0.86, 0.40 * saturate(energy * 1.6 + 0.2), 1.0);
+        // 紗比線深而且飽和：淺色桌布靠它托住顏色，深色桌布上則讓亮線更分明。
+        out.under = float4(3.4, 0.72, 0.66 * saturate(energy * 1.6 + 0.2), 1.0);
         out.seat.xy = px;
         return out;
     }
@@ -403,7 +414,7 @@ enum CoverShaders {
         CoverParticle p = particles[iid];
         if (target.w > 0.5) {
             p.shape = float4(p.shape.x * p.under.x, p.under.w, 0, 0);
-            p.color = float4(p.color.rgb * p.under.y, p.color.a * p.under.z);
+            p.color = float4(saturate(mix(float3(luma(p.color.rgb)), p.color.rgb, 1 + 0.45 * smoothstep(0.5, 1.0, p.under.w))) * p.under.y, p.color.a * p.under.z);
             p.place.xy = p.seat.xy;
         }
         CoverSprite out;
@@ -457,9 +468,11 @@ enum CoverShaders {
     }
     fragment float4 cover_bloom(FullscreenOut in [[stage_in]], texture2d<float> glow [[texture(0)]], constant CoverUniforms &u [[buffer(1)]],
                                 constant GPUAudio &audio [[buffer(2)]]) {
-        float3 c = glow.sample(linearZero, in.uv).rgb * (0.42 + 0.16 * u.frame.w);
+        float4 source = glow.sample(linearZero, in.uv);
+        float3 c = source.rgb * (0.42 + 0.16 * u.frame.w);
         c = 1 - exp(-c);
-        float a = max(c.r, max(c.g, c.b)) * 0.26;
+        // 封面本身不透明，光直接加上去；絲流與四周的光暈要帶足 alpha，淺色桌布上才是有色的光。
+        float a = max(c.r, max(c.g, c.b)) * mix(0.90, 0.26, smoothstep(0.55, 0.95, source.a));
         return dither(float4(c, a) * coverWindow(in.position.xy, audio), in.position.xy);
     }
     """)

@@ -92,8 +92,8 @@ struct LiquidPool {
         var frequency: Float
         var speed: Float
         var life: Float
-        /// 大鼓的波前：抵達其他液滴時會推動它們。
-        var pushes = false
+        /// 大鼓的波前抵達其他液滴時推動它們的力道；0 只是看得見的漣漪。
+        var push: Float = 0
     }
 
     static let main = 0
@@ -125,6 +125,8 @@ struct LiquidPool {
     private(set) var isSettled = true
     /// 大鼓的推力包絡。
     private var thump: Float = 0
+    /// 液面還有多不平靜 0...1：密集的鼓點疊在還在晃的金屬上時收斂，拍與拍之間才靜得下來。
+    private var unrest: Float = 0
     private var strikes = 0
     private var throwsRight = false
 
@@ -152,14 +154,15 @@ struct LiquidPool {
             flick(hit.strength * amount * (0.35 + 0.65 * beat.treble))
         }
         if let hit = beat.kickHit { kick(hit, amount: amount) }
-        thump = approach(thump, 0, dt: dt, attack: 0.1, release: quiet ? 0.08 : 0.17, snap: 3e-3)
+        thump = approach(thump, 0, dt: dt, attack: 0.1, release: quiet ? 0.08 : 0.14, snap: 3e-3)
+        unrest = approach(unrest, 0, dt: dt, attack: 0.1, release: quiet ? 0.10 : 0.30, snap: 3e-3)
         let wanted = BeatField.unit(0.16 * beat.bass + 0.14 * beat.energy + 0.95 * thump) * beat.activity
         pull = approach(pull, wanted, dt: dt, attack: 0.055, release: quiet ? 0.10 : 0.12, snap: 3e-3)
         passShocks(dt: dt)
         advanceDroplets(dt: dt)
         advanceRipples(dt: dt)
 
-        var still = quiet && motion == 0 && pull == 0 && tilt == 0 && thump == 0 && droplets.isEmpty && ripples.isEmpty
+        var still = quiet && motion == 0 && pull == 0 && tilt == 0 && thump == 0 && unrest == 0 && droplets.isEmpty && ripples.isEmpty
         var index = 0
         while index < bodies.count {
             still = move(index, beat: beat, values: values, amount: amount, dt: dt, quiet: quiet) && still
@@ -171,8 +174,11 @@ struct LiquidPool {
     // MARK: - 鼓點
 
     private mutating func kick(_ strike: BeatPulse, amount: Float) {
-        let weight = strike.strength, force = weight * amount
-        thump = min(1, max(thump, weight) * (0.75 + 0.25 * amount))
+        // 強烈模式多出來的力道只算一半：再大主體就不是隆起，而是揉成一團。
+        let weight = strike.strength, room = 1 - unrest * (0.65 - 0.35 * weight)
+        let force = weight * room * (amount > 1 ? 0.5 + 0.5 * amount : amount)
+        unrest = max(unrest, weight)
+        thump = min(1, max(thump, weight * room) * (0.75 + 0.25 * amount))
         // 大鼓從上方壓下來：主體先壓扁變寬，再由彈簧拉長回彈。
         bodies[Self.main].wobbleVelocity.x += 3.6 * force
         bodies[Self.main].radiusVelocity += 0.95 * force
@@ -180,8 +186,15 @@ struct LiquidPool {
         // 震央在上緣、左右隨機：波紋由上往下掃過整個表面。放在正中央會變成一顆眼睛。
         let core = bodies[Self.main]
         let epicenter = core.position + SIMD2((fraction(strike.seed * 5.3) - 0.5) * 0.9, 0.86) * core.radius
-        addRipple(Ripple(center: epicenter, strength: 0.0150 * min(1, force), frequency: 46, speed: Self.rippleSpeed, life: 1.1, pushes: true))
-        if weight > 0.45 { throwDroplets(strike, amount: amount) }
+        // 前一圈大波紋提早散去：兩圈交錯的倒影只會變成雜訊。
+        var index = 0
+        while index < ripples.count {
+            if ripples[index].push > 0 { ripples[index].strength *= 1 - 0.6 * weight }
+            index += 1
+        }
+        addRipple(Ripple(center: epicenter, strength: 0.0125 * min(1, force), frequency: 38, speed: Self.rippleSpeed, life: 1.0, push: force))
+        // 水珠只留給真正的大鼓；半力的只有隆起。
+        if weight > 0.6 { throwDroplets(strike, amount: amount) }
     }
 
     /// 高頻起音彈動右側的小滴，左右交替。
@@ -201,14 +214,14 @@ struct LiquidPool {
         while r < ripples.count {
             let ripple = ripples[r]
             r += 1
-            guard ripple.pushes else { continue }
+            guard ripple.push > 0 else { continue }
             var index = 1
             while index < bodies.count {
                 let offset = bodies[index].position - ripple.center
                 let distance = max(0.05, simd_length(offset))
                 let arrival = distance / Self.shockSpeed
                 if arrival <= ripple.age + dt, arrival > ripple.age {
-                    let force = ripple.strength / 0.0150 * exp(-0.28 * distance)
+                    let force = ripple.push * exp(-0.28 * distance)
                     let direction = offset / distance
                     bodies[index].reachGoal = min(1, max(bodies[index].reachGoal, force))
                     bodies[index].velocity += direction * 0.12 * force
@@ -222,10 +235,12 @@ struct LiquidPool {
     }
 
     private mutating func throwDroplets(_ strike: BeatPulse, amount: Float) {
-        let count = amount < 0.8 ? 1 : (amount > 1.3 ? 3 : 2)
+        let count = amount < 0.8 || strike.strength < 0.85 ? 1 : (amount > 1.3 ? 3 : 2)
+        // 空中已經有水珠時少拋一點，密集的段落才不會變成一片霧。
+        let limit = strike.strength < 0.85 ? 2 : Self.maxDroplets - 2
         throwsRight.toggle()
         var n = 0
-        while n < count, droplets.count < Self.maxDroplets {
+        while n < count, droplets.count < limit {
             // 種子乘上不同的無理數，讓每一顆的角度、目標、高度互不相關，但每次重播都一樣。
             let a = fraction(strike.seed * 7.31 + Float(n) * 0.618), b = fraction(strike.seed * 13.7 + Float(n) * 0.377)
             // 一次只往一側拋，下一個大鼓換邊；第二顆以後較小、晚一點離開，也不落回主體頂上。頂上同時有兩個突起會像耳朵。

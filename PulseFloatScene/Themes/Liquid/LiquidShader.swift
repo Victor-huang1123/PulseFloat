@@ -138,7 +138,7 @@ enum LiquidShader {
         LiquidOut out;
 
         // 1. 漣漪只和 xy 有關，視線平行 z 軸，所以整條視線共用同一個高度與斜率。
-        float height = 0;
+        float height = 0, bend = 0;
         float2 slope = 0;
         int rippleCount = int(u.surface.z);
         for (int i = 0; i < rippleCount; i++) {
@@ -150,6 +150,7 @@ enum LiquidShader {
             float envelope = exp(-(x * x) / (width * width)) * ring.w * smoothstep(0.0, wave.w, dist) / (1 + 1.6 * dist);
             float s = sin(x * wave.x), c = cos(x * wave.x);
             height += envelope * c;
+            bend += abs(envelope * c) * wave.x * wave.x;
             slope += envelope * (-s * wave.x - 2 * x / (width * width) * c) * v / dist;
         }
 
@@ -235,6 +236,8 @@ enum LiquidShader {
         float nv = saturate(-dot(v, n));
         float3 r = reflect(v, n);
         float fw = min(0.6, 2.2 * px * f.curve / max(nv, 0.10) + fine * 0.10 + 30 * px * length(slope));
+        // 漣漪的彎曲讓反射變得更快：單一取樣時把細燈管濾寬，才不會斷成一截一截。
+        if (quality < 2) fw = min(0.6, fw + 1.3 * px * bend * heavy / max(nv, 0.25));
         float3 light = studio(p, r, fw, u);
 
         // 6. 液滴互相映照：只有反射方向真的經過其他液滴時才追蹤。
@@ -305,7 +308,16 @@ enum LiquidShader {
         float2 pixel = in.position.xy;
         float edge = 0;
         LiquidOut out;
-        if (u.surface.w < 2.5) {
+        if (u.surface.w == 1) {
+            // 中畫質：對角兩點取樣，只補在液面上。
+            float px = u.view.z * 0.75;
+            out = liquidSample(pixel + float2(-0.25, -0.25), px, u, balls, edge);
+            if (edge < 3 * u.view.z) {
+                LiquidOut next = liquidSample(pixel + float2(0.25, 0.25), px, u, balls, edge);
+                out.color = 0.5 * (out.color + next.color);
+                out.light = 0.5 * (out.light + next.light);
+            }
+        } else if (u.surface.w < 2.5) {
             out = liquidSample(pixel, u.view.z, u, balls, edge);
         } else {
             // 旋轉格 4 倍取樣，細燈管與互相映照的邊緣更乾淨；完全在液面外的 px 只算一次。

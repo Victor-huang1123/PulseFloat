@@ -145,7 +145,7 @@ struct HUDCircuit {
         }
         guard !traces.isEmpty else { return }
         if let hit = beat.kickHit {
-            traces[1].nodes[0].light = 1
+            traces[1].nodes[0].light = max(traces[1].nodes[0].light, hit.strength)
             traces[1].nodes[0].ripple = 0
             packets.append(Packet(trace: 0, duration: 0.80, strength: hit.strength, isReversed: false, isKick: true))
             packets.append(Packet(trace: 1, duration: 0.95, strength: hit.strength, isReversed: false, isKick: true))

@@ -44,6 +44,7 @@ final class HUDTheme: GPUTheme {
     private var level: Float = 0
     private var groups = SIMD4<Float>(repeating: 0)
     private var readoutAge: Float = 1
+    private var peakBand = -1
     private var decibels = "−∞", peakHertz = "---"
     private var isSettled = true
 
@@ -127,16 +128,20 @@ final class HUDTheme: GPUTheme {
         if beat.level <= 0.001 {
             decibels = "−∞"
             peakHertz = "---"
+            peakBand = -1
             readoutAge = 1
             return
         }
         guard readoutAge >= 0.125 else { return }
         readoutAge = 0
-        decibels = "−" + String(format: "%.1f", 60 - beat.level * 60)
+        decibels = "−" + String(format: "%.1f", 60 - max(level, 0.001) * 60)
         var best: Float = 0.05, index = -1
         var i = 0
         while i < frame.values.count { let v = BeatField.sample(frame.values, i); if v > best { best = v; index = i }; i += 1 }
-        guard index >= 0 else { peakHertz = "---"; return }
+        guard index >= 0 else { peakHertz = "---"; peakBand = -1; return }
+        // 兩個差不多高的頻段輪流領先時，讀數留在原來那一個。
+        if peakBand >= 0, peakBand < frame.values.count, BeatField.sample(frame.values, peakBand) > best * 0.90 { index = peakBand }
+        peakBand = index
         let hertz = 30 * pow(16000 / 30, (Float(index) + 0.5) / Float(frame.values.count))
         peakHertz = hertz < 1000 ? "\(Int(hertz.rounded()))" : String(format: "%.1fk", hertz / 1000)
     }
@@ -217,7 +222,7 @@ final class HUDTheme: GPUTheme {
             encoder.setFragmentBuffer(data, offset: 0, index: 1)
         }
         guard let light = bloom.blur(glowSource, commandBuffer: pass.commandBuffer, levels: pass.isThumbnail ? 3 : 5, spread: 0.5) else { return }
-        bloom.composite(light, over: pass.target, commandBuffer: pass.commandBuffer, intensity: 0.62, haze: 0.36)
+        bloom.composite(light, over: pass.target, commandBuffer: pass.commandBuffer, intensity: 0.62, haze: 0.72)
     }
 
     /// 主圖以外的像素不用跑 shader。
@@ -291,10 +296,14 @@ final class HUDTheme: GPUTheme {
             i += 1
             guard isLast || (to > start + 0.5 && to < head - 0.5) else { continue }
             let a = (from - start) / span, b = (to - start) / span
+            // 深色的襯底：淺色桌布上光包才有輪廓，深色桌布上看不出來。
+            canvas.line(from: along(from), to: along(to), width: full * (0.30 + 0.70 * a) + 1.6, endWidth: full * (0.30 + 0.70 * b) + 1.6,
+                        color: SIMD4(inks.glass, 0.55 * min(1, a * strength)), endColor: SIMD4(inks.glass, 0.55 * min(1, b * strength)))
             canvas.line(from: along(from), to: along(to), width: full * (0.30 + 0.70 * a), endWidth: full * (0.30 + 0.70 * b),
                         color: SIMD4(lifted(tint, 0.45 * a), min(1, a * strength)), endColor: SIMD4(lifted(tint, 0.45 * b), min(1, b * strength)), glow: 0.8 * strength)
             from = to
         }
+        canvas.circle(center: along(head), radius: packet.isKick ? 3.9 : 2.7, color: SIMD4(inks.glass, 0.50 * min(1, strength)))
         canvas.circle(center: along(head), radius: packet.isKick ? 2.9 : 1.9, color: SIMD4(tint, min(1, strength)), glow: 1.7 * strength)
         canvas.circle(center: along(head), radius: packet.isKick ? 1.8 : 1.2, color: SIMD4(lifted(tint, 0.88), min(1, strength * 1.3)))
     }

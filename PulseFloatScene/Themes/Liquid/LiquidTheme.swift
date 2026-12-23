@@ -168,7 +168,7 @@ final class LiquidTheme: GPUTheme {
         func pack(_ i: Int) -> Ripple {
             guard i < list.count else { return Ripple() }
             let ripple = list[i], t = ripple.age / ripple.life
-            let fade = (1 - t) * (1 - t) * min(1, ripple.age / 0.05)
+            let fade = (1 - t) * (1 - t) * min(1, 0.15 + ripple.age / 0.09)
             return Ripple(ring: SIMD4(ripple.center.x * spread, ripple.center.y, 0.06 + ripple.age * ripple.speed, ripple.strength * fade),
                           wave: SIMD4(ripple.frequency, 8.0 / ripple.frequency, 3.0 / ripple.frequency, 6.5 / ripple.frequency))
         }

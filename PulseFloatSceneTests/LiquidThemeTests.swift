@@ -10,12 +10,12 @@ final class LiquidThemeTests: XCTestCase {
     private let dt = 1.0 / 60
     private let width = 520, height = 200
 
-    private func frame(bass: Float, onset: Bool = false, activity: Float = 1, balance: Float = 0, time: Double = 0) -> SpectrumFrame {
+    private func frame(bass: Float, onset: Bool = false, strength: Float = 1, activity: Float = 1, balance: Float = 0, time: Double = 0) -> SpectrumFrame {
         var f = AudioFeatures()
         f.bass = bass
         f.energy = bass
         f.activity = activity
-        f.kick = onset ? 1 : 0
+        f.kick = onset ? strength : 0
         f.onsetEnvelope = onset ? 1 : 0
         f.balance = balance
         f.time = time
@@ -47,6 +47,25 @@ final class LiquidThemeTests: XCTestCase {
         XCTAssertGreaterThan(highest, 0.30, "水珠要越過主體上方")
         XCTAssertLessThan(highest, 0.49, "不能飛出視窗")
         XCTAssertTrue(pool.droplets.isEmpty, "1.5 秒內全部被吸收")
+    }
+
+    /// 輕的只是隆起，重的才拋水珠；隆起的大小跟著強度走。
+    func testReactionScalesWithTheStrengthOfTheKick() {
+        func strike(_ strength: Float) -> (stretch: Float, drops: Int) {
+            var pool = LiquidPool(), beat = BeatField(), stretch: Float = 0, drops = 0
+            for i in 0..<60 {
+                let frame = frame(bass: 0.4, onset: i == 30, strength: strength)
+                beat.update(frame: frame, dt: dt)
+                pool.update(beat: beat, values: frame.values, amount: 1)
+                if i >= 30 { stretch = max(stretch, simd_length(pool.bodies[LiquidPool.main].wobble)); drops = max(drops, pool.droplets.count) }
+            }
+            return (stretch, drops)
+        }
+        let light = strike(0.3), middle = strike(0.5), full = strike(1)
+        XCTAssertGreaterThan(light.stretch, 0.01, "輕的也要看得出來")
+        XCTAssertGreaterThan(middle.stretch, light.stretch * 1.4)
+        XCTAssertGreaterThan(full.stretch, middle.stretch * 1.5)
+        XCTAssertEqual([light.drops, middle.drops, full.drops], [0, 0, 2])
     }
 
     func testBalanceTiltsThePool() {
