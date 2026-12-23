@@ -31,14 +31,17 @@ enum RoseShaders {
     }
     inline float3 void_color(float2 p, constant RoseFrame &f) {
         float d = length(p - ROSE);
-        return mix(f.sky.rgb * 0.75, f.light.rgb, exp(-d * d / 0.10)) * void_at(p, f);
+        return mix(f.sky.rgb, f.light.rgb, exp(-d * d / 0.055)) * void_at(p, f);
     }
-    // 很強的光穿過玻璃時會帶上太陽本身的顏色。
-    inline float3 heated(float3 tone, float3 sun, float light) { return tone * light + sun * 0.085 * max(0.0, light - 1.5); }
+    // 很強的光穿過玻璃時往同色相的淺色走；直接加白會把藍玻璃洗成灰紫。
+    inline float3 heated(float3 tone, float light) {
+        float3 hot = mix(tone / max(max(tone.r, max(tone.g, tone.b)), 0.02), float3(1), 0.22);
+        return tone * light + hot * 0.20 * max(0.0, light - 1.1);
+    }
     // 一片玻璃透出來的光（線性，未壓縮）。pane 是離邊界的距離、grain 是流紋。
-    inline float3 through(float3 tone, float3 sun, float light, float pane, float grain, float sky) {
+    inline float3 through(float3 tone, float light, float pane, float grain, float sky) {
         float paint = 0.42 + 0.58 * smoothstep(LEAD * 0.8, 0.019, pane);
-        return heated(tone, sun, light * mix(0.62, 1.42, grain) * sky) * paint * 1.05;
+        return heated(tone, light * mix(0.62, 1.42, grain) * sky) * paint * 1.05;
     }
 
     // 玻璃的光單獨畫一張半解析度的圖：光柱、光暈與石材上的染色都由它來。
@@ -51,7 +54,7 @@ enum RoseShaders {
         float2 p = (in.uv - 0.5) * f.view.xy / f.view.z;
         float4 l = lights[id];
         float cover = smoothstep(LEAD * 0.6, LEAD * 1.6, s.y);
-        float3 c = l.y > 0 ? void_color(p, f) * 1.3 : heated(tones[id].rgb, f.light.rgb, l.x * sky_at(p, f));
+        float3 c = l.y > 0 ? void_color(p, f) * 1.3 : heated(tones[id].rgb, l.x * sky_at(p, f));
         return float4(min(c, 6.0) * cover, 1);
     }
 
@@ -60,7 +63,7 @@ enum RoseShaders {
         float2 p = (in.uv - 0.5) * f.view.xy / f.view.z;
         float2 sun = float2(0, -0.17), ray = p - sun;
         int count = int(f.light.w);
-        float span = 0.40 + 0.26 * f.state.z;
+        float span = 0.40 + 0.26 * f.state.z + 0.16 * f.state.y;
         float3 sum = 0;
         float total = 0;
         for (int i = 0; i < count; i++) {
@@ -73,7 +76,17 @@ enum RoseShaders {
         float a = atan2(ray.x, ray.y), r = length(ray);
         float beams = 0.45 + 1.1 * vnoise(float2(a * 9 + 20 + f.drift.x * 0.5 * f.state.x, 3.7));
         beams *= 0.7 + 0.6 * vnoise(float2(a * 31 + 60 - f.drift.y * 0.6 * f.state.x, 8.1));
-        return float4(sum / max(total, 1e-3) * beams * smoothstep(0.02, 0.30, r) * exp(-r * r / 0.62), 1);
+        float3 air = sum / max(total, 1e-3) * beams * smoothstep(0.02, 0.30, r) * exp(-r * r / 0.62) * (0.10 + 0.62 * f.state.z + 1.1 * f.state.y);
+        // 玻璃四周的光暈：螺旋取樣，直接放大最小的幾層 mip 會看出方格。
+        int taps = count / 2;
+        float3 halo = 0;
+        float weight = 0;
+        for (int i = 0; i < taps; i++) {
+            float t = (float(i) + 0.5) / taps, w = exp(-t * 2.6);
+            halo += glow.sample(mipClamp, uv_at(p + 0.17 * sqrt(t) * float2(cos(i * 2.39996), sin(i * 2.39996)), f), level(3.0)).rgb * w;
+            weight += w;
+        }
+        return float4(air + halo / max(weight, 1e-3) * 0.20, 1);
     }
 
     fragment float4 rose_scene(FullscreenOut in [[stage_in]], constant RoseFrame &f [[buffer(0)]],
@@ -104,7 +117,7 @@ enum RoseShaders {
                     pane = void_color(p, f);
                     alpha = saturate(max(0.35, 1 - exp(-w * 1.6)));
                 } else {
-                    pane = through(tones[id].rgb, f.light.rgb, l.x, s.y, m.w, sky_at(p, f));
+                    pane = through(tones[id].rgb, l.x, s.y, m.w, sky_at(p, f));
                     pane *= 1 - 0.28 * m.z;
                     // 玻璃表面的起伏反射一點月光。
                     float sheen = pow(saturate(dot(normalize(float3(n * 0.8, 1)), normalize(key + float3(0, 0, 1)))), 24.0);
@@ -126,8 +139,7 @@ enum RoseShaders {
         }
         // 光暈與光柱疊在最前面；邊緣淡出。
         float edge = edge_mask(in.position.xy / f.view.w, f.view.xy / f.view.w, 16);
-        float3 air = glow.sample(mipClamp, in.uv, level(3.0)).rgb * 0.10 + glow.sample(mipClamp, in.uv, level(4.6)).rgb * 0.13;
-        air += shafts.sample(linearClamp, in.uv).rgb * (0.10 + 0.62 * f.state.z + 0.5 * f.state.y);
+        float3 air = shafts.sample(linearClamp, in.uv).rgb;
         float2 rim = abs(p) - (0.5 * f.view.xy / unit - float2(0.34, 0.13));
         edge *= smoothstep(1.0, 0.0, max(rim.x / 0.34, rim.y / 0.13));
         float3 haze = develop(air * edge * mix(1.0, 0.42, s.w));

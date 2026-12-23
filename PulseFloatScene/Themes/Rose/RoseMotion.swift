@@ -50,7 +50,7 @@ struct RoseMotion {
         let open = min(1.4, 0.34 * loudness + 0.85 * beat.kick * min(1.3, amount)) * (1 - 0.6 * beat.tension)
         shaft = approach(shaft, open, dt: beat.dt, attack: 0, release: 0.10, snap: 4e-3)
         let drop = beat.drop
-        white = drop.strength > 0 ? drop.strength * (0.72 + 0.55 * exp(-drop.age / 0.16)) * (1 - Self.smooth(1.15, 1.85, drop.age)) : 0
+        white = drop.strength > 0 ? drop.strength * (0.72 + 0.55 * exp(-drop.age / 0.16)) * (1 - Self.smooth(1.45, 1.92, drop.age)) : 0
         light(beat, amount: amount)
     }
 
@@ -58,7 +58,7 @@ struct RoseMotion {
 
     private mutating func light(_ beat: BeatField, amount: Float) {
         let pieces = RoseLayout.pieces, drop = beat.drop, tension = beat.tension
-        let kicks = beat.kicks.slots, ending = drop.strength > 0 ? 1 - Self.smooth(2.2, 2.38, drop.age) : 0
+        let kicks = beat.kicks.slots, ending = drop.strength > 0 ? 1 - Self.smooth(2.24, 2.385, drop.age) : 0
         let punch = 0.55 + 0.45 * amount
         isFlying = false
         var index = 0
@@ -71,10 +71,10 @@ struct RoseMotion {
                 let reach = 0.03 + 1.02 * level
                 glow = Self.smooth(-0.10, 0.10, reach - piece.height) * (0.50 + 0.85 * level) * min(1, level * 6)
             } else {
-                glow = 1.05 * level * level
+                glow = 0.95 * level * level
             }
             // 大鼓的光由中心一圈圈往外跑，約 0.35 秒到玫瑰的外緣，再傳進尖拱窗。
-            let delay = piece.reach < 1 ? piece.reach * 0.30 : 0.30 + (piece.reach - 1) * 0.10
+            let delay = piece.reach < 1 ? max(0, piece.reach - 0.30) * 0.42 : 0.30 + (piece.reach - 1) * 0.10
             var slot = 0
             while slot < kicks.count {
                 let kick = kicks[slot]
@@ -100,7 +100,7 @@ struct RoseMotion {
                 let landed = drop.age - Self.landing(piece.reach)
                 if landed >= 0 {
                     glow += 0.9 * drop.strength * exp(-landed / 0.10) * ending
-                    let wave = drop.age - Self.lastLanding - piece.reach * 0.085
+                    let wave = drop.age - Self.lastLanding - piece.reach * 0.11
                     if wave > 0 { glow += 3.4 * punch * drop.strength * exp(-wave / 0.12) * ending }
                 }
                 if flight > 0 { isFlying = true }

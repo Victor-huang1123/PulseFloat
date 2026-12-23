@@ -77,19 +77,18 @@ enum RoseShardShaders {
         float behind = 0.55 + 1.35 * exp(-dot(away, away) / 0.16) + 0.5 * f.state.y;
         float path = 1 / max(0.35, abs(n.z));
         float3 deep = pow(max(tone, 0.004), mix(1.0, 1.35, saturate(path - 1) * flying));
-        float3 inside = through(deep, f.light.rgb, mix(lights[int(id)].x, behind, saturate(flying * 6)), max(front.y, LEAD), m.w, 1.0);
+        float3 inside = through(deep, mix(lights[int(id)].x, behind, saturate(flying * 6)), max(front.y, LEAD), m.w, 1.0);
         // 太陽掃過平面時整片亮起來，接著是一道窄高光。
         float3 h = normalize(float3(-away * 1.4, 1.0) + float3(-0.25, -0.55, 0.9));
         float facing = saturate(dot(n, h));
-        float glint = pow(facing, 60.0) * 1.5 + pow(facing, 9.0) * 0.12;
-        inside += (tone * 0.6 + f.light.rgb * 0.6) * glint * flying;
+        inside += (tone * 0.4 + f.light.rgb * 0.8) * pow(facing, 60.0) * 1.3 * flying + tone * pow(facing, 7.0) * 0.8 * flying;
         // 切口：厚度的側面把光導出來，比正面亮。
         float side = saturate(slab - front.x), rim = front.x * (1 - smoothstep(0.0, 0.0050, front.y - LEAD * 0.75));
         float3 cut = tone * 2.4 + f.light.rgb * 0.45;
         float3 color = mix(inside, cut * (0.35 + 0.9 * behind * 0.6), saturate(side + rim * 0.55 * saturate(flying * 5)));
         float edge = edge_mask(in.position.xy / f.view.w, f.view.xy / f.view.w, 12);
         float cover = slab * mix(1.0, edge, saturate(flying * 3));
-        return float4(develop(color), 0.92) * cover;
+        return float4(develop(color), mix(0.90, 0.80, saturate(flying * 6) * (1 - side))) * cover;
     }
 
     struct SparkOut { float4 position [[position]]; float2 at; float3 color [[flat]]; float2 kind [[flat]]; };
