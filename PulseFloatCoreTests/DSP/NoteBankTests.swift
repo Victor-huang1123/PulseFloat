@@ -70,7 +70,7 @@ final class NoteBankTests: XCTestCase {
             total += pressed(bank).count
             start += 800
         }
-        XCTAssertLessThan(Double(total) / 60, 3, "鼓聲不能一直亂按鍵")
+        XCTAssertLessThan(Double(total) / 60, 2, "鼓聲不能一直亂按鍵")
         let broken = listen([Float](repeating: .nan, count: 5_000) + [Float](repeating: .infinity, count: 5_000))
         XCTAssertTrue(broken.notes.allSatisfy { $0.isFinite && $0 >= 0 && $0 <= 1 })
     }

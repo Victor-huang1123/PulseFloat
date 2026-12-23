@@ -49,6 +49,8 @@ enum PianoLightShaders {
         float inside = smoothstep(wide + pixel * 0.7, wide - pixel * 0.7, x);
         float turn = spread > pixel ? 0.42 + 0.58 * pow(saturate(x / wide), 4.0) : 1.0;
         float cover = inside * min(1.0, (max(radius, pixel * 0.5) * 2.2 + 0.03) / wide) * turn;
+        // 縮圖裡一根弦比一個像素細得多，不能每根都佔滿一格。
+        cover *= min(1.0, 0.15 / pixel);
         // 光從琴槌那一端往琴尾爬，越大聲爬得越高。
         float level = in.b.x, climb = 0.10 + 1.05 * level;
         float lit = smoothstep(climb + 0.12, climb - 0.22, v) * level;

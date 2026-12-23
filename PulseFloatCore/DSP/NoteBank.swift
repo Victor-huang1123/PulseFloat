@@ -39,7 +39,7 @@ public struct NoteBank: Sendable {
         /// 鼓聲有多大聲，音就至少要有它的幾成才算數。
         var masking: Float = 0.21
         /// 鼓聲每比這個音大一倍，起音多等幾格：噪音裡碰巧突出的一格撐不久。
-        var crash: Float = 0.5
+        var crash: Float = 0.75
         /// 每高一個八度放大 2 的幾次方。
         var tilt = 0.025
         /// 正在響的低音的泛音位置上，要比那個低音小不到幾 dB 才算另一個音。
@@ -403,8 +403,10 @@ public struct NoteBank: Sendable {
                 voice.peak = max(level, voice.peak - 0.02)
                 let gone = gap > tuning.stop || level < voice.peak - tuning.fall || amount < max(below, above) * 0.5 || isShadowed(key, level + 8)
                 voice.quiet = gone ? voice.quiet + 1 : 0
+                voice.held += 1
                 // 大鼓蓋過去的那一下不算放開，光才不會碎成一段一段。
-                if voice.quiet >= 7 { voice.isOn = false; voice.held = 0 }
+                // 剛按下就站不住的多半是噪音，早點放掉。
+                if voice.quiet >= (voice.held < 12 ? 3 : 7) { voice.isOn = false; voice.held = 0 }
             } else {
                 let clear = gap < tuning.start && amount > max(below, above) && amount > noise(around: key) * tuning.noise
                     && !isShadowed(key, level)

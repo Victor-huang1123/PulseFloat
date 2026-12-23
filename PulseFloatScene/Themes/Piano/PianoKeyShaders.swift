@@ -110,8 +110,8 @@ enum PianoKeyShaders {
             // 在空中轉到迎著燈的角度時，釉面整片亮起來。
             c += f.lamp.rgb * flight * 0.55 * pow(saturate(dot(r, normalize(float3(-0.25, 0.80, 0.55)))), 14.0);
             // 按下的鍵由裡往外透光，根部最亮。
-            float inner = 0.20 + 1.30 * exp(-l.z / 1.9);
-            c *= 1 - saturate(k.light.x) * bed * (0.80 - 0.35 * smoothstep(1.0, 6.0, l.z)) * (1 - tone * 0.6);
+            float inner = 0.34 + 1.20 * exp(-l.z / 1.9);
+            c *= 1 - saturate(k.light.x) * bed * (0.84 - 0.18 * smoothstep(1.0, 6.0, l.z)) * (1 - tone * 0.6);
             c += tone * k.light.x * inner * (isTop ? 1.0 : 0.65);
             c += tone * edge * 0.55 * flight;
             c *= 1 - 0.30 * flight * (1 - saturate(n.y * 0.6 + n.z * 0.5 + 0.3));
