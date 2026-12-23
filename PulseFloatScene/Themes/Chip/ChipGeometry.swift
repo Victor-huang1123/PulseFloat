@@ -32,6 +32,8 @@ final class ChipGeometry {
     let wireRanges, viaRanges: [Range<Int>]
     /// 第 i 條可重繞的線、第 j 個候選：fields[i * 3 + j]。
     let fields: [Field]
+    /// 最長一條訊號線的弧長。
+    let longest: Float
     let die: any MTLTexture
 
     private let context: GPUContext
@@ -66,6 +68,7 @@ final class ChipGeometry {
         wireRanges = metal.wireRanges
         viaRanges = metal.viaRanges
         fields = metal.fields
+        longest = metal.longest
     }
 
     // MARK: 立體方塊
@@ -100,6 +103,7 @@ final class ChipGeometry {
     private struct Metal {
         var wires: [Wire] = [], vias: [Via] = [], steps: [UInt16] = []
         var wireRanges: [Range<Int>] = [], viaRanges: [Range<Int>] = [], fields: [Field] = []
+        var longest: Float = 1
     }
 
     private static func metal(_ layout: ChipLayout) -> Metal {
@@ -108,11 +112,15 @@ final class ChipGeometry {
             wires[1].append(Wire(ends: SIMD4(strap.x, strap.y0, strap.x, strap.y1), shape: SIMD4(1, 0.62, 0, strap.y1 - strap.y0), info: SIMD4(2, 0, 0, 0)))
         }
         let widths: [Float] = [0.15, 0.15, 0.21, 0.21]
-        var lengths: [Int: Float] = [:]
+        var lengths: [Int: Float] = [:], longest: Float = 1
         for route in layout.routes {
             let candidate = route.alternative >= 0 ? layout.reroutes.firstIndex { $0.net == route.net } : nil
             let state = candidate.map { Float(1 + $0 * 3 + route.alternative) } ?? 0
             let seed = Float(route.net) * 0.618_034, phase = seed - seed.rounded(.down)
+            // 爆點時每條線要知道自己多長、從哪裡出發：整數部分是總長（格點上一定是整數），小數部分是起點的 x 位置。
+            let total = length(of: route), start = route.path.first.map { Float($0.x) / Float(2 * ChipLayout.halfWidth) } ?? 0.5
+            let net = total + 0.002 + 0.996 * start
+            longest = max(longest, total)
             var arc: Float = 0, i = 1
             while i < route.path.count {
                 let a = route.path[i - 1], b = route.path[i]
@@ -120,14 +128,14 @@ final class ChipGeometry {
                 let length = a.layer == b.layer ? simd_distance(from, to) : 1
                 if a.layer == b.layer {
                     wires[a.layer].append(Wire(ends: SIMD4(from.x, from.y, to.x, to.y), shape: SIMD4(Float(a.layer), widths[a.layer], arc, arc + length),
-                                               info: SIMD4(0, phase, state, 0)))
+                                               info: SIMD4(0, phase, state, net)))
                 } else {
                     let low = min(a.layer, b.layer), high = max(a.layer, b.layer)
                     let onMacro = layout.macros.contains { $0.contains(Int(from.x), Int(from.y)) }
-                    pillar(&vias, at: from, low: low, high: high, onMacro: onMacro, info: SIMD4(0.15, arc + 0.5, state, 0))
+                    pillar(&vias, at: from, low: low, high: high, onMacro: onMacro, info: SIMD4(0.15, arc + 0.5, state, -net))
                     // 換層處的金屬墊片（enclosure）比線寬大一點。
                     wires[high].append(Wire(ends: SIMD4(from.x - 0.27, from.y, from.x + 0.27, from.y), shape: SIMD4(Float(high), 0.27, arc, arc + 1),
-                                            info: SIMD4(3, phase, state, 0)))
+                                            info: SIMD4(3, phase, state, net)))
                 }
                 arc += length
                 i += 1
@@ -137,6 +145,7 @@ final class ChipGeometry {
         clock(layout, &wires, &vias)
 
         var made = Metal(), layer = 0
+        made.longest = longest
         while layer < layerCount {
             made.wireRanges.append(made.wires.count..<(made.wires.count + wires[layer].count))
             made.viaRanges.append(made.vias.count..<(made.vias.count + vias[layer].count))
@@ -185,6 +194,11 @@ final class ChipGeometry {
             vias[layer].append(Via(at: SIMD4(point.x, point.y, base, Float(layer)), info: info))
             layer += 1
         }
+    }
+
+    /// 整條路徑的弧長；換一次層算一格。
+    private static func length(of route: ChipRoute) -> Float {
+        zip(route.path, route.path.dropFirst()).reduce(0) { $0 + ($1.0.layer == $1.1.layer ? simd_distance(position($1.0), position($1.1)) : 1) }
     }
 
     private static func position(_ node: ChipNode) -> SIMD2<Float> {
