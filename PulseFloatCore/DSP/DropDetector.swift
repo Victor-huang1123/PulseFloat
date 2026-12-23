@@ -79,8 +79,8 @@ public struct DropDetector: Sendable {
     private static let onsetBlocks = 22
     /// 分數的權重，由標註過的歌擬合；順序見 `features`。第一組是節奏回來，第二組是節奏第一次進場。
     private static let returning = SIMD16<Float>(-5.91, -0.16, 0.90, 0.10, 0.00, 0.00, 2.14, -0.51, 1.35, 3.25, 1.01, -6.35, 1.42, -2.96, 1.46, 4.40)
-    private static let continuing = SIMD16<Float>(-7.78, 1.10, 1.52, 0.99, -3.19, -0.68, 1.50, -2.71, 0.81, 1.05, 1.13, -6.75, -0.17, -2.37, 4.14, 4.88)
-    private static let entering = SIMD16<Float>(-7.21, 0.26, 0.06, 0.25, 0.00, 0.58, 7.86, 0.00, -2.05, -0.48, 0.75, -1.56, 0.00, 0.35, -3.13, 3.27)
+    private static let continuing = SIMD16<Float>(-7.69, 1.01, 1.43, 0.99, -3.78, 0.92, 1.18, -2.64, 0.94, 0.78, 1.29, -6.44, -0.08, -2.19, 3.87, 4.54)
+    private static let entering = SIMD16<Float>(-7.15, 0.27, 0.06, 0.25, 0.00, 0.02, 7.79, 0.00, -2.03, -0.44, 0.74, -1.52, 0.00, 0.44, -2.62, 3.27)
     /// 功率平均與 dB 平均差超過這麼多（÷10）就是說話，不是音樂。
     private static let chatterLimit: Float = 0.5
     /// 剛有過爆點時的門檻，以及很久沒有爆點之後的門檻。
@@ -101,12 +101,12 @@ public struct DropDetector: Sendable {
     private var filled = 0
     /// 還沒滿的這一格：75 Hz 與 120 Hz 以下的峰值、高頻與整體的功率。
     private var part = SIMD4<Float>(repeating: 0)
-    /// 最近 32 格的同樣三個值（整體是 RMS）。
-    private var subs = SIMD32<Float>(repeating: 0), lows = SIMD32<Float>(repeating: 0), totals = SIMD32<Float>(repeating: 0)
+    /// 最近 32 格的同樣四個值（高頻與整體是 RMS）。
+    private var subs = SIMD32<Float>(repeating: 0), lows = SIMD32<Float>(repeating: 0), totals = SIMD32<Float>(repeating: 0), treble = SIMD32<Float>(repeating: 0)
     private var cursor = 0
 
-    /// 之前八秒：整體峰值、整體與 75 Hz 以下的功率、每一下鼓當下量到的重量、每一下鼓打完後 75 Hz 以下的重量。
-    private var peaks = History(), powers = History(), subPowers = History(), punches = History(), bodies = History()
+    /// 之前八秒：整體峰值、高頻峰值、整體與 75 Hz 以下的功率、每一下鼓當下量到的重量、每一下鼓打完後 75 Hz 以下的重量。
+    private var peaks = History(), highs = History(), powers = History(), subPowers = History(), punches = History(), bodies = History()
     /// 每格最安靜的瞬間。
     private var troughs = History(), spreads = History()
     /// 最近十六秒每一下的分數，每格半秒。
@@ -119,7 +119,7 @@ public struct DropDetector: Sendable {
     /// 這首歌的大鼓平常有多重：當下量到的、打完後 75 Hz 以下的；0 表示還不知道。
     private var usual: Float = 0, usualBody: Float = 0
     /// 這首歌的大鼓平常隔幾秒、四秒裡最多有幾下（慢慢忘記），以及上一下是幾秒前。
-    private var pace: Float = 1, busiest: Float = 0, steadiest: Float = 0, sinceBody: Float = 0
+    private var pace: Float = 1, steadiest: Float = 0, sinceBody: Float = 0
     /// 最近幾秒有幾下夠重的鼓；這首歌已經有過穩定的節奏。
     private var density: Float = 0
     private var hasBeat = false
@@ -151,7 +151,7 @@ public struct DropDetector: Sendable {
         tone = LowPass(hz: 2_500, q: 0.7, sampleRate: sampleRate)
         blockLength = max(1, Int((Double(Self.blockSeconds) * sampleRate).rounded()))
         (filled, part, envelope) = (0, .zero, 0)
-        (subs, lows, totals) = (.zero, .zero, .zero)
+        (subs, lows, totals, treble) = (.zero, .zero, .zero, .zero)
         (brisk, calm) = (SIMD2(repeating: -100), SIMD2(repeating: -100))
         tension = 0
         forgetSong()
@@ -159,11 +159,11 @@ public struct DropDetector: Sendable {
 
     /// 換了一首歌：先前的節奏與音量都不再有參考價值。
     private mutating func forgetSong() {
-        (peaks, powers, subPowers) = (History(), History(), History())
+        (peaks, highs, powers, subPowers) = (History(), History(), History(), History())
         (punches, bodies, troughs, spreads) = (History(), History(), History(), History())
         scores = SIMD32(repeating: -9)
         (freshPunch, freshScore, freshAge) = (0, -9, -1)
-        (usual, usualBody, pace, busiest, steadiest, sinceBody) = (0, 0, 1, 0, 0, 0)
+        (usual, usualBody, pace, steadiest, sinceBody) = (0, 0, 1, 0, 0)
         (density, hasBeat, away, heard, loudest, sinceDrop) = (0, false, 0, 0, 0, 99)
         (meanPower, meanDb, build, lag, climb, faint) = (0, 0, 0, 0, 0, 0)
     }
@@ -191,7 +191,7 @@ public struct DropDetector: Sendable {
     /// 判斷這一下大鼓是不是爆點，並記進這首歌的節奏。
     private mutating func judge(kick: Float) -> Float {
         // 剛打下的這一刻：最近 9 格加上還沒滿的這一格的峰值，減去最近 28 格的低點。
-        var sub = part.x, peak = part.y, floor = Float.infinity
+        var sub = part.x, peak = part.y, floor = Float.infinity, high: Float = 0
         var loud: Float = filled * 2 > blockLength ? (part.w / Float(filled)).squareRoot() : 0
         var back = 1
         while back <= 28 {
@@ -201,6 +201,7 @@ public struct DropDetector: Sendable {
                 sub = max(sub, subs[at & 31])
                 peak = max(peak, lows[at & 31])
                 loud = max(loud, totals[at & 31])
+                high = max(high, treble[at & 31])
             }
             back += 1
         }
@@ -208,7 +209,7 @@ public struct DropDetector: Sendable {
         guard punch > 1e-6 else { return 0 }
         let level = usual > 0 ? Self.db(punch / usual) : 12
         let isReturn = hasBeat && steadiest >= 2 && level <= 10
-        let input = features(punch: punch, sub: sub, loud: loud, level: level)
+        let input = features(punch: punch, sub: sub, loud: loud, high: high, level: level)
         let isAway = isReturn && input[13] <= 0.25 * input[14]
         let score = (input * (isAway ? Self.returning : isReturn ? Self.continuing : Self.entering)).sum()
 
@@ -216,7 +217,7 @@ public struct DropDetector: Sendable {
         if kick > 0.3, sinceDrop > Self.cooldown, heard > Self.shortestIntro, level > -10, input[11] < Self.chatterLimit {
             let bar = isAway ? Self.strictBar : isReturn ? Self.continuingBar : Self.entranceBar
             let eager = min(1, max(0, (min(sinceDrop, heard) - Self.patience) / (Self.longest - Self.patience)))
-            let isSpecial = eager > 0 && isReturn && busiest > 3 && score > max(scores.max(), freshScore) + 0.5
+            let isSpecial = eager > 0 && isReturn && steadiest > 3 && score > max(scores.max(), freshScore) + 0.5
             if score > (isSpecial ? bar + (Self.relaxedBar - bar) * eager : bar) { drop = min(1, 0.8 + 0.06 * max(0, score - bar)) }
         }
 
@@ -239,7 +240,7 @@ public struct DropDetector: Sendable {
     }
 
     /// 這一下和之前八秒的差別；秒數取對數，dB 除以十，讓各項的份量相近。
-    private func features(punch: Float, sub: Float, loud: Float, level: Float) -> SIMD16<Float> {
+    private func features(punch: Float, sub: Float, loud: Float, high: Float, level: Float) -> SIMD16<Float> {
         let tiny = max(1e-6, loudest * 0.003)
         func limit(_ x: Float, _ low: Float, _ high: Float) -> Float { min(high, max(low, x)) }
         func ratio(_ a: Float, _ b: Float) -> Float { Self.db(max(tiny, a)) - Self.db(max(tiny, b)) }
@@ -268,7 +269,7 @@ public struct DropDetector: Sendable {
             span(peaks.quiet(above: loud * 0.92, now: slot)),
             alone * pause,
             limit(bodies.count(above: usualBody * 0.5, slots: 32, now: slot), 0, 8) / 10,
-            limit(busiest, 0, 8) / 10,
+            span(highs.quiet(above: high * 0.8, now: slot)),
             limit(ratio(loud, longMean), 0, 12) / 10,
             limit(Self.db(punch / max(1e-7, loudest)), -20, 0) / 10,
             limit(level, -12, 3) / 10,
@@ -287,6 +288,7 @@ public struct DropDetector: Sendable {
         // 滿 onsetBlocks 的舊格才算「之前」。
         let old = (cursor - Self.onsetBlocks) & 31
         peaks.slots[slot] = max(peaks.slots[slot], totals[old])
+        highs.slots[slot] = max(highs.slots[slot], treble[old])
         powers.slots[slot] += totals[old] * totals[old]
         subPowers.slots[slot] += subs[old] * subs[old]
         envelope = max(rms.y, envelope * 0.9)
@@ -294,6 +296,7 @@ public struct DropDetector: Sendable {
         subs[cursor] = part.x
         lows[cursor] = part.y
         totals[cursor] = rms.y
+        treble[cursor] = rms.x
         (part, filled) = (.zero, 0)
         cursor = (cursor + 1) & 31
         if freshAge >= 0 {
@@ -343,7 +346,6 @@ public struct DropDetector: Sendable {
             usualBody += (body - usualBody) * 0.3
             // 出現更重的鼓：先前數的可能只是貝斯或鋼琴的低音，用新的標準重數。
             if isHeavier {
-                busiest = min(busiest, bodies.count(above: usualBody * 0.5, slots: 32, now: slot) + 1)
                 steadiest = min(steadiest, bodies.count(above: usualBody * 0.7, slots: 32, now: slot) + 1)
             }
         } else if body > usualBody * 0.35 {
@@ -357,7 +359,6 @@ public struct DropDetector: Sendable {
 
     private mutating func nextSlot() {
         slotFilled = 0
-        busiest = max(busiest * (1 - History.slotSeconds / 40), bodies.count(above: usualBody * 0.5, slots: 32, now: slot))
         steadiest = max(steadiest * (1 - History.slotSeconds / 40), bodies.count(above: usualBody * 0.7, slots: 32, now: slot))
         spreads.slots[slot] = 10 * log10f(max(1e-12, meanPower)) - meanDb
         // 兩秒裡該有的大鼓少了一大半，就是節奏離開了。
@@ -368,7 +369,7 @@ public struct DropDetector: Sendable {
             away += History.slotSeconds
         }
         slot = (slot + 1) & 63
-        (peaks.slots[slot], powers.slots[slot], subPowers.slots[slot]) = (0, 0, 0)
+        (peaks.slots[slot], highs.slots[slot], powers.slots[slot], subPowers.slots[slot]) = (0, 0, 0, 0)
         (punches.slots[slot], bodies.slots[slot], troughs.slots[slot], spreads.slots[slot]) = (0, 0, .infinity, .infinity)
         if slot & 3 == 0 {
             scoreSlot = (scoreSlot + 1) & 31
