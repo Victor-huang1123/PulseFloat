@@ -69,7 +69,7 @@ enum OutrunRidgeShaders {
         float3 air = S.color[2].rgb * 0.34 * (0.35 + 0.65 * sun) * (1 - 0.7 * S.mood.x);
         body = mix(body, air, 0.20 + 0.26 * depth);
         body = mix(body, air, 0.6 * exp(-max(in.at.y, 0.0) / 0.022));
-        float quiet = 1 - 0.6 * S.mood.x, level = in.look.w;
+        float quiet = (1 - 0.6 * S.mood.x) * (1 - 0.40 * S.drop.z), level = in.look.w;
         float3 c = body + S.color[5].rgb * wire * (0.06 + 0.40 * level) * quiet / (1 + 1.4 * depth);
         c = mix(c, S.color[6].rgb * (0.62 + 1.7 * level) * quiet / (1 + 1.2 * depth), crest * (0.95 - 0.2 * depth));
         if (P.x > 0.5) { return float4(c, 1); }

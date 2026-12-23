@@ -117,6 +117,8 @@ enum OutrunWorldShaders {
         float dist = min(p.z, 900.0), z = p.z + S.road.x, x = p.x - outrunRoadX, side = abs(x);
         float amount = S.mood.y, wet = S.road.z;
         float px1 = pixel / S.camera.w * reach, pz1 = px1 * reach / S.camera.y;
+        // 斜線在畫面上的寬度也看 z 方向的變化，否則遠處的線會斷成虛線。
+        float slope = length(float2(px1, ray.x * pz1));
         float far = exp(-dist / 62.0);
 
         float4 stone = asphalt.sample(ground, float2(x, z) / 12.0, gradient2d(float2(px1, 0) / 12.0, float2(0, pz1) / 12.0));
@@ -144,7 +146,9 @@ enum OutrunWorldShaders {
         float3 tar = (S.color[0].rgb * 0.40 + 0.010) * (0.45 + 1.1 * stone.r);
         float3 field = S.color[0].rgb * 0.42 + S.color[5].rgb * 0.012;
         float gloss = mix(0.55, 1.0, puddle) * mix(0.75, 1.15, wet);
-        float3 c = mix(field + seen * grazing * 0.36, tar + seen * grazing * gloss, onRoad);
+        // 暗下來的黃會變成橄欖綠，倒影往夕陽下緣的顏色靠。
+        seen *= mix(float3(1), S.color[4].rgb / max(max(S.color[4].r, S.color[4].g), S.color[4].b), 0.45);
+        float3 c = mix(field + seen * grazing * 0.24, tar + seen * grazing * gloss, onRoad);
 
         // 格線：每一排有自己的開關（張力由遠而近熄掉），大鼓的光沿著它衝出去。
         float near = (outrunCarZ - 2.3) / max(p.z - S.camera.z, 0.4);
@@ -152,24 +156,24 @@ enum OutrunWorldShaders {
         float row = floor(z / 3.0 + 0.5) * 3.0 - S.road.x;
         float lit = smoothstep(S.road.w * 1.15, S.road.w * 0.85, max(row, 0.0));
         float edgeOn = smoothstep(S.road.w * 1.15, S.road.w * 0.85, dist);
-        float gx = outrun_line(outrun_near(side - 4.3, 2.0), 0.022, px1), gz = outrun_line(outrun_near(z, 3.0), 0.032, pz1);
-        gx = mix(gx, 0.030, saturate(px1 / 0.7));
+        float gx = outrun_line(outrun_near(side - 4.3, 2.0), 0.026, slope), gz = outrun_line(outrun_near(z, 3.0), 0.032, pz1);
+        gx = mix(gx, 0.030, saturate(slope / 0.8));
         gz = mix(gz, 0.030, saturate(pz1 / 1.1));
         float halo = 0.10 * exp(-outrun_near(side - 4.3, 2.0) / 0.12) + 0.10 * exp(-outrun_near(z, 3.0) / 0.16);
         float grid = (max(gx * edgeOn, gz * lit) + halo * lit * far) * (1 - onRoad) * smoothstep(3.55, 4.0, side);
         float power = 0.50 + 0.25 * S.mood.z + 0.75 * S.mood.w;
         float3 neon = S.color[5].rgb;
-        c += neon * grid * (power + 5.5 * rush) * mix(0.35, 1.0, far) * exp(-side / 60.0);
-        c += neon * rush * (1 - onRoad) * 0.10;
+        c += neon * grid * (power + 13.0 * rush) * mix(0.35, 1.0, far) * exp(-side / 60.0);
+        c += neon * rush * ((1 - onRoad) * 0.34 + onRoad * (0.10 + 0.25 * puddle));
 
         // 路面標線：中央虛線、兩側實線；路肩是一條細細的霓虹。
         float dash = smoothstep(pz1, -pz1, abs(fract(z / 12.0) * 12.0 - 6.0) - 1.6);
-        float paint = outrun_line(side, 0.055, px1) * dash + outrun_line(abs(side - 3.02), 0.045, px1);
+        float paint = outrun_line(side, 0.055, slope) * dash + outrun_line(abs(side - 3.02), 0.045, slope);
         float wear = 0.55 + 0.6 * stone.r;
         c = mix(c, S.color[2].rgb * 0.30 + S.color[3].rgb * 0.10, saturate(paint * wear) * 0.55 * onRoad);
-        c += S.color[9].rgb * paint * rush * 3.2;
-        float kerb = outrun_line(abs(side - outrunHalf - 0.22), 0.030, px1), kerbHalo = exp(-abs(side - outrunHalf - 0.22) / 0.16) * 0.07;
-        c += S.color[9].rgb * (kerb + kerbHalo * far) * edgeOn * (0.55 + 0.5 * S.mood.w + 5.0 * rush) * mix(0.4, 1.0, far);
+        c += S.color[9].rgb * paint * rush * 6.0;
+        float kerb = outrun_line(abs(side - outrunHalf - 0.22), 0.030, slope), kerbHalo = exp(-abs(side - outrunHalf - 0.22) / 0.16) * 0.07;
+        c += S.color[9].rgb * (kerb + kerbHalo * far) * edgeOn * (0.55 + 0.5 * S.mood.w + 9.0 * rush) * mix(0.4, 1.0, far);
 
         // hi-hat：路緣的反光片一顆顆閃，濕路面的石英跟著亮一下。
         for (int i = 0; i < 6; i++) {

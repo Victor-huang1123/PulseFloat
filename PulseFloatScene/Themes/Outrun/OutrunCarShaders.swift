@@ -42,9 +42,7 @@ enum OutrunCarShaders {
         if (r.z > 0.05) {
             float2 s = r.xy / r.z * outrunLens - S.sun.xy;
             float disc = smoothstep(S.sun.z * 1.06, S.sun.z * 0.94, length(s));
-            float v = saturate((S.sun.z * 0.62 - s.y) / (S.sun.z * 1.05));
-            disc *= 1 - 0.85 * smoothstep(0.16, 0.0, abs(fract(v * 7.0 - S.sun.w) - 0.5) - mix(0.05, 0.30, v)) * smoothstep(0.0, 0.06, v);
-            c += mix(S.color[4].rgb, S.color[3].rgb, saturate(s.y / S.sun.z * 0.5 + 0.5)) * disc * 1.0;
+            c += mix(S.color[4].rgb, S.color[3].rgb, saturate(s.y / S.sun.z * 0.5 + 0.5)) * disc * 0.55;
             c += S.color[4].rgb * 0.16 * exp(-max(length(s) - S.sun.z, 0.0) / 0.22);
         }
         // 遠山擋住地平線，漆面上才有一條清楚的暗邊。
@@ -118,7 +116,7 @@ enum OutrunCarShaders {
             glow += red * bar * lens * ribs * taper * (0.75 + 1.5 * line);
             // 燈光照亮凹槽、唇翼的下緣與保險桿的上緣。
             float spill = exp(-abs(p.y - 0.735) / 0.055) * (1 - lens) * smoothstep(0.97, 0.80, ax);
-            glow += red * bar * spill * 0.16;
+            glow += red * bar * spill * 0.075;
             float slats = smoothstep(0.35, 0.60, abs(fract((p.y - 0.53) / 0.0245) - 0.5) * 2) ;
             dark *= 1 - 0.90 * max(bay * (1 - lens), panel * mix(slats, 0.5, saturate(px / 0.012)));
             paint = mix(paint, S.color[0].rgb * 0.03, max(bay, panel));
@@ -160,9 +158,9 @@ enum OutrunCarShaders {
         c += env * (paint * 1.4 + fresnel * coat * 0.62) * gloss * mix(0.35, 1.0, dark);
         // 夕陽在輪廓勾出的細光。
         float rim = pow(1 - facing, 4.0) * smoothstep(-0.1, 0.7, n.y) * smoothstep(-0.2, 0.3, S.sun.y);
-        c += (S.color[3].rgb * 0.5 + S.color[2].rgb * 0.5) * rim * 0.35 * gloss * dark;
+        c += (S.color[3].rgb * 0.5 + S.color[2].rgb * 0.5) * rim * (0.35 + 1.3 * S.drop.z) * gloss * dark;
         // 排氣與濕地面把紅光反射到車尾下緣。
-        c += red * bar * 0.05 * smoothstep(0.55, 0.15, p.y) * saturate(-dot(n, ahead)) * dark;
+        c += red * bar * (part == 3 ? 0.018 : 0.035) * smoothstep(0.55, 0.15, p.y) * saturate(-dot(n, ahead)) * dark;
         return float4(c + glow, 1);
     }
     """

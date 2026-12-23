@@ -106,6 +106,9 @@ enum OutrunLoopShaders {
             float4 k = A.kicks[i];
             if (k.y > 0.4 && k.x < 0.9) { float d = in.uv.y - k.x * 70.0; run += k.y * exp(d < 0 ? d / 6.0 : -d / 0.8) * exp(-k.x / 0.5); }
         }
+        // 光先跑完一整圈，車才追上去；車回到入口時整圈再亮一次。
+        float chase = in.uv.y - (S.drop.x - 0.10) * 105.0;
+        run += 2.2 * exp(chase < 0 ? chase / 9.0 : -chase / 1.2) + 1.1 * smoothstep(1.48, 1.62, S.drop.x) * exp(-max(S.drop.x - 1.62, 0.0) / 0.14);
         float3 c = S.color[0].rgb * 0.55 + S.color[1].rgb * 0.12 * in.look.w + S.color[4].rgb * 0.10 * smoothstep(0.7, 0.0, in.look.w);
         c += S.color[5].rgb * (rib * 0.75 + 0.04) * (0.7 + 2.0 * run + 3.0 * heat);
         c += S.color[9].rgb * (edge * (2.2 + 2.0 * run) + glow * 0.22);
@@ -137,6 +140,7 @@ enum OutrunLoopShaders {
         float old = now - age;
         // 離鏡頭很近的那一段快速散掉，才不會蓋住畫面。
         float life = S.drop.w * (0.55 * exp(-old / 0.9) + 0.45) * smoothstep(3.0, 6.0, at.z) * mix(1.0, exp(-old / 0.10), smoothstep(0.30, 0.05, age));
+        life *= mix(1.0, exp(-old / 0.12), smoothstep(outrunEnter + 0.05, outrunEnter - 0.08, age));
         life *= mix(1.0, exp(-old / 0.10), smoothstep(outrunLeave, outrunLeave + 0.1, age));
         out.color = S.color[7].rgb * (2.6 + 4.0 * exp(-old / 0.05)) * life + S.color[3].rgb * 0.8 * exp(-old / 0.03) * life;
         return out;
