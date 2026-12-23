@@ -30,6 +30,7 @@ final class ChipTheme: GPUTheme {
         var z0, z1, look, pulse, fade: SIMD4<Float>
         var deep, tint, clock, accent: SIMD4<Float>
         var metal0, metal1, metal2, metal3: SIMD4<Float>
+        var gate, surge: SIMD4<Float>
     }
 
     init(context: GPUContext) {
@@ -44,6 +45,7 @@ final class ChipTheme: GPUTheme {
         waves.reserveCapacity(6)
     }
 
+    var ownsDrop: Bool { true }
     var isAtRest: Bool { beat.isAtRest && motion.isSettled }
 
     func apply(_ settings: SceneSettings) {
@@ -95,6 +97,7 @@ final class ChipTheme: GPUTheme {
         let bands, states: any MTLBuffer
         let waves: (any MTLBuffer)?
         let waveCount: Int
+        let isDropping: Bool
 
         @MainActor init?(_ theme: ChipTheme, _ geometry: ChipGeometry, _ pass: GPUPass) {
             theme.fillStates(geometry)
@@ -105,6 +108,7 @@ final class ChipTheme: GPUTheme {
             waves = theme.waveRing.upload(theme.waves)
             waveCount = theme.waves.count
             uniforms = theme.makeUniforms(pass)
+            isDropping = theme.motion.gate > 0 || theme.beat.drop.strength > 0
             audio = theme.beat.uniforms(pass, colors: theme.colors.heat, effects: theme.settings.effects)
         }
     }
@@ -114,9 +118,11 @@ final class ChipTheme: GPUTheme {
         func pipeline(_ vertex: String, _ fragment: String) -> (any MTLRenderPipelineState)? {
             context.renderPipeline(ChipShaders.source, vertex: vertex, fragment: fragment, format: format, blend: .premultiplied, samples: samples)
         }
-        guard let block = pipeline("chip_block_vertex", "chip_block_" + suffix), let wire = pipeline("chip_wire_vertex", "chip_wire_" + suffix),
-              let via = pipeline("chip_via_vertex", "chip_via_" + suffix), let wave = pipeline("chip_wave_vertex", "chip_wave_" + suffix),
-              let shadow = pipeline("chip_shadow_vertex", "chip_shadow_fragment") else { return }
+        // 張力與爆點換用另一組 pipeline，平常的畫面與成本都不變。
+        let kind = scene.isDropping ? "chip_drop_" : "chip_"
+        guard let block = pipeline("chip_block_vertex", kind + "block_" + suffix), let wire = pipeline(kind + "wire_vertex", kind + "wire_" + suffix),
+              let via = pipeline(kind + "via_vertex", kind + "via_" + suffix), let wave = pipeline("chip_wave_vertex", "chip_wave_" + suffix),
+              let shadow = pipeline(kind + "shadow_vertex", kind + "shadow_fragment") else { return }
         let geometry = scene.geometry
         encoder.setUniforms(scene.uniforms, index: 1)
         encoder.setUniforms(scene.audio, index: 2)
@@ -157,7 +163,8 @@ final class ChipTheme: GPUTheme {
             }
             net += 1
         }
-        let amount = min(1.3, 0.35 + 0.65 * settings.effects.amount)
+        // 分區斷電時搜尋的波前也跟著暗。
+        let amount = min(1.3, 0.35 + 0.65 * settings.effects.amount) * (1 - 0.55 * motion.gate)
         var i = 0
         while i < motion.active.count {
             let item = motion.active[i], t = item.age, base = 1 + item.net * ChipMotion.candidates
@@ -181,12 +188,13 @@ final class ChipTheme: GPUTheme {
 
     private func makeUniforms(_ pass: GPUPass) -> Uniforms {
         let size = pass.size, amount = settings.effects.amount
-        let yaw = -0.105 + motion.sway * 0.075 * beat.wave(0.23), pitch = 0.72 + motion.sway * 0.030 * beat.wave(0.31, 1)
+        let scene = ChipDrop(gate: motion.gate, drop: beat.drop)
+        let yaw = -0.105 + motion.sway * 0.075 * beat.wave(0.23) + scene.yaw, pitch = 0.72 + motion.sway * 0.030 * beat.wave(0.31, 1)
         let forward = SIMD3(sin(yaw) * cos(pitch), cos(yaw) * cos(pitch), sin(pitch))
         let right = simd_normalize(simd_cross(SIMD3(0, 0, 1), forward)) * -1, up = simd_cross(forward, right) * -1
         // 高度固定容納整個晶粒的前後緣；左右超出視窗。窄視窗改為以寬度為準。
-        let aspect = size.x / max(1, size.y), tall = max(52, 112 / max(0.2, aspect))
-        let sy = 2 / tall, sx = sy / aspect, stretch = 1 + motion.lift
+        let aspect = size.x / max(1, size.y), tall = max(52, 112 / max(0.2, aspect)) * scene.zoom
+        let sy = 2 / tall, sx = sy / aspect, stretch = (1 + motion.lift) * scene.stretch(amount: amount)
         let isSmall = pass.isThumbnail
         func z(_ base: Float) -> Float { base * stretch }
         let drift = motion.sway * 2.6 * beat.wave(0.17)
@@ -194,10 +202,11 @@ final class ChipTheme: GPUTheme {
             right: SIMD4(right, sx), up: SIMD4(up, sy), forward: SIMD4(forward, 1 / 120), target: SIMD4(drift, 1.5, 0, 0.02),
             z0: SIMD4(z(1.5), z(2.2), z(3.2), z(4.0)), z1: SIMD4(z(6.2), z(7.0), 0, ChipGeometry.slabHeight),
             look: SIMD4(settings.quality == .high ? 1 : 0, motion.flow, motion.traffic, settings.quality == .low || isSmall ? 0 : 0.9 * pass.scale * min(2, size.y / 155)),
-            pulse: SIMD4(ChipLayout.clockReach, 0.26, 0.4 + 0.6 * amount, 0),
+            pulse: SIMD4(ChipLayout.clockReach, 0.26, 0.4 + 0.6 * amount, geometry?.longest ?? 1),
             fade: SIMD4(min(size.x * 0.085, 48), min(size.y * 0.05, 8), 0, 0),
             deep: SIMD4(colors.deep, 1), tint: SIMD4(colors.tint, 1), clock: SIMD4(colors.clock, 1), accent: SIMD4(colors.accent, 1),
-            metal0: SIMD4(colors.metal[0], 1), metal1: SIMD4(colors.metal[1], 1), metal2: SIMD4(colors.metal[2], 1), metal3: SIMD4(colors.metal[3], 1))
+            metal0: SIMD4(colors.metal[0], 1), metal1: SIMD4(colors.metal[1], 1), metal2: SIMD4(colors.metal[2], 1), metal3: SIMD4(colors.metal[3], 1),
+            gate: SIMD4(scene.gate, 0, 0, 0), surge: SIMD4(scene.age, scene.strength, scene.seed, scene.strength * (0.45 + 0.55 * amount)))
     }
 
     /// 尺寸或取樣數改變時重建貼圖；平常只比對大小。

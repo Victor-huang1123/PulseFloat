@@ -48,6 +48,26 @@ final class ChipThemeTests: XCTestCase {
         for leaf in leaves { XCTAssertEqual(leaf.distance, ChipLayout.clockReach) }
     }
 
+    func testDropSceneStartsFromTheTensionAndLandsWhereItBegan() {
+        // 著色器把總長（整數）與起點（小數）包在同一個數字裡。
+        for route in ChipLayout().routes {
+            for (a, b) in zip(route.path, route.path.dropFirst()) {
+                XCTAssertEqual([a.x != b.x, a.y != b.y, a.layer != b.layer].filter { $0 }.count, 1, "相鄰兩點只差一個軸，弧長才會是整數")
+            }
+        }
+        for gate: Float in [0, 0.4, 1] {
+            func scene(_ age: Float, strength: Float = 1) -> ChipDrop { ChipDrop(gate: gate, drop: BeatPulse(age: age, strength: strength, seed: 0.3)) }
+            let before = scene(0, strength: 0)
+            XCTAssertEqual(scene(0).stretch(amount: 1), before.stretch(amount: 1), accuracy: 1e-4)
+            XCTAssertEqual(scene(0).zoom, before.zoom, accuracy: 1e-4)
+            XCTAssertGreaterThan(scene(0.4).stretch(amount: 1), 1.6, "金屬層要明顯拉開")
+            let end = scene(BeatField.dropLifetime)
+            XCTAssertEqual(end.stretch(amount: 1.6), 1, accuracy: 1e-3)
+            XCTAssertEqual(end.zoom, 1, accuracy: 1e-3)
+            XCTAssertEqual(end.yaw, 0, accuracy: 1e-3)
+        }
+    }
+
     func testSettlesWithinThreeSecondsAndStaysPixelIdentical() throws {
         let renderer = try XCTUnwrap(SceneRenderer()), audio = DemoAudio(seed: 9)
         renderer.setTheme(.chip, settings: SceneSettings(effects: .vivid))

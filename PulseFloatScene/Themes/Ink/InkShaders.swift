@@ -1,8 +1,9 @@
 /// 水墨山水的 MSL（自動接在 `GPUShaders.common` 後面）。烘焙用的部分在 `InkBakeShaders`。
 enum InkShaders {
-    static let source = GPUShader(InkBakeShaders.source + "\n" + scene)
+    static let source = GPUShader(InkBakeShaders.source + "\n" + tools + "\n" + InkDropShaders.source + "\n" + scene + "\n" + InkCraneShaders.source)
 
-    private static let scene = """
+    /// 取樣、上墨與墨漬：平常的畫面與爆點共用。
+    private static let tools = """
     constexpr sampler inkTiled(filter::linear, mip_filter::linear, address::repeat);
     constexpr sampler inkArt(filter::linear, mip_filter::linear, address::clamp_to_zero);
     constant int inkLayers = 5;
@@ -45,8 +46,32 @@ enum InkShaders {
         return float2(clear, min(crest, 1.5));
     }
 
+    // 一滴墨：到達時間圖決定邊緣的羽狀細絲；墨被推到外緣成一圈濕邊，接著邊緣化開、變成一抹雲氣才乾掉。
+    // 回傳墨的濃度與顏色偏移。
+    inline float2 ink_bloom(float2 p, float4 spot, float4 look, texture2d<float> arrival, float aspect, float detail) {
+        float2 v = (p - float2(spot.x * aspect, spot.y)) / spot.z;
+        // 落在水面的墨是斜著看的。
+        if (spot.y > inkWater) v.y *= 2.2;
+        if (max(abs(v.x), abs(v.y)) > 1.38) return 0;
+        float c = cos(look.z), n = sin(look.z);
+        v = float2(c * v.x - n * v.y, n * v.x + c * v.y);
+        if (max(abs(v.x), abs(v.y)) > 0.99) return 0;
+        float2 cell = float2(fmod(look.y, 2.0), floor(look.y / 2));
+        float when = arrival.sample(linearClamp, (cell + v * 0.5 + 0.5) * 0.5).r, age = spot.w;
+        when += detail * (0.05 + 0.16 * when);
+        float reach = 0.46 + 0.40 * (1 - exp(-age / 0.16)) + 0.16 * (1 - exp(-age / 0.9));
+        float wet = exp(-age / 0.32), dry = exp(-age / 0.85) * (1 - smoothstep(1.2, 2.5, age));
+        float inside = smoothstep(reach, reach - 0.10 - 0.45 * smoothstep(0.1, 1.4, age), when);
+        float rim = exp(-pow((when - reach + 0.045) / (0.030 + 0.012 * age), 2));
+        float pool = exp(-pow(when / (0.34 + 0.20 * age), 2));
+        float density = inside * (0.26 + 0.95 * pool * mix(0.35, 1.0, wet)) + rim * (0.12 + 0.42 * wet) + 0.13 * wet * smoothstep(reach + 0.22, reach, when);
+        return float2(density * look.x * dry * (0.34 + 0.66 * wet) * (1 + 0.35 * exp(-age / 0.07)), saturate(when * 1.1));
+    }
+    """
+
+    private static let scene = """
     // 天空、日月與層層的山。p 是畫心座標；soft 是額外的模糊（倒影用）。
-    float3 ink_landscape(thread const InkScene &s, float2 p, float3 paper, float grain, float soft, float2 wind) {
+    float3 ink_landscape(thread const InkScene &s, float2 p, float3 paper, float grain, float soft, float2 wind, bool surging) {
         constant InkUniforms &u = s.u;
         float t = u.clock.x;
         bool fine = u.clock.z > 0.5, finest = u.clock.z > 1.5;
@@ -57,6 +82,12 @@ enum InkShaders {
         float2 m = p - float2(0.685 * s.aspect, 0.235);
         float r = length(m), maria = s.noise.sample(inkTiled, m * 1.5 + 0.21, level(0)).r, disc = smoothstep(0.0035 + soft, -0.0035 - soft, r - 0.088 + (grain - 0.5) * 0.004);
         float wash = exp(-max(r - 0.085, 0.0) / 0.16);
+        if (surging) {
+            // 霧裡的月色也淡了；爆點後和近山一起染回來。
+            float2 calm = ink_calm(s, p, 0.6);
+            disc *= 1 - 0.62 * calm.x;
+            wash *= 1 - 0.30 * calm.x;
+        }
         col = s.indigo ? mix(col, u.mist.rgb, wash * (0.26 + 0.10 * u.beat.z)) : col * (1 - wash * 0.055);
         col = s.indigo ? mix(col, u.disc.rgb * (0.87 + 0.09 * grain + 0.09 * smoothstep(0.22, 0.72, maria)), disc * 0.95) : mix(col, col * mix(u.disc.rgb, float3(1), 0.10) * (0.90 + 0.12 * grain + 0.10 * maria), disc * mix(0.97, 0.62, smoothstep(-0.05, 0.10, m.y)));
 
@@ -106,6 +137,9 @@ enum InkShaders {
             float foot = inkWater - mix(0.045, 0.235, far);
             float mist = smoothstep(foot - 0.13, foot + 0.035, fog - wind.x * 0.30);
 
+            float2 calm = surging ? ink_calm(s, p, float(k)) : float2(0);
+            if (surging) mist = smoothstep(foot - 0.13, foot + 0.035, fog - wind.x * 0.30 + calm.x * mix(0.16, 0.24, far));
+
             float top = exp(-d / 0.0055), upper = exp(-d / 0.045), body = exp(-d / 0.20);
             float density = (top * 0.85 + upper * 0.52 + body * 0.34) * (0.45 + 0.95 * shade);
             if (fine) {
@@ -120,6 +154,12 @@ enum InkShaders {
             }
             density *= weight * (0.80 + 0.40 * grain) * (1 + 0.14 * u.beat.x * (1 - far));
             density += (top * 1.1 + upper * 0.80) * wind.y * mix(1.0, 0.5, far);
+            if (surging) {
+                // 墨變淡、山往紙裡退，遠的退得多；重新染開時前緣是一道濕邊。
+                density *= 1 - 0.45 * calm.x;
+                density += calm.y * (0.55 + 0.9 * upper) * (0.5 + 0.8 * grain);
+                cover *= 1 - calm.x * mix(0.62, 0.90, far);
+            }
             // 礦物顏料：山頭石青石綠，薄薄一層，山腰就化掉。
             float glaze = exp(-d / 0.13) * (0.62 + 0.55 * (1 - shade)) * mix(1.0, 0.62, far);
             float3 mineral = mix(u.mineral[min(k / 2, 2)].rgb, u.mineral[min((k + 1) / 2, 2)].rgb, saturate(d * 5 + fold - 0.4));
@@ -138,7 +178,7 @@ enum InkShaders {
     }
 
     // 水：倒影壓短、往下淡去，幾道橫筆，雨點的漣漪。
-    float3 ink_lake(thread const InkScene &s, float2 p, float3 paper, float grain, float2 wind) {
+    float3 ink_lake(thread const InkScene &s, float2 p, float3 paper, float grain, float2 wind, bool surging) {
         constant InkUniforms &u = s.u;
         float depth = (p.y - inkWater) / (1 - inkWater), t = u.clock.x;
         float2 bend = float2(0);
@@ -154,7 +194,7 @@ enum InkShaders {
         }
         float ripple = ink_tap(s, float2(p.x * 0.55 + t * inkDrift(216.0), p.y * 3.1 - t * inkDrift(475.0)), 3.1).r - 0.5;
         float2 q = float2(p.x + ripple * (0.020 + 0.055 * depth) * (1 + 0.7 * u.beat.z) + bend.x, inkWater - (p.y - inkWater) * 1.75 + bend.y);
-        float3 mirror = ink_landscape(s, q, paper, 0.5, 0.004 + 0.012 * depth, wind);
+        float3 mirror = ink_landscape(s, q, paper, 0.5, 0.004 + 0.012 * depth, wind, surging);
         float3 tone = s.indigo ? mix(paper * 0.86, u.mineral[1].rgb, 0.12) : ink_apply(paper, u.mineral[1].rgb, 0.09, false);
         float3 col = mix(mirror, tone, 0.34 + 0.46 * depth);
         // 橫筆：近水處少，越近岸越長。
@@ -162,28 +202,6 @@ enum InkShaders {
         float strokes = smoothstep(0.60, 0.74, dash) * (0.25 + 0.75 * depth) * (0.6 + 0.8 * grain);
         col = ink_apply(col, u.ink.rgb, strokes * (s.indigo ? 0.26 : 0.17), s.indigo);
         return ink_apply(col, u.ink.rgb, min(line, 1.4) * (s.indigo ? 0.52 : 0.34), s.indigo);
-    }
-
-    // 一滴墨：到達時間圖決定邊緣的羽狀細絲；墨被推到外緣成一圈濕邊，接著邊緣化開、變成一抹雲氣才乾掉。
-    // 回傳墨的濃度與顏色偏移。
-    inline float2 ink_bloom(float2 p, float4 spot, float4 look, texture2d<float> arrival, float aspect, float detail) {
-        float2 v = (p - float2(spot.x * aspect, spot.y)) / spot.z;
-        // 落在水面的墨是斜著看的。
-        if (spot.y > inkWater) v.y *= 2.2;
-        if (max(abs(v.x), abs(v.y)) > 1.38) return 0;
-        float c = cos(look.z), n = sin(look.z);
-        v = float2(c * v.x - n * v.y, n * v.x + c * v.y);
-        if (max(abs(v.x), abs(v.y)) > 0.99) return 0;
-        float2 cell = float2(fmod(look.y, 2.0), floor(look.y / 2));
-        float when = arrival.sample(linearClamp, (cell + v * 0.5 + 0.5) * 0.5).r, age = spot.w;
-        when += detail * (0.05 + 0.16 * when);
-        float reach = 0.46 + 0.40 * (1 - exp(-age / 0.16)) + 0.16 * (1 - exp(-age / 0.9));
-        float wet = exp(-age / 0.32), dry = exp(-age / 0.85) * (1 - smoothstep(1.2, 2.5, age));
-        float inside = smoothstep(reach, reach - 0.10 - 0.45 * smoothstep(0.1, 1.4, age), when);
-        float rim = exp(-pow((when - reach + 0.045) / (0.030 + 0.012 * age), 2));
-        float pool = exp(-pow(when / (0.34 + 0.20 * age), 2));
-        float density = inside * (0.26 + 0.95 * pool * mix(0.35, 1.0, wet)) + rim * (0.12 + 0.42 * wet) + 0.13 * wet * smoothstep(reach + 0.22, reach, when);
-        return float2(density * look.x * dry * (0.34 + 0.66 * wet) * (1 + 0.35 * exp(-age / 0.07)), saturate(when * 1.1));
     }
 
     // 灑金：造紙時撒上的碎金箔，高頻打擊時零星幾片閃一下。p 的單位是 pt。
@@ -202,9 +220,8 @@ enum InkShaders {
         return mix(paper, leaf, smoothstep(edge, -edge, d) * ((indigo ? 0.34 : 0.42) + 0.6 * glint));
     }
 
-    fragment float4 ink_scene(FullscreenOut in [[stage_in]], constant InkUniforms &u [[buffer(0)]], const device float *ridges [[buffer(1)]],
-                              texture2d<float> paperMap [[texture(0)]], texture2d<float> frameMap [[texture(1)]], texture2d<float> noise [[texture(2)]],
-                              texture2d<float> arrival [[texture(3)]], texture2d<float> art [[texture(4)]]) {
+    inline float4 ink_picture(FullscreenOut in, constant InkUniforms &u, const device float *ridges, texture2d<float> paperMap, texture2d<float> frameMap,
+                              texture2d<float> noise, texture2d<float> arrival, texture2d<float> art, bool surging) {
         uint2 pixel = uint2(in.position.xy);
         float4 sheet = paperMap.read(pixel), frame = frameMap.read(pixel);
         if (sheet.a <= 0.002) return frame;
@@ -219,9 +236,9 @@ enum InkShaders {
             float2 wind = ink_wind(s, p);
             float3 painted;
             if (p.y < inkWater) {
-                painted = ink_landscape(s, p, sheet.rgb, grain, 0, wind);
+                painted = ink_landscape(s, p, sheet.rgb, grain, 0, wind, surging);
             } else {
-                painted = ink_lake(s, p, sheet.rgb, grain, wind);
+                painted = ink_lake(s, p, sheet.rgb, grain, wind, surging);
             }
             // 水岸交界處的一抹霧。
             float bank = exp(-pow((p.y - inkWater) / 0.030, 2));
@@ -242,6 +259,11 @@ enum InkShaders {
             if (a.x > 0 && a.y > 0) {
                 float pine = art.sample(inkArt, float2(a.x * 0.496, a.y * 1.0), level(log2(max(1.0, 512 * s.texel / 0.70)))).r;
                 float solid = smoothstep(0.03, 0.40, pine);
+                if (surging) {
+                    float left = 1 - 0.78 * ink_calm(s, p, 0.3).x;
+                    pine *= left;
+                    solid *= left;
+                }
                 if (s.indigo) {
                     painted = mix(painted, mix(sheet.rgb * 0.55, u.mineral[0].rgb, 0.40), solid * 0.88);
                     painted = mix(painted, u.ink.rgb, smoothstep(0.45, 1.0, pine) * (0.62 + 0.3 * grain));
@@ -257,9 +279,17 @@ enum InkShaders {
                 if (look.x <= 0) continue;
                 float2 drop = ink_bloom(p, spot, look, arrival, s.aspect, hair);
                 if (drop.x <= 0) continue;
+                // 大場面進行時，平常的墨滴退成淡墨，不跟主角搶。
+                if (surging && u.veil.z > 0) drop.x *= mix(0.40, 1.0, smoothstep(1.7, 2.35, u.veil.y));
                 float3 tint = mix(u.ink.rgb, u.mineral[int(look.w * 2.99)].rgb, (s.indigo ? 0.25 : 0.55) * drop.y);
                 painted = ink_apply(painted, tint, drop.x * (0.85 + 0.3 * grain) * (s.indigo ? 1.35 : 0.95), s.indigo);
             }
+            if (surging) {
+                // 屏息：四周暗下去，只留小舟一帶的光。
+                float away = length((p - float2(0.545 * s.aspect, 0.70)) * float2(0.72, 1));
+                painted *= 1 - (s.indigo ? 0.50 : 0.24) * u.veil.x * smoothstep(0.30, 1.15, away) * (u.veil.z > 0 ? 1 - smoothstep(0.0, 0.5, u.veil.y) : 1.0);
+            }
+            if (surging) painted = ink_paint_stroke(s, painted, p, sheet.rgb, grain, hair, arrival);
             // 朱印。
             float2 seal = (p - float2(0.075, 0.875)) / 0.092;
             if (max(abs(seal.x), abs(seal.y)) < 0.5) {
@@ -270,6 +300,18 @@ enum InkShaders {
         }
         float alpha = 0.965 * sheet.a;
         return dither(float4(saturate(col) * alpha, alpha) + frame * (1 - sheet.a), in.position.xy);
+    }
+
+    fragment float4 ink_scene(FullscreenOut in [[stage_in]], constant InkUniforms &u [[buffer(0)]], const device float *ridges [[buffer(1)]],
+                              texture2d<float> paperMap [[texture(0)]], texture2d<float> frameMap [[texture(1)]], texture2d<float> noise [[texture(2)]],
+                              texture2d<float> arrival [[texture(3)]], texture2d<float> art [[texture(4)]]) {
+        return ink_picture(in, u, ridges, paperMap, frameMap, noise, arrival, art, false);
+    }
+    // 張力與爆點專用；平常不付這份成本，畫面也逐像素不變。
+    fragment float4 ink_drop_scene(FullscreenOut in [[stage_in]], constant InkUniforms &u [[buffer(0)]], const device float *ridges [[buffer(1)]],
+                                   texture2d<float> paperMap [[texture(0)]], texture2d<float> frameMap [[texture(1)]], texture2d<float> noise [[texture(2)]],
+                                   texture2d<float> arrival [[texture(3)]], texture2d<float> art [[texture(4)]]) {
+        return ink_picture(in, u, ridges, paperMap, frameMap, noise, arrival, art, true);
     }
 
     // MARK: 飛鳥與飛墨

@@ -1,7 +1,7 @@
 /// 晶片的 MSL（自動接在 `GPUShaders.common` 後面）：共用函式、立體方塊、搜尋波前與邊緣淡出。
 /// 金屬線與 via 在 `ChipWireShaders`；俯視的矽面貼圖在 `ChipAtlasShaders`，只在建立時畫一次。
 enum ChipShaders {
-    static let source = GPUShader(scene + blocks + ChipWireShaders.source + ChipAtlasShaders.source)
+    static let source = GPUShader(scene + ChipDropShaders.source + blocks + ChipWireShaders.source + ChipDropShaders.surfaces + ChipDropShaders.stages + ChipAtlasShaders.source)
 
     private static let scene = """
     struct Chip {
@@ -11,10 +11,12 @@ enum ChipShaders {
         float4 target;     // xyz 注視點、w 畫面垂直位移（NDC）
         float4 z[2];       // 各層高度：0…3 訊號、4、5 時脈、6 矽面、7 巨集頂面
         float4 look;       // x 高畫質為 1、y 流動相位、z 訊號光點量、w 景深（px）
-        float4 pulse;      // x 時脈樹路徑總長、y 到達葉節點的秒數、z 動態強度
+        float4 pulse;      // x 時脈樹路徑總長、y 到達葉節點的秒數、z 動態強度、w 最長一條訊號線的長度
         float4 fade;       // x 左右淡出、y 上下淡出（pt）
         float4 deep, tint, clock, accent;
         float4 metal[4];   // 四層訊號線的顏色
+        float4 gate;       // x 張力（爆點時停在當下的值）
+        float4 surge;      // 爆點：x 經過秒數、y 強度（0 表示沒有）、z 種子、w 光的強度
     };
 
     // 演奏時把反射光調暗，發光的脈衝與熱圖才是主角；靜止時恢復成完整的佈局。
