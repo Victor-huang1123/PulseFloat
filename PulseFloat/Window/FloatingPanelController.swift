@@ -98,10 +98,18 @@ final class FloatingPanelController {
         onConfigChange?(config)
     }
 
-    /// SceneKit 主題的畫質。
+    /// GPU 主題的畫質。
     func setQuality(_ quality: RenderQuality) {
         guard config.look.quality != quality else { return }
         config.look.quality = quality
+        visualizerView.update(config: config)
+        onConfigChange?(config)
+    }
+
+    /// 動態強度（鼓點、火花、光暈的反應幅度）；所有主題共用。
+    func setEffects(_ effects: EffectLevel) {
+        guard config.look.effects != effects else { return }
+        config.look.effects = effects
         visualizerView.update(config: config)
         onConfigChange?(config)
     }

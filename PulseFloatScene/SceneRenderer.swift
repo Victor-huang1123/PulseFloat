@@ -61,15 +61,29 @@ public struct SceneImage: Sendable {
     }
 }
 
-/// 用 `SCNRenderer` 把 SceneKit 主題畫進 CAMetalLayer（即時）或離屏貼圖（測試、截圖、預覽）。
+/// 把 GPU 主題（SceneKit 主題經 `SCNRenderer`，Metal 主題直接編碼）畫進 CAMetalLayer（即時）或離屏貼圖（測試、截圖、預覽）。
+/// 即時畫面切換主題時由 `TransitionPass` 做粒子轉場。
 /// 由 App 唯一的畫面時鐘在主執行緒驅動；主題回報靜止且沒有任何改變時不重繪（GPU 也不工作）。
 @MainActor
 public final class SceneRenderer {
     public let device: any MTLDevice
+    /// 共用的 shader 與 pipeline 快取。
+    public let context: GPUContext
     private let queue: any MTLCommandQueue
     private let renderer: SCNRenderer
     public private(set) var themeID: ThemeID?
+    /// SceneKit 主題（目前是 Metal 主題時為 nil）。
     public private(set) var theme: (any SceneTheme)?
+    /// Metal 主題（目前是 SceneKit 主題時為 nil）。
+    public private(set) var gpuTheme: (any GPUTheme)?
+    /// 目前有可以繪製的主題。
+    public var hasTheme: Bool { theme != nil || gpuTheme != nil }
+    /// 每 pt 的像素數；宿主依螢幕設定，離屏繪製預設 2。
+    public var contentScale: Float = 2
+    /// 切換主題與外觀時是否做轉場（即時畫面開啟；測試、截圖、縮圖預設關閉）。
+    public var transitionsEnabled = false
+    /// 「減少動態效果」：換主題也只做短淡化。
+    public var prefersReducedMotion = false
     public private(set) var settings = SceneSettings()
     public private(set) var timing = SceneTiming()
     private var needsRender = true
@@ -81,12 +95,28 @@ public final class SceneRenderer {
     private var offscreenTarget: (any MTLTexture)?
     private let gpuClock = GPUClock()
 
+    private struct Transition {
+        var from: any MTLTexture
+        var style: TransitionPass.Style
+        var elapsed: Double = 0
+        var seed: Float
+    }
+    private var transition: Transition?
+    private lazy var transitionPass = TransitionPass(context: context)
+    private var stageTexture: (any MTLTexture)?
+    private var transitionCount = 0
+    private var lastKick: Float = 0
+    /// 最近一次輸出的像素尺寸；還沒畫過時為 nil（沒有舊畫面，不做轉場）。
+    private var lastLiveSize: (width: Int, height: Int)?
+
     /// 沒有 Metal 裝置時回傳 nil（呼叫端改用 Core Graphics 備援）。
-    public init?(device: (any MTLDevice)? = MTLCreateSystemDefaultDevice()) {
-        guard let device, let queue = device.makeCommandQueue() else { return nil }
-        self.device = device
-        self.queue = queue
-        renderer = SCNRenderer(device: device, options: nil)
+    public init?(context: GPUContext? = .shared) {
+        guard let context else { return nil }
+        self.context = context
+        device = context.device
+        // 所有 GPU 工作走同一個佇列，貼圖上傳、模擬與繪製的先後順序才有保證。
+        queue = context.queue
+        renderer = SCNRenderer(device: context.device, options: nil)
         renderer.autoenablesDefaultLighting = false
         renderer.isJitteringEnabled = false
         renderer.isTemporalAntialiasingEnabled = false
@@ -96,16 +126,19 @@ public final class SceneRenderer {
     /// MSAA 取樣數：LOW 1、MEDIUM/HIGH 4。
     public static func sampleCount(_ quality: RenderQuality) -> Int { quality == .low ? 1 : 4 }
 
-    /// 切換主題（不是 SceneKit 主題時清空）並套用設定。
+    /// 切換主題（不是 GPU 主題時清空）並套用設定。
     public func setTheme(_ id: ThemeID, settings: SceneSettings) {
         if themeID != id {
+            beginTransition(prefersReducedMotion ? .fade : .particles)
             themeID = id
             let previous = theme?.stage
             theme = SceneThemeFactory.make(id)
+            gpuTheme = theme == nil ? GPUThemeFactory.make(id, context: context) : nil
             if let previous { theme?.stage.setUserCamera(yaw: previous.userYaw, pitch: previous.userPitch, zoom: previous.userZoom) }
-            theme?.setArtwork(artwork)
+            forwardArtwork()
             self.settings = settings
             theme?.apply(settings)
+            gpuTheme?.apply(settings)
             renderer.scene = theme?.scene
             renderer.pointOfView = theme?.pointOfView
             timing = SceneTiming()
@@ -118,8 +151,14 @@ public final class SceneRenderer {
     /// 設定有變才重新套用。
     public func apply(_ settings: SceneSettings) {
         guard settings != self.settings else { return }
+        // 只有顏色、材質改變時淡化；尺寸、畫質改變直接套用（拖曳縮放時不能一直重來）。
+        if settings.palette != self.settings.palette || settings.style != self.settings.style
+            || settings.terrainSurface != self.settings.terrainSurface || settings.presentation != self.settings.presentation {
+            beginTransition(.fade)
+        }
         self.settings = settings
         theme?.apply(settings)
+        gpuTheme?.apply(settings)
         renderer.pointOfView = theme?.pointOfView
         needsRender = true
     }
@@ -127,14 +166,25 @@ public final class SceneRenderer {
     /// 下一幀一定重繪（例如視窗重新顯示、尺寸改變）。
     public func invalidate() { needsRender = true }
 
-    /// 正在播放的封面（換主題時會帶到新主題）；改變時重繪一次。
-    public private(set) var artwork: CGImage?
+    /// 正在播放的封面或 App 圖示（換主題時會帶到新主題）；改變時重繪一次。
+    public private(set) var artwork: CenterArtwork?
 
-    public func setArtwork(_ image: CGImage?) {
-        guard image !== artwork else { return }
-        artwork = image
-        theme?.setArtwork(image)
+    public func setNowPlaying(_ artwork: CenterArtwork?) {
+        guard artwork != self.artwork else { return }
+        self.artwork = artwork
+        forwardArtwork()
         needsRender = true
+    }
+
+    /// 只有圖片時（測試、截圖工具）當成封面。
+    public func setArtwork(_ image: CGImage?) {
+        setNowPlaying(image.map { CenterArtwork(id: "image-\(ObjectIdentifier($0).hashValue)", image: $0, kind: .cover) })
+    }
+
+    /// SceneKit 主題（黑洞）只放歌曲封面；Metal 主題也接受 App 圖示。
+    private func forwardArtwork() {
+        theme?.setArtwork(artwork?.kind == .cover ? artwork?.image : nil)
+        gpuTheme?.setArtwork(artwork)
     }
 
     /// 使用者在雕塑模式旋轉／縮放鏡頭（明確的操作，靜音時也會重繪一次）。
@@ -146,22 +196,19 @@ public final class SceneRenderer {
     /// 前進一幀並畫進 layer 的下一個 drawable；畫面靜止時略過並回傳 false。
     @discardableResult
     public func render(frame: SpectrumFrame, dt: Double, into layer: CAMetalLayer) -> Bool {
-        guard let theme else { return false }
-        let start = CACurrentMediaTime()
-        let wasAtRest = theme.isAtRest
-        theme.update(frame: frame, dt: Self.clampDT(dt))
-        timing.cpuUpdateMs = (CACurrentMediaTime() - start) * 1000
-        if !wasAtRest || !theme.isAtRest { renderedAtRest = false }
+        guard hasTheme else { return false }
+        step(frame: frame, dt: dt)
         let width = Int(layer.drawableSize.width), height = Int(layer.drawableSize.height)
         guard width > 0, height > 0 else { return false }
-        if theme.isAtRest && renderedAtRest && !needsRender {
+        if isAtRest && renderedAtRest && !needsRender {
             timing.skippedFrames += 1
             timing.cpuEncodeMs = 0
             return false
         }
         guard let drawable = layer.nextDrawable(), let commandBuffer = queue.makeCommandBuffer() else { return false }
         let encodeStart = CACurrentMediaTime()
-        encode(commandBuffer, target: drawable.texture, width: width, height: height)
+        encode(commandBuffer, target: drawable.texture)
+        lastLiveSize = (drawable.texture.width, drawable.texture.height)
         commandBuffer.present(drawable)
         let gpu = gpuClock
         commandBuffer.addCompletedHandler { buffer in
@@ -173,16 +220,14 @@ public final class SceneRenderer {
         timing.gpuMs = gpuClock.value.withLock { $0 }
         timing.renderedFrames += 1
         needsRender = false
-        renderedAtRest = theme.isAtRest
+        renderedAtRest = isAtRest
         return true
     }
 
     /// 前進一幀並離屏繪製，等 GPU 完成後讀回像素（GPU 時間是這一幀的精確值）。測試、截圖、主題預覽用。
     public func renderOffscreen(frame: SpectrumFrame, dt: Double, width: Int, height: Int) -> SceneImage? {
-        guard let theme, width > 0, height > 0 else { return nil }
-        let start = CACurrentMediaTime()
-        theme.update(frame: frame, dt: Self.clampDT(dt))
-        timing.cpuUpdateMs = (CACurrentMediaTime() - start) * 1000
+        guard hasTheme, width > 0, height > 0 else { return nil }
+        step(frame: frame, dt: dt)
         if offscreenTarget?.width != width || offscreenTarget?.height != height {
             let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
             descriptor.usage = [.renderTarget, .shaderRead]
@@ -191,7 +236,8 @@ public final class SceneRenderer {
         }
         guard let target = offscreenTarget, let commandBuffer = queue.makeCommandBuffer() else { return nil }
         let encodeStart = CACurrentMediaTime()
-        encode(commandBuffer, target: target, width: width, height: height)
+        encode(commandBuffer, target: target)
+        lastLiveSize = (width, height)
         timing.cpuEncodeMs = (CACurrentMediaTime() - encodeStart) * 1000
         commandBuffer.commit()
         commandBuffer.waitUntilCompleted()
@@ -199,7 +245,7 @@ public final class SceneRenderer {
         timing.gpuMs = ms.isFinite ? ms : 0
         timing.renderedFrames += 1
         needsRender = false
-        renderedAtRest = theme.isAtRest
+        renderedAtRest = isAtRest
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         pixels.withUnsafeMutableBytes { raw in
             guard let base = raw.baseAddress else { return }
@@ -210,20 +256,73 @@ public final class SceneRenderer {
 
     /// 只前進主題狀態、不繪製（量 CPU update 用）。
     public func advance(frame: SpectrumFrame, dt: Double) {
-        guard let theme else { return }
-        let start = CACurrentMediaTime()
-        let wasAtRest = theme.isAtRest
-        theme.update(frame: frame, dt: Self.clampDT(dt))
-        timing.cpuUpdateMs = (CACurrentMediaTime() - start) * 1000
-        if !wasAtRest || !theme.isAtRest { renderedAtRest = false }
+        guard hasTheme else { return }
+        step(frame: frame, dt: dt)
     }
 
-    /// 主題目前是否靜止。
-    public var isAtRest: Bool { theme?.isAtRest ?? true }
+    /// 主題目前是否靜止（轉場進行中不算）。
+    public var isAtRest: Bool { transition == nil && (theme?.isAtRest ?? gpuTheme?.isAtRest ?? true) }
+
+    private func step(frame: SpectrumFrame, dt rawDT: Double) {
+        let start = CACurrentMediaTime()
+        let wasAtRest = isAtRest
+        let dt = Self.clampDT(rawDT)
+        theme?.update(frame: frame, dt: dt)
+        gpuTheme?.update(frame: frame, dt: dt)
+        lastKick = BeatField.unit(frame.features.onsetEnvelope)
+        if var active = transition {
+            active.elapsed += dt
+            transition = active.elapsed < active.style.duration ? active : nil
+        }
+        timing.cpuUpdateMs = (CACurrentMediaTime() - start) * 1000
+        if !wasAtRest || !isAtRest { renderedAtRest = false }
+    }
+
+    // MARK: - 轉場
+
+    /// 把目前的畫面（可能本身就在轉場）凍結成貼圖，接著由新狀態淡入。還沒有即時畫面時不做事。
+    private func beginTransition(_ style: TransitionPass.Style) {
+        guard transitionsEnabled, hasTheme, let size = lastLiveSize else { return }
+        guard let snapshot = context.texture(width: size.width, height: size.height, format: .bgra8Unorm, label: "transition from"),
+              let commandBuffer = queue.makeCommandBuffer() else { return }
+        encode(commandBuffer, target: snapshot)
+        commandBuffer.commit()
+        // 換主題的粒子轉場進行中又換配色：維持粒子轉場的樣子，只從目前畫面重新開始。
+        transitionCount &+= 1
+        let seed = (Float(transitionCount) * 0.618_034).truncatingRemainder(dividingBy: 1)
+        transition = Transition(from: snapshot, style: style, seed: seed)
+        renderedAtRest = false
+        needsRender = true
+    }
 
     private static func clampDT(_ dt: Double) -> Double { dt.isFinite ? min(0.05, max(0, dt)) : 0 }
 
-    private func encode(_ commandBuffer: any MTLCommandBuffer, target: any MTLTexture, width: Int, height: Int) {
+    /// 目前的完整畫面：轉場中先畫進中繼貼圖再合成，否則直接畫到 target。
+    private func encode(_ commandBuffer: any MTLCommandBuffer, target: any MTLTexture) {
+        guard let transition else {
+            stageTexture = nil
+            encodeTheme(commandBuffer, target: target)
+            return
+        }
+        if stageTexture?.width != target.width || stageTexture?.height != target.height {
+            stageTexture = context.texture(width: target.width, height: target.height, format: .bgra8Unorm, label: "transition to")
+        }
+        guard let stageTexture else { return encodeTheme(commandBuffer, target: target) }
+        encodeTheme(commandBuffer, target: stageTexture)
+        transitionPass.encode(commandBuffer, from: transition.from, to: stageTexture, target: target, style: transition.style,
+                              progress: Float(transition.elapsed / transition.style.duration), scale: contentScale, seed: transition.seed,
+                              kick: lastKick, amount: settings.effects.amount)
+    }
+
+    private func encodeTheme(_ commandBuffer: any MTLCommandBuffer, target: any MTLTexture) {
+        if let gpuTheme {
+            gpuTheme.encode(GPUPass(context: context, commandBuffer: commandBuffer, target: target, scale: contentScale))
+        } else {
+            encodeScene(commandBuffer, target: target, width: target.width, height: target.height)
+        }
+    }
+
+    private func encodeScene(_ commandBuffer: any MTLCommandBuffer, target: any MTLTexture, width: Int, height: Int) {
         let samples = Self.sampleCount(settings.quality)
         let key = "\(width)x\(height)x\(samples)"
         if key != targetKey { makeTargets(width: width, height: height, samples: samples, key: key) }

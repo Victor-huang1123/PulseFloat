@@ -9,6 +9,9 @@ public final class DemoAudio {
     public enum Program: Sendable { case music, silence }
 
     public var program: Program = .music
+    /// 是否保留樣本給 `lastSamples`。
+    public var keepsSamples = false
+    nonisolated public static let sampleRate = 48_000.0
     private let ring = SampleRingBuffer()
     private let source: LiveSpectrumSource
     private let sampleRate = 48_000.0
@@ -16,6 +19,8 @@ public final class DemoAudio {
     private var seed: UInt32
     private var previousNoise: Float = 0
     private var chunk: [Float] = []
+    /// 最近一次 `next` 產生的交錯立體聲樣本（影片輸出用）。
+    public private(set) var lastSamples: [Float] = []
 
     public init(bandCount: Int = 64, seed: UInt32 = 1) {
         var config = VisualizerConfig()
@@ -41,6 +46,7 @@ public final class DemoAudio {
                 i += 1
             }
             clock += count
+            if keepsSamples { lastSamples = Array(chunk[0..<count * 2]) }
             let ring = ring
             chunk.withUnsafeBufferPointer { buffer in
                 if let base = buffer.baseAddress { ring.writeInterleaved(base, frameCount: count, channelCount: 2) }

@@ -20,6 +20,12 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
     case mobius
     /// 解析：無限雕塑＋鏡頭運鏡、區段標註與字幕（萊茵生命宣傳片風格）。
     case analysis
+    /// 流體極光：GPU 流體模擬，鼓點像墨水滴進水裡（Metal）。
+    case fluid
+    /// 液態金屬：隨低音融合、分裂的水銀（Metal ray marching）。
+    case liquid
+    /// 封面粒子：正在播放的封面散成上萬顆粒子，換歌時重組（Metal）。
+    case cover
     /// 黑洞：事件視界、光子環與吸積盤（SceneKit 3D）。
     case blackHole = "blackhole"
     /// 粒子球：數萬顆粒子組成、隨頻段起伏的球（SceneKit 3D）。
@@ -30,13 +36,13 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
     /// 選單與快速切換列出的主題（「解析」與「無限」是同一個 Möbius，只留一個）。
     public static let selectable: [ThemeID] = allCases.filter { $0 != .analysis }
 
-    /// 中央可以顯示正在播放的封面（圓環放射、黑洞）。
-    public var showsCenterArtwork: Bool { self == .radial || self == .blackHole }
+    /// 會用到正在播放的封面（圓環放射與黑洞放在中央，封面粒子把它打散）。
+    public var showsCenterArtwork: Bool { self == .radial || self == .blackHole || self == .cover }
 
     /// 使用雕塑材質色彩的主題（無限 Möbius 與 3D 主題）。
     public var usesSculptureStyle: Bool { self == .mobius || self == .analysis || isScene }
 
-    /// 是否由 SceneKit/Metal 繪製（其餘主題是 Core Graphics）。
+    /// 是否為有鏡頭與台座的 SceneKit 3D 主題（其餘主題由 2D 的 Metal 畫布或自訂 shader 繪製）。
     public var isScene: Bool {
         switch self {
         case .blackHole, .particleSphere, .terrain: true
@@ -66,6 +72,25 @@ public enum RenderQuality: String, CaseIterable, Codable, Sendable {
     case low
     case medium
     case high
+}
+
+/// 動態強度：鼓點、火花、光暈與鏡頭的反應幅度；可跨執行緒傳遞。
+public enum EffectLevel: String, CaseIterable, Codable, Sendable {
+    /// 柔和：放在角落當安靜的點綴。
+    case calm
+    /// 標準。
+    case standard
+    /// 強烈：鼓點與光暈全開。
+    case vivid
+
+    /// 特效幅度的倍率。
+    public var amount: Float {
+        switch self {
+        case .calm: 0.5
+        case .standard: 1
+        case .vivid: 1.6
+        }
+    }
 }
 
 /// 3D 雕塑（無限、解析）的色彩風格；可跨執行緒傳遞。
@@ -298,6 +323,8 @@ public struct VisualizerConfig: Codable, Equatable, Sendable {
         public var quality: RenderQuality
         /// 音訊地形的外觀，預設線框。
         public var terrainSurface: TerrainSurface
+        /// 動態強度（鼓點、火花、光暈的反應幅度），預設標準。
+        public var effects: EffectLevel
 
         /// 建立設定；參數單位與範圍同各屬性，預設值來自原型；不自動夾值。
         public init(
@@ -311,7 +338,8 @@ public struct VisualizerConfig: Codable, Equatable, Sendable {
             sculptureStyle: SculptureStyle = .porcelain,
             presentation: ScenePresentation = .compact,
             quality: RenderQuality = .medium,
-            terrainSurface: TerrainSurface = .wireframe
+            terrainSurface: TerrainSurface = .wireframe,
+            effects: EffectLevel = .standard
         ) {
             self.theme = theme
             self.palette = palette
@@ -324,6 +352,7 @@ public struct VisualizerConfig: Codable, Equatable, Sendable {
             self.presentation = presentation
             self.quality = quality
             self.terrainSurface = terrainSurface
+            self.effects = effects
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -338,6 +367,7 @@ public struct VisualizerConfig: Codable, Equatable, Sendable {
             case presentation
             case quality
             case terrainSurface
+            case effects
         }
 
         /// 解碼缺少、null 或型別不符的欄位時補預設值；未知 key 忽略，有效數值保留原值。
@@ -362,6 +392,8 @@ public struct VisualizerConfig: Codable, Equatable, Sendable {
             quality = qualityValue.flatMap(RenderQuality.init(rawValue:)) ?? defaults.quality
             let surfaceValue = (try? container.decodeIfPresent(String.self, forKey: .terrainSurface))
             terrainSurface = surfaceValue.flatMap(TerrainSurface.init(rawValue:)) ?? defaults.terrainSurface
+            let effectsValue = (try? container.decodeIfPresent(String.self, forKey: .effects))
+            effects = effectsValue.flatMap(EffectLevel.init(rawValue:)) ?? defaults.effects
         }
     }
 

@@ -1,0 +1,59 @@
+import CoreGraphics
+import Metal
+import PulseFloatCore
+
+/// 直接用 Metal 繪製的主題（2D 向量主題、流體、液態金屬、封面粒子）。全部在主執行緒使用。
+///
+/// 規則（所有主題共同遵守，`SceneRendererTests` 會檢查）：
+/// - 動畫只能由 `frame` 與 `dt` 推動；流動、旋轉用音訊時鐘（`BeatField.time`／`GPUAudio.clock.x`），不能用牆上時間或系統亂數。
+/// - 靜音後內部狀態要在 3 秒內收斂；`isAtRest == true` 之後不論呼叫幾次 `update`／`encode`，輸出都逐像素相同，
+///   而且仍留有安靜但完整的畫面（不是全空）。
+/// - `update` 只改 CPU 狀態。需要 GPU 模擬時在 `update` 累積步數、在 `encode` 執行（一次最多補 4 步）：
+///   測試與縮圖會連續呼叫 `update` 很多次而不呼叫 `encode`。
+/// - 輸出是 premultiplied alpha、背景透明，疊在使用者的桌布上。純加法光（alpha 0）在淺色桌布上會消失，
+///   主體必須有 alpha，光暈也要帶一點 alpha（`GlowPass` 的 haze）；深色與淺色桌布都要清楚。
+/// - 每幀 CPU（update + encode）目標 < 1 ms；GPU 在 1040×400、高畫質 < 3 ms。初始化後不要每幀建立貼圖、pipeline 或大陣列。
+/// - 輸入可能是空陣列、NaN 或無限值，尺寸可能小到 8×4：不能當機，也不能讓 NaN 留在狀態裡（用 `BeatField` 清理過的值）。
+@MainActor
+public protocol GPUTheme: AnyObject {
+    /// 套用設定；設定改變時呼叫，第一次 `update` 之前一定會先呼叫一次。
+    func apply(_ settings: SceneSettings)
+    /// 前進一幀（dt 秒，0...0.05）。
+    func update(frame: SpectrumFrame, dt: Double)
+    /// 上一次 `update` 之後畫面已完全靜止（宿主可以停止重繪）。
+    var isAtRest: Bool { get }
+    /// 把目前狀態畫進 `pass.target`；目標內容未定義，主題要自己清成透明。
+    func encode(_ pass: GPUPass)
+    /// 正在播放的封面或 App 圖示（nil 表示沒有）；不使用的主題忽略。
+    func setArtwork(_ artwork: CenterArtwork?)
+}
+
+extension GPUTheme {
+    public func setArtwork(_ artwork: CenterArtwork?) {}
+}
+
+/// 依主題建立 Metal 主題；不是 Metal 主題時回傳 nil。
+@MainActor
+public enum GPUThemeFactory {
+    public static func make(_ theme: ThemeID, context: GPUContext) -> (any GPUTheme)? {
+        switch theme {
+        case .bars: BarsTheme(context: context)
+        case .radial: RadialTheme(context: context)
+        case .neon: NeonTheme(context: context)
+        case .led: LedTheme(context: context)
+        case .orbit: OrbitTheme(context: context)
+        case .hud: HUDTheme(context: context)
+        case .constellation: ConstellationTheme(context: context)
+        case .mobius: MobiusTheme(context: context)
+        case .fluid: FluidTheme(context: context)
+        case .liquid: LiquidTheme(context: context)
+        case .cover: CoverTheme(context: context)
+        case .analysis, .blackHole, .particleSphere, .terrain: nil
+        }
+    }
+}
+
+extension ThemeID {
+    /// 由 `SceneRenderer` 在 GPU 上繪製（SceneKit 或 Metal 主題）。
+    public var rendersOnGPU: Bool { self != .analysis }
+}

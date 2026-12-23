@@ -1,0 +1,253 @@
+import Foundation
+import Metal
+import PulseFloatCore
+
+/// 所有 Metal 主題共用的裝置、佇列、shader 與 pipeline 快取。只在主執行緒使用。
+///
+/// Shader 以 MSL 字串在執行時編譯（這個專案不依賴離線的 Metal toolchain）；每份來源會自動接在
+/// `GPUShaders.common` 後面，同一份來源只編譯一次，所以縮圖產生過之後切換主題不會再卡。
+@MainActor
+public final class GPUContext {
+    /// 預設裝置的共用實例；沒有 Metal 裝置時為 nil。
+    public static let shared: GPUContext? = MTLCreateSystemDefaultDevice().flatMap { GPUContext(device: $0) }
+
+    public let device: any MTLDevice
+    public let queue: any MTLCommandQueue
+    /// 最近一次 shader／pipeline 建立失敗的訊息（測試與截圖工具會檢查，正常應為 nil）。
+    public private(set) var lastError: String?
+
+    private var libraries: [String: any MTLLibrary] = [:]
+    private var renderPipelines: [RenderKey: any MTLRenderPipelineState] = [:]
+    private var computePipelines: [String: any MTLComputePipelineState] = [:]
+
+    public init?(device: any MTLDevice) {
+        guard let queue = device.makeCommandQueue() else { return nil }
+        self.device = device
+        self.queue = queue
+        queue.label = "PulseFloat GPU"
+    }
+
+    /// 顏色混合方式。
+    public enum Blend: Hashable, Sendable {
+        /// 直接覆寫。
+        case none
+        /// premultiplied over：out = src + dst × (1 − src.a)。alpha 0、RGB > 0 就是加法光。
+        case premultiplied
+        /// 純加法（光暈鏈、粒子累加）。
+        case additive
+    }
+
+    private struct RenderKey: Hashable {
+        let source: String
+        let vertex: String
+        let fragment: String
+        let formats: [UInt]
+        let blend: Blend
+        let samples: Int
+    }
+
+    /// 編譯（或取回）一份 MSL；`GPUShaders.common` 會自動接在前面。
+    public func library(_ source: String) -> (any MTLLibrary)? {
+        if let hit = libraries[source] { return hit }
+        let options = MTLCompileOptions()
+        options.languageVersion = .version3_1
+        options.mathMode = .fast
+        do {
+            let made = try device.makeLibrary(source: GPUShaders.common + "\n" + source, options: options)
+            libraries[source] = made
+            return made
+        } catch {
+            record("shader 編譯失敗：\(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// 繪圖 pipeline；參數相同時取回快取。vertex 用 "fullscreen_vertex" 即為全畫面三角形。
+    /// 失敗回傳 nil 並記錄 `lastError`（呼叫端略過那一層，不當機）。
+    public func renderPipeline(_ source: String, vertex: String = "fullscreen_vertex", fragment: String,
+                               format: MTLPixelFormat = .bgra8Unorm, extraFormats: [MTLPixelFormat] = [],
+                               blend: Blend = .none, samples: Int = 1) -> (any MTLRenderPipelineState)? {
+        let formats = [format] + extraFormats
+        let key = RenderKey(source: source, vertex: vertex, fragment: fragment, formats: formats.map(\.rawValue),
+                            blend: blend, samples: samples)
+        if let hit = renderPipelines[key] { return hit }
+        guard let library = library(source) else { return nil }
+        guard let vertexFunction = library.makeFunction(name: vertex),
+              let fragmentFunction = library.makeFunction(name: fragment) else {
+            record("找不到 shader 函式：\(vertex) / \(fragment)")
+            return nil
+        }
+        let descriptor = MTLRenderPipelineDescriptor()
+        descriptor.label = "\(vertex)+\(fragment)"
+        descriptor.vertexFunction = vertexFunction
+        descriptor.fragmentFunction = fragmentFunction
+        descriptor.rasterSampleCount = samples
+        var index = 0
+        while index < formats.count {
+            guard let attachment = descriptor.colorAttachments[index] else { break }
+            attachment.pixelFormat = formats[index]
+            if blend != .none {
+                attachment.isBlendingEnabled = true
+                attachment.sourceRGBBlendFactor = .one
+                attachment.sourceAlphaBlendFactor = .one
+                attachment.destinationRGBBlendFactor = blend == .additive ? .one : .oneMinusSourceAlpha
+                attachment.destinationAlphaBlendFactor = blend == .additive ? .one : .oneMinusSourceAlpha
+            }
+            index += 1
+        }
+        do {
+            let made = try device.makeRenderPipelineState(descriptor: descriptor)
+            renderPipelines[key] = made
+            return made
+        } catch {
+            record("pipeline 建立失敗（\(vertex)+\(fragment)）：\(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// 運算 pipeline；參數相同時取回快取。
+    public func computePipeline(_ source: String, _ name: String) -> (any MTLComputePipelineState)? {
+        let key = name + "\u{0}" + source
+        if let hit = computePipelines[key] { return hit }
+        guard let library = library(source) else { return nil }
+        guard let function = library.makeFunction(name: name) else {
+            record("找不到 shader 函式：\(name)")
+            return nil
+        }
+        do {
+            let made = try device.makeComputePipelineState(function: function)
+            computePipelines[key] = made
+            return made
+        } catch {
+            record("compute pipeline 建立失敗（\(name)）：\(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// GPU 私有貼圖（預設可當繪圖目標與取樣來源）。width／height 會夾在 1...8192。
+    public func texture(width: Int, height: Int, format: MTLPixelFormat = .rgba16Float,
+                        usage: MTLTextureUsage = [.renderTarget, .shaderRead], mipmapped: Bool = false,
+                        samples: Int = 1, label: String = "") -> (any MTLTexture)? {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: format, width: min(8192, max(1, width)), height: min(8192, max(1, height)), mipmapped: mipmapped)
+        descriptor.usage = usage
+        descriptor.storageMode = .private
+        if samples > 1 {
+            descriptor.textureType = .type2DMultisample
+            descriptor.sampleCount = samples
+            descriptor.usage = .renderTarget
+            // MSAA 的中間結果只在 tile memory 裡存在，不佔系統記憶體。
+            if device.supportsFamily(.apple1) { descriptor.storageMode = .memoryless }
+        }
+        let made = device.makeTexture(descriptor: descriptor)
+        made?.label = label
+        return made
+    }
+
+    private func record(_ message: String) {
+        lastError = message
+        FileHandle.standardError.write(Data(("PulseFloat GPU: " + message + "\n").utf8))
+    }
+}
+
+/// CPU 每幀寫、GPU 讀的緩衝區環：連續四幀使用不同的 buffer，寫入時不會踩到 GPU 還在讀的那一份
+/// （即時畫面最多三個 drawable 同時在飛）。容量不足時自動放大。
+@MainActor
+public final class GPURing {
+    private let device: any MTLDevice
+    private var buffers: [(any MTLBuffer)?] = [nil, nil, nil, nil]
+    private var cursor = 0
+    private let label: String
+
+    public init(device: any MTLDevice, label: String = "") {
+        self.device = device
+        self.label = label
+    }
+
+    /// 複製 values 到下一個 buffer 並回傳；空陣列回傳 nil。T 必須是不含參考的單純值型別。
+    public func upload<T: BitwiseCopyable>(_ values: [T]) -> (any MTLBuffer)? {
+        guard !values.isEmpty else { return nil }
+        cursor = (cursor + 1) % buffers.count
+        let length = values.count * MemoryLayout<T>.stride
+        if (buffers[cursor]?.length ?? 0) < length {
+            let made = device.makeBuffer(length: max(4096, length + length / 2), options: .storageModeShared)
+            made?.label = label
+            buffers[cursor] = made
+        }
+        guard let buffer = buffers[cursor] else { return nil }
+        values.withUnsafeBytes { raw in
+            if let base = raw.baseAddress { buffer.contents().copyMemory(from: base, byteCount: length) }
+        }
+        return buffer
+    }
+}
+
+/// 一次繪製的目標與工具。尺寸同時提供像素與 pt（y 向下、原點左上）。
+@MainActor
+public struct GPUPass {
+    public let context: GPUContext
+    public let commandBuffer: any MTLCommandBuffer
+    /// 輸出貼圖（`.bgra8Unorm`、premultiplied alpha、sRGB 編碼值）；內容未定義，主題必須自己清成透明。
+    public let target: any MTLTexture
+    /// 像素尺寸。
+    public let width: Int
+    public let height: Int
+    /// 每 pt 的像素數（Retina 為 2）。
+    public let scale: Float
+
+    /// pt 尺寸。
+    public var size: SIMD2<Float> { SIMD2(Float(width), Float(height)) / scale }
+    /// 選單縮圖等極小的畫面：略過細節（文字、細線、火花）。
+    public var isThumbnail: Bool { size.y < 60 }
+
+    public init(context: GPUContext, commandBuffer: any MTLCommandBuffer, target: any MTLTexture, scale: Float) {
+        self.context = context
+        self.commandBuffer = commandBuffer
+        self.target = target
+        width = target.width
+        height = target.height
+        self.scale = scale.isFinite && scale > 0 ? scale : 1
+    }
+
+    /// 開始畫到 texture（預設是輸出目標）。clear 為 true 時清成透明，否則保留原內容。
+    public func encoder(to texture: (any MTLTexture)? = nil, clear: Bool = true, label: String = "") -> (any MTLRenderCommandEncoder)? {
+        let descriptor = MTLRenderPassDescriptor()
+        descriptor.colorAttachments[0].texture = texture ?? target
+        descriptor.colorAttachments[0].loadAction = clear ? .clear : .load
+        descriptor.colorAttachments[0].storeAction = .store
+        descriptor.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor)
+        encoder?.label = label
+        return encoder
+    }
+
+    /// 以全畫面三角形跑一個 fragment shader。configure 用來綁 buffer／texture。
+    public func fullscreen(_ pipeline: (any MTLRenderPipelineState)?, to texture: (any MTLTexture)? = nil, clear: Bool = true,
+                           label: String = "", configure: (any MTLRenderCommandEncoder) -> Void) {
+        guard let pipeline, let encoder = encoder(to: texture, clear: clear, label: label) else { return }
+        encoder.setRenderPipelineState(pipeline)
+        configure(encoder)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        encoder.endEncoding()
+    }
+}
+
+extension MTLRenderCommandEncoder {
+    /// 小型 uniform（< 4 KB）直接寫進指令，不必管理 buffer。
+    public func setUniforms<T: BitwiseCopyable>(_ value: T, index: Int, vertex: Bool = true, fragment: Bool = true) {
+        withUnsafeBytes(of: value) { raw in
+            guard let base = raw.baseAddress else { return }
+            if vertex { setVertexBytes(base, length: raw.count, index: index) }
+            if fragment { setFragmentBytes(base, length: raw.count, index: index) }
+        }
+    }
+}
+
+extension MTLComputeCommandEncoder {
+    /// 小型 uniform（< 4 KB）直接寫進指令。
+    public func setUniforms<T: BitwiseCopyable>(_ value: T, index: Int) {
+        withUnsafeBytes(of: value) { raw in
+            if let base = raw.baseAddress { setBytes(base, length: raw.count, index: index) }
+        }
+    }
+}

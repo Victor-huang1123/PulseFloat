@@ -3,18 +3,29 @@ import PulseFloatScene
 import QuartzCore
 import XCTest
 
-/// 三個 SceneKit 主題的共同契約：畫得出東西、靜音時逐像素靜止並回報 isAtRest、
+/// 所有 GPU 主題（SceneKit 與 Metal）的共同契約：畫得出東西、靜音時逐像素靜止並回報 isAtRest、
 /// 所有風格／畫質／呈現方式都能套用、CPU 每幀工作量有上限。
 @MainActor
 final class SceneRendererTests: XCTestCase {
-    private static let themes: [ThemeID] = [.blackHole, .particleSphere, .terrain]
+    private static let sceneThemes: [ThemeID] = [.blackHole, .particleSphere, .terrain]
+    private static let metalThemes: [ThemeID] = ThemeID.selectable.filter { !$0.isScene }
+    private static let themes = sceneThemes + metalThemes
+
+    /// 只有 SceneKit 主題區分精簡／雕塑。
+    private func presentations(_ theme: ThemeID) -> [ScenePresentation] { theme.isScene ? ScenePresentation.allCases : [.compact] }
+
+    override func tearDown() async throws {
+        let error = GPUContext.shared?.lastError
+        XCTAssertNil(error, "shader 或 pipeline 建立失敗")
+    }
     private let width = 520, height = 200
     private let dt = 1.0 / 60
 
     private func makeRenderer(_ theme: ThemeID, _ settings: SceneSettings = SceneSettings()) throws -> SceneRenderer {
         let renderer = try XCTUnwrap(SceneRenderer(), "這台機器沒有 Metal 裝置")
         renderer.setTheme(theme, settings: settings)
-        XCTAssertNotNil(renderer.theme, "\(theme) 應該是 SceneKit 主題")
+        XCTAssertTrue(renderer.hasTheme, "\(theme) 應該是 GPU 主題")
+        XCTAssertEqual(renderer.theme != nil, theme.isScene)
         return renderer
     }
 
@@ -24,10 +35,10 @@ final class SceneRendererTests: XCTestCase {
         while audio.seconds < end { renderer.advance(frame: audio.next(dt: dt), dt: dt) }
     }
 
-    func testNonSceneThemesHaveNoSceneTheme() throws {
+    func testCoreGraphicsOnlyThemeHasNoGPUTheme() throws {
         let renderer = try XCTUnwrap(SceneRenderer())
-        renderer.setTheme(.bars, settings: SceneSettings())
-        XCTAssertNil(renderer.theme)
+        renderer.setTheme(.analysis, settings: SceneSettings())
+        XCTAssertFalse(renderer.hasTheme)
         XCTAssertNil(renderer.renderOffscreen(frame: .silent(bandCount: 64), dt: dt, width: 10, height: 10))
         XCTAssertTrue(ThemeID.blackHole.isScene && ThemeID.particleSphere.isScene && ThemeID.terrain.isScene)
         XCTAssertFalse(ThemeID.mobius.isScene)
@@ -35,7 +46,7 @@ final class SceneRendererTests: XCTestCase {
 
     func testEveryThemeDrawsInBothPresentationsWithMusic() throws {
         for theme in Self.themes {
-            for presentation in ScenePresentation.allCases {
+            for presentation in presentations(theme) {
                 let renderer = try makeRenderer(theme, SceneSettings(presentation: presentation))
                 let audio = DemoAudio(seed: 5)
                 play(renderer, audio, seconds: 2, program: .music)
@@ -79,7 +90,7 @@ final class SceneRendererTests: XCTestCase {
 
     func testSilenceAfterMusicIsPixelStaticAndReportsRest() throws {
         for theme in Self.themes {
-            for presentation in ScenePresentation.allCases {
+            for presentation in presentations(theme) {
                 let renderer = try makeRenderer(theme, SceneSettings(presentation: presentation))
                 let audio = DemoAudio(seed: 9)
                 play(renderer, audio, seconds: 3, program: .music)
@@ -129,7 +140,7 @@ final class SceneRendererTests: XCTestCase {
     }
 
     func testUserCameraChangesTheImageEvenWhenSilent() throws {
-        for theme in Self.themes {
+        for theme in Self.sceneThemes {
             let renderer = try makeRenderer(theme, SceneSettings(presentation: .sculpture))
             let audio = DemoAudio(seed: 6)
             play(renderer, audio, seconds: 1, program: .music)

@@ -13,33 +13,39 @@ final class VisualizerView: NSView {
     private var latestFrameIsSilent = true
 
     var canReduceRefreshRate: Bool {
-        guard window?.isVisible == true else { return true }
-        guard !sceneActive, let silentDrawTime else { return false }
+        guard isOnScreen else { return true }
+        if sceneActive { return sceneHost.isResting }
+        guard let silentDrawTime else { return false }
         // 直條與 LED 沒有內部動畫；其他 2D 主題要讓殘影、鏡頭與封面轉場收斂。
         let settlingTime: TimeInterval = look.theme == .bars || look.theme == .led ? 0 : 5
         return silentDrawTime >= settlingTime
     }
 
+    /// 視窗開著，而且沒有被完全遮住、不在別的桌面空間、螢幕沒睡。看不到時整個畫面都不更新。
+    var isOnScreen: Bool { window?.isVisible == true && window?.occlusionState.contains(.visible) == true }
+
     private var latestDT: TimeInterval = 0
-    /// SceneKit 主題（黑洞、粒子球、音訊地形）的 Metal 宿主；2D 主題時隱藏。
+    /// GPU 主題的 Metal 宿主；沒有 Metal 裝置時隱藏，改用 Core Graphics 備援。
     private let sceneHost = SceneHostView(frame: .zero)
-    private var sceneActive: Bool { look.theme.isScene && sceneHost.isAvailable }
-    /// 3D 主題最近一幀的 CPU／GPU 時間（2D 主題時為 nil）。
+    private var sceneActive: Bool { look.theme.rendersOnGPU && sceneHost.isAvailable }
+    /// 最近一幀的 CPU／GPU 時間（Core Graphics 備援時為 nil）。
     var sceneTiming: SceneTiming? { sceneActive ? sceneHost.timing : nil }
 
-    /// 中央的封面或 App 圖示：圓環放射兩種都畫；黑洞只放歌曲封面。nil 時畫面與原本相同。
+    /// 正在播放的封面或 App 圖示：圓環放射、封面粒子兩種都用；黑洞只放歌曲封面。nil 時畫面與原本相同。
     var artwork: CenterArtwork? {
         didSet {
             guard artwork != oldValue else { return }
             silentDrawTime = nil
             needsDisplay = true
-            sceneHost.setArtwork(artwork?.kind == .cover ? artwork?.image : nil)
+            sceneHost.setArtwork(artwork)
         }
     }
     /// 浮動視窗看得到（可見且沒有被遮住、螢幕沒睡）且主題中央可以放封面（圓環放射、黑洞）時為 true。
     private(set) var isShowingRadial = false
     /// isShowingRadial 改變時呼叫（App 層用來啟停「正在播放」偵測）。
     var onRadialVisibilityChange: ((Bool) -> Void)?
+    /// 視窗被遮住或重新露出時呼叫（FrameClock 用來立刻恢復完整更新頻率）。
+    var onVisibilityChange: (() -> Void)?
     private var occlusionObserver: (any NSObjectProtocol)?
 
     init(config: VisualizerConfig) {
@@ -88,7 +94,10 @@ final class VisualizerView: NSView {
         occlusionObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshRadialVisibility() }
+            MainActor.assumeIsolated {
+                self?.refreshRadialVisibility()
+                self?.onVisibilityChange?()
+            }
         }
     }
 
@@ -99,7 +108,7 @@ final class VisualizerView: NSView {
     /// 接收秒為單位的 dt；隱藏時不儲存 frame，也不要求重畫。
     func show(frame: SpectrumFrame, dt: TimeInterval, isSilent: Bool) {
         refreshRadialVisibility()
-        guard window?.isVisible == true else { return }
+        guard isOnScreen else { return }
         latestFrame = frame
         latestFrameIsSilent = isSilent
         if !isSilent { silentDrawTime = nil }
@@ -139,7 +148,7 @@ final class VisualizerView: NSView {
     /// 每個 tick 都會呼叫，只比較兩個值；狀態真的改變才通知。
     /// 切換視窗樣式時 view 會短暫離開視窗，但那發生在兩個 tick 之間，不會誤判成隱藏。
     private func refreshRadialVisibility() {
-        let showing = window?.isVisible == true && window?.occlusionState.contains(.visible) == true && look.theme.showsCenterArtwork
+        let showing = isOnScreen && look.theme.showsCenterArtwork
         guard showing != isShowingRadial else { return }
         isShowingRadial = showing
         onRadialVisibilityChange?(showing)

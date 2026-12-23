@@ -3,8 +3,8 @@ import PulseFloatCore
 import PulseFloatScene
 import QuartzCore
 
-/// SceneKit 主題的宿主：CAMetalLayer 背板＋`SceneRenderer`，由唯一的 FrameClock 經 VisualizerView 驅動。
-/// 主題靜止時不重繪（GPU 也不工作）。雕塑模式可以 ⌥ 拖曳旋轉、捲動縮放、雙擊重設鏡頭（明確的使用者操作，靜音時也有效）。
+/// GPU 主題的宿主：CAMetalLayer 背板＋`SceneRenderer`，由唯一的 FrameClock 經 VisualizerView 驅動。
+/// 主題靜止時不重繪（GPU 也不工作）。3D 主題的雕塑模式可以 ⌥ 拖曳旋轉、捲動縮放、雙擊重設鏡頭（明確的使用者操作，靜音時也有效）。
 /// 只在主執行緒使用。
 @MainActor
 final class SceneHostView: NSView {
@@ -23,6 +23,7 @@ final class SceneHostView: NSView {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        renderer?.transitionsEnabled = true
         wantsLayer = true
         layerContentsRedrawPolicy = .never
     }
@@ -44,9 +45,11 @@ final class SceneHostView: NSView {
 
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { false }
+    /// 只有 3D 主題的立體展示可以操作鏡頭；其他主題的滑鼠事件照常留給視窗。
+    private var canOrbit: Bool { look.theme.isScene && look.presentation == .sculpture }
     /// 按住 ⌥ 時把拖曳留給鏡頭旋轉，其他時候照常拖動視窗。
     override var mouseDownCanMoveWindow: Bool {
-        !(look.presentation == .sculpture && NSEvent.modifierFlags.contains(.option))
+        !(canOrbit && NSEvent.modifierFlags.contains(.option))
     }
 
     override func layout() {
@@ -62,6 +65,7 @@ final class SceneHostView: NSView {
     private func updateDrawableSize() {
         guard let metalLayer else { return }
         let scale = window?.backingScaleFactor ?? 2
+        renderer?.contentScale = Float(scale)
         metalLayer.contentsScale = scale
         let size = CGSize(width: max(1, bounds.width * scale), height: max(1, bounds.height * scale))
         if metalLayer.drawableSize != size {
@@ -74,6 +78,8 @@ final class SceneHostView: NSView {
     /// 切換主題或外觀設定。
     func configure(theme: ThemeID, look: VisualizerConfig.Look) {
         self.look = look
+        isResting = false
+        renderer?.prefersReducedMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if themeID != theme {
             themeID = theme
             renderer?.setTheme(theme, settings: settings())
@@ -89,37 +95,44 @@ final class SceneHostView: NSView {
     }
 
     private func applySettings() {
+        isResting = false
         renderer?.apply(settings())
     }
 
     /// 前進一幀並繪製（靜止時略過）。
     func show(frame: SpectrumFrame, dt: TimeInterval) {
         guard let metalLayer, window?.isVisible == true, !isHidden else { return }
-        renderer?.render(frame: frame, dt: dt, into: metalLayer)
+        isResting = renderer?.render(frame: frame, dt: dt, into: metalLayer) == false && renderer?.isAtRest == true
     }
 
-    /// 正在播放的封面（黑洞會放進事件視界；其他 3D 主題忽略）。
-    func setArtwork(_ image: CGImage?) { renderer?.setArtwork(image) }
+    /// 主題已靜止而且最後一個畫面已經輸出：可以降低更新頻率。
+    private(set) var isResting = false
+
+    /// 正在播放的封面或 App 圖示（圓環、黑洞、封面粒子會用；其他主題忽略）。
+    func setArtwork(_ artwork: CenterArtwork?) { renderer?.setNowPlaying(artwork) }
 
     /// 下一幀一定重繪（視窗重新顯示時）。
-    func invalidate() { renderer?.invalidate() }
+    func invalidate() {
+        isResting = false
+        renderer?.invalidate()
+    }
 
     // MARK: - 雕塑模式的鏡頭操作
 
     override func scrollWheel(with event: NSEvent) {
-        guard look.presentation == .sculpture else { return super.scrollWheel(with: event) }
+        guard canOrbit else { return super.scrollWheel(with: event) }
         let delta = Float(event.hasPreciseScrollingDeltas ? event.scrollingDeltaY * 0.004 : event.scrollingDeltaY * 0.04)
         zoom = min(1.8, max(0.6, zoom * (1 - delta)))
         renderer?.setUserCamera(yaw: yaw, pitch: pitch, zoom: zoom)
     }
 
     override func mouseDown(with event: NSEvent) {
-        if look.presentation == .sculpture && event.clickCount == 2 {
+        if canOrbit && event.clickCount == 2 {
             yaw = 0; pitch = 0; zoom = 1
             renderer?.setUserCamera(yaw: yaw, pitch: pitch, zoom: zoom)
             return
         }
-        guard look.presentation == .sculpture, event.modifierFlags.contains(.option) else { return super.mouseDown(with: event) }
+        guard canOrbit, event.modifierFlags.contains(.option) else { return super.mouseDown(with: event) }
         dragStart = NSEvent.mouseLocation
         dragStartAngles = (yaw, pitch)
     }

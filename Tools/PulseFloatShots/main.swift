@@ -7,8 +7,15 @@ import PulseFloatScene
 import UniformTypeIdentifiers
 
 // PulseFloatShots：用真正的 SceneRenderer 產生設計探索截圖與效能數據。
-// 用法：PulseFloatShots <輸出資料夾> [--themes blackhole,particles,terrain] [--style porcelain] [--styles] [--perf] [--quick]
-// 截圖：每個主題一張總表（列：精簡/雕塑 × 深色/淺色桌布；欄：主歌、副歌拍點、靜音），以及各別 PNG。
+// 用法：PulseFloatShots <輸出資料夾> [--themes bars,fluid,blackhole | all] [選項…]
+//   （預設）每個主題一張總表 <theme>-sheet.png：列＝深色／淺色桌布（3D 主題另有雕塑模式），欄＝主歌、副歌拍點、靜音，以及各別 PNG。
+//   --strip            <theme>-strip.png：副歌從一個大鼓開始、每 50 ms 一格的 12 格連續動作（看動畫最重要的一張）。
+//   --styles           <theme>-styles.png：所有材質色彩（雕塑類主題）或所有配色（其他主題）。
+//   --video <秒數>     <theme>.mp4：60 fps、含示範音樂。--reel <秒數> 把所有 --themes 接成 reel.mp4（含轉場與換封面）。
+//   --reference        <theme>-reference.png：舊的 Core Graphics 版本在同樣時間點的畫面（移植時對照用）。
+//   --transition a,b   transition-a-b.png：主題 a → b 的 12 格轉場。
+//   --perf             report.md／perf.json：CPU、GPU 每幀時間。--quick 減少取樣。
+//   --palette ember --style amber --effects vivid --quality high --size 804x310 --artwork <圖檔>（預設是程式畫的示範封面；--no-artwork 不放）
 // 效能：每個主題 × 畫質 × 呈現方式，量 CPU update、CPU encode、GPU（離屏，等 GPU 完成，精確到該幀）。
 
 let arguments = CommandLine.arguments
@@ -23,14 +30,18 @@ func option(_ name: String) -> String? {
     guard let i = arguments.firstIndex(of: name), i + 1 < arguments.count else { return nil }
     return arguments[i + 1]
 }
-let themes: [ThemeID] = (option("--themes") ?? "blackhole,particles,terrain").split(separator: ",").compactMap { ThemeID(rawValue: String($0)) }
+let themeNames = option("--themes") ?? "all"
+let themes: [ThemeID] = themeNames == "all" ? ThemeID.selectable : themeNames.split(separator: ",").compactMap { ThemeID(rawValue: String($0)) }
+let palette = option("--palette").flatMap(PaletteID.init(rawValue:)) ?? .aurora
+let effects = option("--effects").flatMap(EffectLevel.init(rawValue:)) ?? .standard
+let baseQuality = option("--quality").flatMap(RenderQuality.init(rawValue:)) ?? .high
 let baseStyle = option("--style").flatMap(SculptureStyle.init(rawValue:))
 let quick = arguments.contains("--quick")
-// --artwork <圖片>：放進支援封面的主題（黑洞）中央。
 let artworkImage: CGImage? = option("--artwork").flatMap { path in
     CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
-}
-let width = 1040, height = 400
+} ?? (arguments.contains("--no-artwork") ? nil : DemoArtwork.image(0))
+let sizeParts = (option("--size") ?? "1040x400").split(separator: "x").compactMap { Int($0) }
+let width = sizeParts.count == 2 ? max(16, sizeParts[0]) : 1040, height = sizeParts.count == 2 ? max(8, sizeParts[1]) : 400
 let dt = 1.0 / 60
 
 let darkTop = RGB(red: 30, green: 36, blue: 54), darkBottom = RGB(red: 9, green: 11, blue: 19)
@@ -99,26 +110,52 @@ struct Capture {
     var restReported = false
 }
 
+func settings(_ theme: ThemeID, presentation: ScenePresentation = .compact, style: SculptureStyle? = nil, quality: RenderQuality = baseQuality,
+              palette: PaletteID = palette) -> SceneSettings {
+    SceneSettings(style: style ?? defaultStyle(theme), palette: palette, presentation: presentation, quality: quality,
+                  aspect: Double(width) / Double(height), effects: effects)
+}
+
+/// 每 stride 幀留一格，共 12 格，疊在深色桌布上排成 3 欄 × 4 列。
+@MainActor
+func filmstrip(_ renderer: SceneRenderer, _ audio: DemoAudio, name: String, stride: Int, captionStep: Double) {
+    var cells: [[CGImage?]] = [], captions: [[String]] = []
+    var i = 0
+    while i < 12 {
+        if i % 3 == 0 { cells.append([]); captions.append([]) }
+        var k = 0
+        while k < stride - 1 { _ = renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: width, height: height); k += 1 }
+        let image = renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: width, height: height)
+        cells[i / 3].append(image?.composited(top: darkTop, bottom: darkBottom))
+        captions[i / 3].append(String(format: "%.0f ms", Double(i) * captionStep * 1000))
+        i += 1
+    }
+    if let image = sheet(cells, captions: captions, cellWidth: width / 2, cellHeight: height / 2) { save(image, name) }
+    print("wrote \(name)")
+}
+
 /// 跑一段示範音樂並在主歌、副歌拍點、靜音三個時間點截圖。
 @MainActor
-func capture(_ theme: ThemeID, presentation: ScenePresentation, style: SculptureStyle, quality: RenderQuality = .high) -> Capture {
+func capture(_ theme: ThemeID, presentation: ScenePresentation, style: SculptureStyle, quality: RenderQuality = baseQuality,
+             palette: PaletteID = palette) -> Capture {
     var result = Capture()
     guard let renderer = SceneRenderer() else { return result }
-    renderer.setTheme(theme, settings: SceneSettings(style: style, palette: .aurora, presentation: presentation, quality: quality,
-                                                     aspect: Double(width) / Double(height)))
+    renderer.setTheme(theme, settings: settings(theme, presentation: presentation, style: style, quality: quality, palette: palette))
     renderer.setArtwork(artworkImage)
     let audio = DemoAudio(seed: 7)
     audio.program = .music
-    func advance(to seconds: Double) {
-        while audio.seconds < seconds - 1e-6 { renderer.advance(frame: audio.next(dt: dt), dt: dt) }
+    // GPU 模擬類的主題每一幀都要真的畫，才會和 App 裡看到的一樣；SceneKit 主題只前進狀態就好。
+    func step() {
+        if theme.isScene { renderer.advance(frame: audio.next(dt: dt), dt: dt) } else { _ = renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: width, height: height) }
     }
+    func advance(to seconds: Double) { while audio.seconds < seconds - 1e-6 { step() } }
     advance(to: 4.26)
     result.verse = renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: width, height: height)
     advance(to: 12.53)
     result.chorus = renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: width, height: height)
     audio.program = .silence
     let silenceEnd = audio.seconds + 4
-    while audio.seconds < silenceEnd { renderer.advance(frame: audio.next(dt: dt), dt: dt) }
+    while audio.seconds < silenceEnd { step() }
     result.silent = renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: width, height: height)
     result.restReported = renderer.isAtRest
     let again = renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: width, height: height)
@@ -126,13 +163,60 @@ func capture(_ theme: ThemeID, presentation: ScenePresentation, style: Sculpture
     return result
 }
 
-var report: [String] = ["# PulseFloat 3D themes — design exploration", ""]
+/// 舊的 Core Graphics renderer 在主歌、副歌拍點、靜音的畫面（深色／淺色桌布）。
+@MainActor
+func referenceSheet(_ theme: ThemeID) {
+    let renderer = RendererFactory.make(theme: theme)
+    let audio = DemoAudio(seed: 7)
+    var look = VisualizerConfig.Look(theme: theme, palette: palette)
+    look.sculptureStyle = defaultStyle(theme)
+    let pt = CGSize(width: Double(width) / 2, height: Double(height) / 2)
+    guard let layer = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+    layer.translateBy(x: 0, y: CGFloat(height)); layer.scaleBy(x: 2, y: -2)
+    func step() {
+        renderer.draw(in: layer, size: pt, frame: audio.next(dt: dt), look: look,
+                      options: RenderOptions(fade: 1 - exp(-dt / 0.07), scale: 2, dt: dt, sculptureStyle: look.sculptureStyle,
+                                             artwork: artworkImage.map { CenterArtwork(id: "shots", image: $0, kind: .cover) }))
+    }
+    var moments: [CGImage?] = []
+    while audio.seconds < 4.26 { step() }
+    moments.append(layer.makeImage())
+    while audio.seconds < 12.53 { step() }
+    moments.append(layer.makeImage())
+    audio.program = .silence
+    while audio.seconds < 16.5 { step() }
+    moments.append(layer.makeImage())
+    func over(_ image: CGImage?, _ top: RGB, _ bottom: RGB) -> CGImage? {
+        guard let image, let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let gradient = CGGradient(colorsSpace: nil, colors: [top.cgColor(), bottom.cgColor()] as CFArray, locations: nil) else { return nil }
+        ctx.drawLinearGradient(gradient, start: CGPoint(x: 0, y: height), end: .zero, options: [])
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return ctx.makeImage()
+    }
+    let cells = [moments.map { over($0, darkTop, darkBottom) }, moments.map { over($0, lightTop, lightBottom) }]
+    let captions = [["CG·深色·主歌", "CG·深色·副歌拍點", "CG·深色·靜音"], ["CG·淺色·主歌", "CG·淺色·副歌拍點", "CG·淺色·靜音"]]
+    if let image = sheet(cells, captions: captions, cellWidth: width / 2, cellHeight: height / 2) { save(image, "\(theme.rawValue)-reference.png") }
+    print("wrote \(theme.rawValue)-reference.png")
+}
+
+var report: [String] = ["# PulseFloat themes — design exploration", ""]
 
 for theme in themes {
     let style = defaultStyle(theme)
     var cells: [[CGImage?]] = []
     var captions: [[String]] = []
-    for presentation in [ScenePresentation.compact, .sculpture] {
+    if arguments.contains("--reference") { referenceSheet(theme) }
+    if arguments.contains("--strip"), let renderer = SceneRenderer() {
+        renderer.setTheme(theme, settings: settings(theme))
+        renderer.setArtwork(artworkImage)
+        let audio = DemoAudio(seed: 7)
+        while audio.seconds < 12 - dt { _ = renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: width, height: height) }
+        filmstrip(renderer, audio, name: "\(theme.rawValue)-strip.png", stride: 3, captionStep: 0.05)
+    }
+    guard !arguments.contains("--no-sheet") else { continue }
+    for presentation in theme.isScene ? [ScenePresentation.compact, .sculpture] : [.compact] {
         let shot = capture(theme, presentation: presentation, style: style)
         report.append("- \(theme.rawValue) \(presentation.rawValue) \(style.rawValue): silence static = \(shot.staticInSilence), isAtRest = \(shot.restReported)")
         for (bgName, top, bottom) in [("深色桌布", darkTop, darkBottom), ("淺色桌布", lightTop, lightBottom)] {
@@ -151,18 +235,45 @@ for theme in themes {
     print("wrote \(theme.rawValue)-sheet.png")
 
     if arguments.contains("--styles") {
+        // 雕塑類主題列出 8 種材質（4 欄），其他主題列出 10 種配色（5 欄）。
+        let columns = theme.usesSculptureStyle ? 4 : 5
+        let variants: [(String, SculptureStyle, PaletteID)] = theme.usesSculptureStyle
+            ? SculptureStyle.allCases.map { ($0.rawValue, $0, palette) } : PaletteID.allCases.map { ($0.rawValue, style, $0) }
         var styleCells: [[CGImage?]] = [[], []]
         var styleCaptions: [[String]] = [[], []]
-        for (index, s) in SculptureStyle.allCases.enumerated() {
-            let shot = capture(theme, presentation: .compact, style: s, quality: .medium)
-            styleCells[index / 4].append(shot.chorus?.composited(top: darkTop, bottom: darkBottom))
-            styleCaptions[index / 4].append(s.rawValue)
+        for (index, variant) in variants.enumerated() {
+            let shot = capture(theme, presentation: .compact, style: variant.1, quality: .medium, palette: variant.2)
+            styleCells[index / columns].append(shot.chorus?.composited(top: darkTop, bottom: darkBottom))
+            styleCaptions[index / columns].append(variant.0)
         }
         if let image = sheet(styleCells, captions: styleCaptions, cellWidth: width / 2, cellHeight: height / 2) {
             save(image, "\(theme.rawValue)-styles.png")
         }
         print("wrote \(theme.rawValue)-styles.png")
     }
+}
+
+if let pair = option("--transition")?.split(separator: ",").compactMap({ ThemeID(rawValue: String($0)) }), pair.count == 2,
+   let renderer = SceneRenderer() {
+    renderer.transitionsEnabled = true
+    renderer.setTheme(pair[0], settings: settings(pair[0]))
+    renderer.setArtwork(artworkImage)
+    let audio = DemoAudio(seed: 7)
+    while audio.seconds < 12.4 { _ = renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: width, height: height) }
+    renderer.setTheme(pair[1], settings: settings(pair[1]))
+    filmstrip(renderer, audio, name: "transition-\(pair[0].rawValue)-\(pair[1].rawValue).png", stride: 6, captionStep: 0.1)
+}
+
+if let seconds = option("--video").flatMap(Double.init) {
+    for theme in themes {
+        let url = outDir.appendingPathComponent("\(theme.rawValue).mp4")
+        let ok = await exportVideo(to: url, themes: [theme], secondsEach: seconds)
+        print(ok ? "wrote \(url.lastPathComponent)" : "video failed: \(theme.rawValue)")
+    }
+}
+if let seconds = option("--reel").flatMap(Double.init) {
+    let ok = await exportVideo(to: outDir.appendingPathComponent("reel.mp4"), themes: themes, secondsEach: seconds)
+    print(ok ? "wrote reel.mp4" : "reel failed")
 }
 
 if arguments.contains("--perf") {
@@ -179,10 +290,10 @@ if arguments.contains("--perf") {
     }
     for theme in themes {
         for quality in RenderQuality.allCases {
-            for presentation in [ScenePresentation.compact, .sculpture] {
+            for presentation in theme.isScene ? [ScenePresentation.compact, .sculpture] : [.compact] {
                 guard let renderer = SceneRenderer() else { continue }
-                renderer.setTheme(theme, settings: SceneSettings(style: defaultStyle(theme), palette: .aurora, presentation: presentation,
-                                                                 quality: quality, aspect: Double(width) / Double(height)))
+                renderer.setTheme(theme, settings: settings(theme, presentation: presentation, quality: quality))
+                renderer.setArtwork(artworkImage)
                 let audio = DemoAudio(seed: 3)
                 audio.program = .music
                 var warm = 0
@@ -220,5 +331,6 @@ if arguments.contains("--perf") {
     }
 }
 
+if let error = GPUContext.shared?.lastError { report.append(""); report.append("GPU ERROR: \(error)") }
 try? report.joined(separator: "\n").write(to: outDir.appendingPathComponent("report.md"), atomically: true, encoding: .utf8)
 print(report.joined(separator: "\n"))

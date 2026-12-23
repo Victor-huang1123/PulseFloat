@@ -9,9 +9,24 @@ final class FrameClock {
     private let visualizerView: VisualizerView
     private let statusItemController: StatusItemController
     private let isCapturing: () -> Bool
-    private var reducedRate = false
-    private static let activeRate = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
-    private static let idleRate = CAFrameRateRange(minimum: 10, maximum: 10, preferred: 10)
+    /// 更新頻率分三級，只在需要時才全速。
+    private enum Rate: Equatable {
+        /// 浮動視窗看得到而且畫面在動：60 fps。
+        case full
+        /// 只剩選單列圖示要更新（視窗隱藏或被遮住），或靜音但仍在收音：30 fps，聲音一來 33 ms 內就有反應。
+        case light
+        /// 靜音、畫面已靜止、也沒有在收音：10 fps。
+        case idle
+
+        var range: CAFrameRateRange {
+            switch self {
+            case .full: CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+            case .light: CAFrameRateRange(minimum: 30, maximum: 30, preferred: 30)
+            case .idle: CAFrameRateRange(minimum: 10, maximum: 10, preferred: 10)
+            }
+        }
+    }
+    private var rate = Rate.full
     private let target = FrameClockTarget()
     private var displayLink: CADisplayLink?
     private var previousTimestamp: CFTimeInterval?
@@ -29,6 +44,7 @@ final class FrameClock {
         self.visualizerView = visualizerView
         self.statusItemController = statusItemController
         target.clock = self
+        visualizerView.onVisibilityChange = { [weak self] in self?.resumeFullRate() }
     }
 
     func start() {
@@ -50,8 +66,8 @@ final class FrameClock {
         previousTimestamp = nil
         displayID = Self.displayID(for: screen)
         let link = screen.displayLink(target: target, selector: #selector(FrameClockTarget.tick(_:)))
-        reducedRate = false
-        link.preferredFrameRateRange = Self.activeRate
+        rate = .full
+        link.preferredFrameRateRange = rate.range
         link.add(to: .main, forMode: .common)
         displayLink = link
     }
@@ -81,15 +97,15 @@ final class FrameClock {
         (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
     }
 
-    /// 收音裝置接上時立即恢復完整更新頻率，不必等下一次待機刷新。
+    /// 收音裝置接上、視窗重新露出時立即恢復完整更新頻率，不必等下一次待機刷新。
     func resumeFullRate() {
-        setReducedRate(false)
+        setRate(.full)
     }
 
-    private func setReducedRate(_ reduced: Bool) {
-        guard reducedRate != reduced else { return }
-        reducedRate = reduced
-        displayLink?.preferredFrameRateRange = reduced ? Self.idleRate : Self.activeRate
+    private func setRate(_ next: Rate) {
+        guard rate != next else { return }
+        rate = next
+        displayLink?.preferredFrameRateRange = next.range
     }
 
     fileprivate func tick(_ link: CADisplayLink) {
@@ -101,7 +117,14 @@ final class FrameClock {
         let isSilent = frame.isVisuallySilent
         visualizerView.show(frame: frame, dt: dt, isSilent: isSilent)
         statusItemController.show(frame: frame, dt: dt, isSilent: isSilent)
-        setReducedRate(isSilent && visualizerView.canReduceRefreshRate && !isCapturing())
+        if !visualizerView.canReduceRefreshRate {
+            setRate(.full)
+        } else if isSilent && !isCapturing() {
+            setRate(.idle)
+        } else {
+            // 視窗看得到時只有靜音才會走到這裡；看不到時選單列圖示仍以 30 fps 跟著音樂。
+            setRate(isSilent || !visualizerView.isOnScreen ? .light : .full)
+        }
     }
 }
 

@@ -15,21 +15,35 @@ public struct SceneSettings: Equatable, Sendable {
     public var aspect: Double
     /// 音訊地形：線框或半透明曲面（其他主題忽略）。
     public var terrainSurface: TerrainSurface
+    /// 動態強度（鼓點、火花、光暈的幅度）。
+    public var effects: EffectLevel
+    /// 直條：上下鏡像。
+    public var mirror: Bool
+    /// 直條：倒影。
+    public var reflection: Bool
+    /// 柱間距佔 pitch 的比例 0.05...0.6。
+    public var barGap: Double
 
     public init(style: SculptureStyle = .porcelain, palette: PaletteID = .aurora,
                 presentation: ScenePresentation = .compact, quality: RenderQuality = .medium, aspect: Double = 2.6,
-                terrainSurface: TerrainSurface = .wireframe) {
+                terrainSurface: TerrainSurface = .wireframe, effects: EffectLevel = .standard,
+                mirror: Bool = false, reflection: Bool = true, barGap: Double = 0.28) {
         self.style = style
         self.palette = palette
         self.presentation = presentation
         self.quality = quality
         self.aspect = aspect.isFinite && aspect > 0.2 ? min(8, aspect) : 2.6
         self.terrainSurface = terrainSurface
+        self.effects = effects
+        self.mirror = mirror
+        self.reflection = reflection
+        self.barGap = barGap.isFinite ? min(0.6, max(0.05, barGap)) : 0.28
     }
 
     public init(look: VisualizerConfig.Look, aspect: Double) {
         self.init(style: look.sculptureStyle, palette: look.palette, presentation: look.presentation,
-                  quality: look.quality, aspect: aspect, terrainSurface: look.terrainSurface)
+                  quality: look.quality, aspect: aspect, terrainSurface: look.terrainSurface,
+                  effects: look.effects, mirror: look.mirror, reflection: look.reflection, barGap: look.barGap)
     }
 }
 

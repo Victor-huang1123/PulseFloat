@@ -2,43 +2,53 @@ import AppKit
 import PulseFloatCore
 import PulseFloatScene
 
-/// 主題選單的縮圖：用真正的 renderer 畫一張「副歌拍點」的畫面（合成示範音樂經過真實的特徵引擎）。
-/// 2D 主題用 Core Graphics renderer，3D 主題用離屏 SceneRenderer；疊在深色圓角底上，64×24 pt @2x。
-/// 產生一次後快取；只在主執行緒使用。
+/// 主題選單的縮圖：用真正的 renderer 畫一張「副歌拍點」的畫面（合成示範音樂經過真實的特徵引擎），
+/// 疊在深色圓角底上，64×24 pt @2x。同一個實例共用同一段音樂；只在主執行緒使用。
 @MainActor
-enum ThemeThumbnails {
+final class ThemeThumbnails {
     static let size = NSSize(width: 64, height: 24)
     private static let background = RGB(red: 18, green: 21, blue: 32)
-
-    /// 依目前的配色與雕塑色彩產生所有主題的縮圖。
-    static func make(look: VisualizerConfig.Look) -> [ThemeID: NSImage] {
-        let scale: CGFloat = 2
-        let width = Int(size.width * scale), height = Int(size.height * scale)
-        // 示範音樂跑到副歌的拍點（DemoAudio 每 8 秒切換主歌／副歌，12.53 秒是副歌的第 2 拍之後）。
+    private static let scale: CGFloat = 2
+    /// 跑到副歌拍點的示範音樂（只留最後 4 秒，夠讓所有主題進入穩定狀態）。
+    private static let frames: [SpectrumFrame] = {
+        // DemoAudio 每 8 秒切換主歌／副歌，12.53 秒是副歌的第 2 拍之後。
         let audio = DemoAudio(seed: 7)
-        var frames: [SpectrumFrame] = []
-        frames.reserveCapacity(760)
-        while audio.seconds < 12.53 { frames.append(audio.next(dt: 1.0 / 60)) }
-        guard let last = frames.last else { return [:] }
+        var made: [SpectrumFrame] = []
+        made.reserveCapacity(760)
+        while audio.seconds < 12.53 { made.append(audio.next(dt: 1.0 / 60)) }
+        return Array(made.suffix(240))
+    }()
 
-        var result: [ThemeID: NSImage] = [:]
-        for theme in ThemeID.selectable {
-            if theme.isScene, let renderer = SceneRenderer() {
-                var settings = SceneSettings(look: look, aspect: Double(size.width / size.height))
-                settings.presentation = .compact
-                settings.quality = .medium
-                renderer.setTheme(theme, settings: settings)
-                var index = max(0, frames.count - 240)
-                while index < frames.count - 1 { renderer.advance(frame: frames[index], dt: 1.0 / 60); index += 1 }
-                if let image = renderer.renderOffscreen(frame: last, dt: 1.0 / 60, width: width, height: height),
-                   let composited = image.composited(top: background, bottom: background) {
-                    result[theme] = rounded(composited)
-                }
-            } else {
-                result[theme] = rounded(drawCoreGraphics(theme, frames: frames, look: look, width: width, height: height, scale: scale))
-            }
+    private let look: VisualizerConfig.Look
+    private let renderer = SceneRenderer()
+
+    /// 依目前的配色與雕塑色彩產生縮圖。
+    init(look: VisualizerConfig.Look) { self.look = look }
+
+    func image(for theme: ThemeID) -> NSImage? {
+        let frames = Self.frames
+        guard let last = frames.last else { return nil }
+        let width = Int(Self.size.width * Self.scale), height = Int(Self.size.height * Self.scale)
+        guard theme.rendersOnGPU, let renderer else {
+            return Self.rounded(Self.drawCoreGraphics(theme, frames: frames, look: look, width: width, height: height, scale: Self.scale))
         }
-        return result
+        var settings = SceneSettings(look: look, aspect: Double(Self.size.width / Self.size.height))
+        settings.presentation = .compact
+        settings.quality = .medium
+        renderer.contentScale = Float(Self.scale)
+        renderer.setTheme(theme, settings: settings)
+        // GPU 模擬類的主題需要真的畫過幾幀才有內容；其他主題只前進狀態。
+        var index = 0
+        while index < frames.count - 1 {
+            if index % 8 == 0 {
+                _ = renderer.renderOffscreen(frame: frames[index], dt: 1.0 / 60, width: width, height: height)
+            } else {
+                renderer.advance(frame: frames[index], dt: 1.0 / 60)
+            }
+            index += 1
+        }
+        return Self.rounded(renderer.renderOffscreen(frame: last, dt: 1.0 / 60, width: width, height: height)?
+            .composited(top: Self.background, bottom: Self.background))
     }
 
     private static func drawCoreGraphics(_ theme: ThemeID, frames: [SpectrumFrame], look: VisualizerConfig.Look,

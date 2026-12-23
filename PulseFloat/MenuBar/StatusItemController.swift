@@ -23,6 +23,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private var presentationItems: [NSMenuItem] = []
     private var qualityItems: [NSMenuItem] = []
     private var surfaceItems: [NSMenuItem] = []
+    private var effectItems: [NSMenuItem] = []
     // 只和部分主題有關的項目：打開選單時依目前主題顯示或隱藏，避免誤導。
     private var paletteMenuItem: NSMenuItem?
     private var styleMenuItem: NSMenuItem?
@@ -32,6 +33,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let opacityValueLabel = NSTextField(labelWithString: "100%")
     private let sceneTimingItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private var thumbnailLook: VisualizerConfig.Look?
+    private var thumbnailGeneration = 0
     private let opacitySlider = NSSlider(value: 1, minValue: 0.3, maxValue: 1, target: nil, action: nil)
     private let opacityLabel = NSTextField(labelWithString: "透明度")
     private let audioStatus: () -> String
@@ -93,8 +95,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         menu.addItem(themeItem)
 
         // 目前主題才用得到的設定（menuNeedsUpdate 依主題顯示／隱藏）。
-        let artwork = makeItem(title: "中央顯示封面", action: #selector(toggleNowPlayingArtwork))
-        artwork.toolTip = "圓環放射與黑洞：在中央顯示正在播放的歌曲封面。"
+        let artwork = makeItem(title: "使用歌曲封面", action: #selector(toggleNowPlayingArtwork))
+        artwork.toolTip = "圓環放射與黑洞放在中央，封面粒子把它打散成粒子。"
         nowPlayingArtworkItem = artwork
         menu.addItem(artwork)
 
@@ -126,6 +128,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         styleMenuItem = styleItem
         menu.addItem(styleItem)
 
+        _ = makeChoiceMenu(title: "動態強度", choices: [
+            (EffectLevel.calm.rawValue, "柔和"), (EffectLevel.standard.rawValue, "標準"), (EffectLevel.vivid.rawValue, "強烈"),
+        ], action: #selector(selectEffects(_:)), into: &effectItems, in: menu)
         cameraMenuItem = makeChoiceMenu(title: "鏡頭", choices: [
             (ScenePresentation.compact.rawValue, "填滿視窗"),
             (ScenePresentation.sculpture.rawValue, "立體展示（⌥ 拖曳旋轉）"),
@@ -213,7 +218,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         styleMenuItem?.isHidden = !current.theme.usesSculptureStyle
         paletteMenuItem?.isHidden = current.theme.usesSculptureStyle && current.sculptureStyle != .palette
         cameraMenuItem?.isHidden = !current.theme.isScene
-        qualityMenuItem?.isHidden = !current.theme.isScene
+        qualityMenuItem?.isHidden = panelController.visualizerView.sceneTiming == nil
         surfaceMenuItem?.isHidden = current.theme != .terrain
         lockItem?.state = panelController.isLocked ? .on : .off
         for item in themeItems {
@@ -228,6 +233,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let look = panelController.config.look
         for item in presentationItems { item.state = (item.representedObject as? String) == look.presentation.rawValue ? .on : .off }
         for item in qualityItems { item.state = (item.representedObject as? String) == look.quality.rawValue ? .on : .off }
+        for item in effectItems { item.state = (item.representedObject as? String) == look.effects.rawValue ? .on : .off }
         for item in surfaceItems { item.state = (item.representedObject as? String) == look.terrainSurface.rawValue ? .on : .off }
         if let timing = panelController.visualizerView.sceneTiming {
             sceneTimingItem.title = String(format: "CPU %.2f ms・GPU %.2f ms", timing.cpuMs, timing.gpuMs)
@@ -338,9 +344,17 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         guard thumbnailLook?.palette != look.palette || thumbnailLook?.sculptureStyle != look.sculptureStyle
                 || thumbnailLook?.terrainSurface != look.terrainSurface else { return }
         thumbnailLook = look
-        let images = ThemeThumbnails.make(look: look)
-        for item in themeItems {
-            if let raw = item.representedObject as? String, let theme = ThemeID(rawValue: raw) { item.image = images[theme] }
+        // 一次畫一張、每張之間讓出主執行緒：主題多了之後一口氣畫完會讓動畫明顯停頓。
+        thumbnailGeneration += 1
+        makeThumbnail(ThemeThumbnails(look: look), index: 0, generation: thumbnailGeneration)
+    }
+
+    private func makeThumbnail(_ thumbnails: ThemeThumbnails, index: Int, generation: Int) {
+        guard generation == thumbnailGeneration, index < themeItems.count else { return }
+        let item = themeItems[index]
+        if let raw = item.representedObject as? String, let theme = ThemeID(rawValue: raw) { item.image = thumbnails.image(for: theme) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak self] in
+            MainActor.assumeIsolated { self?.makeThumbnail(thumbnails, index: index + 1, generation: generation) }
         }
     }
 
@@ -352,6 +366,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func selectQuality(_ item: NSMenuItem) {
         guard let raw = item.representedObject as? String, let value = RenderQuality(rawValue: raw) else { return }
         panelController.setQuality(value)
+    }
+
+    @objc private func selectEffects(_ item: NSMenuItem) {
+        guard let raw = item.representedObject as? String, let value = EffectLevel(rawValue: raw) else { return }
+        panelController.setEffects(value)
     }
 
     @objc private func selectTerrainSurface(_ item: NSMenuItem) {
@@ -401,6 +420,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         case .hud: "儀表"
         case .constellation: "星圖"
         case .mobius, .analysis: "無限 Möbius"
+        case .fluid: "流體極光"
+        case .liquid: "液態金屬"
+        case .cover: "封面粒子"
         case .blackHole: "黑洞・3D"
         case .particleSphere: "粒子球・3D"
         case .terrain: "音訊地形・3D"
