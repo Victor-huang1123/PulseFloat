@@ -4,9 +4,11 @@ import simd
 /// 配色換算成火的溫度：羽根最深、羽身飽和、羽尖明亮、火芯最熱；金色只用在喙、眼與羽軸。
 struct PhoenixTones {
     let deep, body, bright, hot, gold: SIMD3<Float>
+    let isNeutral: Bool
 
     init(_ id: PaletteID) {
         let base = luminous(id, saturation: 0.55, boost: 0.35, light: 0.85), pale = luminous(id, saturation: 0.20, boost: 0.1, light: 0.92)
+        isNeutral = id == .mono || id == .graphite || id == .lab
         switch id {
         case .mono, .graphite, .lab:
             // 中性配色是銀鳳凰：靠明暗分層，淺色桌布上羽根要夠深。

@@ -33,7 +33,7 @@ enum PhoenixRebirth {
     }
 
     static func giantOpacity(_ age: Float) -> Float {
-        PhoenixMotion.smooth(0.02, 0.09, age + 0.017) * (1 - PhoenixMotion.smooth(1.10, 1.32, age))
+        PhoenixMotion.smooth(0.02, 0.09, age + 0.017) * (1 - PhoenixMotion.smooth(0.98, 1.20, age))
     }
 
     /// 飛羽落定的時刻：由身體往翼尖一根接一根。

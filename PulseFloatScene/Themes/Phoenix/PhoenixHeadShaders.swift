@@ -36,7 +36,7 @@ enum PhoenixHeadShaders {
 
     fragment float4 phoenix_head(PhoenixHeadOut in [[stage_in]], constant PhoenixFrame &f [[buffer(0)]]) {
         float2 p = in.at;
-        float px = in.px, heat = f.body2.x;
+        float px = in.px, heat = f.state.x;
         // 頭骨：後腦圓、額頭平緩地接到喙，下面收進頸子。
         float skull = length((p - float2(0.10, 0.02)) / float2(0.98, 0.80)) - 1.0;
         skull = smin(skull * 0.86, length(p - float2(-0.62, -0.10)) - 0.50, 0.35);
@@ -67,7 +67,6 @@ enum PhoenixHeadShaders {
         float2 e = p - float2(-0.40, 0.10);
         float lore = sdSegment(p, float2(-0.86, -0.04), float2(0.16, 0.16)) - 0.150 * (1.0 - 0.5 * abs(p.x + 0.4));
         col = mix(col, f.deep.rgb * 0.45, smoothstep(0.10, -0.05, lore) * 0.92);
-        col = mix(col, f.deep.rgb * 0.75 + heat * 0.1, 0.0);
 
         float3 horn = mix(f.gold.rgb * 0.50 + f.deep.rgb * 0.25, f.gold.rgb, smoothstep(-0.30, 0.30, p.y + 0.35 * (p.x + 1.2)));
         horn *= 0.78 + 0.34 * smoothstep(0.22, 0.02, abs(upper.x - 0.16 * (1.0 - upper.y)));

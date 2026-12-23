@@ -27,20 +27,19 @@ enum PhoenixFireShaders {
         float level = in.level, y = in.at.y, s = in.at.x * 58.0, flow = f.deep.w;
         if (level < 0.004) return 0;
         float lift = max(0.0, y);
-        float sway = (vnoise(float2(s * 0.42, y * 7.0 - flow * 1.5)) - 0.5) * (1.0 + 9.0 * lift);
+        float sway = (vnoise(float2(s * 0.42, y * 4.6 - flow * 1.5)) - 0.5) * (1.0 + 9.0 * lift);
         float X = s + sway;
         float tongue = vnoise(float2(X * 0.95 + 7.0, y * 3.0 - flow * 1.15));
         float height = 0.030 + 0.40 * level * (0.42 + 0.95 * tongue);
         float q = lift / height;
         if (q >= 1.0) return 0;
-        float strand = vnoise(float2(X * 2.3 + 3.0, y * 11.0 - flow * 3.6));
-        if (f.bright.w > 0.5) strand = mix(strand, vnoise(float2(X * 5.2 + sway * 2.0, y * 19.0 - flow * 5.4)), 0.45);
+        float strand = vnoise(float2(X * 2.3 + 3.0, y * 7.5 - flow * 3.4));
+        if (f.bright.w > 0.5) strand = mix(strand, vnoise(float2(X * 5.2 + sway * 2.0, y * 12.0 - flow * 5.0)), 0.45);
         float ridge = 1.0 - abs(2.0 * strand - 1.0);
         float I = (1.0 - q) * (1.0 - q * 0.4) * (0.16 + 1.15 * ridge * ridge) * smoothstep(0.0, 0.10, level) * (0.60 + 0.55 * level);
-        I *= smoothstep(-0.07, -0.01, y);
+        I *= smoothstep(-0.07, -0.01, y) * smoothstep(PHOENIX_FLAME, PHOENIX_FLAME * 0.72, y);
         float3 c = phoenixRamp(0.05 + 1.05 * I * (1.0 - 0.45 * q), f) * saturate(I * 1.5);
-        float a = max(c.r, max(c.g, c.b)) * 0.97;
-        return float4(c, a) * f.body.w;
+        return phoenixFlame(c, f) * f.body.w;
     }
 
     // MARK: 火柱與火浪（只在爆點期間畫）
@@ -73,7 +72,7 @@ enum PhoenixFireShaders {
             cover = max(cover, flash);
         }
         // 火浪：前緣是一道翻捲的火牆，後面拖著往外拉長的火絲。
-        float front = f.body2.y;
+        float front = f.state.y;
         if (front > -0.3 && front < 2.2) {
             float2 e = float2(p.x, p.y * 0.55 + 0.05);
             float r = length(e), twist = 0.5 * r;
@@ -93,7 +92,7 @@ enum PhoenixFireShaders {
             c = c * (1.0 - a * 0.7) + fire;
             cover = max(cover, a);
         }
-        return float4(c, saturate(cover * 0.97)) * f.drop.y;
+        return float4(c * mix(1.0, 0.80, f.gold.w), saturate(cover * 0.97)) * f.drop.y;
     }
 
     // MARK: 火星與灰燼
@@ -173,7 +172,7 @@ enum PhoenixFireShaders {
             float2 base = float2((g.x * 2.0 - 1.0) * mix(1.12, 0.62, calm), mix(-0.30 + 0.38 * g.y, 0.36 - 0.2 * g.y, calm));
             p = base + float2(0.05 * sin(t * 7.0 + g.z * TAU), mix(0.42, -0.50, calm) * t);
             q = p - float2(0.0015, mix(0.004, -0.002, calm));
-            light = f.body.w * sin(t * PI) * (0.22 + 0.45 * f.body2.w + 0.25 * calm) * (0.4 + 0.6 * g.z);
+            light = f.body.w * sin(t * PI) * (0.22 + 0.45 * f.state.w + 0.25 * calm) * (0.4 + 0.6 * g.z);
             heat = mix(0.70, 0.45, calm);
             size = 0.45 + 0.6 * g.y;
         } else {
@@ -198,7 +197,7 @@ enum PhoenixFireShaders {
         float2 at = (a + b) * 0.5 + d * corner.x * (stretch + radius) + float2(-d.y, d.x) * corner.y * radius;
         out.position = float4(at * 2.0 / f.view.xy, 0, 1);
         out.at = corner;
-        out.tint = float4(phoenixRamp(heat, f), light * sqrt(radius / (radius + stretch * 0.6)));
+        out.tint = float4(phoenixRamp(heat, f) * mix(1.0, 0.78, f.gold.w), light * sqrt(radius / (radius + stretch * 0.6)));
         return out;
     }
 

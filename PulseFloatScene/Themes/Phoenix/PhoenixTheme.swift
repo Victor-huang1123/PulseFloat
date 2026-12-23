@@ -132,7 +132,7 @@ final class PhoenixTheme: GPUTheme {
             body: SIMD4(tones.body, motion.live),
             bright: SIMD4(tones.bright, detail),
             hot: SIMD4(tones.hot, settings.effects.amount),
-            gold: SIMD4(tones.gold, pass.isThumbnail ? 1 : 0),
+            gold: SIMD4(tones.gold, tones.isNeutral ? 1 : 0),
             drop: SIMD4(isDropping ? drop.age : 10, drop.strength, motion.gather, drop.seed),
             head: plumage.head,
             state: SIMD4(plumage.headHeat, isDropping ? PhoenixRebirth.front(drop.age) : -1, beat.snap, motion.loudness))

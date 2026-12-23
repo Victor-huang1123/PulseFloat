@@ -41,7 +41,7 @@ enum PhoenixLayout {
     static let perWing = 28
     static let flights = perWing * 2
     static let specs: [Spec] = make()
-    /// 左翼第一根飛羽的位置；高頻的火花由左翼的羽尖彈出，右翼用鏡射。
+    /// 左翼第一根飛羽的位置；高頻的火花由羽尖彈出。
     static let firstFlight = specs.firstIndex { $0.kind == .flight } ?? 0
     /// 右翼第一根飛羽。
     static let firstRight = specs.firstIndex { $0.kind == .flight && $0.side > 0 } ?? 0

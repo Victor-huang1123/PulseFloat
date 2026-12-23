@@ -9,10 +9,10 @@ enum PhoenixShaders {
         float4 body;    // 羽身；w 音樂播放的程度
         float4 bright;  // 羽尖；w 細節 0 低 / 1 中 / 2 高
         float4 hot;     // 火芯；w 動態強度
-        float4 gold;    // 喙、眼、羽軸；w 1 表示縮圖
+        float4 gold;    // 喙、眼、羽軸；w 1 表示中性配色（銀鳳凰）
         float4 drop;    // x 經過秒數（沒有爆點時很大）、y 強度、z 張力（平滑過）、w 種子
         float4 head;    // xy 位置、z 傾斜、w 不透明度
-        float4 body2;   // x 頭胸的發熱、y 火浪前緣、z 小鼓、w 音量
+        float4 state;   // x 頭胸的發熱、y 火浪前緣、z 小鼓、w 音量
     };
     struct PhoenixFeather { float4 spine, form, fire, look; };
 
@@ -24,6 +24,11 @@ enum PhoenixShaders {
         float3 c = mix(f.deep.rgb * 0.9, f.body.rgb, smoothstep(0.0, 0.42, t));
         c = mix(c, f.bright.rgb, smoothstep(0.38, 0.78, t));
         return mix(c, f.hot.rgb, smoothstep(0.76, 1.15, t));
+    }
+    // 光變成 premultiplied 的火焰。中性配色沒有色相，外焰刻意壓暗成銀灰，淺色桌布上才看得見。
+    inline float4 phoenixFlame(float3 c, constant PhoenixFrame &f) {
+        float a = saturate(max(c.r, max(c.g, c.b)) * 0.97);
+        return float4(c * mix(1.0, mix(0.46, 0.92, smoothstep(0.45, 1.0, a)), f.gold.w), a);
     }
     """
 
@@ -126,7 +131,7 @@ enum PhoenixShaders {
         float core = saturate(1.05 - length(p * float2(0.85, 0.95) + float2(0, 0.12)));
         float seam = exp(-edge * mix(7.0, 2.2, burst)) * depth;
         float fire = seam * (0.32 + 1.7 * core) * breath * gather * gather + burst * (0.35 + 0.9 * core);
-        float3 c = coal * (1.0 - saturate(fire * 0.8)) + phoenixRamp(0.18 + 0.80 * fire, f) * fire;
+        float3 c = coal * (1.0 - saturate(fire * 0.8)) + phoenixRamp(0.10 + 0.66 * fire, f) * fire;
         // 右緣一道很暗的背光，輪廓在深色桌布上仍看得出來。
         float rim = smoothstep(0.55, 0.05, depth);
         c += f.body.rgb * rim * 0.16 * (0.5 + 0.5 * sx);
@@ -206,7 +211,7 @@ enum PhoenixShaders {
         if (kind == 3 || kind == 5) col = mix(f.deep.rgb * 1.1, mix(f.body.rgb, f.bright.rgb, saturate(in.look.z * 1.35 - 0.72)), smoothstep(0.12, 0.80, t));
         if (kind == 7) col = mix(f.deep.rgb * 0.8, f.body.rgb, smoothstep(0.2, 1.0, t));
         float exposed = -x * in.geo.z;                          // 正值是沒有被鄰羽蓋住的一側
-        float shade = in.look.z * (0.80 + 0.26 * smoothstep(-0.8, 0.8, -exposed * 0.0 + exposed));
+        float shade = in.look.z * (0.80 + 0.26 * smoothstep(-0.8, 0.8, exposed));
         shade *= mix(0.42, 1.0, smoothstep(0.0, hasVane ? 0.50 : 0.12, t));   // 被上一排蓋住的根部
         shade *= 0.90 + 0.10 * cos(ax * 2.6);
         float period = px / 5.0;
@@ -217,19 +222,21 @@ enum PhoenixShaders {
         // 羽緣：外露的一側一道亮邊，另一側壓暗，層次才分得開。
         float rim = smoothstep(2.4 / px + 0.10, 0.0, w - ax) * step(ax, w);
         if (hasVane) shade *= 1.0 - 0.34 * rim * step(exposed, 0.0);
-        col *= shade;
+        // 暗處往羽身的色相走，亮黃壓暗才不會變成橄欖綠。
+        float3 tint = f.body.rgb / max(1e-3, max(f.body.r, max(f.body.g, f.body.b)));
+        col *= shade * mix(mix(float3(1), tint, 0.62), float3(1), smoothstep(0.45, 1.05, shade));
         if (hasVane) col += f.bright.rgb * rim * step(0.0, exposed) * 0.20 * smoothstep(0.15, 0.7, t);
 
         // 熱由羽根往外亮；羽軸與羽枝最先發光。
         float front = smoothstep(reach + 0.16, reach - 0.22, t);
         float glow = heat * front * (hasVane ? (0.42 + 0.58 * exp(-ax * ax * 5.0)) * (0.80 + 0.35 * fine * (stripe - 0.5)) : 0.8);
         float3 lava = phoenixRamp(0.30 + 0.62 * glow, f);
-        col = mix(col, lava, saturate(glow * 0.85)) + lava * max(0.0, glow - 0.55) * 0.55;
+        col = mix(col, lava * (0.62 + 0.38 * min(shade, 1.1)), saturate(glow * 0.85)) + lava * max(0.0, glow - 0.55) * 0.55;
 
         // 羽軸。
         if (kind != 5) {
             float thick = max(0.075 * (1.0 - 0.7 * t), 0.55 / px);
-            float shaft = saturate(1.0 - (ax - thick) * px) * step(ax, thick + 1.0 / px) * smoothstep(1.0, 0.72, t);
+            float shaft = saturate(1.0 - (ax - thick) * px) * step(ax, thick + 1.0 / px) * smoothstep(1.0, 0.72, t) * smoothstep(0.02, 0.16, t);
             float strength = (kind == 0 ? (isGiant ? 0.40 : 0.62) : (kind == 2 || kind == 4 ? 0.85 : 0.22)) * min(1.0, px / 7.0);
             col = mix(col, mix(f.gold.rgb, f.hot.rgb, saturate(glow)) * (0.62 + 0.38 * in.look.z), shaft * strength);
         }
@@ -281,9 +288,8 @@ enum PhoenixShaders {
             if (detail > 0.5) strand = mix(strand, vnoise(float2(fx * 7.0 + seed * 5.0, run * 2.6 - flow * 8.0)), 0.42);
             float I = edge * (0.25 + 1.45 * strand * strand) * (1.0 - q * q) * smoothstep(0.0, 0.3, q) * (0.55 + 0.75 * heat) * min(1.0, flame * 4.0);
             float3 c = phoenixRamp(0.12 + 0.85 * I, f) * saturate(I * 1.7);
-            c *= opacity;
-            float fa = saturate(max(c.r, max(c.g, c.b)) * 0.97);
-            result = float4(c + result.rgb * (1.0 - fa * 0.85), fa + result.a * (1.0 - fa));
+            float4 fire = phoenixFlame(c * opacity, f);
+            result = float4(fire.rgb + result.rgb * (1.0 - fire.a * 0.85), fire.a + result.a * (1.0 - fire.a));
         }
         return result;
     }

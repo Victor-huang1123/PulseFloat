@@ -26,7 +26,7 @@ struct PhoenixPlumage {
         let live = motion.live, gather = max(motion.gather, 0)
         let open = motion.open * motion.open * (3 - 2 * motion.open)
         giantCount = 0
-        if isDropping, age < 1.32 { giants(age: age, strength: drop.strength, motion, beat) }
+        if isDropping, age < 1.2 { giants(age: age, strength: drop.strength, motion, beat) }
 
         // 骨架：棲息 → 滑翔 → 收攏；慢慢的呼吸，響的時候翅膀抬高一點。
         var pose = PhoenixPose.mix(.perch, .glide, open)
@@ -271,8 +271,8 @@ struct PhoenixPlumage {
             }
             point.x *= side * (u > 0 ? 0.965 : 1)
             point.y += lift * (1 - along) - 0.03
-            var level = BeatField.sample(motion.bands, at: (u + 1) / 2) * motion.live * (1 - PhoenixMotion.smooth(0.05, 0.55, gather))
-            level = pow(level, 1.25) * 1.05 + 0.35 * motion.pulse(0.02 + 0.13 * along) * motion.live * (1 - gather) + 0.10 * motion.live * (1 - gather)
+            let burning = motion.live * (1 - PhoenixMotion.smooth(0.05, 0.50, gather))
+            var level = burning * (pow(BeatField.sample(motion.bands, at: (u + 1) / 2), 1.25) * 1.05 + 0.35 * motion.pulse(0.02 + 0.13 * along) + 0.10)
             if age < 2.4 {
                 let landed = PhoenixRebirth.landing(distance, 0.5)
                 level *= PhoenixMotion.smooth(landed - 0.12, landed + 0.20, age)
