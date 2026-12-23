@@ -113,4 +113,46 @@ final class BarsThemeTests: XCTestCase {
         XCTAssertTrue(a.pixels == b.pixels, "靜止畫面應該和沒播過音樂時相同")
         XCTAssertGreaterThan(a.visibleRatio, 0.01)
     }
+
+    func testDropLandsOnTheOrdinaryPicture() throws {
+        // 張力收回去、爆點演完之後，都要和從來沒發生過逐像素相同。
+        let plain = try makeRenderer(), relaxed = try makeRenderer(), dropped = try makeRenderer()
+        let values = (0..<64).map { 0.3 + 0.4 * Float($0 % 7) / 7 }
+        var step = 0
+        while step < 420 {
+            var tense = frame(values), burst = frame(values)
+            if step < 60 { (tense.features.tension, burst.features.tension) = (1, 1) }
+            if step == 60 { burst.features.drop = 1 }
+            plain.advance(frame: frame(values), dt: dt)
+            relaxed.advance(frame: tense, dt: dt)
+            dropped.advance(frame: burst, dt: dt)
+            step += 1
+        }
+        let images = try [plain, relaxed, dropped].map {
+            try XCTUnwrap($0.renderOffscreen(frame: frame(values), dt: dt, width: width, height: height)).pixels
+        }
+        XCTAssertTrue(images[0] == images[1], "張力退掉之後")
+        XCTAssertTrue(images[0] == images[2], "爆點落地之後")
+    }
+
+    func testBarsKeepTheirOrderWhileFlyingApart() {
+        // shader 以二分搜尋找柱子：位置必須由左往右遞增。
+        for amount: Float in [0.5, 1, 1.6] {
+            var beat = BeatField(), drop = BarsDrop(), hit = frame([0.5])
+            hit.features.drop = 1
+            for step in 0..<150 {
+                beat.update(frame: step == 0 ? hit : frame([0.5]), dt: dt)
+                drop.update(beat, amount: amount)
+                var last: Float = 0, index = 1
+                while index <= 32 {
+                    let x = Float(index) / 32 * drop.spread(Float(index) / 32)
+                    XCTAssertGreaterThan(x, last, "第 \(step) 幀")
+                    XCTAssertLessThan(x, 1.1, "衝過頭也不能飛出視窗")
+                    last = x
+                    index += 1
+                }
+            }
+            XCTAssertFalse(drop.isActive)
+        }
+    }
 }
