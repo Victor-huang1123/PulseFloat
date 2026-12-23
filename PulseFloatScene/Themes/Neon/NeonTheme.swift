@@ -56,11 +56,11 @@ final class NeonTheme: GPUTheme {
         let count = max(1, min(120, Int(usable / min(12, max(3.4, size.y * 0.056)))))
         tubes.resize(count)
         let pitch = usable / Float(count)
-        let radius = pitch * 0.23, mouth = max(radius * 1.5, size.y * 0.024)
+        let radius = pitch * 0.24, mouth = max(radius * 1.5, size.y * 0.024)
         let reach = max(1, size.y * 0.43 - mouth - radius * 2)
         guard let tubeBuffer = tubeRing.upload(tubes.tubes), let ghostBuffer = ghostRing.upload(tubes.ghosts) else { return }
 
-        let palette = luminous(settings.palette, saturation: 0.58, boost: 0.7, light: 0.62)
+        let palette = luminous(settings.palette, saturation: 0.46, boost: 0.7, light: 0.62)
         func arc(_ index: Int) -> SIMD4<Float> {
             guard index < tubes.arcs.count, !pass.isThumbnail else { return .zero }
             let arc = tubes.arcs[index]
@@ -170,25 +170,27 @@ final class NeonTheme: GPUTheme {
     }
 
     // 沿中線的電弧：x 光核、y 較寬的電漿光。
+    // 尺寸跟著上下兩排管口的距離縮放，大視窗與矮視窗的比例都一樣；以下長度以常見視窗（155 pt 高）為準。
     inline float2 neon_arc(float2 p, constant NeonUniforms &u) {
         float2 light = 0;
-        float left = u.tube.x, width = u.tube.y * u.counts.x, y = p.y - u.view.y * 0.5;
-        if (abs(y) > 26 || p.x < left - 12 || p.x > left + width + 12) return light;
-        for (int k = 0; k < int(u.counts.w + 0.5); k++) {
-            float4 a = u.arc[k];
-            float along = a.w > 0 ? (p.x - left) / width : 1 - (p.x - left) / width;
-            float behind = (a.x - along) * width;                 // 離前端多遠（pt，後方為正）
-            float ends = smoothstep(left - 12, left + 10, p.x) * (1 - smoothstep(left + width - 10, left + width + 12, p.x));
+        float k = clamp(u.tube.w / 3.7, 0.45, 2.4);
+        float left = u.tube.x / k, width = u.tube.y * u.counts.x / k, x = p.x / k, y = (p.y - u.view.y * 0.5) / k;
+        if (abs(y) > 26 || x < left - 12 || x > left + width + 12) return light;
+        float ends = smoothstep(left - 12, left + 10, x) * (1 - smoothstep(left + width - 10, left + width + 12, x));
+        for (int i = 0; i < int(u.counts.w + 0.5); i++) {
+            float4 a = u.arc[i];
+            float along = a.w > 0 ? (x - left) / width : 1 - (x - left) / width;
+            float behind = (a.x - along) * width;                 // 離前端多遠（後方為正）
             float body = smoothstep(-1.0, 5.0, behind) * exp(-max(behind, 0.0) / 95) * ends;
             float head = exp(-length(float2(behind, y * 1.2)) / 6) * ends;
             if (body + head < 0.004) continue;
             float seed = abs(a.w), now = floor(a.z), t = smoothstep(0.55, 1.0, a.z - now);
             float reach = 0.55 + 0.45 * exp(-max(behind, 0.0) / 60);
-            float centre = mix(neon_path(p.x, now, seed), neon_path(p.x, now + 1, seed), t) * reach;
-            float ahead = mix(neon_path(p.x + 0.6, now, seed), neon_path(p.x + 0.6, now + 1, seed), t) * reach;
+            float centre = mix(neon_path(x, now, seed), neon_path(x, now + 1, seed), t) * reach;
+            float ahead = mix(neon_path(x + 0.6, now, seed), neon_path(x + 0.6, now + 1, seed), t) * reach;
             float slope = (ahead - centre) / 0.6;
             float d = abs(y - centre) / sqrt(1 + slope * slope);
-            float side = mix(neon_path(p.x, now + 40, seed), neon_path(p.x, now + 41, seed), t) * 1.7 * reach;
+            float side = mix(neon_path(x, now + 40, seed), neon_path(x, now + 41, seed), t) * 1.7 * reach;
             float d2 = abs(y - side) / sqrt(2.0);
             float power = a.y * body;
             light.x += power * (exp(-d * d / 0.42) + 0.45 * exp(-d2 * d2 / 0.2)) + a.y * head * head * 0.9;
@@ -245,14 +247,15 @@ final class NeonTheme: GPUTheme {
 
         // 管身：中央亮、管壁飽和；管外一點深色讓淺色桌布上也有輪廓。
         float px = u.view.z;
-        float rim = saturate(1 - s.distance / 1.3) * saturate(0.5 + s.distance * px) * 0.22 * (1 - u.look.w);
+        float rim = saturate(1 - s.distance / 1.3) * saturate(0.5 + s.distance * px) * 0.13 * (1 - u.look.w);
         out = float4(s.color * 0.22 * rim, rim) + out * (1 - rim);
         float body = saturate(0.5 - s.distance * px);
         float round_ = sqrt(saturate(1 - s.across * s.across * 0.92));
         float hot = saturate(1.0 - 0.5 * s.along + 0.45 * s.charge + 0.35 * s.surge) * mix(0.4, 1.0, saturate(s.height * 8));
-        float3 gas = s.color * mix(0.66, 1.12, round_) * (1 + 0.35 * s.charge);
-        float core = exp(-s.across * s.across * mix(7.5, 3.6, saturate(s.charge))) * hot;
-        float3 tube = softClip(mix(gas, float3(1.0), saturate(core * 0.96)));
+        float3 gas = s.color * mix(0.72, 1.12, round_) * (1 + 0.35 * s.charge);
+        // 管芯要細、帶一點氣體色：太寬太白的話，在淺色桌布上管子會像空心的外框。
+        float core = exp(-s.across * s.across * mix(17.0, 5.0, saturate(s.charge))) * hot;
+        float3 tube = softClip(mix(gas, mix(float3(1), s.color, 0.2 * (1 - saturate(s.charge))), saturate(core * 0.95)));
         out = float4(tube, 1) * body + out * (1 - body);
 
         float3 railColor = palette3(u.color, (p.x - u.tube.x) / (u.tube.y * u.counts.x));

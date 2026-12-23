@@ -72,10 +72,14 @@ struct RadialPulse: Sendable {
         var brightest: Float = 0
         index = 0
         while index < Self.angles {
-            let value = StrikeSplitter.resample(frame.values, index, of: Self.angles)
+            // 左右各平均一格、上升也有時間常數：往外流的光才有柔和的前緣，不會看到一塊一塊的扇形。
+            let value = (StrikeSplitter.resample(frame.values, max(0, index - 1), of: Self.angles)
+                + 2 * StrikeSplitter.resample(frame.values, index, of: Self.angles)
+                + StrikeSplitter.resample(frame.values, min(Self.angles - 1, index + 1), of: Self.angles)) / 4
             // 平方讓安靜的頻段不發光；起音時光最強，所以光是一陣一陣往外走的。
-            let light = value * value * (0.3 + 0.9 * beat.onset)
-            latest[index] = light < 0.002 ? 0 : light
+            let target = value * value * (0.3 + 0.9 * beat.onset)
+            latest[index] = approach(latest[index], target < 0.002 ? 0 : target, dt: dt, attack: 0.055, release: 0.09, snap: 0.002)
+            brightest = max(brightest, latest[index])
             index += 1
         }
         phase += dt / Self.historyStep

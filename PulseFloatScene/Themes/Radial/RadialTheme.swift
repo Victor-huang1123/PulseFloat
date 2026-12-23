@@ -74,7 +74,7 @@ final class RadialTheme: GPUTheme {
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings
-        colors = luminous(settings.palette, saturation: 0.46, boost: 0.5, light: 0.5)
+        colors = luminous(settings.palette, saturation: 0.38, boost: 0.5, light: 0.5)
         deep = luminous(settings.palette, saturation: 0.72, boost: 0.6, light: 0.4)
     }
 
@@ -316,8 +316,9 @@ final class RadialTheme: GPUTheme {
     // 圖片在圓盤座標 q（−1…1）的顏色；App 圖示保留形狀、不裁切。
     inline float4 radial_picture(texture2d<float> image, float2 q, float icon) {
         float2 uv = q * (icon > 0.5 ? 0.8 : 0.5) + 0.5;
-        if (icon > 0.5 && any(abs(uv - 0.5) > 0.5)) return 0;
-        return image.sample(mipClamp, uv);
+        // 先取樣再裁切：提早 return 會讓邊界上的導數（mip 等級）未定義，圖示四周會出現細線。
+        float4 c = image.sample(mipClamp, uv);
+        return c * (icon > 0.5 ? step(abs(uv.x - 0.5), 0.5) * step(abs(uv.y - 0.5), 0.5) : 1.0);
     }
 
     // 封面邊緣往外投射的環境光（像電視背後的情境燈）。

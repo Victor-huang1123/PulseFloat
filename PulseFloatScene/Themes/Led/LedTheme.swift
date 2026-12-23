@@ -66,7 +66,7 @@ final class LedTheme: GPUTheme {
         let layout = Self.layout(pass)
         matrix.resize(columns: layout.columns, rows: layout.rows)
         guard let cells = ring.upload(matrix.cells) else { return }
-        let palette = luminous(settings.palette, saturation: 0.5, boost: 0.4, light: 0.5)
+        let palette = luminous(settings.palette, saturation: 0.3, boost: 0.4, light: 0.5)
         let gap = max(1, (layout.pitch * 0.17).rounded())
         let half = (layout.pitch - gap) / 2
         let uniforms = Uniforms(
@@ -137,7 +137,7 @@ final class LedTheme: GPUTheme {
         color = mix(color, palette3(u.color, 0.22), smoothstep(0.0, 0.25, wash - bar));
         // 柱身與餘暉往更飽和的深色走（次方比乘法不容易發灰），柱頂最亮。
         float bright = bar > wash ? min(smoothstep(0.0, 0.8, level), mix(0.25, 1.0, c.state.w)) : 0.75;
-        float3 deep = mix(pow(color, 1.6) * 0.95, color, bright);
+        float3 deep = mix(pow(color, 1.9) * 0.95, color, bright);
         return float4(mix(deep, float3(1), c.state.z * 0.35), level);
     }
 
