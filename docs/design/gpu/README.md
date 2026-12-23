@@ -1,27 +1,44 @@
 # GPU 主題：架構、工具與驗收規則（T07）
 
-T07 把所有主題搬到 GPU，並加入三個新主題（流體極光、液態金屬、封面粒子）、共用的鼓點系統與粒子轉場。
-每個主題是一個 `GPUTheme`（`PulseFloatScene/GPU/GPUTheme.swift`，**先讀它的規則**），由 `SceneRenderer` 畫進 `CAMetalLayer`。
+T07 把所有主題搬到 GPU，並加入三個新主題（流體極光、液態金屬、封面粒子）、全主題共用的鼓點偵測與粒子轉場。
+每個 2D 主題是一個 `GPUTheme`（`PulseFloatScene/GPU/GPUTheme.swift`，**先讀它的規則**），由 `SceneRenderer` 畫進 `CAMetalLayer`；
+黑洞、粒子球、地形仍是 SceneKit 主題（`PulseFloatScene/Themes/*Theme.swift`），兩種由同一個 `SceneRenderer` 管理與轉場。
 
-## 可用的地基（`PulseFloatScene/GPU/`，不要修改；發現錯誤或缺功能請在回報裡說明）
+## 可用的地基（`PulseFloatScene/GPU/`）
 
 | 檔案 | 內容 |
 |---|---|
-| `GPUContext.swift` | shader／pipeline 快取（MSL 字串執行時編譯，自動接 `GPUShaders.common`）、`GPUPass`（目標、pt 尺寸、`fullscreen`）、`GPURing`（每幀上傳）、`setUniforms` |
-| `GPUShaders.swift` | 共用 MSL：`fullscreen_vertex`、`GPUAudio`、hash／vnoise／fbm／curl、`palette3`、`softClip`、`dither`、SDF |
-| `BeatField.swift` | 清理過的音訊特徵、`kick`、六個 `BeatPulse`、`strike`（這一幀的起音）、`uniforms(…)`、`approach(…)` |
-| `Canvas2D.swift` | 向量畫布：矩形、圓、弧、橢圓弧、線、四邊形、網格、帶狀填色、文字、圖片，每個圖形都能發光（真正的 bloom） |
-| `GlowPass.swift` | 任何貼圖的 bloom；自訂 shader 的主題也用它 |
-| `SparkPool.swift` | 決定性亂數的火花 |
+| `GPUContext.swift` | shader／pipeline 快取、`GPUPass`（目標、pt 尺寸、`fullscreen`）、`GPURing`（每幀上傳）、`setUniforms`。著色器宣告成 `static let source = GPUShader("""…""")`：快取以物件識別碼為鍵，不會每幀雜湊原始碼 |
+| `GPUShaders.swift` | 共用 MSL：`fullscreen_vertex`、`GPUAudio`、hash／vnoise／fbm／curl、`palette3`、`softClip`、`dither`、SDF、`edge_mask` |
+| `BeatField.swift` | 清理過的音訊特徵與鼓點（見下）、`uniforms(…)`、`approach(…)` |
+| `Canvas2D.swift` | 向量畫布：矩形、圓、弧、線、四邊形、網格、帶狀填色、文字（`measure` 量寬度）、圖片，每個圖形都能發光；`end(…, edge:)` 讓光暈在視窗邊緣淡出 |
+| `GlowPass.swift` | 任何貼圖的 bloom；自訂 shader 的主題也用它。`composite(…, haze:, edge:)` |
+| `GlowColors.swift` | `luminous`／`saturated`／`brightened`：把淡色配色整理成適合發光、淺色桌布也看得出色相的版本 |
+| `SparkPool.swift` | 決定性亂數的火花（淡入、反彈次數） |
 | `ArtworkTexture.swift` | 封面貼圖與換圖淡入 |
 
-注意：
-- `GPUContext.library` 失敗時訊息印在 stderr（`PulseFloat GPU: …`）；任何訊息都算沒完成。
-- 一幀內 `Canvas2D.begin/end` 可以有多個實例（例如背景層與前景層），第二個用 `end(pass, clear: false)`。
+`GPUContext.library` 失敗時訊息印在 stderr（`PulseFloat GPU: …`）；任何訊息都算沒完成。
+一幀內 `Canvas2D.begin/end` 可以有多個實例（例如背景層與前景層），第二個用 `end(pass, clear: false)`。
+
+## 鼓點
+
+`DrumDetector`（Core）直接從聲音樣本偵測，延遲約 20...30 ms，貝斯持續時 hi-hat 不會被當成大鼓。主題不必再自己分類：
+
+- `beat.kickHit`／`beat.snapHit`：這一幀剛打下的大鼓、小鼓或 hi-hat（`BeatPulse`：`strength`、`seed`），沒有時為 nil；兩者可以同時發生。
+- `beat.kick`（約 0.3 秒）、`beat.snap`（約 0.15 秒）：打下就跳起的包絡。`beat.kicks`／`beat.snaps`：最近六下的脈衝（1.6／0.8 秒），shader 裡是 `audio.kicks[6]`、`audio.snaps[6]`（x 經過秒數、y 強度、w 種子）。
+- 真實音樂每秒約 3 下大鼓、最多 6 下；其中約一半是貝斯起音，強度多半在 0.5 以下，真正的大鼓大多是 1。**動作幅度一定要乘上 `strength`**，大動作（拋出水滴、整圈光環）可以只留給 0.5 以上。
+- 高頻打擊每秒可能有 8 下：小而快，不能搶過大鼓。
+
+## 畫面規則
+
 - `SceneSettings.effects.amount`（0.5／1／1.6）要乘在鼓點、火花、光暈的幅度上；柔和模式仍要好看，不能只是變暗。
 - 顏色一律是 sRGB 編碼值；配色用 `Palette(settings.palette).simd`。
 - 使用者平常的視窗是 402×155 pt（804×310 px，Retina），透明背景、冰川（glacier）配色：**先在這個尺寸好看**，再看 1040×400。
 - 閃爍安全：不要整片畫面忽明忽暗；鼓點以位移、波前與局部亮度表現。
+- 淺色桌布的公式：疊上去的結果是 `c + (1 − a) × 桌布`。`a = max(c)` 時桌布最亮的通道維持不變，看起來是**有色的光**；
+  `a` 比 `max(c)` 小很多會洗成白色（光消失），大很多會變成**灰髒的影子**。所以光暈與半透明的雲霧要飽和、而且 `a ≈ max(c)`；
+  深色桌布上兩者看起來幾乎一樣。中性配色（mono、graphite、lab）沒有色相可用，才需要刻意稍微壓暗。
+- 發光物的芯不要直接用白色：在淺色桌布上白芯等於挖空。
 
 ## 截圖與效能（Release）
 
@@ -29,12 +46,13 @@ T07 把所有主題搬到 GPU，並加入三個新主題（流體極光、液態
 scripts/shots.sh --build
 B=build/DerivedData/Build/Products/Release/PulseFloatShots
 $B <out> --themes <id> --strip --styles --reference --perf        # 常用；細節見 Tools/PulseFloatShots/main.swift 開頭
-$B <out2> --themes <id> --strip --size 804x310 --palette glacier --effects vivid
+$B <out> --themes <id> --strip --rest --light --no-sheet --audio <歌.wav> --size 804x310 --palette glacier
 ```
 
-- `<id>-strip.png`：副歌第一個大鼓起每 50 ms 一格，是判斷動畫好不好的主要依據。
+- `<id>-strip.png`：從一個重的大鼓起每 50 ms 一格，是判斷動畫好不好的主要依據。每格標出偵測到的打擊（K 大鼓、S 高頻，後面是強度）。
+- `<id>-rest.png`：音樂停止、完全靜止、再重新開始。
 - `<id>-sheet.png`：深色／淺色桌布 × 主歌、副歌拍點、靜音。
-- `<id>-reference.png`：舊 CG 版本的樣子（移植時保留它的辨識度，但要更漂亮）。
+- `--audio` 用真實音樂；合成的示範音樂太規律，**兩種都要看**。
 
 ## 驗收
 
