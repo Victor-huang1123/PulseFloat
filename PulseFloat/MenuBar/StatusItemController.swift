@@ -12,6 +12,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let scale: CGFloat
     }
     private var lastIdleIcon: IdleIcon?
+    private let iconView = StatusIconView()
     private var accumulatedTime: TimeInterval = 0
     private var visibilityItem: NSMenuItem?
     private var lockItem: NSMenuItem?
@@ -33,7 +34,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let opacityValueLabel = NSTextField(labelWithString: "100%")
     private let sceneTimingItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private var thumbnailLook: VisualizerConfig.Look?
-    private var thumbnailGeneration = 0
+    private var thumbnailTask: Task<Void, Never>?
     private let opacitySlider = NSSlider(value: 1, minValue: 0.3, maxValue: 1, target: nil, action: nil)
     private let opacityLabel = NSTextField(labelWithString: "透明度")
     private let audioStatus: () -> String
@@ -272,10 +273,16 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         context.scaleBy(x: scale, y: -scale)
         renderer.draw(in: context, size: size, frame: frame, config: config.menubar, palette: config.look.palette)
         guard let bitmap = context.makeImage() else { return }
-        let image = NSImage(cgImage: bitmap, size: size)
-        image.isTemplate = !config.menubar.colored
-        button.image = image
         lastIdleIcon = idleIcon
+        // 單色圖示要由系統依選單列的深淺上色，多個螢幕時其他選單列的圖示是系統從按鈕複製的，這兩種情況都得走 button.image。
+        if config.menubar.colored && NSScreen.screens.count == 1 {
+            iconView.show(bitmap, size: size, scale: scale, in: button)
+        } else {
+            iconView.removeFromSuperview()
+            let image = NSImage(cgImage: bitmap, size: size)
+            image.isTemplate = !config.menubar.colored
+            button.image = image
+        }
     }
 
     private func makeItem(title: String, action: Selector) -> NSMenuItem {
@@ -344,17 +351,16 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         guard thumbnailLook?.palette != look.palette || thumbnailLook?.sculptureStyle != look.sculptureStyle
                 || thumbnailLook?.terrainSurface != look.terrainSurface else { return }
         thumbnailLook = look
-        // 一次畫一張、每張之間讓出主執行緒：主題多了之後一口氣畫完會讓動畫明顯停頓。
-        thumbnailGeneration += 1
-        makeThumbnail(ThemeThumbnails(look: look), index: 0, generation: thumbnailGeneration)
-    }
-
-    private func makeThumbnail(_ thumbnails: ThemeThumbnails, index: Int, generation: Int) {
-        guard generation == thumbnailGeneration, index < themeItems.count else { return }
-        let item = themeItems[index]
-        if let raw = item.representedObject as? String, let theme = ThemeID(rawValue: raw) { item.image = thumbnails.image(for: theme) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak self] in
-            MainActor.assumeIsolated { self?.makeThumbnail(thumbnails, index: index + 1, generation: generation) }
+        thumbnailTask?.cancel()
+        let items = themeItems
+        thumbnailTask = Task {
+            let thumbnails = ThemeThumbnails(look: look)
+            for item in items {
+                guard let raw = item.representedObject as? String, let theme = ThemeID(rawValue: raw) else { continue }
+                let image = await thumbnails.image(for: theme)
+                if Task.isCancelled { return }
+                item.image = image
+            }
         }
     }
 

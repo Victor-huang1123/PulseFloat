@@ -54,6 +54,24 @@ $B <out> --themes <id> --strip --rest --light --no-sheet --audio <歌.wav> --siz
 - `<id>-sheet.png`：深色／淺色桌布 × 主歌、副歌拍點、靜音。
 - `--audio` 用真實音樂；合成的示範音樂太規律，**兩種都要看**。
 
+## 示範影片
+
+`$B <out> --no-sheet --themes bars --audio <歌.wav> --showcase "bars:5.6:glacier,fluid:7.5:aurora,mobius:5.6::amber"`：
+1080p 桌布上的示範影片，每段是 `主題:秒數[:配色[:材質]]`，段落之間是 App 裡真正的轉場。
+
+## 實機檢查（真正的視窗）
+
+截圖工具不經過視窗、CAMetalLayer、FrameClock 與選單列。要看這些，用 `PulseFloatLive`：同一份視窗與選單程式碼，
+由示範音樂推動，不收系統音訊（不需要錄音權限），bundle id 不同所以不會動到使用者的設定。
+
+```bash
+xcodebuild build -scheme PulseFloatLive -configuration Release -destination 'platform=macOS' -derivedDataPath build/DerivedData -quiet
+build/DerivedData/Build/Products/Release/PulseFloatLive.app/Contents/MacOS/PulseFloatLive "bars:4,fluid:4,silence:7,music:3,hide:2,show:2"
+```
+
+每一段印出每秒更新次數、最長間隔（掉幀）、每幀 CPU／GPU 時間與整個行程的 CPU 使用率。
+`--mono-icon` 用單色選單列圖示，`--icon out.png` 把圖示畫成 PNG，`--hold` 播完不結束。
+
 ## 驗收
 
 1. `scripts/test.sh scene` 全過（`SceneRendererTests` 對每個主題檢查：畫得出來、靜音逐像素靜止、異常輸入、CPU 上限）。

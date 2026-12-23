@@ -1,0 +1,127 @@
+import AppKit
+import PulseFloatCore
+import PulseFloatScene
+import QuartzCore
+
+/// 實機檢查用的 App：真正的浮動視窗、選單列圖示、FrameClock 與 CAMetalLayer，但由示範音樂推動。
+/// 不收系統音訊（不需要錄音權限），bundle id 也和正式 App 不同，不會動到使用者的設定。
+///
+///     PulseFloatLive "bars:4,fluid:4,silence:7,music:2,hide:2,show:2" [--palette glacier] [--size 402x155] [--mono-icon] [--icon out.png] [--hold]
+///
+/// 每一段結束印出：每秒更新次數、最長的更新間隔（掉幀）、每幀 CPU／GPU 時間、主題是否已經靜止、行程的 CPU 使用率。
+@main
+@MainActor
+final class LiveCheck: NSObject, NSApplicationDelegate {
+    private var panel: FloatingPanelController?
+    private var statusItem: StatusItemController?
+    private var clock: FrameClock?
+    private let source = DemoSource()
+    private var steps: [(name: String, seconds: Double)] = []
+    private var iconPath: String?
+
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = LiveCheck()
+        app.delegate = delegate
+        app.setActivationPolicy(.accessory)
+        withExtendedLifetime(delegate) { app.run() }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        setvbuf(stdout, nil, _IOLBF, 0)
+        let arguments = CommandLine.arguments
+        func option(_ name: String) -> String? {
+            guard let i = arguments.firstIndex(of: name), i + 1 < arguments.count else { return nil }
+            return arguments[i + 1]
+        }
+        steps = (arguments.count > 1 ? arguments[1] : "bars:4").split(separator: ",").compactMap {
+            let parts = $0.split(separator: ":")
+            guard parts.count == 2, let seconds = Double(parts[1]) else { return nil }
+            return (String(parts[0]), seconds)
+        }
+        let size = (option("--size") ?? "402x155").split(separator: "x").compactMap { Double($0) }
+        if size.count == 2 {
+            let visible = NSScreen.main?.visibleFrame ?? .zero
+            ConfigStore.saveWindowFrame(NSRect(x: visible.midX - size[0] / 2, y: visible.minY + 80, width: size[0], height: size[1]))
+        }
+        iconPath = option("--icon")
+        GPUContext.shared?.prewarm(GPUThemeFactory.shaders)
+        var config = VisualizerConfig.default
+        config.look.windowMode = .bare
+        config.look.quality = .high
+        config.menubar.colored = !arguments.contains("--mono-icon")
+        config.look.palette = option("--palette").flatMap(PaletteID.init(rawValue:)) ?? .glacier
+        config.look.theme = steps.lazy.compactMap { ThemeID(rawValue: $0.name) }.first ?? .bars
+        let panel = FloatingPanelController(config: config)
+        let status = StatusItemController(panelController: panel, audioStatus: { "音訊：示範音樂" }, isDockIconVisible: { false }, setDockIconVisible: { _ in },
+                                          isNowPlayingArtworkEnabled: { true }, setNowPlayingArtworkEnabled: { _ in }, nowPlayingSummary: { nil })
+        let clock = FrameClock(source: source, visualizerView: panel.visualizerView, statusItemController: status, isCapturing: { false })
+        panel.visualizerView.artwork = DemoArtwork.artwork(0)
+        self.panel = panel
+        statusItem = status
+        self.clock = clock
+        panel.show()
+        clock.start()
+        print("window \(NSApp.windows.first { $0 is FloatingPanel }?.windowNumber ?? 0)")
+        Task { await run(hold: arguments.contains("--hold")) }
+    }
+
+    private func run(hold: Bool) async {
+        guard let panel else { return }
+        try? await Task.sleep(for: .seconds(0.5))
+        // 選單列由系統行程代管，截不到；改把圖示那個視窗的圖層樹畫成 PNG。
+        if let path = iconPath, let view = NSApp.windows.first(where: { String(describing: type(of: $0)).contains("StatusBar") })?.contentView,
+           let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+            print("wrote \(path)")
+        }
+        for step in steps {
+            switch step.name {
+            case "silence": source.audio.program = .silence
+            case "music": source.audio.program = .music
+            case "hide": panel.hide()
+            case "show": panel.show()
+            default: ThemeID(rawValue: step.name).map { panel.setTheme($0) }
+            }
+            source.resetStatistics()
+            let cpu = Self.cpuSeconds(), start = CACurrentMediaTime()
+            try? await Task.sleep(for: .seconds(step.seconds))
+            let elapsed = CACurrentMediaTime() - start
+            let timing = panel.visualizerView.sceneTiming
+            print(String(format: "%@  %5.1f fps  最長間隔 %5.1f ms  >25 ms %d 次  CPU %.2f ms  GPU %.2f ms  行程 CPU %.1f%%%@",
+                         step.name.padding(toLength: 14, withPad: " ", startingAt: 0), Double(source.ticks) / elapsed, source.longestGap * 1000, source.lateTicks,
+                         timing?.cpuMs ?? 0, timing?.gpuMs ?? 0, (Self.cpuSeconds() - cpu) / elapsed * 100,
+                         panel.visualizerView.canReduceRefreshRate ? "  （已靜止）" : ""))
+        }
+        if !hold { NSApp.terminate(nil) }
+    }
+
+    /// 這個行程到目前為止用掉的 CPU 秒數（使用者＋系統）。
+    private static func cpuSeconds() -> Double {
+        var usage = rusage()
+        getrusage(RUSAGE_SELF, &usage)
+        return Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1e6
+    }
+}
+
+/// 把示範音樂接到 FrameClock，並記錄每次更新的真實間隔。
+@MainActor
+private final class DemoSource: SpectrumSource {
+    let audio = DemoAudio(seed: 7)
+    private(set) var ticks = 0, lateTicks = 0, longestGap = 0.0
+    private var last: CFTimeInterval?
+
+    func resetStatistics() { ticks = 0; lateTicks = 0; longestGap = 0 }
+
+    func nextFrame(dt: TimeInterval) -> SpectrumFrame {
+        let now = CACurrentMediaTime()
+        if let last {
+            longestGap = max(longestGap, now - last)
+            if now - last > 0.025 { lateTicks += 1 }
+        }
+        last = now
+        ticks += 1
+        return audio.next(dt: dt)
+    }
+}

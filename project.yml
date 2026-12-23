@@ -83,6 +83,23 @@ targets:
       base:
         LD_RUNPATH_SEARCH_PATHS: "@executable_path"
         PRODUCT_BUNDLE_IDENTIFIER: com.victorhuang.PulseFloatShots
+  PulseFloatLive:
+    type: application
+    platform: macOS
+    sources:
+      - path: PulseFloat
+        excludes: [App/AppDelegate.swift, Resources]
+      - Tools/PulseFloatLive
+    dependencies:
+      - target: PulseFloatScene
+        embed: true
+      - target: PulseFloatCore
+        embed: true
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_LSUIElement: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.victorhuang.PulseFloatLive
   PulseFloatCoreTests:
     type: bundle.unit-test
     platform: macOS
@@ -117,3 +134,7 @@ schemes:
     build:
       targets:
         PulseFloatShots: all
+  PulseFloatLive:
+    build:
+      targets:
+        PulseFloatLive: all

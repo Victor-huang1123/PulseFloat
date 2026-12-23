@@ -3,31 +3,48 @@ import PulseFloatCore
 import PulseFloatScene
 
 /// 主題選單的縮圖：用真正的 renderer 畫一張「副歌拍點」的畫面（合成示範音樂經過真實的特徵引擎），
-/// 疊在深色圓角底上，64×24 pt @2x。同一個實例共用同一段音樂；只在主執行緒使用。
+/// 疊在深色圓角底上，64×24 pt @2x。只在主執行緒使用；工作切成小段，每用掉幾毫秒就讓出主執行緒，視窗的動畫不會停頓。
 @MainActor
 final class ThemeThumbnails {
     static let size = NSSize(width: 64, height: 24)
     private static let background = RGB(red: 18, green: 21, blue: 32)
     private static let scale: CGFloat = 2
-    /// 跑到副歌拍點的示範音樂（只留最後 4 秒，夠讓所有主題進入穩定狀態）。
-    private static let frames: [SpectrumFrame] = {
-        // DemoAudio 每 8 秒切換主歌／副歌，12.53 秒是副歌的第 2 拍之後。
-        let audio = DemoAudio(seed: 7)
-        var made: [SpectrumFrame] = []
-        made.reserveCapacity(760)
-        while audio.seconds < 12.53 { made.append(audio.next(dt: 1.0 / 60)) }
-        return Array(made.suffix(240))
-    }()
+    /// 跑到副歌拍點的示範音樂（只留最後 4 秒，夠讓所有主題進入穩定狀態）；第一次用到時才算。
+    private static var frames: [SpectrumFrame] = []
 
     private let look: VisualizerConfig.Look
     private let renderer = SceneRenderer()
+    private var sliceStart = CACurrentMediaTime()
 
     /// 依目前的配色與雕塑色彩產生縮圖。
     init(look: VisualizerConfig.Look) { self.look = look }
 
-    func image(for theme: ThemeID) -> NSImage? {
-        let frames = Self.frames
-        guard let last = frames.last else { return nil }
+    /// 這一小段已經用掉 4 ms 時，先讓主執行緒去畫下一幀。
+    private func breathe() async {
+        guard CACurrentMediaTime() - sliceStart > 0.004 else { return }
+        try? await Task.sleep(for: .milliseconds(13))
+        sliceStart = CACurrentMediaTime()
+    }
+
+    private func music() async -> [SpectrumFrame] {
+        if Self.frames.isEmpty {
+            // DemoAudio 每 8 秒切換主歌／副歌，12.53 秒是副歌的第 2 拍之後。
+            let audio = DemoAudio(seed: 7)
+            var made: [SpectrumFrame] = []
+            made.reserveCapacity(760)
+            while audio.seconds < 12.53 {
+                made.append(audio.next(dt: 1.0 / 60))
+                await breathe()
+            }
+            Self.frames = Array(made.suffix(240))
+        }
+        return Self.frames
+    }
+
+    /// 畫一張縮圖；Task 被取消時回傳 nil。
+    func image(for theme: ThemeID) async -> NSImage? {
+        let frames = await music()
+        guard let last = frames.last, !Task.isCancelled else { return nil }
         let width = Int(Self.size.width * Self.scale), height = Int(Self.size.height * Self.scale)
         guard theme.rendersOnGPU, let renderer else {
             return Self.rounded(Self.drawCoreGraphics(theme, frames: frames, look: look, width: width, height: height, scale: Self.scale))
@@ -46,6 +63,8 @@ final class ThemeThumbnails {
                 renderer.advance(frame: frames[index], dt: 1.0 / 60)
             }
             index += 1
+            await breathe()
+            if Task.isCancelled { return nil }
         }
         return Self.rounded(renderer.renderOffscreen(frame: last, dt: 1.0 / 60, width: width, height: height)?
             .composited(top: Self.background, bottom: Self.background))
