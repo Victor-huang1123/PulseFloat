@@ -26,6 +26,8 @@ enum PianoDrop {
 
     static func launch(_ along: Float) -> Float { sweep * along - 0.02 }
     static func landing(_ along: Float) -> Float { firstLanding + landings * along }
+    /// 結尾的光由最後落定的鍵往回跑，0.2 秒到另一端。
+    static func chord(_ along: Float) -> Float { lastLanding + 0.2 * (1 - along) }
 
     /// 螺旋在這一刻、這一欄的相位；黑鍵在對面。
     static func phase(age: Float, along: Float, isBlack: Bool, seed: Float) -> Float {
@@ -40,9 +42,7 @@ enum PianoDrop {
         if age >= land {
             let since = age - land
             pose.y = 0.42 * abs(sin(since * 19)) * exp(-since / 0.07) * ending
-            // 最後一個鍵落下時整個鍵盤一起亮。
-            let all = age - lastLanding
-            pose.flash = 0.8 * exp(-since / 0.09) * ending + (all > 0 ? 1.9 * exp(-all / 0.10) * ending : 0)
+            pose.flash = 0.8 * exp(-since / 0.09) * ending
             return pose
         }
         // 往外：猛然彈起、略微衝過頭；回來：越落越快。

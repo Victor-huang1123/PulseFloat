@@ -154,7 +154,7 @@ struct PianoRenderer {
             let right = key.right > 0 && i + 1 < motion.keys.count ? motion.keys[i + 1].press : 0
             keys[slot] = Key(place: SIMD4(key.x, key.halfWidth, key.isBlack ? 1 : 0, key.tone),
                              pose: SIMD4(pose.y, pose.z, pose.angle, max(-0.12, state.press) * (1 - pose.flight)),
-                             light: SIMD4(state.glow, pose.flash, pose.flight, motion.hops[i] * (1 - pose.flight)),
+                             light: SIMD4(state.glow, pose.flash + state.chord * 0.85, pose.flight, motion.hops[i] * (1 - pose.flight)),
                              near: SIMD4(key.left, key.right, left, right))
             let wire = PianoLayout.wires[i], now = motion.wires[i]
             // 低音弦最後畫，疊在中音弦上面。
@@ -169,7 +169,7 @@ struct PianoRenderer {
             let ribbon = motion.ribbons[i]
             if ribbon.isAlive {
                 let key = PianoLayout.keys[ribbon.key]
-                ribbons.append(Ribbon(place: SIMD4(key.x, key.halfWidth * (key.isBlack ? 1.25 : 1.0), max(0, ribbon.gone) * PianoMotion.speed, min(PianoMotion.reach, ribbon.since * PianoMotion.speed)),
+                ribbons.append(Ribbon(place: SIMD4(key.x, key.halfWidth * (key.isBlack ? 1.25 : 1.0), max(0, ribbon.gone) * PianoMotion.speed, ribbon.since * PianoMotion.speed),
                                       look: SIMD4(key.tone, ribbon.strength, ribbon.gone < 0 ? 1 : 0, Float(i) * 0.618)))
             }
             i += 1

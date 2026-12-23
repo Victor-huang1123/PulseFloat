@@ -8,7 +8,7 @@ enum PianoLightShaders {
         float4 state;  // 亮度、低音弦盪開的幅度、大鼓掃過的光、未用
     };
     struct PianoRibbon {
-        float4 place;  // 根部中心 x、半寬、起點與終點的高度（畫面單位）
+        float4 place;  // 根部中心 x、半寬、起點與終點的高度（畫面單位）；終點不設上限，花紋才會一直往上流
         float4 look;   // 音高、強度、是否還按著、亂數種子
     };
     struct PianoBeam {
@@ -76,7 +76,7 @@ enum PianoLightShaders {
         PianoRibbon r = ribbons[iid];
         float2 q = piano_corner(vid);
         float3 root = piano_project(float3(r.place.x, 0.35, 0.05), f);
-        float pad = 0.45, low = r.place.z - (r.look.z > 0 ? 0.25 : pad), high = r.place.w + pad;
+        float pad = 0.45, low = r.place.z - (r.look.z > 0 ? 0.25 : pad), high = min(13.4, r.place.w) + pad;
         float y = mix(low, high, q.y * 0.5 + 0.5);
         PianoLightOut out;
         // 往上微微散開，像從鍵盤射出來。
