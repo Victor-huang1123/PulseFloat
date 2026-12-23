@@ -129,7 +129,7 @@ final class RainTheme: GPUTheme {
             encoder.setRenderPipelineState(pipeline)
             encoder.setVertexBuffer(lamps, offset: 0, index: 2)
             let count = street.lamps.count
-            encoder.setUniforms(SIMD4<Float>(focused ? 1 : uniforms.stage.y, Float(count), Float(target.height), 0), index: 3)
+            encoder.setUniforms(SIMD4<Float>(focused ? 1 : uniforms.stage.y, Float(count), Float(target.height), focused ? 0 : 1), index: 3)
             // 後半的實例是積水路面上的倒影。
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count * 2)
         }

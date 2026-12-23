@@ -95,7 +95,7 @@ enum RainGlassShaders {
         SparkInstance s = list[iid];
         float speed = length(s.motion.xy);
         float2 axis = speed > 1e-4 ? s.motion.xy / speed : float2(1, 0);
-        float r = max(s.place.z, 1.2 / audio.view.y) * 2.2, longer = 1 + min(speed * 1.6, 1.4);
+        float r = max(s.place.z, 1.2 / audio.view.y) * 2.2, longer = 1 + min(speed * 1.2, 0.8);
         float2 corner = quad_corner(vid);
         QuadOut out;
         out.position = stage_position(s.place.xy + axis * corner.x * r * longer + float2(-axis.y, axis.x) * corner.y * r, u.stage.x);
@@ -110,7 +110,8 @@ enum RainGlassShaders {
         float3 c = develop(in.a.rgb * g * in.a.w * 1.6);
         float2 size = audio.view.xy;
         c *= edge_mask(in.position.xy / audio.view.z, size / audio.view.z, 6.0);
-        return float4(c, max(c.r, max(c.g, c.b)));
+        // 玻璃板已經不透明：只蓋掉一點底下的畫面，水花才是亮光而不是色塊。
+        return float4(c, 0.35 * max(c.r, max(c.g, c.b)));
     }
 
     // 水幕下緣：與 RainMotion.edge 相同，再加上不整齊的水舌。
@@ -221,7 +222,14 @@ enum RainGlassShaders {
 
         // 波前本身：玻璃彎曲反射的一圈光。
         // 對焦時亮燈溢出的光暈，讓清楚的城市仍像鏡頭拍的。
-        lit += focus * (soft * 0.13 + wide * 0.13);
+        if (focus > 0.01) {
+            float3 bloom = float3(0);
+            for (int i = 0; i < 8; i++) {
+                float a = float(i) * 2.39996, r = 0.095 * sqrt((float(i) + 0.5) / 8.0);
+                bloom += view.sample(mipClamp, at + float2(cos(a), sin(a)) * r * toUV, level(base + 3.9)).rgb;
+            }
+            lit += focus * (soft * 0.10 + bloom * (0.18 / 8.0));
+        }
         lit += ring * (1 - 0.75 * focus) * (lit * 0.9 + wide * 1.5 + soft * 0.3 + u.warm.rgb * 0.02);
 
         if (wash >= 0) {

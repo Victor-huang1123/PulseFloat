@@ -216,16 +216,16 @@ struct RainDrops {
             i += 1
         }
         add(x: p.x, y: p.y, r: min(Self.largest * 0.8, cbrt(volume)), splash: 0.6 + 0.4 * strength, age: 0)
-        addSpark(p, .zero, r: r * 1.5, span: 0.14, light: (0.10 + 0.22 * strength) * amount)
+        addSpark(p, .zero, r: r * 1.5, span: 0.14, light: (0.05 + 0.12 * strength) * amount)
         let count = 8
         let start = random.next() * 6.28
         i = 0
         while i < count {
-            let angle = start + (Float(i) + random.next(-0.3...0.3)) * 6.28318 / Float(count)
+            let angle = start + (Float(i) + random.next(-0.85...0.85)) * 6.28318 / Float(count)
             let direction = SIMD2(cos(angle), sin(angle))
             let speed = random.next(0.18...0.95) * (0.6 + 0.5 * strength)
-            addSpark(p + direction * r * 1.1, direction * speed, r: random.next(0.003...0.0065),
-                     span: random.next(0.12...0.24), light: (0.45 + 0.6 * strength) * amount)
+            addSpark(p + direction * r * random.next(0.9...1.6), direction * speed, r: random.next(0.003...0.0065),
+                     span: random.next(0.12...0.24), light: random.next(0.4...1) * (0.30 + 0.38 * strength) * amount)
             i += 1
         }
     }

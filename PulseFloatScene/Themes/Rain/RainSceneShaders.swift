@@ -126,13 +126,14 @@ enum RainSceneShaders {
         return float4(c * gain, 1);
     }
 
+    constant float2 ZOOM_CENTRE = float2(0.5, 0.6);
     // 失焦的背景：在清楚的街道上取一圈樣本；對焦時半徑縮到零。
     fragment float4 rain_backdrop(FullscreenOut in [[stage_in]], constant GPUAudio &audio [[buffer(0)]], constant RainUniforms &u [[buffer(1)]],
                                   texture2d<float> city [[texture(0)]]) {
         float A = u.stage.x, blur = 1 - u.stage.y;
         blur *= blur;
         // 對焦時鏡頭輕輕往前推。
-        float2 uv = (in.uv - float2(0.5, 0.6)) * (1 - 0.035 * u.stage.y) + float2(0.5, 0.6);
+        float2 uv = (in.uv - ZOOM_CENTRE) * (1 - 0.035 * u.stage.y) + ZOOM_CENTRE;
         float radius = 0.075 * blur;
         float lod = max(0.0, log2(max(1.0, radius * float(city.get_height()) * 0.55)));
         float3 c = city.sample(mipClamp, uv, level(lod)).rgb;
@@ -184,6 +185,12 @@ enum RainSceneShaders {
             p.y = GROUND + (GROUND - p.y) * 0.32 + (kind > 1.5 ? 0.13 : 0.02);
             light *= kind < 0.5 ? 0.16 : 0.34;
             extent *= float2(mix(0.85, 0.8, eased), mix(1.9, 3.2, eased));
+        }
+        if (draw.w > 0.5) {
+            // 底圖已經有對焦的燈：跟著鏡頭一起放大才會重合，對焦時也不重複加亮。
+            float2 centre = ZOOM_CENTRE * float2(A, 1);
+            p = centre + (p - centre) / (1 - 0.035 * focus);
+            light *= 1 - 0.7 * eased;
         }
         QuadOut out;
         float2 corner = quad_corner(vid);
