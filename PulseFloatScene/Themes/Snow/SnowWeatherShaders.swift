@@ -16,7 +16,7 @@ extension SnowShaders {
         float2 d = corner * radius * grow; float s = sin(turn), c = cos(turn);
         out.position = scene_position(at + float2(d.x * c - d.y * s, d.x * s + d.y * c), V);
         out.uv = corner;
-        out.color = float4(color, alpha / (grow * grow) * vignette(at, V));
+        out.color = float4(color, alpha / (grow * grow) * vignette(at, V) * (1 - smoothstep(142.0, 150.0, at.y)));
         out.look = float4(kind, soft, px * grow, 0);
         return out;
     }
@@ -71,7 +71,7 @@ extension SnowShaders {
             float2 from = float2(V.hero.x + side * along * V.hero.w * 0.92, V.hero.y - V.hero.z * (0.95 - 0.86 * along) + 6 * along);
             at = from + float2((h.x - 0.5) * (4 + 13 * t) + side * 7 * t, 62 * t * t + 8 * t + (h.y - 0.5) * 3);
             alpha = (1 - smoothstep(0.35, 1.0, t / life)) * smoothstep(0.0, 0.05, t) * 0.85 * force;
-            radius = mix(0.5, 1.7, h.z * h.z) * (1 + 0.8 * t);
+            radius = mix(0.32, 1.15, h.z * h.z) * (1 + 1.4 * t);
         } else {
             float reach = V.frame.x * mix(0.16, 0.62, kick.y);
             float dx = (h.x * 2 - 1); dx = sign(dx) * pow(abs(dx), 1.25) * reach;
@@ -91,7 +91,7 @@ extension SnowShaders {
         }
         float2 uv = (at + float2(0, V.frame.z)) / float2(V.frame.x, V.frame.y + 2 * V.frame.z);
         float3 light = 1 - exp(-soft.sample(linearZero, uv, level(0)).rgb * 2.6);
-        return flake(at, corner, radius, min(float3(0.70, 0.81, 1.0) * twinkle + light * 0.6, 1.2), min(1.0, alpha), 0, radius > 2 ? 0.95 : 0.4, 0, V);
+        return flake(at, corner, radius, min(float3(0.70, 0.81, 1.0) * twinkle + light * 0.6, 1.2), min(1.0, alpha), 0, radius > 2 ? 0.95 : k >= count - 36 ? 0.75 : 0.4, 0, V);
     }
 
     // 爆點拋出的六角雪晶：向外炸開、旋轉、再慢慢落下。

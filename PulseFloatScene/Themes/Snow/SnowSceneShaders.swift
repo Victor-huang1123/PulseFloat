@@ -118,7 +118,7 @@ extension SnowShaders {
 
     inline SceneOut sky(float2 p, constant SnowView &V) {
         float t = saturate(p.y / 104);
-        float3 c = mix(float3(0.016, 0.030, 0.092), V.sky.rgb, pow(t, 1.5));
+        float3 c = mix(float3(0.022, 0.041, 0.118), V.sky.rgb, pow(t, 1.5));
         // 月亮：遠山後面一輪帶暈的淡月。
         float2 m = p - float2(V.frame.x * 0.835, 50);
         float r = length(m);

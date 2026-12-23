@@ -94,7 +94,7 @@ struct SnowLights {
         i = 0
         while i < SnowLayout.lampCount {
             let lamp = lamp(i, layout: layout, motion: motion, beat: beat, ring: ring)
-            add(hang(lamp.at, layout: layout, beat: beat, amount: amount) + SIMD2(0, 4.6), SIMD2(3.6, 5.0), .lamp, 0, colors.lamp((Float(i) + 0.5) / size), 0.16 + 0.95 * lamp.power)
+            add(hang(lamp.at, layout: layout, beat: beat, amount: amount) + SIMD2(0, 4.6 * swell(lamp.power)), SIMD2(3.6, 5.0) * swell(lamp.power), .lamp, 0, colors.lamp((Float(i) + 0.5) / size), 0.16 + 0.95 * lamp.power)
             i += 1
         }
         let rays: Float = 13 + 27 * star
@@ -104,18 +104,21 @@ struct SnowLights {
 
     // MARK: - 亮度
 
+    /// 亮的燈泡略大一點，頻譜的高低看得更清楚。
+    private func swell(_ power: Float) -> Float { 0.92 + 0.24 * min(1.2, power) }
+
     private func lamp(_ i: Int, layout: SnowLayout, motion: SnowMotion, beat: BeatField, ring: Float) -> (at: SIMD2<Float>, power: Float) {
         let at = layout.wire((Float(i) + 0.5) / Float(SnowLayout.lampCount)), distance = simd_length(at - layout.star)
         let order = 1 - distance / max(1, layout.width * 0.62), level = motion.lamps[i]
         let gate = motion.gate(order: order, distance: distance, ring: ring)
-        return (at, gate * (0.10 + 1.25 * level * level * (0.55 + 0.45 * level) + 0.35 * beat.kick * beat.kick * max(0, 1 - Float(i) / 7) + 0.9 * motion.flash(distance: distance, ring: ring, strength: beat.drop.strength)))
+        return (at, gate * (0.07 + 0.26 * (1 - motion.air) + 1.45 * pow(level, 2.6) + 0.35 * beat.kick * beat.kick * max(0, 1 - Float(i) / 7) + 0.9 * motion.flash(distance: distance, ring: ring, strength: beat.drop.strength)))
     }
 
     private func chainPower(_ bulb: SnowLayout.Bulb, layout: SnowLayout, motion: SnowMotion, beat: BeatField, amount: Float, ring: Float) -> Float {
         let height = 1 - bulb.along, distance = bulb.along * layout.hero.z
         let filled = SnowMotion.smooth(height - 0.08, height + 0.04, motion.fill * 1.08)
         let gate = motion.gate(order: 0.12 + 0.88 * height, distance: distance, ring: ring)
-        let value = 0.40 + 0.36 * filled + 1.7 * amount * SnowMotion.cascade(beat, along: bulb.along) + 0.9 * motion.flash(distance: distance, ring: ring, strength: beat.drop.strength)
+        let value = 0.40 + 0.24 * (1 - motion.air) + 0.36 * filled + 1.7 * amount * SnowMotion.cascade(beat, along: bulb.along) + 0.9 * motion.flash(distance: distance, ring: ring, strength: beat.drop.strength)
         return gate * value * (0.16 + 0.84 * bulb.front)
     }
 
@@ -165,7 +168,7 @@ struct SnowLights {
                     let t = (hit.age + 0.02 - 0.10 * c) / 0.30
                     if t > 0, t < 1 {
                         let x = (0.07 + 0.86 * a) * layout.width, top = SnowLayout.line(2, a) + 3, shine = (t < 0.15 ? t / 0.15 : (1 - t) / 0.85)
-                        add(SIMD2(x, top + (145 - top) * b), SIMD2(repeating: (2.2 + 4.2 * c) * (0.6 + 0.4 * hit.strength)), .glint, 0,
+                        add(SIMD2(x, top + (142 - top) * b), SIMD2(repeating: (2.2 + 4.2 * c) * (0.6 + 0.4 * hit.strength)), .glint, 0,
                             simd_mix(SIMD3(0.80, 0.90, 1), colors.lamp(a), SIMD3(repeating: 0.45)), shine * (0.45 + 0.55 * hit.strength) * min(1.2, 0.45 + 0.6 * amount))
                     }
                     k += 1

@@ -18,6 +18,7 @@ final class SnowTheme: GPUTheme {
     private(set) var motion = SnowMotion()
     private(set) var layout = SnowLayout(width: 402)
     private var lights = SnowLights()
+    private var warm = false
     private var forest: (any MTLBuffer)?
     private var lightTexture: (any MTLTexture)?, poolTexture: (any MTLTexture)?
 
@@ -59,6 +60,7 @@ final class SnowTheme: GPUTheme {
             pass.encoder()?.endEncoding()
             return
         }
+        warmUp()
         let bulbs = beat.drop.strength > 0 ? layout.forest.count : 0
         drawLight(pass, to: lightTexture, sprites, 0..<lights.lightEnd, view: view, forest: forest, bulbs: bulbs, matter: matter)
         drawLight(pass, to: poolTexture, sprites, lights.lightEnd..<lights.poolEnd, view: view, forest: forest, bulbs: 0, matter: matter)
@@ -79,11 +81,23 @@ final class SnowTheme: GPUTheme {
         drawWeather(encoder, soft: soft, matter: matter, quality: quality, forest: forest, bulbs: bulbs, sprites: sprites, view: view, audio: audio, thumbnail: pass.isThumbnail)
     }
 
+    /// 只在爆點、大鼓或流星時才用到的 pipeline 也在第一次繪製就建立，大場面的那一幀才不會停頓。
+    private func warmUp() {
+        guard !warm else { return }
+        warm = true
+        for vertex in ["snow_forest_vertex", "snow_crystal_vertex", "snow_powder_vertex", "snow_meteor_vertex", "snow_flake_vertex"] { _ = weather(vertex) }
+        _ = context.renderPipeline(SnowShaders.source, vertex: "snow_forest_vertex", fragment: "snow_flake_fragment", format: .rgba16Float, blend: .additive)
+    }
+
+    private func weather(_ vertex: String) -> (any MTLRenderPipelineState)? {
+        context.renderPipeline(SnowShaders.source, vertex: vertex, fragment: "snow_flake_fragment", blend: .premultiplied)
+    }
+
     // MARK: - 每幀
 
     private func makeView(_ pass: GPUPass, unit: Float, quality: Int) -> SnowView {
         let amount = settings.effects.amount, radius = SnowMotion.ring(beat), drop = beat.drop
-        let aurora = drop.strength * (0.6 + 0.4 * min(1.25, amount)) * SnowMotion.smooth(0.02, 0.45, drop.age) * (1 - SnowMotion.smooth(1.25, 2.36, drop.age))
+        let aurora = drop.strength * (colors.neutral ? 0.62 : 1) * (0.6 + 0.4 * min(1.25, amount)) * SnowMotion.smooth(0.02, 0.45, drop.age) * (1 - SnowMotion.smooth(1.25, 2.36, drop.age))
         return SnowView(
             frame: SIMD4(layout.width, SnowLayout.height, max(0, Float(pass.height) / unit - SnowLayout.height) / 2, unit),
             hero: layout.hero,
@@ -91,14 +105,14 @@ final class SnowTheme: GPUTheme {
             cabin: SIMD4(layout.cabin.x, layout.cabin.y, 1.12, lights.windowPower(motion: motion, beat: beat, ring: radius, layout: layout)),
             air: SIMD4(motion.air, motion.density, motion.fall, motion.drift),
             mood: SIMD4(Float(quality), amount, motion.tension, motion.air),
-            drop: SIMD4(drop.age, drop.strength, aurora, motion.smoke),
+            drop: SIMD4(drop.age, drop.strength * (0.65 + 0.35 * min(1.3, amount)), aurora, motion.smoke),
             meteor: SIMD4(motion.meteorProgress, motion.meteor.seed, motion.meteor.strength * min(1.2, 0.5 + 0.5 * amount), 0),
             sky: SIMD4(colors.sky, 1), gold: SIMD4(colors.gold, 1),
             tone0: SIMD4(colors.tones[0], colors.neutral ? 0 : 1), tone1: SIMD4(colors.tones[1], 1), tone2: SIMD4(colors.tones[2], 1))
     }
 
     private func prepareTextures(_ pass: GPUPass, quality: Int) {
-        let divide = quality == 0 && pass.scale > 1 ? 3 : 2
+        let divide = quality == 0 && pass.scale > 1 ? 4 : 2
         let width = max(1, pass.width / divide), height = max(1, pass.height / divide)
         guard lightTexture?.width != width || lightTexture?.height != height else { return }
         lightTexture = context.texture(width: width, height: height, label: "snow light")
@@ -131,14 +145,11 @@ final class SnowTheme: GPUTheme {
 
     private func drawWeather(_ encoder: any MTLRenderCommandEncoder, soft: any MTLTexture, matter: any MTLTexture, quality: Int, forest: any MTLBuffer, bulbs: Int,
                              sprites: any MTLBuffer, view: SnowView, audio: GPUAudio, thumbnail: Bool) {
-        func pipeline(_ vertex: String) -> (any MTLRenderPipelineState)? {
-            context.renderPipeline(SnowShaders.source, vertex: vertex, fragment: "snow_flake_fragment", blend: .premultiplied)
-        }
-        if motion.meteor.strength > 0, let meteor = pipeline("snow_meteor_vertex") {
+        if motion.meteor.strength > 0, let meteor = weather("snow_meteor_vertex") {
             encoder.setRenderPipelineState(meteor)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         }
-        if bulbs > 0, let lamps = pipeline("snow_forest_vertex") {
+        if bulbs > 0, let lamps = weather("snow_forest_vertex") {
             encoder.setRenderPipelineState(lamps)
             drawForest(encoder, forest, bulbs, spread: 1, matter: matter, view: view)
         }
@@ -151,18 +162,18 @@ final class SnowTheme: GPUTheme {
         encoder.setUniforms(view, index: 0)
         encoder.setVertexTexture(soft, index: 0)
         encoder.setVertexTexture(matter, index: 1)
-        if !beat.kicks.isEmpty, !thumbnail, let powder = pipeline("snow_powder_vertex") {
-            let grains: Int32 = switch quality { case 0: 72; case 1: 150; default: 260 }
+        if !beat.kicks.isEmpty, !thumbnail, let powder = weather("snow_powder_vertex") {
+            let grains: Int32 = switch quality { case 0: 64; case 1: 150; default: 320 }
             encoder.setRenderPipelineState(powder)
             encoder.setUniforms(audio, index: 1, fragment: false)
             encoder.setUniforms(grains, index: 2, fragment: false)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: beat.kicks.slots.count * Int(grains))
         }
-        if motion.air > 0, let flakes = pipeline("snow_flake_vertex") {
+        if motion.air > 0, let flakes = weather("snow_flake_vertex") {
             encoder.setRenderPipelineState(flakes)
-            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: thumbnail ? 50 : quality == 0 ? 130 : quality == 1 ? 280 : 460)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: thumbnail ? 50 : quality == 0 ? 120 : quality == 1 ? 300 : 600)
         }
-        if beat.drop.strength > 0, let crystals = pipeline("snow_crystal_vertex") {
+        if beat.drop.strength > 0, let crystals = weather("snow_crystal_vertex") {
             encoder.setRenderPipelineState(crystals)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: quality == 0 ? 14 : 30)
         }

@@ -214,8 +214,15 @@ enum SnowShaders {
             float near = smoothstep(0.55, 0.62, m.g);
             // 暖光照在藍色的雪上直接相加會變成粉紅，所以往被照亮的雪色混過去。
             float3 warm = mix(V.gold.rgb * float3(1.0, 0.80, 0.52), V.tones[0].rgb * 0.92, smoothstep(50.0, 210.0, abs(p.x - V.hero.x)));
-            c = mix(c, warm * min(1.15, (luma(c) * 1.05 + 0.20) / max(0.2, luma(warm))), saturate(0.72 * beat.x * near * m.r * smoothstep(0.02, 0.22, luma(c))));
+            c = mix(c, warm * min(1.2, (luma(c) * 1.25 + 0.30) / max(0.2, luma(warm))), saturate(0.66 * beat.x * near * m.r * smoothstep(0.02, 0.22, luma(c))));
             c += m.r * beat.y * V.gold.rgb * float3(1, 0.84, 0.58) * 0.75 * smoothstep(0.84, 0.90, m.g);
+        }
+        if (V.mood.x > 1.5) {
+            // 高畫質：新雪的細晶，被燈照到才閃。
+            float2 cell = floor(p / float2(1.7, 1.2)), at = (cell + 0.5 + 0.5 * (hash22(cell) - 0.5)) * float2(1.7, 1.2);
+            float pick = hash21(cell + 57.0), twinkle = mix(0.55, 0.5 + 0.5 * sin(audio.clock.x * floor(3 + 4 * pick) + pick * 400), V.mood.w);
+            float grain = step(0.86, pick) * smoothstep(0.42, 0.10, length(p - at)) * twinkle * smoothstep(0.55, 0.62, m.g) * (1 - smoothstep(0.86, 0.90, m.g));
+            c += (lamp * 0.9 + float3(0.10, 0.13, 0.20)) * grain * smoothstep(0.80, 0.90, m.r);
         }
         // 窗光：中心偏黃、邊緣偏橘。
         float pane = m.b;
@@ -235,7 +242,7 @@ enum SnowShaders {
         float puff = mix(still, moving, V.air.x) * 0.95;
         c = mix(c, float3(0.34, 0.42, 0.62) + V.gold.rgb * 0.10, saturate(puff) * 0.62);
         // 邊緣的夜色往藍提一點：疊在淺色桌布上才不會是灰邊。
-        c = mix(c, max(c, V.sky.rgb * float3(0.75, 1.0, 1.35)), smoothstep(1.0, 0.30, fade) * 0.55 * open * base.a);
+        c = mix(c, max(c, V.sky.rgb * float3(0.75, 1.0, 1.35)), smoothstep(1.0, 0.25, fade) * 0.45 * open * base.a);
         c = softClip(c) * fade;
         float peak = max(c.r, max(c.g, c.b));
         return dither(float4(c, max(cover * mix(0.93, 1.0, m.g), peak)), in.position.xy);
