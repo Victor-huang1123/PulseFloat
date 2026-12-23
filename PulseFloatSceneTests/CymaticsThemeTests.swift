@@ -102,7 +102,7 @@ final class CymaticsThemeTests: XCTestCase {
         while index < drop + 143 {
             var frame = music(index, kick: index == changed || (index >= drop && (index - drop) % 28 == 0) ? 1 : 0)
             frame.features.drop = index == drop ? 1 : 0
-            let values = (0..<64).map { ($0 < 12) == (index >= drop) ? Float(0.9) : 0.1 }
+            let values = (0..<64).map { band -> Float in (index < drop ? band >= 48 : band < 12) ? 0.9 : 0.1 }
             beat.update(frame: frame, dt: dt)
             motion.update(beat: beat, values: values)
             figures.append(motion.figure)
