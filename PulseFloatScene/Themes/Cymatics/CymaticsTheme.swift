@@ -18,6 +18,7 @@ final class CymaticsTheme: GPUTheme {
     private var colors = luminous(.aurora, saturation: 0.12, boost: 0.15, light: 0.74)
     private var beat = BeatField()
     private var motion = CymaticsMotion()
+    private var drop = CymaticsDrop()
 
     private var sand: (any MTLBuffer)?
     /// 目前排在板上的是哪個板寬的圖形；板寬變了要重排。
@@ -32,7 +33,8 @@ final class CymaticsTheme: GPUTheme {
         uniformRing = GPURing(device: context.device, label: "cymatics uniforms")
     }
 
-    var isAtRest: Bool { beat.isAtRest && motion.isAtRest }
+    var isAtRest: Bool { beat.isAtRest && motion.isAtRest && drop.isAtRest }
+    var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings
@@ -41,6 +43,7 @@ final class CymaticsTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
+        drop.update(beat: beat)
         motion.update(beat: beat, values: frame.values)
     }
 
@@ -50,8 +53,11 @@ final class CymaticsTheme: GPUTheme {
         let stage = CymaticsStage(pass: pass, quality: settings.quality), source = CymaticsShaders.source
         let isNew = prepare(stage)
         guard let sand, let field, let heap, let uniforms = uniformRing.upload(uniforms(pass, stage)),
-              let plate = context.renderPipeline(source, fragment: "cymatics_plate"),
-              let grains = context.renderPipeline(source, vertex: "cymatics_grain_vertex", fragment: "cymatics_grain_fragment", blend: .premultiplied) else {
+              // 兩個版本都在第一次繪製時備妥，爆點那一幀才不用等編譯。
+              let calmPlate = context.renderPipeline(source, fragment: "cymatics_plate"),
+              let stagedPlate = context.renderPipeline(source, fragment: "cymatics_plate_drop"),
+              let calmGrains = context.renderPipeline(source, vertex: "cymatics_grain_vertex", fragment: "cymatics_grain_fragment", blend: .premultiplied),
+              let stagedGrains = context.renderPipeline(source, vertex: "cymatics_grain_drop", fragment: "cymatics_grain_fragment", blend: .premultiplied) else {
             pass.encoder(label: "cymatics clear")?.endEncoding()
             return
         }
@@ -65,16 +71,17 @@ final class CymaticsTheme: GPUTheme {
         simulate(pass, sand: sand, field: field, uniforms: uniforms, afresh: afresh)
         if afresh { settledAspect = stage.aspect }
         motion.consume()
-        pile(pass, stage: stage, sand: sand, heap: heap, uniforms: uniforms)
+        pile(pass, stage: stage, sand: sand, heap: heap, field: field, uniforms: uniforms)
 
-        pass.fullscreen(plate, label: "cymatics plate") { encoder in
+        pass.fullscreen(drop.isStaging ? stagedPlate : calmPlate, label: "cymatics plate") { encoder in
             encoder.setFragmentBuffer(uniforms, offset: 0, index: 0)
             encoder.setUniforms(audio, index: 1, vertex: false)
             encoder.setFragmentTexture(field, index: 0)
             encoder.setFragmentTexture(heap, index: 1)
         }
         guard let encoder = pass.encoder(clear: false, label: "cymatics grains") else { return }
-        encoder.setRenderPipelineState(grains)
+        encoder.setRenderPipelineState(drop.isStaging ? stagedGrains : calmGrains)
+        encoder.setVertexTexture(field, index: 1)
         encoder.setVertexBuffer(sand, offset: 0, index: 0)
         encoder.setVertexBuffer(uniforms, offset: 0, index: 1)
         encoder.setUniforms(audio, index: 2, fragment: false)
@@ -108,16 +115,18 @@ final class CymaticsTheme: GPUTheme {
     }
 
     /// 沙粒累加成高度圖，再柔化並建立 mipmap（板面的沙光用最粗的幾級）。
-    private func pile(_ pass: GPUPass, stage: CymaticsStage, sand: any MTLBuffer, heap: any MTLTexture, uniforms: any MTLBuffer) {
+    private func pile(_ pass: GPUPass, stage: CymaticsStage, sand: any MTLBuffer, heap: any MTLTexture, field: any MTLTexture, uniforms: any MTLBuffer) {
         let source = CymaticsShaders.source
         guard let scratch,
-              let splat = context.renderPipeline(source, vertex: "cymatics_heap_vertex", fragment: "cymatics_heap_fragment", format: Self.heapFormat, blend: .additive),
+              let calm = context.renderPipeline(source, vertex: "cymatics_heap_vertex", fragment: "cymatics_heap_fragment", format: Self.heapFormat, blend: .additive),
+              let staged = context.renderPipeline(source, vertex: "cymatics_heap_drop", fragment: "cymatics_heap_fragment", format: Self.heapFormat, blend: .additive),
               let blur = context.renderPipeline(source, fragment: "cymatics_heap_blur", format: Self.heapFormat),
               let encoder = pass.encoder(to: heap, label: "cymatics heap") else { return }
         // 一顆沙的大小固定；顆數少的時候每顆代表更多沙，沙堆的高度不變。
         let texels = Float(stage.heapWidth) / stage.aspect
         let size = max(2, 0.0085 * texels), weight = 0.32 * stage.aspect / Float(stage.grains) / (0.0085 * 0.0085)
-        encoder.setRenderPipelineState(splat)
+        encoder.setRenderPipelineState(drop.isStaging ? staged : calm)
+        encoder.setVertexTexture(field, index: 1)
         encoder.setVertexBuffer(sand, offset: 0, index: 0)
         encoder.setVertexBuffer(uniforms, offset: 0, index: 1)
         encoder.setUniforms(SIMD4(size, weight * pow(0.0085 * texels / size, 2), 0, 0), index: 2, fragment: false)
@@ -154,7 +163,7 @@ final class CymaticsTheme: GPUTheme {
     /// 與 MSL 的 `Cymatics` 逐欄相同。
     private func uniforms(_ pass: GPUPass, _ stage: CymaticsStage) -> [SIMD4<Float>] {
         var out: [SIMD4<Float>] = []
-        out.reserveCapacity(25)
+        out.reserveCapacity(27)
         out.append(SIMD4(stage.centre.x, stage.centre.y, stage.focal, stage.aspect))
         out.append(SIMD4(CymaticsStage.pitch.x, CymaticsStage.pitch.y, CymaticsStage.distance, CymaticsStage.thickness))
         out.append(SIMD4(Float(pass.width), Float(pass.height), pass.scale, stage.grain))
@@ -173,6 +182,8 @@ final class CymaticsTheme: GPUTheme {
             out.append(SIMD4(motion.bands[i], motion.bands[i + 1], motion.bands[i + 2], motion.bands[i + 3]))
             i += 4
         }
+        out.append(drop.uniforms.0)
+        out.append(drop.uniforms.1)
         return out
     }
 

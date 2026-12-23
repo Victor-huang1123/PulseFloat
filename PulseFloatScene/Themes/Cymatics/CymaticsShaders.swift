@@ -1,6 +1,6 @@
 /// 聲紋沙畫的 MSL（自動接在 `GPUShaders.common` 後面）：共用定義＋模擬（`sand`）＋板面（`plate`）＋沙粒（`grains`）。
 enum CymaticsShaders {
-    static let source = GPUShader(shared + sand + plate + grains)
+    static let source = GPUShader(shared + sand + CymaticsDrop.source + heap + plate + grains)
 
     /// 座標：板面 (x, y)，板深為 1、y 往遠處為正，h 是離板面的高度。
     private static let shared = """
@@ -14,6 +14,8 @@ enum CymaticsShaders {
         float4 life;      // 沙子還會不會動、動態強度、沙粒數、節線挪動
         float4 shocks[6]; // 這次要施加的衝擊：從半徑 x 掃到 y、強度、種子
         float4 bands[8];  // 32 段音量，由中心（低）往外（高）
+        float4 drop;      // 張力、爆點經過秒數、強度、種子
+        float4 stage;     // 爆點那一刻的張力、大鼓包絡（見 `CymaticsDrop`）
     };
     struct Grain {
         float4 at;    // x、y、高度、垂直速度

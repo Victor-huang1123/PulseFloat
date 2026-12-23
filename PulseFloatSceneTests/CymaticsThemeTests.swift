@@ -1,5 +1,5 @@
 import PulseFloatCore
-import PulseFloatScene
+@testable import PulseFloatScene
 import XCTest
 
 /// 聲紋沙畫：大鼓在那一幀就從中央往外掃、強度決定幅度；久未繪製（遮住、縮圖）後第一張就是排好的圖形；
@@ -91,5 +91,23 @@ final class CymaticsThemeTests: XCTestCase {
         let held = try still(kicks: false), changed = try still(kicks: true)
         XCTAssertTrue(changed.pixels == (try still(kicks: true)).pixels, "同樣的音樂要得到同樣的圖")
         XCTAssertFalse(held.pixels == changed.pixels, "強拍應該換過圖形")
+    }
+
+    /// 爆點一定換成新的圖形（剛換過也一樣），而且沙子還在空中時不再換，落下的地方才會是板面上先亮起來的那一張。
+    func testDropPicksOneNewFigureAndKeepsItUntilTheSandHasLanded() {
+        var beat = BeatField(), motion = CymaticsMotion()
+        let changed = 240, drop = changed + 6
+        var figures: [CymaticsFigure] = [], index = 0
+        while index < drop + 143 {
+            var frame = music(index, kick: index == changed || (index >= drop && (index - drop) % 28 == 0) ? 1 : 0)
+            frame.features.drop = index == drop ? 1 : 0
+            beat.update(frame: frame, dt: dt)
+            motion.update(beat: beat, values: frame.values)
+            figures.append(motion.figure)
+            index += 1
+        }
+        XCTAssertFalse(figures[changed - 1] == figures[changed], "前提：強拍剛換過圖形")
+        XCTAssertFalse(figures[drop - 1] == figures[drop])
+        XCTAssertTrue(figures[drop...].allSatisfy { $0 == figures[drop] })
     }
 }
