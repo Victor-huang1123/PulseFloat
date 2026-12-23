@@ -133,8 +133,8 @@ enum RainGlassShaders {
             float2 o = p - float2(A * (0.5 + (k.w - 0.5) * 0.34), 0.80);
             float L = length(o), width = 0.055 + 0.10 * k.x;
             float z = (L - \(RainDrops.frontStart) - \(RainDrops.frontSpeed) * k.x) / width;
-            float g = exp(-z * z) * k.y * k.y * audio.clock.w * exp(-k.x / 0.30);
-            push -= o / max(L, 1e-3) * z * g * 0.045;
+            float g = exp(-z * z) * k.y * k.y * audio.clock.w * exp(-k.x / 0.34);
+            push -= o / max(L, 1e-3) * z * g * 0.075 * (1 - 0.7 * focus);
             ring += g;
         }
 
@@ -156,7 +156,7 @@ enum RainGlassShaders {
         float2 at = uv + push * toUV;
 
         // 霧：痕跡擦掉它；水幕帶走全部，再由四周爬回來。
-        float clear = wipe.sample(linearClamp, uv + push * toUV * 0.5).r;
+        float clear = wipe.sample(linearClamp, uv + push * toUV * 0.5).r * (1 - 0.75 * haze);
         float fog = 1 - clear;
         if (wash >= 0) {
             float border = min(min(p.x, A - p.x) * 0.55, min(p.y, 1 - p.y));
@@ -171,8 +171,12 @@ enum RainGlassShaders {
         float3 soft = view.sample(mipClamp, at, level(base + 2.6)).rgb;
         float3 wide = view.sample(mipClamp, at, level(base + 5.2)).rgb;
         // 霧面散射：光斑還在，但暈開、蓋上一層帶色的乳白；沒有光的地方仍然是暗的。
-        float veil = 0.55 + 0.45 * haze;
-        float3 milk = mix(mix(sharp, soft, 0.55), soft, veil) * mix(0.62, 0.34, haze) + wide * mix(0.42, 0.95, haze) + u.night.rgb * (0.7 + 1.4 * haze);
+        float3 milk = mix(sharp, soft, 0.50) * 0.72 + wide * 0.27 + u.night.rgb * 0.7;
+        if (haze > 0) {
+            // 張力：霧濃到只剩一團一團的光。
+            float3 drowned = view.sample(mipClamp, at, level(base + 4.2)).rgb;
+            milk = mix(milk, drowned * 0.42 + wide * 0.62 + (audio.color[1].rgb * 0.6 + u.warm.rgb * 0.4) * 0.022, haze * 0.92);
+        }
         float3 lit = mix(sharp * 1.12, milk, fog);
 
         // 細小的水珠：每一顆都把附近的燈倒過來。
@@ -199,7 +203,7 @@ enum RainGlassShaders {
             float r = w.z / w.a, d = min(length(q), 1.0);
             float2 centre = p - q * r;
             float2 look = centre + float2(0, 0.06) - q * float2(0.62, 0.50) * (0.62 + 0.38 * d * d);
-            float lod = clamp(log2(0.62 * float(city.get_height()) / max(2.0, r * 2 * audio.view.y)) - 0.4, 0.0, 6.0);
+            float lod = clamp(log2(0.62 * float(city.get_height()) / max(2.0, r * 2 * audio.view.y)) + 0.15, 0.0, 6.0);
             float3 c = city.sample(mipClamp, look * toUV, level(lod)).rgb * 1.9;
             c += wide * 0.30 + soft * 0.18;
             // 下緣的暗邊、上緣的薄邊；右下透出一彎折射光。
@@ -211,12 +215,14 @@ enum RainGlassShaders {
             float dot_ = exp(-dot(h, h) * 1.4) * saturate(r * audio.view.y / 5.0);
             float3 lamp = mix(wide * 3.0 + soft, float3(luma(wide) * 3.0 + 0.10), 0.5);
             c += dot_ * (lamp + 0.16);
-            c += ring * exp(-pow((d - 0.85) / 0.14, 2.0)) * (wide * 2.0 + u.warm.rgb * 0.12);
+            c += ring * exp(-pow((d - 0.85) / 0.14, 2.0)) * (wide * 4.0 + u.warm.rgb * 0.25);
             lit = mix(lit, c, w.a);
         }
 
         // 波前本身：玻璃彎曲反射的一圈光。
-        lit += ring * (wide * 0.85 + u.warm.rgb * 0.045) * (0.6 + 0.8 * fog);
+        // 對焦時亮燈溢出的光暈，讓清楚的城市仍像鏡頭拍的。
+        lit += focus * (soft * 0.13 + wide * 0.13);
+        lit += ring * (1 - 0.75 * focus) * (lit * 0.9 + wide * 1.5 + soft * 0.3 + u.warm.rgb * 0.02);
 
         if (wash >= 0) {
             // 水膜的亮紋與下緣那道厚厚的水。
@@ -225,7 +231,8 @@ enum RainGlassShaders {
             float edge = sheet_edge(p.x, wash, audio.drop.w);
             float line = above * exp(-pow((edge - p.y - 0.014) / 0.010, 2.0));
             lit *= 1 - 0.45 * above * exp(-pow((edge - p.y - 0.045) / 0.022, 2.0));
-            lit += line * (wide * 3.5 + u.warm.rgb * 0.20 + audio.color[1].rgb * 0.45) + lip * soft * 0.7;
+            float broken = 0.25 + 1.1 * vnoise(float2(p.x * 9.0, wash * 14.0));
+            lit += line * broken * (wide * 3.2 + soft * 1.2 + audio.color[1].rgb * 0.10) + lip * soft * 0.9;
         }
 
         // 玻璃板：圓角、極細的邊、四周稍暗。

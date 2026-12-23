@@ -12,11 +12,14 @@ enum RainShaders {
         float4 night;
         float4 street;
         float4 cars;
+        float4 walker;   // 撐傘的人：x（比例）、步伐 −1…1
         float4 levels[6];
     };
     constant float COLUMNS = \(RainStreet.columns);
     constant float GROUND = \(RainStreet.ground);
     constant float RISE = \(RainStreet.rise);
+    // 街燈的 x（比例）、y、大小。
+    constant float3 SPOTS[4] = { \(RainStreet.spots.map { "float3(\($0.x), \($0.y), \($0.z))" }.joined(separator: ", ")) };
 
     // 第 column 柱在高度 h（0…1）的窗光亮度：頂端柔和收掉，沒點亮的窗留一點餘光。
     inline float window_light(constant RainUniforms &u, float column, float h) {
@@ -24,7 +27,7 @@ enum RainShaders {
         float level = u.levels[i / 4][i % 4];
         level = max(level, u.light.y * (0.80 + 0.2 * hash11(column + 3.0)));
         float lit = smoothstep(-0.09, 0.05, level - h);
-        return 0.035 + lit * (0.60 + 0.75 * smoothstep(0.22, 0.0, abs(level - h)));
+        return 0.022 + lit * (0.55 + 1.05 * smoothstep(0.26, 0.0, abs(level - h)));
     }
 
     // 濾光：線性 HDR → sRGB，亮處保留色相，只有最亮的芯變白。

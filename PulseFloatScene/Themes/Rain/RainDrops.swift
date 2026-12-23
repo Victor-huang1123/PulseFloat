@@ -37,7 +37,7 @@ struct RainDrops {
     static let frontStart: Float = 0.10
     static let frontSpeed: Float = 3.4
     private static let runnable: Float = 0.031
-    private static let largest: Float = 0.072
+    private static let largest: Float = 0.082
 
     private struct Drop {
         var x: Float = 0, y: Float = 0
@@ -96,8 +96,8 @@ struct RainDrops {
 
     /// 不必等雨下夠久就有完整的畫面：幾道剛滑過的痕跡、散布的水滴與水珠。
     private mutating func compose() {
-        let runs: [SIMD4<Float>] = [[0.075, 0.55, 0.050, 2.0], [0.235, 0.86, 0.040, 5.0], [0.430, 0.40, 0.056, 1.0],
-                                    [0.585, 0.74, 0.046, 3.6], [0.785, 0.52, 0.060, 1.6], [0.945, 0.80, 0.040, 5.5]]
+        let runs: [SIMD4<Float>] = [[0.075, 0.55, 0.058, 2.0], [0.235, 0.86, 0.046, 5.0], [0.430, 0.40, 0.064, 1.0],
+                                    [0.585, 0.74, 0.052, 3.6], [0.785, 0.52, 0.070, 1.6], [0.945, 0.80, 0.046, 5.5]]
         var i = 0
         while i < runs.count {
             let run = runs[i]
@@ -120,7 +120,7 @@ struct RainDrops {
             i += 1
         }
         i = 0
-        while i < 56 { settle(r: random.next() > 0.7 ? random.next(0.024...0.036) : random.next(0.011...0.023)); i += 1 }
+        while i < 56 { settle(r: random.next() > 0.7 ? random.next(0.028...0.050) : random.next(0.011...0.024)); i += 1 }
         i = 0
         while i < 120 { settle(r: random.next(0.004...0.010)); i += 1 }
     }
@@ -238,15 +238,15 @@ struct RainDrops {
             i += 1
         }
         add(x: p.x, y: p.y, r: min(Self.largest * 0.8, cbrt(volume)), splash: 0.6 + 0.4 * strength, age: 0)
-        let count = 9
+        let count = 7
         let start = random.next() * 6.28
         i = 0
         while i < count {
             let angle = start + (Float(i) + random.next(-0.3...0.3)) * 6.28318 / Float(count)
             let direction = SIMD2(cos(angle), sin(angle))
-            let speed = random.next(0.45...0.95) * (0.6 + 0.5 * strength)
-            addSpark(p + direction * r * 1.1, direction * speed, r: random.next(0.004...0.008),
-                     span: random.next(0.12...0.24), light: (0.7 + 0.9 * strength) * amount)
+            let speed = random.next(0.18...0.95) * (0.6 + 0.5 * strength)
+            addSpark(p + direction * r * 1.1, direction * speed, r: random.next(0.003...0.0065),
+                     span: random.next(0.12...0.24), light: (0.45 + 0.6 * strength) * amount)
             i += 1
         }
     }
@@ -269,7 +269,7 @@ struct RainDrops {
         while refill > left {
             refill -= 1
             let isBig = refill % 3 == 0
-            let r = isBig ? random.next(0.020...0.042) : random.next(0.005...0.013)
+            let r = isBig ? random.next(0.022...0.052) : random.next(0.005...0.013)
             let x = random.next() * aspect, y = random.next(0.02...0.98)
             if isFree(x, y, r * 1.1) { add(x: x, y: y, r: r, life: isBig ? -1 : random.next(8...20), splash: 0.5, age: 0) }
         }
@@ -303,7 +303,7 @@ struct RainDrops {
         rain += step * (3 + 5 * energy)
         while rain > 1 {
             rain -= 1
-            settle(r: random.next() > 0.72 ? random.next(0.022...0.034) : random.next(0.005...0.018))
+            settle(r: random.next() > 0.66 ? random.next(0.028...0.054) : random.next(0.005...0.018))
         }
     }
 
@@ -352,7 +352,7 @@ struct RainDrops {
                     if drops[i].life < 0 { drops[i].life = 0; drops[i].r -= 0.012 * step; if drops[i].r < 0.002 { drops[i].r = 0 } }
                 } else {
                     drops[i].r += step * 0.0011
-                    if drops[i].r > 0.052 { release(i, speed: 0.1) }
+                    if drops[i].r > 0.060 { release(i, speed: 0.1) }
                 }
             }
             i += 1

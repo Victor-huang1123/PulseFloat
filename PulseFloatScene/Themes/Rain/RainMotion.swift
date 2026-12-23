@@ -13,6 +13,8 @@ struct RainUniforms: BitwiseCopyable {
     /// 四盞街燈、四輛車的水平位置。
     var street = SIMD4<Float>.zero
     var cars = SIMD4<Float>.zero
+    /// 撐傘的人：x（佔寬度的比例）、步伐 −1...1。
+    var walker = SIMD4<Float>.zero
     /// 24 柱的高度。
     var levels: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)
         = (.zero, .zero, .zero, .zero, .zero, .zero)
@@ -74,7 +76,7 @@ struct RainMotion {
         while i < RainStreet.streetLamps {
             // 每盞街燈聽不同的低頻，一起被大鼓點亮。
             let low = BeatField.sample(frame.values, at: 0.01 + 0.05 * Float(i))
-            let target = isLive ? 0.20 + 0.45 * low * low + 1.15 * amount * beat.kick : 0.42
+            let target = isLive ? 0.10 + 0.30 * low * low + 1.7 * amount * beat.kick * beat.kick : 0.42
             street[i] = approach(street[i], target, dt: dt, attack: 0, release: isLive ? 0.09 : 0.5, snap: 2e-3)
             if street[i] != target { isLampSettled = false }
             i += 1
@@ -125,6 +127,7 @@ struct RainMotion {
         u.night = SIMD4(scene.night, 1)
         u.street = street
         u.cars = cars
+        u.walker = SIMD4(0.52 + 0.27 * beat.wave(0.045, 0.4), beat.wave(4.2), 0, 0)
         func pack(_ i: Int) -> SIMD4<Float> { SIMD4(levels[i], levels[i + 1], levels[i + 2], levels[i + 3]) }
         u.levels = (pack(0), pack(4), pack(8), pack(12), pack(16), pack(20))
         return u

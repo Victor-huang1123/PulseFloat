@@ -22,6 +22,8 @@ struct RainStreet {
     static let rise: Float = 0.66
     static let streetLamps = 4
     static let cars = 4
+    /// 街燈的位置：x（佔寬度的比例）、y、失焦半徑；近大遠小。
+    static let spots: [SIMD3<Float>] = [[0.105, 0.36, 0.150], [0.345, 0.245, 0.105], [0.665, 0.33, 0.165], [0.905, 0.21, 0.120]]
 
     private(set) var lamps: [RainLamp] = []
     /// 線性的配色與暖光。
@@ -30,7 +32,7 @@ struct RainStreet {
     private(set) var night = SIMD3<Float>.zero
 
     mutating func recolor(_ id: PaletteID) {
-        let tones = luminous(id, saturation: 0.42, boost: 0.35, light: 0.86)
+        let tones = luminous(id, saturation: 0.62, boost: 0.40, light: 0.86)
         colors = (Self.linear(tones.0), Self.linear(tones.1), Self.linear(tones.2))
         let neutral = id == .mono || id == .graphite || id == .lab
         warm = Self.linear(neutral ? SIMD3(1, 0.84, 0.66) : SIMD3(1, 0.64, 0.27))
@@ -62,10 +64,9 @@ struct RainStreet {
             }
             column += 1
         }
-        let spots: [SIMD3<Float>] = [[0.105, 0.36, 0.150], [0.345, 0.245, 0.105], [0.665, 0.33, 0.165], [0.905, 0.21, 0.120]]
         var i = 0
-        while i < spots.count {
-            let spot = spots[i]
+        while i < Self.spots.count {
+            let spot = Self.spots[i]
             lamps.append(RainLamp(place: SIMD4(spot.x * aspect, spot.y, spot.z, 0.017), color: SIMD4(warm, 0),
                                   info: SIMD4(Float(i), RainLamp.Kind.street.rawValue, random.next(), 1)))
             i += 1
