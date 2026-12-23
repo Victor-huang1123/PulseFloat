@@ -185,7 +185,7 @@ final class JellyfishTheme: GPUTheme {
         let width = Float(pass.width), height = Float(pass.height), across = width / 2.6, unit = min(height, across)
         let live = swarm.motion, blast = beat.drop, age = blast.age
         // 緩緩游過：前快後慢，最後 0.7 秒散開。
-        let glide = 0.62 * (1 - exp(-age * 0.95)), loose = max(0, (age - 1.45) / 0.9)
+        let glide = 0.56 * (1 - exp(-age * 0.95)), loose = max(0, (age - 1.45) / 0.9)
         func ring(_ index: Int, _ part: Int) -> SIMD4<Float> {
             let r = swarm.rings[index]
             return part == 0 ? SIMD4(r.origin.x, r.origin.y, r.heading, r.age) : SIMD4(r.pitch, r.size, r.strength, r.seed)
@@ -195,8 +195,8 @@ final class JellyfishTheme: GPUTheme {
             view: SIMD4(width, height, swarm.drift, live),
             front: SIMD4(origin.x, origin.y, Self.frontRadius(age), age),
             drop: SIMD4(blast.strength * live, blast.seed, swarm.tension * live, settings.effects.amount),
-            whale: SIMD4(0.24 - glide, -0.02 + 0.10 * glide, 0.52, 0.34),
-            whale2: SIMD4(2.2 + age * 2.6, live, min(1, loose), 0.10),
+            whale: SIMD4(0.29 - glide, -0.03 + 0.12 * glide, 0.50, -0.42),
+            whale2: SIMD4(2.2 + age * 2.6, live, min(1, loose), 0.13),
             low: SIMD4(tint.0, 1), mid: SIMD4(tint.1, 1), high: SIMD4(tint.2, 1), deep: SIMD4(deep, 1),
             ring0: ring(0, 0), ring1: ring(0, 1), ring2: ring(1, 0), ring3: ring(1, 1),
             ring4: ring(2, 0), ring5: ring(2, 1), ring6: ring(3, 0), ring7: ring(3, 1))

@@ -90,9 +90,9 @@ enum JellyfishWaterShader {
         float open = 1.0 - exp(-age * 2.4);
         float radius = 0.72 + 0.85 * open;
         // 往後走的同時起了波紋，最後鬆開。
-        radius *= 1.0 + (0.030 * sin(phi * 5.0 + b.w * 30.0) + 0.022 * sin(phi * 8.0 - age * 3.0)) * open * 1.6;
+        radius *= 1.0 + 0.022 * sin(phi * 4.0 + b.w * 30.0 - age * 2.0) * open;
         float tube = 0.085 + 0.20 * open;
-        float back = 0.50 + 2.1 * (1.0 - exp(-age * 1.9)) + 0.05 * sin(phi * 4.0 + b.w * 20.0) * open;
+        float back = 0.50 + 2.1 * (1.0 - exp(-age * 1.9));
         float3 p = (U * cos(phi) + V * sin(phi)) * (radius + v * tube) - A * back;
         RingOut o;
         o.position = b.z > 0 ? jelly_place(f, a.xy + float2(sin(th), cos(th)) * b.y * 0.25, p.xy * b.y) : float4(-9, -9, 0, 1);

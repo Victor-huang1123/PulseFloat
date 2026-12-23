@@ -3,9 +3,9 @@
 enum JellyfishWhaleShader {
     static let source = """
 
-    constant float WHALE_TOP[13]    = {0.004, 0.026, 0.039, 0.050, 0.064, 0.073, 0.077, 0.074, 0.066, 0.052, 0.037, 0.026, 0.020};
-    constant float WHALE_BOTTOM[13] = {-0.010, -0.050, -0.082, -0.104, -0.116, -0.116, -0.106, -0.088, -0.067, -0.047, -0.032, -0.022, -0.017};
-    constant float WHALE_WIDE[13]   = {0.006, 0.040, 0.060, 0.076, 0.088, 0.093, 0.090, 0.080, 0.064, 0.045, 0.028, 0.016, 0.010};
+    constant float WHALE_TOP[13]    = {0.006, 0.030, 0.043, 0.055, 0.070, 0.080, 0.084, 0.080, 0.070, 0.054, 0.038, 0.027, 0.021};
+    constant float WHALE_BOTTOM[13] = {-0.028, -0.072, -0.100, -0.118, -0.126, -0.122, -0.108, -0.088, -0.066, -0.046, -0.032, -0.023, -0.018};
+    constant float WHALE_WIDE[13]   = {0.022, 0.050, 0.068, 0.082, 0.092, 0.095, 0.091, 0.080, 0.064, 0.045, 0.028, 0.017, 0.011};
     inline float whale_curve(constant float *v, float t) {
         float x = saturate(t) * 12.0;
         int i = min(int(x), 11);
@@ -19,13 +19,14 @@ enum JellyfishWhaleShader {
         float c = cos(a), mid = (top + bottom) * 0.5;
         // 吻端圓鈍。
         float nose = sqrt(saturate(t / 0.035)) * 0.6 + 0.4;
-        float hump = (exp(-pow((t - 0.655) / 0.024, 2.0)) * 0.026 + exp(-pow((t - 0.72) / 0.05, 2.0)) * 0.006) * pow(max(c, 0.0), 14.0);
+        float hump = (exp(-pow((t - 0.655) / 0.024, 2.0)) * 0.034 + exp(-pow((t - 0.72) / 0.05, 2.0)) * 0.008) * pow(max(c, 0.0), 14.0);
         return float3(0.5 - t, mid + (top - bottom) * 0.5 * c * nose + hump, wide * sin(a) * nose);
     }
     // 胸鰭：u 根部…1 尖端，v −1 前緣…1 後緣。長度約體長的三分之一，前緣有瘤。
     inline float3 whale_flipper(float u, float v, float side, float flap) {
-        float lift = -0.62 - 0.30 * u + flap * (0.4 + u);
-        float3 out = float3(-0.42 - 0.50 * u, lift - 0.15, 0.50);
+        // 近側的往後掃，遠側的往下張開，兩片才分得清楚。
+        float3 out = side < 0 ? float3(-0.80 - 0.35 * u, -0.30 - 0.20 * u + flap * (0.4 + u), 0.62)
+                              : float3(-0.10 - 0.55 * u, -0.80 - 0.10 * u + flap * (0.4 + u), 0.45);
         float3 span = normalize(out) * u * 0.335;
         float chord = 0.040 * (1.0 - 0.50 * u) * pow(saturate(1.0 - pow(u, 5.0)), 0.6) * (0.75 + 0.45 * smoothstep(0.0, 0.25, u));
         float knob = v < 0 ? 0.0045 * sin(u * 34.0) * smoothstep(0.1, 0.3, u) : 0.0;
@@ -37,10 +38,10 @@ enum JellyfishWhaleShader {
     inline float3 whale_fluke(float w, float v) {
         float b = abs(w);
         float lead = -0.475 - 0.115 * pow(b, 1.45);
-        float trail = -0.545 - 0.012 * exp(-pow((b - 0.32) / 0.2, 2.0)) * 2.4 - 0.055 * b + 0.030 * exp(-b * b * 90.0);
+        float trail = -0.558 - 0.012 * exp(-pow((b - 0.32) / 0.2, 2.0)) * 2.4 - 0.055 * b + 0.030 * exp(-b * b * 90.0);
         trail = min(trail, lead - 0.001);
         trail = mix(trail, lead, smoothstep(0.80, 1.0, b));
-        return float3(mix(lead, trail, v), 0.0015 + 0.012 * b, w * 0.185);
+        return float3(mix(lead, trail, v), 0.0015 + 0.012 * b, w * 0.205);
     }
     // 尾巴慢慢上下擺：越靠尾端幅度越大，也越晚。
     inline float3 whale_swim(float3 p, float phase) {
@@ -82,7 +83,7 @@ enum JellyfishWhaleShader {
     // 喉腹褶：下巴到肚臍，沿身體的平行溝。
     inline float whale_groove(float t, float v) {
         float a = abs(fract(v) - 0.5);          // 0 在腹中線
-        float lane = 0.5 + 0.5 * cos(a * TAU * 26.0);
+        float lane = 0.5 + 0.5 * cos(a * TAU * 22.0);
         return pow(lane, 4.0) * smoothstep(0.235, 0.205, a) * smoothstep(0.015, 0.05, t) * smoothstep(0.56, 0.44, t);
     }
     // 光由傘頂方向的上方照下來，加上側面的輪廓光。
@@ -114,7 +115,7 @@ enum JellyfishWhaleShader {
                 if (g.y < 0.12) { v += (h.z - 0.5) * 0.008 - (g.x < 0.025 ? 0.012 : -0.012); u += (h.y - 0.5) * 0.006; }
                 light = g.y < 0.12 ? 2.4 : 1.5;
             } else {
-                light = 0.72 + 1.5 * mark;
+                light = 0.72 + 2.2 * mark;
                 // 溝與溝之間留暗。
                 float belly = smoothstep(0.24, 0.20, abs(v - 0.5)) * smoothstep(0.55, 0.45, u);
                 light *= mix(1.0, 0.35 + mark, belly);
@@ -177,10 +178,10 @@ enum JellyfishWhaleShader {
         o.light = 0;
         if (draw.x == 0 && n.z < 0) discard_fragment();
         float groove = draw.x == 0 ? whale_groove(in.uv.x, in.uv.y) : 0.0;
-        float light = whale_light(n) * (1.0 + 0.7 * groove);
-        float a = saturate(0.20 + 0.42 * pow(1.0 - abs(n.z), 1.6)) * saturate(in.look.x) * in.look.y;
-        float3 body = mix(f.deep.rgb, palette3(f.tint, 0.35 + 0.35 * n.y), saturate(light * 0.62));
-        o.color = jelly_solid(body * (0.45 + 0.6 * light) * a, a);
+        float light = whale_light(n) * (1.0 + 1.3 * groove);
+        float a = saturate(0.17 + 0.44 * pow(1.0 - abs(n.z), 1.6) + 0.16 * groove) * saturate(in.look.x) * in.look.y;
+        float3 body = mix(f.deep.rgb * 1.2, palette3(f.tint, 0.35 + 0.35 * n.y), saturate(light * 0.70));
+        o.color = jelly_solid(body * (0.78 + 0.35 * light) * a, a);
         return o;
     }
 
