@@ -62,15 +62,15 @@ struct CoverDrop {
         float reach = u.frame.y * 0.98;
         float r = 0.02 + reach * pow(rank, 2.05);
         // 兩條對數螺旋臂：大多數粒子貼著最近的一條，少數留在臂間，中心的核球不分臂。
-        float curve = (2.9 + 0.5 * fract(seed * 7.3)) * log(r + 0.30);
+        float curve = (1.9 + 0.5 * fract(seed * 7.3)) * log(r + 0.30);
         angle *= turn;
         float nearest = round((angle - curve) / PI) * PI + curve;
         float loose = rnd.y * rnd.y;
         float away = (angle - nearest) * mix(0.16, 1.0, loose * loose);
         float a = mix(angle, nearest + away, smoothstep(0.08, 0.60, r));
-        // 差速旋轉：甩開時最快，之後慢慢滑行；內圈一直比外圈快。
+        // 差速旋轉：甩開時最快，之後慢慢滑行；內圈一直比外圈快，旋臂越捲越緊。
         float spin = time * 1.75 + 0.9 * (1 - exp(-time * 3.2));
-        a = turn * (a + spin * 1.7 / (0.90 + r)) + seed * TAU;
+        a = turn * (a - spin * 1.5 / (0.90 + r)) + seed * TAU;
         r = r * grow + COVER_CORE * sqrt(rank) * (1 - grow);
         float thick = (rnd.w - 0.5) * (0.10 + 0.95 * exp(-r * 2.4)) + lift * smoothstep(0.15, 1.1, r);
         float ct = clamp(1.02 / reach, 0.32, 0.85), st = sqrt(1 - ct * ct);
@@ -97,7 +97,7 @@ struct CoverDrop {
         float3 star = coverGalaxy(mix(polar.x, rnd.x, 0.45), polar.y, rnd, time, b.open, lift, u, audio);
         float3 out = mix(core, star, smoothstep(0.0, 0.10, time));
         float left = 1 - b.home, turn = audio.drop.w > 0.45 ? 1.0 : -1.0;
-        p.xy = rotate2(p.xy, -turn * left * 1.5) * (1 + 0.15 * left);
+        p.xy = rotate2(p.xy, turn * left * 1.5) * (1 + 0.15 * left);
         return mix(out, p, b.home);
     }
 
