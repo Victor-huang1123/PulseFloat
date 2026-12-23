@@ -38,14 +38,14 @@ struct PhoenixPlumage {
         let strength = calm
         func joints(_ side: Float) -> PhoenixPose.Joints {
             let sway = live * calm * 0.022 * beat.wave(0.62, Double(side)) * side
-            return pose.joints(SIMD3(breath + sway - 0.24 * strength * motion.swing(0),
-                                     breath * 0.4 - 0.20 * strength * motion.swing(0.022),
-                                     -0.30 * strength * motion.swing(0.050)))
+            return pose.joints(SIMD3(breath + sway - 0.30 * strength * motion.swing(0),
+                                     breath * 0.4 - 0.25 * strength * motion.swing(0.022),
+                                     -0.36 * strength * motion.swing(0.050)))
         }
         let wings = (joints(-1), joints(1))
 
         // 身體：往下一拍時身體被抬起來，頭晚一點點跟上、往反方向點。
-        let lift = 0.030 * strength * motion.swing(0.01) + live * calm * 0.006 * beat.wave(1.15, 0.6)
+        let lift = 0.036 * strength * motion.swing(0.01) + live * calm * 0.006 * beat.wave(1.15, 0.6)
         let nod = -0.026 * strength * motion.swing(0.07) - 0.012 * strength * motion.swing(0.03)
         trunk.set(open: open, bow: PhoenixMotion.smooth(0.05, 0.7, gather), lift: lift, nod: nod, sway: live * calm * 0.010 * beat.wave(0.53, 2))
         let chest = 0.10 + live * 0.16 * motion.loudness + 0.75 * motion.pulse(0) * strength
@@ -53,7 +53,7 @@ struct PhoenixPlumage {
         let glory: Float = isDropping ? 1.5 * reborn * (1 - PhoenixMotion.smooth(0.95, 2.1, age)) : 0
         let crown = trunk.sample(1), hidden = PhoenixMotion.smooth(0.45, 0.8, gather)
         head = SIMD4(crown.point.x, crown.point.y, (0.10 * (1 - open) + 0.75 * gather) + nod * 2.5, (1 - hidden) * (isDropping ? reborn : 1))
-        headHeat = min(1.6, 0.55 * motion.pulse(0.03) * strength + glory + 0.35 * beat.snap)
+        headHeat = min(1.6, 0.55 * motion.pulse(0.03) * strength + 0.55 * glory + 0.35 * beat.snap)
 
         let count = PhoenixLayout.specs.count
         var index = 0

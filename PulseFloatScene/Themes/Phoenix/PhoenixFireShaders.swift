@@ -79,14 +79,14 @@ enum PhoenixFireShaders {
             float r = length(e), twist = 0.5 * r;
             float2 ray = float2x2(cos(twist), sin(twist), -sin(twist), cos(twist)) * (e / max(r, 0.02));
             float curlx = vnoise3(float3(ray * 1.8 + 2.0, r * 4.0 - flow * 2.0));
-            float finger = vnoise3(float3(ray * 6.0 + 5.0, r * 3.0 - flow * 3.0));
+            float finger = vnoise3(float3(ray * 9.0 + 5.0, r * 2.0 - flow * 3.0));
             float d = front - r + (curlx - 0.5) * 0.30 + (finger - 0.6) * 0.34;               // 正值在浪的後面
-            float strand = vnoise3(float3(ray * 7.0 + curlx * 4.0, r * 4.0 - flow * 4.0));
-            strand = mix(strand, vnoise3(float3(ray * 17.0 + curlx * 8.0, r * 7.0 - flow * 6.0)), 0.42);
+            float strand = vnoise3(float3(ray * 10.0 + curlx * 1.7, r * 2.6 - flow * 3.6));
+            strand = mix(strand, vnoise3(float3(ray * 26.0 + curlx * 3.2, r * 4.4 - flow * 5.4)), 0.42);
             float ridge = 1.0 - abs(2.0 * strand - 1.0);
             float wall = smoothstep(-0.07, 0.03, d) * exp(-max(0.0, d) * 2.7);
             float I = wall * (0.20 + 1.15 * ridge * ridge) * (1.0 - smoothstep(1.05, 1.75, front));
-            float3 fire = phoenixRamp(0.06 + 0.92 * I, f) * saturate(I * 1.55);
+            float3 fire = phoenixRamp(0.04 + 0.84 * I, f) * saturate(I * 1.55);
             float a = max(fire.r, max(fire.g, fire.b));
             c = c * (1.0 - a * 0.7) + fire;
             cover = max(cover, a);
@@ -144,7 +144,7 @@ enum PhoenixFireShaders {
             p = phoenixEmberPath(0, h, side, age, f);
             q = phoenixEmberPath(0, h, side, max(0.0, age - 0.030), f);
             light = kick.y * smoothstep(0.0, 0.06, age) * (1.0 - t) * (1.0 - t) * 1.35;
-            heat = 1.05 - 0.55 * t;
+            heat = 0.88 - 0.42 * t;
             size = 0.65 + 0.85 * h.x;
         } else if (id < (perKick + perSnap) * 6) {
             // 高頻打擊：火花由羽緣彈開。
@@ -182,7 +182,7 @@ enum PhoenixFireShaders {
             q = phoenixEmberPath(3, h, 1.0, max(0.0, age - 0.028), f);
             float t = age / life;
             light = f.drop.y * smoothstep(0.02, 0.16, age) * (1.0 - t) * 1.4;
-            heat = 1.1 - 0.5 * t;
+            heat = 0.92 - 0.40 * t;
             size = 0.6 + 0.8 * h.x;
         }
         if (light <= 0.004) return out;

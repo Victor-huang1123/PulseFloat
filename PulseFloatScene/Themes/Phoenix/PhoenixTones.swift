@@ -19,9 +19,9 @@ struct PhoenixTones {
             gold = id == .lab ? base.2 : (id == .mono ? SIMD3(0.98, 0.95, 0.88) : SIMD3(0.96, 0.86, 0.68))
         default:
             let warm = base.1.x > base.1.z * 1.6
-            deep = (base.2 * 0.80 + base.1 * 0.20) * (warm ? 0.40 : 0.34)
-            body = base.1 * 0.62 + base.2 * 0.34
-            bright = warm ? base.0 * 0.80 + base.1 * 0.22 : pale.0 * 0.72 + base.1 * 0.28
+            deep = (base.2 * 0.80 + base.1 * 0.20) * (warm ? 0.38 : 0.25)
+            body = warm ? base.1 * 0.62 + base.2 * 0.34 : base.1 * 0.50 + base.2 * 0.40
+            bright = warm ? base.0 * 0.80 + base.1 * 0.22 : pale.0 * 0.86 + base.1 * 0.14
             hot = warm ? lifted(base.0, 0.34) : lifted(pale.0, 0.45)
             gold = warm ? lifted(base.0, 0.30) : SIMD3(1.0, 0.84, 0.55)
         }
