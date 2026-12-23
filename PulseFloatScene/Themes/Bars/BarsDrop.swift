@@ -88,7 +88,7 @@ struct BarsDrop {
         let tense = BarsWave.smooth(0, 1, squeeze) * (1 - 0.72 * d)
         guard isBursting else { return tense }
         let since = age - Self.arrival(d), over = age / 0.075
-        return max(tense, strength * (since < 0 ? 1.4 : 1.4 * exp(-since / 0.15)) * (1 + 0.8 * exp(-over * over)))
+        return max(tense, strength * (since < 0 ? 1.4 : 1.4 * exp(-since / 0.15)) * (1 + 1.3 * exp(-over * over)))
     }
 
     /// 柱子衝向頂端的程度：1 在最高點，負值是彈回來時低於即時頻譜的程度。
@@ -96,7 +96,7 @@ struct BarsDrop {
         guard isBursting else { return 0 }
         let since = age - Self.arrival(d)
         // 還擠在一起的柱子在爆點的瞬間也往上竄一截，越靠中央越高。
-        let jolt = 0.5 * exp(-age / 0.09) * (1 - 0.75 * d)
+        let jolt = 0.8 * exp(-age / 0.1) * (1 - 0.6 * d)
         if since < 0 { return max(jolt, BarsWave.smooth(-0.05, 0.004, since)) * lift }
         return exp(-since / 0.125) * cos(max(0, since - 0.018) * 17) * lift
     }
@@ -134,7 +134,7 @@ struct BarsDrop {
     /// 比柱子先一步衝出去的壓力波：離中央多遠（半寬的倍數）與亮度。
     var shock: SIMD2<Float> {
         guard isBursting, age < 0.3 else { return .zero }
-        return SIMD2(span(origin) + 5.2 * (age - 0.01), strength * min(1.15, 0.45 + 0.55 * amount) * (1 - BarsWave.smooth(0.07, 0.28, age)))
+        return SIMD2(span(origin) + 0.04 + 6 * (age - 0.01), strength * min(1.15, 0.45 + 0.55 * amount) * (1 - BarsWave.smooth(0.07, 0.28, age)))
     }
 
     static func noise(_ index: Int, _ seed: Float) -> Float {

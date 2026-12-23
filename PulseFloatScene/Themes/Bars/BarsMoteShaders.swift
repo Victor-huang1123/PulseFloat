@@ -48,8 +48,8 @@ enum BarsMoteShaders {
         float3 tint = m.edge.rgb;
         if (m.b.z > 1.5) {
             // 落地的光圈：平躺在柱頂上往外散開的一圈。
-            float r = length(in.q * float2(1.0, 2.8)), ring = (r - 0.8) / 0.11;
-            cover = exp(-ring * ring) + 0.18 * (1 - smoothstep(0.0, 0.8, r));
+            float r = length(in.q * float2(1.0, 4.2)), ring = (r - 0.8) / 0.13;
+            cover = 0.75 * exp(-ring * ring) + 0.2 * (1 - smoothstep(0.0, 0.8, r));
             heat = 0.45 * exp(-ring * ring);
         } else if (m.b.z > 0.5) {
             // 四芒星：兩條細長的光加上一個小核心。
@@ -69,10 +69,10 @@ enum BarsMoteShaders {
             if (m.b.z > 0) {
                 // 彗星：一滴光後面拖著一路連回柱頂的細絲。
                 float back = max(in.q.x, 0.0);
-                r = max(m.b.x * (0.26 * (0.35 + 0.65 * t) + 0.74 * exp(-back / (5 * m.b.x))), 0.4 / u.view.z);
+                r = max(m.b.x * (0.2 * (0.35 + 0.65 * t) + 0.8 * exp(-back / (3.2 * m.b.x))), 0.4 / u.view.z);
                 d = length(float2(min(in.q.x, 0.0), in.q.y)) - r;
                 soft = max(0.5 / u.view.z, 0.3 * r);
-                cover = (1 - smoothstep(-soft, soft, d)) * mix(0.85 * sqrt(t) * smoothstep(0.0, 0.35, t), 1.0, exp(-back / (4 * m.b.x)));
+                cover = (1 - smoothstep(-soft, soft, d)) * mix(0.75 * sqrt(t) * smoothstep(0.0, 0.5, t), 1.0, exp(-back / (4 * m.b.x)));
                 tint = mix(m.edge.rgb, m.glow.rgb, 0.5);
             }
         }

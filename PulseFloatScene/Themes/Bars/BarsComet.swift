@@ -21,28 +21,32 @@ struct BarsComet {
     private(set) var light: Float = 1
     /// 滯空的程度 0...1。
     private(set) var hang: Float = 0
-    /// 從離中央多遠的柱子起飛（自己的柱子的倍數）。
+    /// 從哪裡起飛：-1...1（整排的左右端）。
     let origin: Float
 
     private let start, duration: Float
     /// 往觀眾（正）或往遠處（負）的深度。
     private let depth: Float
     private let grain: Float
+    /// 弧頂離視窗上緣多遠（視窗高的倍數）：中央最高、往兩側低下去。
+    private let summit: Float
     /// 在弧線的哪裡停留（w）：近的、靠中央的停在弧頂，遠的、靠外的已經往下滑了一段，整片才是一座有層次的穹頂。
     private let pause: Float
     /// 停留時仍然往前飄的速度（w 對 t）。
     private static let drift: Float = 0.2
 
-    /// 落在第 index 柱的彗星；`d` 是那一柱離中央多遠。
-    init(_ index: Int, d: Float, drop: BarsDrop) {
+    /// 落在第 index 柱的彗星；`side` 是那一柱的位置 -1...1。
+    init(_ index: Int, side: Float, drop: BarsDrop) {
         grain = BarsDrop.noise(index, drop.seed)
         let other = BarsDrop.noise(index, drop.seed + 0.37)
         // 黃金比例讓遠近均勻地錯開，不會連著好幾顆都在同一層。
         let layer = (Float(index) * 0.618_034 + drop.seed).truncatingRemainder(dividingBy: 1)
         depth = if layer < 0.3 { 0.5 + 0.5 * other } else if layer < 0.64 { 0.3 * other } else { -0.4 - 0.4 * other }
-        origin = 0.5 - 0.12 * depth
-        pause = min(0.86, max(0.36, 0.46 + 0.32 * d - 0.16 * depth + 0.14 * (grain - 0.5)))
-        start = BarsDrop.arrival(d * origin) + 0.018
+        // 起點左右錯開一點，中央的彗星才不會直上直下、和自己的尾巴疊在一起。
+        origin = side * (0.5 - 0.12 * depth) + 0.022 * (other < 0.5 ? -1 : 1) * (1 + grain)
+        pause = min(0.86, max(0.16, 0.3 + 0.48 * abs(side) - 0.14 * depth + 0.12 * (grain - 0.5)))
+        summit = 0.045 + 0.07 * grain + 0.05 * max(0, -depth) + 0.06 * side * side
+        start = BarsDrop.arrival(abs(origin)) + 0.018
         duration = 1.16 + 0.12 * depth + 0.12 * grain
     }
 
@@ -69,7 +73,7 @@ struct BarsComet {
     mutating func fly(_ age: Float, _ course: Course, drop: BarsDrop) {
         let t = min(1, max(0, (age - start) / duration)), w = warp(t), H = course.height
         // 由起點與落點的高低差、弧頂高出起點多少，解出初速與加速度。
-        let peak = (0.05 + 0.07 * grain + 0.05 * max(0, -depth)) * H, rise = max(0.02 * H, course.from.y - peak)
+        let rise = max(0.02 * H, course.from.y - summit * H)
         let fall = max(0.02 * H, course.to.y - course.from.y), kick = 2 * rise + 2 * (rise * rise + rise * fall).squareRoot(), weight = fall + kick
         let across = course.to.x - course.from.x
         position = SIMD2(course.from.x + across * w, course.from.y - kick * w + weight * w * w)
@@ -79,6 +83,9 @@ struct BarsComet {
         let touching = (kick - (kick * kick + 4 * weight * max(0, course.roof - course.from.y)).squareRoot()) / (2 * weight)
         let lasting = (w + 0.3) * (1 - BarsWave.smooth(0.3, 0.78, t)) + 0.16 * BarsWave.smooth(0.4, 0.78, t)
         trail = max(0, w - max(touching, w - lasting))
+        // 幾乎直上直下的彗星，弧頂是一個髮夾彎，細帶會自己疊起來：尾巴在弧頂收完，落下時再重新長出來。
+        let turn = w - kick / (2 * weight), loose = BarsWave.smooth(0.08, 0.3, abs(across) / H)
+        trail = min(trail, (turn < 0 ? -4 : 0.8) * turn + loose)
         let near = BarsWave.smooth(0, 0.35, t) * (1 - BarsWave.smooth(0.6, 1, t))
         size = (0.85 + 0.2 * grain) * (1 + (depth > 0 ? 1.4 : 0.7) * depth * near)
         light = drop.strength * (0.8 + 0.2 * min(1.2, drop.amount)) * (depth < 0 ? 1 + 0.5 * depth * near : 1)

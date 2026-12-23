@@ -192,12 +192,13 @@ extension BarsTheme {
                 height = surge > 0 ? height + max(0, crest - height) * surge : height * (1 + 0.55 * surge)
                 cap += (height - rest) * (surge > 0 ? 1 : 0)
                 if drop.isBursting, !thumbnail {
-                    let comet = BarsComet(index, d: d, drop: drop)
+                    let comet = BarsComet(index, side: side, drop: drop)
                     isFlying = comet.isAirborne(drop.age)
                     if let since = comet.landed(drop.age) {
                         let bounce = BarsComet.bounce(since) * maxHeight * drop.strength
                         height = max(dot * 0.75, height - bounce.y * min(1, 2 * value))
                         cap += bounce.x
+                        flare = max(flare, exp(-since / 0.1) * drop.strength)
                     }
                 }
                 cap += (height + (thumbnail ? 1 : 2) - cap) * drop.sink
