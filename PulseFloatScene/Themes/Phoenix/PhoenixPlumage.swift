@@ -26,13 +26,13 @@ struct PhoenixPlumage {
         let live = motion.live, gather = max(motion.gather, 0)
         let open = motion.open * motion.open * (3 - 2 * motion.open)
         giantCount = 0
-        if isDropping, age < 1.2 { giants(age: age, strength: drop.strength, motion, beat) }
+        if isDropping, age < 1.32 { giants(age: age, strength: drop.strength, motion, beat) }
 
         // 骨架：棲息 → 滑翔 → 收攏；慢慢的呼吸，響的時候翅膀抬高一點。
         var pose = PhoenixPose.mix(.perch, .glide, open)
         pose = PhoenixPose.mix(pose, .shroud, PhoenixMotion.smooth(0, 0.75, gather))
         // 重生之後翅膀由高舉慢慢落回滑翔。
-        let lifted = isDropping ? 0.34 * (1 - PhoenixMotion.smooth(1.0, 2.36, age)) : 0
+        let lifted = isDropping ? 0.26 * (1 - PhoenixMotion.smooth(1.0, 2.36, age)) : 0
         let calm = 1 - gather
         let breath = live * calm * (0.040 * beat.wave(1.15) + 0.022 * beat.wave(0.47, 1.3)) + live * calm * 0.10 * (motion.loudness - 0.35) + lifted
         let strength = calm
@@ -202,7 +202,7 @@ struct PhoenixPlumage {
             let order = spec.kind == .flight ? abs(spec.band - 0.5) * 2 : 0.25 + 0.6 * spec.along
             let since = age - PhoenixRebirth.landing(order, seed)
             if since < 0 {
-                let t = max(0, 1 + since / 0.66), fall = pow(t, 1.5), side: Float = spec.side < 0 ? -1 : 1
+                let t = max(0, 1 + since / 0.78), fall = pow(t, 1.2), side: Float = spec.side < 0 ? -1 : 1
                 let offset = SIMD2(side * (0.30 + 0.45 * seed), 0.78 + 0.30 * seed)
                 let from = atan2(offset.y, offset.x)
                 var turn = (feather.spine.z - from).truncatingRemainder(dividingBy: 2 * .pi)
@@ -272,7 +272,7 @@ struct PhoenixPlumage {
             point.x *= side * (u > 0 ? 0.965 : 1)
             point.y += lift * (1 - along) - 0.03
             var level = BeatField.sample(motion.bands, at: (u + 1) / 2) * motion.live * (1 - PhoenixMotion.smooth(0.05, 0.55, gather))
-            level = level * 0.95 + 0.35 * motion.pulse(0.02 + 0.13 * along) * motion.live * (1 - gather) + 0.10 * motion.live * (1 - gather)
+            level = pow(level, 1.25) * 1.05 + 0.35 * motion.pulse(0.02 + 0.13 * along) * motion.live * (1 - gather) + 0.10 * motion.live * (1 - gather)
             if age < 2.4 {
                 let landed = PhoenixRebirth.landing(distance, 0.5)
                 level *= PhoenixMotion.smooth(landed - 0.12, landed + 0.20, age)

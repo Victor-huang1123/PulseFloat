@@ -27,7 +27,7 @@ enum PhoenixFireShaders {
         float level = in.level, y = in.at.y, s = in.at.x * 58.0, flow = f.deep.w;
         if (level < 0.004) return 0;
         float lift = max(0.0, y);
-        float sway = (vnoise(float2(s * 0.42, y * 7.0 - flow * 1.5)) - 0.5) * (1.0 + 14.0 * lift);
+        float sway = (vnoise(float2(s * 0.42, y * 7.0 - flow * 1.5)) - 0.5) * (1.0 + 9.0 * lift);
         float X = s + sway;
         float tongue = vnoise(float2(X * 0.95 + 7.0, y * 3.0 - flow * 1.15));
         float height = 0.030 + 0.40 * level * (0.42 + 0.95 * tongue);
@@ -79,13 +79,15 @@ enum PhoenixFireShaders {
             float r = length(e), twist = 0.5 * r;
             float2 ray = float2x2(cos(twist), sin(twist), -sin(twist), cos(twist)) * (e / max(r, 0.02));
             float curlx = vnoise3(float3(ray * 1.8 + 2.0, r * 4.0 - flow * 2.0));
-            float finger = vnoise3(float3(ray * 9.0 + 5.0, r * 2.0 - flow * 3.0));
-            float d = front - r + (curlx - 0.5) * 0.30 + (finger - 0.6) * 0.34;               // 正值在浪的後面
+            float finger = vnoise3(float3(ray * 9.0 + 5.0, r * 2.0 - flow * 3.0)) * 0.72 + vnoise3(float3(ray * 24.0, r * 4.0 - flow * 5.0)) * 0.28;
+            float d = front - r + (curlx - 0.5) * 0.30 + (finger - 0.6) * 0.52;               // 正值在浪的後面
             float strand = vnoise3(float3(ray * 10.0 + curlx * 1.7, r * 2.6 - flow * 3.6));
-            strand = mix(strand, vnoise3(float3(ray * 26.0 + curlx * 3.2, r * 4.4 - flow * 5.4)), 0.42);
+            strand = mix(strand, vnoise3(float3(ray * 26.0 + curlx * 3.2, r * 4.4 - flow * 5.4)), 0.42 + 0.30 * saturate(r));
             float ridge = 1.0 - abs(2.0 * strand - 1.0);
-            float wall = smoothstep(-0.07, 0.03, d) * exp(-max(0.0, d) * 2.7);
+            float wall = smoothstep(-0.08, 0.07, d) * exp(-max(0.0, d) * 2.3);
             float I = wall * (0.20 + 1.15 * ridge * ridge) * (1.0 - smoothstep(1.05, 1.75, front));
+            float2 frame = abs(p) * f.view.z * 2.0 / f.view.xy;
+            I *= smoothstep(1.02, 0.68, max(frame.x, frame.y * 0.96) + 0.34 * (curlx - 0.45));
             float3 fire = phoenixRamp(0.04 + 0.84 * I, f) * saturate(I * 1.55);
             float a = max(fire.r, max(fire.g, fire.b));
             c = c * (1.0 - a * 0.7) + fire;
@@ -217,16 +219,18 @@ enum PhoenixFireShaders {
     }
 
     fragment float4 phoenix_compose(FullscreenOut in [[stage_in]], texture2d<float> scene [[texture(0)]], texture2d<float> glow [[texture(1)]],
-                                    constant PhoenixFrame &f [[buffer(0)]]) {
-        float4 c = scene.sample(linearClamp, in.uv);
+                                    constant float4 &view [[buffer(0)]]) {
+        // 高畫質的來源比輸出大 1.5 倍：四點平均縮回來。
+        float2 o = 0.3 / view.xy;
+        float4 c = 0.25 * (scene.sample(linearClamp, in.uv + o) + scene.sample(linearClamp, in.uv - o)
+            + scene.sample(linearClamp, in.uv + float2(o.x, -o.y)) + scene.sample(linearClamp, in.uv + float2(-o.x, o.y)));
         float3 g = glow.sample(linearClamp, in.uv).rgb;
         g = 1.0 - exp(-g * 0.62);
         float ga = max(g.r, max(g.g, g.b));
         float3 rgb = softClip(c.rgb + g * (1.0 - 0.55 * c.a));
         float a = saturate(c.a + (1.0 - c.a) * ga * 0.92);
         a = max(a, saturate(max(rgb.r, max(rgb.g, rgb.b)) * 0.9));
-        float2 at = in.position.xy / f.view.w;
-        float mask = edge_mask(at, f.view.xy / f.view.w, f.drop.y > 0 ? 20.0 : 13.0);
+        float mask = edge_mask(in.position.xy / view.z, view.xy / view.z, view.w);
         return dither(float4(min(rgb, 1.0), a) * mask, in.position.xy);
     }
     """

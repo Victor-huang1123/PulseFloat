@@ -56,7 +56,7 @@ final class PhoenixTheme: GPUTheme {
             pass.encoder(label: "phoenix")?.endEncoding()
             return
         }
-        let uniforms = makeUniforms(pass)
+        let uniforms = makeUniforms(pass, scene)
         encoder.setUniforms(uniforms, index: 0)
         if motion.live > 0, let pipeline = pipeline("phoenix_curtain_vertex", "phoenix_curtain", scene) {
             encoder.setRenderPipelineState(pipeline)
@@ -86,7 +86,7 @@ final class PhoenixTheme: GPUTheme {
         let levels = pass.isThumbnail ? 3 : (settings.quality == .high ? 5 : 4)
         let glow = glowPass.blur(emission, commandBuffer: pass.commandBuffer, levels: levels, spread: 0.55) ?? emission
         pass.fullscreen(context.renderPipeline(PhoenixShaders.source, fragment: "phoenix_compose", format: pass.target.pixelFormat), label: "phoenix compose") {
-            $0.setUniforms(uniforms, index: 0, vertex: false)
+            $0.setUniforms(SIMD4(Float(pass.width), Float(pass.height), pass.scale, beat.drop.strength > 0 ? 20 : 13), index: 0, vertex: false)
             $0.setFragmentTexture(scene, index: 0)
             $0.setFragmentTexture(glow, index: 1)
         }
@@ -113,17 +113,21 @@ final class PhoenixTheme: GPUTheme {
     }
 
     private func prepare(_ pass: GPUPass) {
-        guard scene?.width != pass.width || scene?.height != pass.height else { return }
-        scene = context.texture(width: pass.width, height: pass.height, label: "phoenix scene")
+        // 羽枝比像素還細：高畫質在平常的視窗大小以 1.5 倍繪製再縮回來；低畫質少畫一些像素。
+        let pixels = pass.width * pass.height
+        let ratio: Double = pass.isThumbnail ? 1 : (settings.quality == .low ? 0.8 : (settings.quality == .high && pixels <= 700_000 ? 1.5 : 1))
+        let width = max(1, Int(Double(pass.width) * ratio)), height = max(1, Int(Double(pass.height) * ratio))
+        guard scene?.width != width || scene?.height != height || emission?.width != max(1, pass.width / 2) || emission?.height != max(1, pass.height / 2) else { return }
+        scene = context.texture(width: width, height: height, label: "phoenix scene")
         emission = context.texture(width: max(1, pass.width / 2), height: max(1, pass.height / 2), label: "phoenix emission")
     }
 
-    private func makeUniforms(_ pass: GPUPass) -> Uniforms {
-        let width = Float(pass.width), height = Float(pass.height), drop = beat.drop
+    private func makeUniforms(_ pass: GPUPass, _ scene: any MTLTexture) -> Uniforms {
+        let width = Float(scene.width), height = Float(scene.height), drop = beat.drop
         let isDropping = drop.strength > 0
         let detail: Float = pass.isThumbnail || settings.quality == .low ? 0 : (settings.quality == .medium ? 1 : 2)
         return Uniforms(
-            view: SIMD4(width, height, max(1, min(height, width / Self.aspect)), pass.scale),
+            view: SIMD4(width, height, max(1, min(height, width / Self.aspect)), pass.scale * width / Float(max(1, pass.width))),
             deep: SIMD4(tones.deep, Float(motion.flow)),
             body: SIMD4(tones.body, motion.live),
             bright: SIMD4(tones.bright, detail),
