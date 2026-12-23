@@ -124,7 +124,7 @@ final class FountainTheme: GPUTheme {
         draw("fountain_beam_vertex", "fountain_beam_fragment", vertices: 4, instances: count)
         if beat.drop.strength > 0 {
             draw("fullscreen_vertex", "fountain_curtain_fragment", vertices: 3, instances: 1)
-            draw("fountain_burst_vertex", "fountain_dot_fragment", vertices: 4, instances: pass.isThumbnail ? 120 : quality == 0 ? 400 : quality == 1 ? 900 : 1800)
+            draw("fountain_burst_vertex", "fountain_dot_fragment", vertices: 4, instances: pass.isThumbnail ? 120 : quality == 0 ? 400 : quality == 1 ? 1400 : 3600)
         }
         guard !motion.isAtRest else { return }
         // 一股水切成幾段、每支水柱分成幾股。
@@ -133,7 +133,7 @@ final class FountainTheme: GPUTheme {
         let strip = Int(detail.x + 1) * 2
         // 後排先畫：前 48 支是後排，後 48 支是前排。
         draw("fountain_jet_vertex", "fountain_water_fragment", vertices: strip, instances: count * 2 * Int(detail.y))
-        let drops = pass.isThumbnail ? 3 : quality == 0 ? 10 : quality == 1 ? 24 : 44
+        let drops = pass.isThumbnail ? 3 : quality == 0 ? 10 : quality == 1 ? 28 : 54
         draw("fountain_drop_vertex", "fountain_dot_fragment", vertices: 4, instances: count * drops)
         if motion.arcs.contains(where: { $0.strength > 0 }) {
             draw("fountain_arc_vertex", "fountain_water_fragment", vertices: strip, instances: motion.arcs.count * 10)
@@ -142,7 +142,7 @@ final class FountainTheme: GPUTheme {
             draw("fountain_cannon_vertex", "fountain_water_fragment", vertices: strip, instances: motion.cannons.count * 11)
         }
         if !pass.isThumbnail {
-            var spray = Int32(quality == 0 ? 24 : quality == 1 ? 60 : 110)
+            var spray = Int32(quality == 0 ? 24 : quality == 1 ? 70 : 160)
             encoder.setVertexBytes(&spray, length: 4, index: 3)
             draw("fountain_spray_vertex", "fountain_dot_fragment", vertices: 4, instances: (motion.cannons.count + motion.arcs.count) * Int(spray))
         }

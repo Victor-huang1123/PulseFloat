@@ -6,8 +6,8 @@ enum FountainCurtainShaders {
     constant float fountainPour = 0.48;   // 水砲噴多久
 
     // 水幕在 x（−1…1）的最高點：中央與每支水砲的位置比較高，像一頂王冠。
-    inline float fountainCrown(float q, float column) {
-        float points = pow(max(0.5 + 0.5 * cos(q * PI * 9), 0.0), 1.6);
+    inline float fountainCrown(float q, float column, float shift) {
+        float points = pow(max(0.5 + 0.5 * cos(q * PI * 9 + shift), 0.0), 1.6);
         return (127 - 24 * q * q) * (0.89 + 0.09 * points) * (0.93 + 0.09 * column);
     }
     inline float fountainFuse(float q) { return 0.19 * abs(q); }
@@ -26,7 +26,7 @@ enum FountainCurtainShaders {
         for (int layer = 0; layer < layers; layer++) {
             float seed = float(layer) * 57 + 11;
             float column = vnoise(float2(p.x * 0.55 + seed, 3)) * 0.6 + vnoise(float2(p.x * 1.9 + seed, 9)) * 0.4;
-            float top = fountainCrown(q, column) * (1 - 0.10 * float(layer)), speed2 = 2 * g * top, rest = speed2 - 2 * g * y;
+            float top = fountainCrown(q, column, float(layer) * 2.1) * (1 - 0.085 * float(layer) * (0.6 + 0.8 * vnoise(float2(p.x * 0.05, seed)))), speed2 = 2 * g * top, rest = speed2 - 2 * g * y;
             if (rest <= 0) continue;
             float root = sqrt(rest), launch = sqrt(speed2);
             float pour = fountainPour * (0.82 + 0.3 * column);
@@ -44,7 +44,7 @@ enum FountainCurtainShaders {
                 float amount = gate * plume * crowd * (branch == 0 ? 0.42 + 0.80 * torn : (0.16 + 1.25 * torn) * (1 + 0.9 * smoothstep(1.15, 1.4, v.drop.x)) * mix(1.0, 1.5, smoothstep(200.0, 500.0, root)));
                 if (branch == 0) {
                     // 水砲本身：一根又亮又密的水芯。
-                    float bore = 1.1 + 11 * tau, shaft = exp(-gun * gun / (bore * bore)) * gate * (0.35 + 1.1 * torn) * exp(-tau * 3.4);
+                    float bore = (1.0 + 17 * tau) * (0.75 + 0.5 * threads), shaft = exp(-gun * gun / (bore * bore)) * gate * (0.35 + 1.1 * torn) * exp(-tau * 3.4);
                     amount += shaft * 1.8;
                     white += shaft * 0.7;
                 }
@@ -57,7 +57,7 @@ enum FountainCurtainShaders {
         white /= float(layers) * 0.62;
         // 燈往兩側掃過水幕，顏色跟著移動；每一段的亮度仍是那個頻段的音量。
         float age = v.drop.x, sweep = age * 0.55;
-        float3 color = fountainTone(v, 0.5 + 0.5 * sin((f - 0.5) * 4.2 - sweep * 5.0 * sign(f - 0.5) + 0.4 * sin(y * 0.03 + age * 3)));
+        float3 color = fountainTone(v, 0.5 + 0.5 * sin(abs(q) * 3.0 - sweep * 5.0 + 0.4 * sin(y * 0.03 + age * 3)));
         color = mix(color, fountainTone(v, f), 0.35);
         float lean = p.x - (y - 40) * 0.35, reach = v.basin.x;
         float swing = sin(age * 3.4 - 1.2) * 0.8;
@@ -66,7 +66,7 @@ enum FountainCurtainShaders {
         int near = clamp(int(f * float(fountainJets)), 0, fountainJets - 1);
         float lamp = min(jets[near].lamp.w, 2.6);
         float light = 0.32 + (0.28 * lamp + 0.55 * v.drift.z * v.mood.y) * exp(-y / 50) + 0.85 * (beamA + beamB) * min(1.3, v.mood.y);
-        color = mix(color, float3(1), saturate(white * 0.30));
+        color = mix(color, float3(1), saturate(white * 0.22));
         return float4(color * density * light * side * v.drop.z, 0);
     }
 
@@ -76,10 +76,10 @@ enum FountainCurtainShaders {
         float q = r.x * 1.94 - 0.97, x = q * v.basin.x * 0.93, g = v.flow.x;
         float tau = v.drop.y + 0.034 - fountainFuse(q) - fountainPour * r.y;
         if (tau <= 0) return fountainNone();
-        float speed = sqrt(2 * g * fountainCrown(q, r.z) * (0.86 + 0.22 * r2.x)), land = 2 * speed / g, drift = (r2.y - 0.5) * 34;
+        float speed = sqrt(2 * g * fountainCrown(q, r.z, 0) * (0.86 + 0.22 * r2.x)), land = 2 * speed / g, drift = (r2.y - 0.5) * 34;
         float3 color = mix(fountainTone(v, q * 0.5 + 0.5), float3(1), 0.5);
         float2 at, velocity;
-        float size = 0.3 + 0.8 * r2.z * r2.z * r2.z, bright = 1.2;
+        float size = 0.22 + 0.7 * pow(r2.z, 4.0), bright = 1.2;
         if (tau < land) {
             at = float2(x + drift * tau, speed * tau - 0.5 * g * tau * tau);
             velocity = float2(drift, speed - g * tau);

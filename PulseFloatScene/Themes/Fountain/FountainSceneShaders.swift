@@ -67,7 +67,9 @@ enum FountainSceneShaders {
         float2 b = float2(o.x, (p.y - v.basin.z - 0.6 - v.basin.w) / (ry + 1.3));
         float outer = (1 - length(o)) / max(length(float2(o.x / (rx + 2.2), o.y / (ry + 1.3))) / max(length(o), 1e-4), 1e-5);
         float lower = (1 - length(b)) / max(length(float2(b.x / (rx + 2.2), b.y / (ry + 1.3))) / max(length(b), 1e-4), 1e-5);
-        float wall = p.y > v.basin.z ? max(outer, abs(p.x) < rx + 2.2 ? lower : outer) : outer;
+        // 兩個橢圓之間掃過的部分也是石頭，兩端才沒有缺口。
+        float sweep = min(rx + 2.2 - abs(p.x), min(p.y - v.basin.z - 0.6, v.basin.z + 0.6 + v.basin.w - p.y));
+        float wall = max(outer, max(lower, sweep));
         float stone = smoothstep(-px, px, wall), pool = smoothstep(-px, px, inside), lip = smoothstep(-px, px, outer);
 
         float nearest;
@@ -80,7 +82,7 @@ enum FountainSceneShaders {
             float3 deep = mix(float3(0.030, 0.036, 0.046), fountainTone(v, saturate(p.x / rx * 0.5 + 0.5)) * 0.10, v.tone[0].w > 0.5 ? 0.3 : 0.6);
             // 外壁由上往下變暗，上緣接住水面的光。
             float down = saturate((p.y - v.basin.z) / ry * 0.5 + 0.2);
-            float3 rock = deep * (1.5 - 0.7 * down) + lamp * 0.045 * (1 - down);
+            float3 rock = deep * (1.7 - 0.7 * down) + lamp * 0.085 * (1 - down) * (1 - down);
             float crest = exp(-pow((outer - 0.9) / 0.55, 2.0)) * (p.y > v.basin.z ? 1.0 : 0.45);
             rock += (lamp * 0.42 + 0.10) * crest * lip;
             color = rock;
@@ -127,19 +129,25 @@ enum FountainSceneShaders {
             float bank = exp(-pow(max(up - 2, 0.0) / (16 + 30 * cloud), 1.6)) * smoothstep(-8.0, 2.0, up) * smoothstep(1.0, 0.7, abs(q.x));
             haze += fountainTone(v, saturate(p.x / rx * 0.5 + 0.5)) * bank * storm * (0.2 + 1.2 * cloud) * 0.95;
         }
+        float body = max(light.r, max(light.g, light.b));
         light += haze;
         if (drop > 0 && age > 0.4) {
             float2 c = float2(p.x, up + 118);
             float arc = (232 - length(c)) / 22;
-            float show = smoothstep(0.5, 0.95, age) * (1 - smoothstep(1.30, 1.75, age)) * drop;
+            float show = smoothstep(0.5, 0.95, age) * (1 - smoothstep(1.25, 1.62, age)) * drop;
             if (arc > 0 && arc < 1) {
                 light += fountainRainbow(arc) * show * (0.10 + 0.62 * saturate(max(halo.r, max(halo.g, halo.b)))) * smoothstep(-2.0, 14.0, up) * smoothstep(1.0, 0.75, abs(q.x));
             }
         }
         float2 at = in.position.xy / v.frame.w;
-        light *= edge_mask(at, v.frame.xy, 12);
-        float3 shown = 1 - exp(-light * 1.2);
+        float inner = edge_mask(at, v.frame.xy, 12);
+        light *= inner;
+        // 保留色相的壓縮，只讓最亮的地方偏白：淺色桌布上水冠仍然有顏色。
+        float peak = max(light.r, max(light.g, light.b)), bent = 1 - exp(-peak * 1.12);
+        float3 shown = mix(light * (bent / max(peak, 1e-4)), 1 - exp(-light * 1.25), 0.72);
+        // 水本身比光多遮住一點桌布，在淺色桌布上才有深淺；光暈則剛好等於自己的亮度。
         float cover = saturate(max(shown.r, max(shown.g, shown.b)));
+        cover += (1 - cover) * 0.34 * smoothstep(0.08, 0.9, body) * inner;
         color = color * (1 - cover * 0.55) + shown * (1 - 0.35 * color);
         alpha = cover + alpha * (1 - cover);
         color = min(color, 1.0);

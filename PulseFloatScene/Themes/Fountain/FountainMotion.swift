@@ -158,8 +158,8 @@ struct FountainMotion {
     /// 噴嘴開多大 0...1：張力由外往內關，爆點之後由中央往兩側重新打開。
     private func gate(_ x: Float, beat: BeatField) -> Float {
         if beat.drop.strength > 0 {
-            let from = 1.38 + 0.28 * abs(x)
-            return Self.smooth(from, from + 0.34, beat.drop.age)
+            let from = 1.24 + 0.36 * abs(x)
+            return Self.smooth(from, from + 0.32, beat.drop.age)
         }
         return Self.sink(x, tension)
     }
