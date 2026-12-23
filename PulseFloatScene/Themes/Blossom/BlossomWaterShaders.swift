@@ -72,10 +72,12 @@ enum BlossomWaterShaders {
             for (int i = 0; i < taps; i++) image += tree.sample(linearZero, uv + float2(0, (float(i) / float(taps - 1) - 0.5) * 2 * spread));
             image /= float(taps);
             float4 far = glow.sample(linearClamp, uv) * 0.30;
-            float sides = smoothstep(0.0, 0.34, p.x) * smoothstep(2.6, 2.26, p.x);
+            // 池面是一片橢圓：越往下越窄，兩端慢慢化開。
+            float bay = length(float2((p.x - 1.33) / 1.30, d * 0.62));
+            float sides = smoothstep(1.0, 0.55, bay);
             float low = 1 - smoothstep(0.35, 1.0, d);
-            float body = 0.90 * edge * sides * low * smoothstep(0.0, pixel * 2, p.y - waterline);
-            float3 water = f.night.rgb * 0.9 + f.body[1].rgb * 0.030;
+            float body = 0.92 * edge * sides * low * smoothstep(0.0, pixel * 2, p.y - waterline);
+            float3 water = f.night.rgb * 0.9 + f.body[1].rgb * (0.045 + 0.05 * (1 - d));
             float mirror = 0.72 - 0.22 * d;
             water = water * (1 - image.a * mirror) + image.rgb * mirror + far.rgb * 0.55;
             water += f.lamp.rgb * lamp * 0.16 * exp(-pow((p.x - 1.34) / 0.10, 2.0)) * (1 - d);

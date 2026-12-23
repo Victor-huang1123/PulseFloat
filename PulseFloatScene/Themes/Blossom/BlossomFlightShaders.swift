@@ -36,8 +36,8 @@ enum BlossomFlightShaders {
         p.yz = float2(p.y * cos(tilt) - p.z * sin(tilt), p.y * sin(tilt) + p.z * cos(tilt));
         p.xz = float2(p.x * cos(yaw) + p.z * sin(yaw), -p.x * sin(yaw) + p.z * cos(yaw));
         float near = 1 / (1 - 0.24 * p.z);
-        float grow = 0.475 * (1 + 0.03 * sin((age - 0.9) * 2.6)) * (1 + 0.10 * leave);
-        return float3(float2(1.30, 0.495) + p.xy * grow * near, p.z);
+        float grow = 0.450 * (1 + 0.03 * sin((age - 0.9) * 2.6)) * (1 + 0.10 * leave);
+        return float3(float2(1.30, 0.505) + p.xy * grow * near, p.z);
     }
 
     // 橫貫畫面的三臂漩渦，靠近鏡頭的一側比較大、比較亮。
@@ -84,12 +84,15 @@ enum BlossomFlightShaders {
         // 風暴裡的花瓣順著氣流拉長，看得出往哪裡捲。
         float2 wind = stormAt(b, age + 0.02).xy - storm.xy;
         float rush = tumbling * away * smoothstep(0.30, 0.0, back);
-        f.size = mix(mix(b.look.x, stormSize, smoothstep(0.0, 0.6, away)), b.tone.w * 0.475 / (1 - 0.24 * giant.z), inForm);
+        f.size = mix(mix(b.look.x, stormSize, smoothstep(0.0, 0.6, away)), b.tone.w * 0.450 / (1 - 0.24 * giant.z), inForm);
         f.size = mix(f.size, b.look.x, smoothstep(0.55, 1.0, back));
         float spin = 0.30 + 0.42 * (age - 1.2);
         f.angle = mix(b.look.y + tumbling * roll * 0.5, b.form.w + spin, inForm);
         f.angle = mix(f.angle, atan2(wind.y, wind.x) + PI / 2, rush * 0.8);
         f.flip = mix(float2(1), float2(0.35 + 0.65 * abs(cos(roll)), 0.55 + 0.45 * abs(sin(roll * 0.7 + other * 6))), tumbling);
+        // 花蕊的絲拉成細長條，接起來是一根一根的線。
+        float filament = inForm * step(0.3, b.tone.z) * step(b.tone.z, 0.7);
+        f.flip *= mix(float2(1), float2(0.55, 1.9), filament);
         f.flip.y *= 1 + 0.75 * rush * smoothstep(0.02, 0.06, length(wind));
         float stormLight = 0.46 + 0.26 * storm.z + 0.24 * (fract(other * 9.7) - 0.3);
         // 光從花的背後透過來：瓣緣最亮，隨花轉動慢慢移動。

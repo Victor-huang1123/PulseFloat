@@ -85,7 +85,7 @@ struct BlossomTree: Sendable {
     private static let boughs: [(points: [SIMD2<Float>], from: Float, to: Float)] = [
         ([[1.50, 0.33], [1.40, 0.215], [1.18, 0.165], [0.94, 0.115], [0.70, 0.135], [0.52, 0.12]], 0.026, 0.004),
         ([[1.50, 0.33], [1.56, 0.20], [1.72, 0.135], [1.93, 0.125], [2.12, 0.15], [2.27, 0.14]], 0.024, 0.004),
-        ([[1.505, 0.36], [1.47, 0.22], [1.495, 0.15], [1.45, 0.105]], 0.022, 0.004),
+        ([[1.505, 0.36], [1.485, 0.235], [1.43, 0.150], [1.34, 0.105], [1.24, 0.095]], 0.022, 0.004),
         ([[1.55, 0.53], [1.68, 0.40], [1.86, 0.335], [2.05, 0.255], [2.24, 0.25], [2.42, 0.215]], 0.034, 0.005),
         ([[1.53, 0.54], [1.40, 0.425], [1.18, 0.365], [0.96, 0.275], [0.72, 0.265], [0.46, 0.195], [0.20, 0.215]], 0.040, 0.005),
         ([[1.735, 0.835], [1.665, 0.74], [1.615, 0.655], [1.545, 0.565], [1.515, 0.46], [1.525, 0.38], [1.49, 0.29]], 0.078, 0.022),
@@ -106,7 +106,7 @@ struct BlossomTree: Sendable {
         for (index, bough) in boughs.enumerated() {
             let isTrunk = index == boughs.count - 1
             // 粗枝上的短枝先畫，接頭才會被粗枝蓋住。
-            if !isTrunk {
+            if !isTrunk && index != 2 {
                 for _ in 0..<9 {
                     let t = random.next(0.22, 0.98), from = Self.curve(bough.points, t)
                     let side: Float = from.x < Self.trunk.x ? -1 : 1
@@ -175,8 +175,8 @@ struct BlossomTree: Sendable {
             }
         }
         // 樹冠頂端：先往上、再垂下來的短枝，把輪廓長成一頂圓冠。
-        for index in 0..<40 {
-            let bough = boughs[[0, 1, 2, 0, 1, 4, 3, 1][index % 8]]
+        for index in 0..<46 {
+            let bough = boughs[[0, 1, 2, 0, 1, 4, 3, 2][index % 8]]
             let root = Self.curve(bough.points, random.next(0.25, 1))
             addStrand(root: root, length: random.next(0.10, 0.20), layer: index % 3 == 0 ? 0 : 1, lift: random.next(2.1, 2.9), &random)
         }
