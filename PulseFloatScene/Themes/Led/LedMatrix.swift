@@ -60,28 +60,32 @@ struct LedMatrix: Sendable {
         sparkles.removeAll(keepingCapacity: true)
     }
 
-    mutating func update(frame: SpectrumFrame, beat: BeatField, amount: Float) {
+    /// 頻譜目前佔用的那一塊；nil 是整塊面板。張力時縮成中央的小看板。
+    mutating func update(frame: SpectrumFrame, beat: BeatField, amount: Float, window: LedWindow? = nil) {
         guard columns > 0, rows > 0 else { return }
         let dt = beat.dt
         advanceRipples(dt: dt, kick: beat.kickNow, amount: amount)
         let rise = 1 - exp(-dt / 0.014), fall = exp(-dt / 0.085), cool = exp(-dt / 0.05)
-        let full = Float(rows)
+        let area = window ?? LedWindow(left: 0, bottom: 0, columns: columns, rows: rows)
+        let full = Float(area.rows)
+        let crest: Float = area.rows == rows ? 4.5 : max(1.6, 4.5 * full / Float(rows))
         var brightest: Float = 0
         var column = 0
         while column < columns {
-            let raw = BeatField.resample(frame.values, column, of: columns) * full
+            let inside = column >= area.left && column < area.left + area.columns
+            let raw = inside ? BeatField.resample(frame.values, column - area.left, of: area.columns) * full : 0
             let height = raw < 0.01 ? 0 : raw
-            let peak = BeatField.resample(frame.peaks, column, of: columns) * full
+            let peak = inside ? BeatField.resample(frame.peaks, column - area.left, of: area.columns) * full : 0
             // 柱頂往上衝的那一刻比較亮，像剛通電的燈。
             let surge = min(0.45, max(0, height - heights[column]) * 0.2) * min(1.3, amount)
             heights[column] = height
-            let peakRow = peak > height + 0.6 && peak > 0.6 ? min(rows - 1, Int(peak)) : -1
+            let peakRow = peak > height + 0.6 && peak > 0.6 ? min(rows - 1, area.bottom + Int(peak)) : -1
             var row = 0
             while row < rows {
                 let index = row * columns + column
                 var cell = cells[index]
                 // 最上面那顆用 PWM 亮度表示小數部分，移動才平順。
-                let target = min(1, max(0, height - Float(row)))
+                let target = row < area.bottom ? 0 : min(1, max(0, height - Float(row - area.bottom)))
                 let bar = row == peakRow ? max(0.8, target) : target
                 cell.x = bar > cell.x ? cell.x + (bar - cell.x) * rise : max(bar, cell.x * fall)
                 cell.z *= cool
@@ -89,7 +93,7 @@ struct LedMatrix: Sendable {
                 if row == peakRow { cell.z = max(cell.z, 0.22) }
                 cell.y = waves[rings[index]]
                 // 柱身比柱頂暗一點，整塊才有層次；峰值點永遠是最亮的那一級。
-                cell.w = row == peakRow ? 1 : target > 0 ? exp(-(height - Float(row)) / 4.5) : cell.w * fall
+                cell.w = row == peakRow ? 1 : target > 0 ? exp(-(height - Float(row - area.bottom)) / crest) : cell.w * fall
                 if cell.x < 0.004 { cell.x = 0 }
                 if cell.w < 0.004 { cell.w = 0 }
                 if cell.z < 0.004 { cell.z = 0 }
