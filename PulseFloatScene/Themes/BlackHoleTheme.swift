@@ -84,6 +84,7 @@ final class BlackHoleTheme: SceneTheme {
     var scene: SCNScene { stage.scene }
     var pointOfView: SCNNode { stage.cameraNode }
     private(set) var isAtRest = true
+    let ownsDrop = true
 
     /// 整個黑洞系統（立體聲平衡讓它微微傾斜）。
     private let system = SCNNode()
@@ -99,10 +100,14 @@ final class BlackHoleTheme: SceneTheme {
     private let photon = BlackHoleLayer(geometry: BlackHoleShaders.photonGeometry, fragment: BlackHoleShaders.photonFragment, order: 8)
     private let ringsFront = BlackHoleLayer(geometry: BlackHoleShaders.ringGeometry, fragment: BlackHoleShaders.ringFragment, order: 9)
     private let particlesFront = BlackHoleLayer(geometry: BlackHoleShaders.particleGeometry, fragment: BlackHoleShaders.particleFragment, order: 10)
+    private let jets = BlackHoleLayer(geometry: BlackHoleShaders.jetGeometry, fragment: BlackHoleShaders.jetFragment, order: 11)
     private let layers: [BlackHoleLayer]
     private let shaderMaterials: [SCNMaterial]
 
     private(set) var state = BlackHoleAudioState()
+    /// 爆點與張力（見 `BlackHoleDropState`）。
+    private var beat = BeatField()
+    private(set) var drop = BlackHoleDropState()
     private(set) var layout = BlackHoleLayout()
     private var builtLayout: BlackHoleLayout?
     private var lastDynamic: (SCNMatrix4, SCNMatrix4, SCNMatrix4)?
@@ -110,7 +115,7 @@ final class BlackHoleTheme: SceneTheme {
     private var diskYaw: Float = 0
 
     init() {
-        layers = [ringsBehind, particlesBehind, disk, secondary, photon, ringsFront, particlesFront]
+        layers = [ringsBehind, particlesBehind, disk, secondary, photon, ringsFront, particlesFront, jets]
         shaderMaterials = layers.map(\.material)
         stage.content.addChildNode(system)
 
@@ -197,19 +202,21 @@ final class BlackHoleTheme: SceneTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         let features = frame.features
-        state.advance(features: features, values: frame.values, dt: dt)
+        beat.update(frame: frame, dt: dt)
+        drop.advance(beat, effects: state.effects)
+        state.advance(features: features, values: frame.values, dt: dt, haste: 1 + 1.6 * drop.pull)
         stage.update(features: features)
 
         let scale = CGFloat(state.coreScale)
         horizon.scale = SCNVector3(scale, scale, scale)
-        system.eulerAngles = SCNVector3(0, 0, CGFloat(-0.035 * state.balance))
+        system.eulerAngles = SCNVector3(0, 0, CGFloat(-0.035 * state.balance + drop.roll))
         // 盤面轉向鏡頭的方位角：網格的近側半圈永遠在後面才畫（雕塑模式鏡頭會環繞）
         let eye = system.simdConvertPosition(stage.cameraNode.simdWorldPosition, from: nil)
         diskYaw = eye.x * eye.x + eye.z * eye.z > 1e-8 ? atan2f(eye.x, eye.z) : 0
         disk.node.simdEulerAngles = SIMD3(0, diskYaw, 0)
         secondary.node.simdEulerAngles = SIMD3(0, diskYaw, 0)
         pushDynamic()
-        isAtRest = state.isSettled(silent: features.isSilent || !features.activity.isFinite)
+        isAtRest = state.isSettled(silent: features.isSilent || !features.activity.isFinite) && drop.isSettled
     }
 
     // MARK: - 建構
@@ -220,6 +227,7 @@ final class BlackHoleTheme: SceneTheme {
         disk.setGeometry(diskMesh)
         secondary.setGeometry(diskMesh)
         photon.setGeometry(BlackHoleMeshes.screenRing(segments: 256))
+        jets.setGeometry(BlackHoleShaders.jetMesh())
 
         let ribbon = BlackHoleMeshes.ribbons(layout.rings, segments: layout.ringSegments, extent: 2.4)
         ringsBehind.setGeometry(ribbon)
@@ -266,6 +274,8 @@ final class BlackHoleTheme: SceneTheme {
             layer.set("u_hot", NSValue(scnVector4: Self.color(palette.spark, palette.whiteHot)))
             layer.set("u_dust", NSValue(scnVector4: mid))
         }
+        jets.set("u_mid", NSValue(scnVector4: Self.color(palette.ring)))
+        jets.set("u_cool", NSValue(scnVector4: mid))
     }
 
     private static func color(_ c: RGB, _ extra: Float = 0) -> SCNVector4 {
@@ -289,12 +299,13 @@ final class BlackHoleTheme: SceneTheme {
         let m1 = SCNMatrix4(m11: CGFloat(p0.amplitude), m12: CGFloat(p1.amplitude), m13: CGFloat(p2.amplitude), m14: CGFloat(p3.amplitude),
                             m21: CGFloat(s.harmonics.x), m22: CGFloat(s.harmonics.y), m23: CGFloat(s.harmonics.z), m24: CGFloat(s.sparkSeed),
                             m31: CGFloat(s.coreScale), m32: CGFloat(s.thickness), m33: CGFloat(s.loudness), m34: CGFloat(s.orbitRate),
-                            m41: CGFloat(diskYaw), m42: CGFloat(s.punch), m43: CGFloat(s.sparkAge), m44: 0)
+                            m41: CGFloat(diskYaw), m42: CGFloat(s.punch), m43: CGFloat(s.sparkAge), m44: CGFloat(drop.lean))
+        let d = drop.packed
         let r0 = s.ripple(0), r1 = s.ripple(1), r2 = s.ripple(2), r3 = s.ripple(3)
         let m2 = SCNMatrix4(m11: CGFloat(r0.radius), m12: CGFloat(r1.radius), m13: CGFloat(r2.radius), m14: CGFloat(r3.radius),
                             m21: CGFloat(r0.amplitude), m22: CGFloat(r1.amplitude), m23: CGFloat(r2.amplitude), m24: CGFloat(r3.amplitude),
                             m31: CGFloat(s.angle(0)), m32: CGFloat(s.angle(1)), m33: CGFloat(s.angle(2)), m34: CGFloat(s.angle(3)),
-                            m41: 0, m42: 0, m43: 0, m44: 0)
+                            m41: CGFloat(d.x), m42: CGFloat(d.y), m43: CGFloat(d.z), m44: CGFloat(d.w))
         if let last = lastDynamic, SCNMatrix4EqualToMatrix4(last.0, m0), SCNMatrix4EqualToMatrix4(last.1, m1),
            SCNMatrix4EqualToMatrix4(last.2, m2) { return }
         lastDynamic = (m0, m1, m2)

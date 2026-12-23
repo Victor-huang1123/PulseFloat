@@ -7,8 +7,9 @@ import SceneKit
 ///   第 2 欄 中頻、核心脈動、左右平衡、立體聲寬度；第 3 欄 四下大鼓的密度波半徑。
 /// - `u_dyn1`（每幀）：第 0 欄 四個脈衝的強度；第 1 欄 環的三個中頻諧波與火花種子；
 ///   第 2 欄 核心縮放、低頻、響度、軌道速率；第 3 欄 x = 盤面節點朝向鏡頭的偏航角（圖樣用世界角度，不跟著轉）、
-///   y = 大鼓包絡、z = 最近一下高頻打擊後的秒數。
-/// - `u_dyn2`（每幀）：第 0、1 欄 四道重力波紋的半徑與強度；第 2 欄 四下大鼓的旋臂角度。
+///   y = 大鼓包絡、z = 最近一下高頻打擊後的秒數、w = 噴流的方向。
+/// - `u_dyn2`（每幀）：第 0、1 欄 四道重力波紋的半徑與強度；第 2 欄 四下大鼓的旋臂角度；
+///   第 3 欄 爆點：經過秒數、強度、收緊、變暗（`BlackHoleDropState.packed`）。
 /// - `u_shape`：盤內半徑、盤外半徑、陰影半徑、透鏡愛因斯坦半徑（世界單位，黑洞距離處）。
 /// - `u_mode`：各材質自己的模式參數。
 /// - `u_hot` / `u_mid` / `u_cool` / `u_dust`：風格色（線性 RGB；w 為額外參數）。
@@ -32,6 +33,8 @@ enum BlackHoleShaders {
     float rOut = u_shape.y;
     float r = mix(rIn, rOut, s);
     float lr = log(r / rIn);
+    // 張力把盤面往內拉；爆點時衝過頭再彈回來
+    if (u_dyn2[3].z != 0.0) { r = rIn + (r - rIn) * (1.0 - 0.45 * u_dyn2[3].z); }
     float4x4 mv = scn_node.modelViewTransform;
     float4x4 imv = scn_node.inverseModelViewTransform;
     float3 camM = (imv * float4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -117,6 +120,13 @@ enum BlackHoleShaders {
     float inner = 1.0 - s;
     // 溫度：內緣最熱，往外冷卻；紊流與脈衝加熱
     float heat = clamp(pow(inner, 1.6) * (0.8 + 0.3 * n) + 0.6 * pulse, 0.0, 1.2);
+    float3 fire = float3(0.0);
+    float gloom = 0.0;
+    if (u_dyn2[3].w > 0.0) {
+        fire = bh_ignite(s, u_dyn2[3]);
+        gloom = u_dyn2[3].w * fire.x;
+        heat = clamp(heat * (1.0 - 0.62 * gloom) + 0.9 * fire.y + 0.16 * fire.z, 0.0, 1.2);
+    }
     float3 col = heat < 0.4 ? mix(u_cool.rgb, u_mid.rgb, heat / 0.4)
                             : mix(u_mid.rgb, u_hot.rgb, clamp((heat - 0.4) / 0.45, 0.0, 1.0));
     float edgeIn = smoothstep(0.0, 0.022, s);
@@ -127,6 +137,9 @@ enum BlackHoleShaders {
     // 脈衝：相對亮度（外圈本來較暗，脈衝經過時才看得出一圈光往外跑）
     I *= 0.8 - 0.3 * min(wake, 1.0);
     I = I * (1.0 + 2.6 * pulse) + 2.4 * pulse * waveOut * (0.55 + 0.9 * n);
+    if (u_dyn2[3].w > 0.0) {
+        I = I * (1.0 - 0.64 * gloom) * (1.0 + 0.75 * fire.z) + (3.4 * fire.y + 0.35 * fire.z * (1.0 - s)) * waveOut * (0.3 + 1.2 * n);
+    }
     I *= u_style.x;
     // 最亮處（射束側的內緣、脈衝）才轉白，像過曝；其餘維持色相
     // 最亮也只到「帶熱色的白」，不會整片變純白（在淺色桌布上會和背景融在一起、看不出盤面形狀）
@@ -139,6 +152,8 @@ enum BlackHoleShaders {
     alpha *= 1.0 - 0.4 * smoothstep(0.35, 0.85, s);   // 外圈較稀薄：淺色桌布上不會留下灰色的霧
     // 塵帶在外圈變淡：淺色桌布上不會留下灰色污漬
     alpha = clamp(max(alpha, lane * 0.6 * edgeOut * (1.0 - 0.5 * s)) + 0.6 * pulse * waveOut * (0.55 + 0.6 * n), 0.0, 1.0);
+    // 還沒點燃的外圈變稀薄：淺色桌布上不會剩下一片灰影
+    if (gloom > 0.0) { alpha *= 1.0 - 0.6 * gloom * smoothstep(0.1, 0.8, s); }
     rgb += u_dust.rgb * lane * alpha * 0.4;
     if (u_mode.x > 1.5) {
         // 次級像：亮度隨對應程度衰減
@@ -166,6 +181,12 @@ enum BlackHoleShaders {
     float3 hole = (mv * float4(0.0, 0.0, 0.0, 1.0)).xyz;
     float R = u_shape.z * u_dyn1[2].x * u_mode.y;
     float d = side * (u_mode.z + 0.13 * min(u_dyn1[3].y, 1.0));
+    // 爆點：光子環像被敲了一下的鈴，花瓣狀的振動逐漸平息
+    if (u_dyn2[3].y > 0.0) {
+        float age = u_dyn2[3].x;
+        R *= 1.0 + 0.075 * min(u_dyn2[3].y, 1.4) * exp(-2.6 * age) * smoothstep(2.35, 1.5, age)
+           * (cos(4.0 * th - 17.0 * age) + 0.6 * cos(7.0 * th + 26.0 * age));
+    }
     float3 v = hole + float3(cos(th), sin(th), 0.0) * (R + d);
     v.z = hole.z - 0.01;
     _geometry.position = scn_node.inverseModelViewTransform * float4(v, 1.0);
@@ -203,6 +224,7 @@ enum BlackHoleShaders {
     float4x4 mv = scn_node.modelViewTransform;
     float3 hole = (mv * float4(0.0, 0.0, 0.0, 1.0)).xyz;
     float rsAngle = u_shape.z / max(-hole.z, 1e-3);
+    if (u_dyn2[3].z != 0.0) { prm.x *= 1.0 - 0.3 * u_dyn2[3].z; }
     float3 p0 = bh_ring_point(th, prm.x, prm.y, prm.z, u_dyn1[1], u_dyn0[0].w, u_dyn0[2].x);
     float3 p1 = bh_ring_point(th + 0.012, prm.x, prm.y, prm.z, u_dyn1[1], u_dyn0[0].w, u_dyn0[2].x);
     // 重力波紋經過時細環彎折並發亮
@@ -284,6 +306,13 @@ enum BlackHoleShaders {
     // 中頻讓軌道起伏變形、低頻把軌道往內拉、重力波紋經過時往外推
     float scale = 1.0 + (at.x - 0.5) + mid * 0.07 * sin(2.0 * E + mp + hsh * 6.2831853)
                 - 0.035 * u_dyn0[1].x + 0.07 * kick;
+    if (u_dyn2[3].z != 0.0) { scale *= 1.0 - 0.34 * u_dyn2[3].z; }
+    if (u_dyn2[3].y > 0.0) {
+        float dr = (rad - 0.35 - 2.3 * u_dyn2[3].x) / 0.3;
+        float push = u_dyn2[3].y * exp(-dr * dr) * smoothstep(1.7, 1.2, u_dyn2[3].x);
+        kick += 1.5 * push;
+        scale += 0.12 * push;
+    }
     // 盤緣火花（徑向偏移大）：打下後往外飛
     bool edgeSpark = kind > 0.75 && at.x > 0.6;
     if (edgeSpark) { scale = 1.0 + (0.03 + 0.2 * fract(hsh * 53.7)) * (1.0 - exp(-u_dyn1[3].z * 9.0)); }
