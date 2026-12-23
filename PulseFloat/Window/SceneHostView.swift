@@ -25,6 +25,13 @@ final class SceneHostView: NSView {
         super.init(frame: frameRect)
         wantsLayer = true
         layerContentsRedrawPolicy = .never
+        updateReducedMotion()
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(updateReducedMotion),
+                                                          name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+    }
+
+    @objc private func updateReducedMotion() {
+        renderer?.prefersReducedMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 
     required init?(coder: NSCoder) { nil }
@@ -85,7 +92,6 @@ final class SceneHostView: NSView {
         isResting = false
         // 隱藏時的改變直接套用，否則轉場會停在那裡，等視窗重新出現才從舊畫面開始播。
         renderer?.transitionsEnabled = window?.isVisible == true
-        renderer?.prefersReducedMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if themeID != theme {
             themeID = theme
             renderer?.setTheme(theme, settings: settings())

@@ -338,6 +338,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private func makeItem(title: String, action: Selector) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
         item.target = self
+        // macOS 27 起選單預設不顯示圖片；主題縮圖與色票是挑選的依據，一定要看得到。
+        if #available(macOS 27.0, *) { item.preferredImageVisibility = .visible }
         return item
     }
 

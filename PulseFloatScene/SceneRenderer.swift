@@ -84,7 +84,7 @@ public final class SceneRenderer {
     public var transitionsEnabled = false
     /// 轉場的速度倍率；在選單裡一個個滑過預覽時快一點。
     public var transitionSpeed: Double = 1
-    /// 「減少動態效果」：換主題也只做短淡化。
+    /// 「減少動態效果」：換主題只做短淡化，歌曲的爆點也不演大場面。
     public var prefersReducedMotion = false
     public private(set) var settings = SceneSettings()
     public private(set) var timing = SceneTiming()
@@ -277,6 +277,8 @@ public final class SceneRenderer {
         let start = CACurrentMediaTime()
         let wasAtRest = isAtRest
         let dt = Self.clampDT(rawDT)
+        var frame = frame
+        if prefersReducedMotion { (frame.features.drop, frame.features.tension) = (0, 0) }
         theme?.update(frame: frame, dt: dt)
         gpuTheme?.update(frame: frame, dt: dt)
         lastKick = max(BeatField.unit(frame.features.kick), lastKick * exp(-Float(dt) / 0.11))
@@ -289,13 +291,13 @@ public final class SceneRenderer {
         if !wasAtRest || !isAtRest { renderedAtRest = false }
     }
 
-    /// 爆點的全畫面效果：主題沒有自己的大場面、不在轉場中、也沒有要求減少動態效果時才演。
+    /// 爆點的全畫面效果：主題沒有自己的大場面、也不在轉場中時才演。
     private func advanceMoment(drop: Float, dt: Float) {
         if moment.strength > 0 {
             moment.age += dt
             if moment.age >= MomentPass.duration { moment = BeatPulse() }
         }
-        guard drop > 0, transition == nil, !prefersReducedMotion, !(theme?.ownsDrop ?? gpuTheme?.ownsDrop ?? true) else { return }
+        guard drop > 0, transition == nil, !(theme?.ownsDrop ?? gpuTheme?.ownsDrop ?? true) else { return }
         momentCount &+= 1
         moment = BeatPulse(strength: drop, seed: (Float(momentCount) * 0.618_034).truncatingRemainder(dividingBy: 1))
     }

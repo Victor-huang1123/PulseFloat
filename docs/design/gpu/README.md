@@ -55,7 +55,8 @@ T07 把所有主題搬到 GPU，並加入十一個新主題、全主題共用的
 - `beat.tension` 0...1：節奏抽掉越久越高，爆點那一幀起歸零；平常是 0。用來讓畫面收斂、屏息。
 - `beat.dropHit`：爆點的那一幀不是 nil（一定同時有 `kickHit`）。`beat.drop`：最近一次爆點，`age` 走到 `BeatField.dropLifetime`（2.4 秒）為止，沒有時 `strength` 為 0；shader 裡是 `audio.drop`（x 經過秒數、y 強度、z 張力、w 種子）。
 - 大場面在 2.4 秒內演完並接回平常的樣子；中途靜音也要能收斂、停得下來。
-- 主題有自己的大場面時實作 `ownsDrop` 回傳 true；否則 `SceneRenderer` 自動疊上 `MomentPass` 的全畫面效果。「減少動態效果」時共用效果不播。
+- 主題有自己的大場面時實作 `ownsDrop` 回傳 true；否則 `SceneRenderer` 自動疊上 `MomentPass` 的全畫面效果。「減少動態效果」開啟時 `SceneRenderer` 直接把 `drop` 與 `tension` 清成 0，主題不必自己處理。
+- `DropSceneTests` 對每個主題檢查：0.4 秒內明顯不同於一般的大鼓、張力看得到、演到一半靜音 3 秒內停下來。
 
 ## 波形
 
