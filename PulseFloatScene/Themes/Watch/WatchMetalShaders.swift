@@ -197,13 +197,15 @@ enum WatchMetalShaders {
         for (int k = 0; k < 4; k++) { float d = p.x - u.glintX[k] + 0.12 * p.y; run += u.glintS[k] * (exp(-d * d * 2.4) + 0.45 * exp(-abs(d) * (d < 0 ? 0.55 : 3.0))); }
         float3 gleamTone = mix(float3(1.0), u.tint[2].rgb, 0.35);
         c += gleamTone * fresnel * run * gleam * 3.2 * mix(0.4, 1.0, open);
-        // hi-hat：齒尖與倒角上零星的一點光。
-        if (facet == 1 && detail > 0) {
+        // hi-hat：齒輪的齒上零星的一點光，每一點都是柔邊的。
+        if (facet != 0 && detail > 0 && (mat == MAT_GILT || mat == MAT_STEEL || mat == MAT_GOLD)) {
+            float2 grid = p.xy * 3.2, inCell = fract(grid) - 0.5;
+            float dot_ = exp(-dot(inCell, inCell) * 9);
             for (int k = 0; k < 6; k++) {
                 float e = audio.snaps[k].y * exp(-audio.snaps[k].x / 0.05);
                 if (e < 0.02) continue;
-                float spark = step(0.955, hash21(floor(p.xy * 5.5) + audio.snaps[k].w * 91));
-                c += spark * e * amount * 1.6 * (f0 + 0.2);
+                float spark = step(0.90, hash21(floor(grid) + audio.snaps[k].w * 91)) * dot_;
+                c += spark * e * amount * 4.5 * (f0 + 0.15);
             }
         }
 

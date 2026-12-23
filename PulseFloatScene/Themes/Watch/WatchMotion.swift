@@ -25,7 +25,8 @@ struct WatchMotion {
     private(set) var swing: Float = 0
     private(set) var levels = [Float](repeating: 0, count: WatchParts.toothCount)
     /// 每根齒的彎角（弧度），含撥動後的振動。
-    private(set) var bends = [Float](repeating: 0, count: WatchParts.toothCount)
+    private(set) var bends = [Float](repeating: restBend, count: WatchParts.toothCount)
+    private static let restBend: Float = 0.05
     private var angles = [Double](repeating: 0, count: Kinematics.Arbor.allCases.count)
 
     var isSettled: Bool {
@@ -72,7 +73,7 @@ struct WatchMotion {
             levels[i] = approach(levels[i], target, dt: dt, attack: 0.012, release: 0.11, snap: 2e-3)
             let u = Float(i) / Float(count - 1)
             // 爆炸圖展開時音梳壓低一些，讓出後面的零件。
-            bends[i] = 0.05 + 1.36 * pow(levels[i], 1.45) * (1 - 0.45 * aside) + pluck(u, beat) * amount
+            bends[i] = Self.restBend + 1.36 * pow(levels[i], 1.45) * (1 - 0.45 * aside) + pluck(u, beat) * amount
             i += 1
         }
     }
@@ -125,7 +126,7 @@ struct WatchMotion {
     mutating func pose(_ parts: WatchParts, beat: BeatField, amount: Float, into out: inout [WatchInstance]) {
         let balance = Double(swing * 2.1 * beat.wave(2 * .pi * 1.25))
         Kinematics.solve(steps: shownSteps(beat, amount: amount), winding: wound, balance: balance, into: &angles)
-        let bursting = beat.drop.strength > 0, age = beat.drop.age, reach = 0.80 + 0.20 * min(1.4, amount)
+        let bursting = beat.drop.strength > 0, age = beat.drop.age, reach = (0.80 + 0.20 * min(1.4, amount)) * (0.75 + 0.25 * beat.drop.strength)
         let lifts = bursting ? WatchDrop.lifts(age, reach: reach) : []
         let list = parts.parts
         var i = 0

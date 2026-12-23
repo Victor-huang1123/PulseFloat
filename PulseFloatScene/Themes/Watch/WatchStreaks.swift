@@ -18,11 +18,11 @@ enum WatchStreaks {
         var i = 0
         while i < beat.snaps.slots.count {
             let hit = beat.snaps.slots[i]
-            if hit.strength > 0.12, hit.age < 0.42 {
+            if hit.strength > 0.12, hit.age < 0.46 {
                 let u = WatchMotion.pluckedPosition(hit.seed), tip = motion.toothTip(Int(u * Float(WatchParts.toothCount - 1)))
                 let tone = u < 0.5 ? simd_mix(tones.0, tones.1, SIMD3(repeating: u * 2)) : simd_mix(tones.1, tones.2, SIMD3(repeating: u * 2 - 1))
-                spray(from: tip, age: hit.age, life: 0.40, speed: 7.5 * (0.5 + 0.5 * hit.strength), count: low ? 4 : perSnap, seed: hit.seed,
-                      up: 0.75, tone: tone * (2.6 * hit.strength * amount), width: 0.042, into: &out)
+                spray(from: tip, age: hit.age, life: 0.44, speed: 11 * (0.45 + 0.55 * hit.strength), count: low ? 4 : perSnap, seed: hit.seed,
+                      up: 0.75, tone: tone * (3.0 * hit.strength * amount), width: 0.055, into: &out)
             }
             i += 1
         }
@@ -70,7 +70,7 @@ enum WatchStreaks {
                     let since = hit.age - max(0, contacts[k].x + 10.6) / 25 * WatchMotion.glintTime
                     if since >= 0, since < 0.26 {
                         spray(from: contacts[k], age: since, life: 0.24, speed: 4 + 5 * hit.strength, count: 9, seed: hit.seed + Float(k) * 0.13, up: 0,
-                              tone: simd_mix(tone, SIMD3(1.0, 0.80, 0.52), SIMD3(repeating: 0.6)) * (2.6 * hit.strength * amount), width: 0.042, into: &out)
+                              tone: simd_mix(tone, SIMD3(1.0, 0.80, 0.52), SIMD3(repeating: 0.6)) * (3.0 * hit.strength * amount), width: 0.055, into: &out)
                     }
                     k += 1
                 }
