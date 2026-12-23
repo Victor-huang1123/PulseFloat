@@ -176,7 +176,7 @@ final class StormTheme: GPUTheme {
         var dice = StormDice(hit.seed), index = 0
         while index < StormDrop.boltCount {
             let x = -0.84 + 1.68 * Float(index) / Float(StormDrop.boltCount - 1) + dice.spread(0.06)
-            bolt(at: x, strength: 0.85 + 0.3 * dice.next(), seed: dice.next(), delay: 0.015 * Float(index), pace: 0.62)
+            bolt(at: x, strength: 0.85 + 0.3 * dice.next(), seed: dice.next(), delay: 0.0093 * Float(index), pace: 0.62)
             index += 1
         }
     }
@@ -215,7 +215,8 @@ final class StormTheme: GPUTheme {
 
     func encode(_ pass: GPUPass) {
         let high = settings.quality == .high, low = settings.quality == .low
-        let scale: Float = pass.isThumbnail ? 1 : high ? 0.72 : low ? 0.36 : 0.5
+        // 大視窗的雲有上限：再細也看不出差別，成本卻跟著面積長。
+        let scale: Float = pass.isThumbnail ? 1 : min(high ? 0.72 : low ? 0.36 : 0.5, (high ? 400 : low ? 200 : 290) / Float(max(1, pass.height)))
         guard let noise = bakeNoise(pass),
               let cloud = reuse(&self.cloud, width: Int(Float(pass.width) * scale), height: Int(Float(pass.height) * scale), label: "storm cloud") else {
             pass.encoder(label: "storm")?.endEncoding()

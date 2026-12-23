@@ -151,7 +151,7 @@ extension StormShaders {
             float level = storm_band(u, q.x + (air.grain - 0.5) * 0.14);
             float column = u.levels.x + 0.06 + level * 0.50;
             float reach = 1.0 - smoothstep(column - 0.13, column + 0.09, p.y);
-            c += glowTint * (pow(level, 2.4) * 1.65 + level * 0.20) * reach * (0.05 + 0.95 * deep * deep * deep) * (1.0 - 0.5 * u.mood.x);
+            c += glowTint * (pow(level, 1.8) * 1.50 + level * 0.12) * reach * (0.05 + 0.95 * deep * deep * deep) * (1.0 - 0.5 * u.mood.x);
             for (int k = 0; k < lit; k++) {
                 float3 to = (p - lights[k].place.xyz) / lights[k].place.w;
                 float r2 = dot(to, to);

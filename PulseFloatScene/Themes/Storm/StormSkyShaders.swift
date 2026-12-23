@@ -98,6 +98,9 @@ extension StormShaders {
         float away = length(moonward);
         if (u.hole.w > 0) {
             float3 pale = mix(tint, float3(1), 0.70);
+            // 洞裡是深夜的天空，淺色桌布上月亮才有東西可以襯。
+            float night = smoothstep(u.hole.z * 1.45, u.hole.z * 1.05, away) * smoothstep(0.02, 0.07, u.hole.z);
+            result = storm_over(result, float4(u.shade.rgb * 0.45 + tint * 0.05, 1) * night * 0.92);
             result = storm_over(result, storm_light(cool_glow(tint) * u.hole.w * (0.95 * exp(-max(0.0, away - 0.10) * 34.0) + 0.16 * exp(-away * 3.4))));
             const float size = 0.100;
             float disc = smoothstep(u.view.z, -u.view.z, away - size) * smoothstep(0.35, 0.8, u.hole.w);
@@ -115,6 +118,8 @@ extension StormShaders {
         // 光暈外圈的 alpha 略大於亮度：淺色桌布上閃電周圍是一道深色的光，芯才不會化掉。
         float4 sheath = storm_light(cool * cool * haze.x * 3.4);
         sheath.a = min(1.0, sheath.a * 1.35);
+        // 中性配色沒有色相可以襯，光暈壓暗一點。
+        sheath.rgb *= mix(0.68, 1.0, saturate(2.5 * (max3(tint.r, tint.g, tint.b) - min3(tint.r, tint.g, tint.b))));
         result = storm_over(result, sheath);
         result = storm_over(result, float4(mix(cool, hot, core), 1) * core);
 
@@ -187,12 +192,13 @@ extension StormShaders {
             float wisp = fbm(float2(q.x * 3.2 + u.phase.x * 9.0, q.y * 17.0 - u.phase.y * 3.0), 3);
             float mirror = max(depth, 0.0);
             float2 to = float2(in.uv.x + (wisp - 0.45) * 0.03, 1.0 - (ground + mirror * 4.2));
-            float3 above = cloud.sample(linearClamp, float2(to.x, 1.0 - (base + mirror * 3.0))).rgb;
+            float4 above = cloud.sample(linearClamp, float2(to.x, 1.0 - (base + mirror * 3.0)));
+            above.rgb += u.moon.rgb * u.hole.w * (1.0 - above.a) * saturate(1.0 - abs(moonward.x) * 4.0);
             // 雨珠墜地時把霧震起來。
             float burst = u.shock.w >= 0 ? exp(-u.shock.w / 0.22) * saturate(u.shock.w / 0.05) : 0.0;
             float a = saturate(fade * (0.24 + 0.34 * wisp) * (1.0 + 0.9 * burst));
             result = storm_over(result, float4(u.shade.rgb * 1.1 + u.moon.rgb * 0.10 + near * 0.8 + tint * (storm_band(u, q.x) * 0.30 + burst * 0.45), 1) * a);
-            float3 wet = above * 0.30;
+            float3 wet = above.rgb * 0.30;
             if (u.hole.w > 0) {
                 float glade = moonward.x * (9.0 + 26.0 * mirror) + (wisp - 0.45) * 2.2;
                 wet += mix(tint, float3(1), 0.4) * u.hole.w * (0.55 * exp(-glade * glade) + 0.10 * exp(-glade * glade * 0.10));

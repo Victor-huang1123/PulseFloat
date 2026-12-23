@@ -26,7 +26,7 @@ struct StormDrop {
         hole = 0.150 * (0.75 + 0.25 * power) * open * close
         light = Self.smooth(0.08, 0.26, t) * (1 - Self.smooth(1.45, 2.05, t))
         wave = max(0, t - 0.05) * 1.75
-        push = 0.075 * power * Self.smooth(0.03, 0.10, t) * exp(-t / 0.42) * (1 - Self.smooth(1.4, 2.0, t))
+        push = 0.058 * power * Self.smooth(0.03, 0.10, t) * exp(-t / 0.42) * (1 - Self.smooth(1.4, 2.0, t))
         flash = power * Self.smooth(0.05, 0.12, t) * exp(-t / 0.28) * (1 - Self.smooth(0.8, 1.1, t))
         bead = Self.smooth(0, 0.075, t) * (1 - Self.smooth(Self.release, Self.release + 0.14, t))
         rain = 1 - Self.smooth(1.25, 1.75, t)
