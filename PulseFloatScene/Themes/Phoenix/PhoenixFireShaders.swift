@@ -64,9 +64,11 @@ enum PhoenixFireShaders {
             float3 fire = phoenixRamp(0.10 + 0.88 * I, f) * saturate(I * 1.6);
             c += fire;
             cover = max(fire.r, max(fire.g, fire.b));
-            // 裂開那一瞬間貼著卵的一圈光。
-            float ring = abs(length(p * float2(1.0, 0.85) - float2(0, -0.02)) - (0.16 + age * 2.6));
-            float flash = exp(-ring * ring * 1500.0 / (1.0 + age * 40.0)) * exp(-age / 0.10) * 0.9;
+            // 裂開那一瞬間衝出去的一圈斷續火絲。
+            float2 o = p * float2(1.0, 0.85) - float2(0, -0.02);
+            float ray = vnoise(float2(atan2(o.y, o.x) * 9.0, 4.0 + age * 6.0));
+            float ring = abs(length(o) - (0.16 + age * 3.2) - 0.10 * (ray - 0.5));
+            float flash = exp(-ring * ring * 5000.0 / (1.0 + age * 60.0)) * exp(-age / 0.09) * smoothstep(0.30, 0.75, ray) * 1.1;
             c += phoenixRamp(0.85, f) * flash;
             cover = max(cover, flash);
         }
@@ -74,14 +76,16 @@ enum PhoenixFireShaders {
         float front = f.body2.y;
         if (front > -0.3 && front < 2.2) {
             float2 e = float2(p.x, p.y * 0.55 + 0.05);
-            float r = length(e), angle = atan2(e.y, e.x);
-            float curlx = vnoise(float2(angle * 5.0 + 2.0, r * 4.0 - flow * 2.0));
-            float d = front - r + (curlx - 0.5) * 0.30;               // 正值在浪的後面
-            float strand = vnoise(float2(angle * 22.0 + curlx * 3.0, r * 4.5 - flow * 4.0));
-            strand = mix(strand, vnoise(float2(angle * 52.0 + curlx * 5.0, r * 8.0 - flow * 6.0)), 0.42);
+            float r = length(e), twist = 0.5 * r;
+            float2 ray = float2x2(cos(twist), sin(twist), -sin(twist), cos(twist)) * (e / max(r, 0.02));
+            float curlx = vnoise3(float3(ray * 1.8 + 2.0, r * 4.0 - flow * 2.0));
+            float finger = vnoise3(float3(ray * 6.0 + 5.0, r * 3.0 - flow * 3.0));
+            float d = front - r + (curlx - 0.5) * 0.30 + (finger - 0.6) * 0.34;               // 正值在浪的後面
+            float strand = vnoise3(float3(ray * 7.0 + curlx * 4.0, r * 4.0 - flow * 4.0));
+            strand = mix(strand, vnoise3(float3(ray * 17.0 + curlx * 8.0, r * 7.0 - flow * 6.0)), 0.42);
             float ridge = 1.0 - abs(2.0 * strand - 1.0);
-            float wall = smoothstep(-0.07, 0.03, d) * exp(-max(0.0, d) * 3.6);
-            float I = wall * (0.20 + 1.15 * ridge * ridge) * (1.0 - smoothstep(1.05, 1.9, front) * 0.6);
+            float wall = smoothstep(-0.07, 0.03, d) * exp(-max(0.0, d) * 2.7);
+            float I = wall * (0.20 + 1.15 * ridge * ridge) * (1.0 - smoothstep(1.05, 1.75, front));
             float3 fire = phoenixRamp(0.06 + 0.92 * I, f) * saturate(I * 1.55);
             float a = max(fire.r, max(fire.g, fire.b));
             c = c * (1.0 - a * 0.7) + fire;
@@ -111,8 +115,9 @@ enum PhoenixFireShaders {
         if (kind == 3) {
             float a = mix(0.15, PI - 0.15, h.x), v = 0.35 + 1.25 * h.y;
             float s = 1.0 - exp(-age * 2.2);
-            float2 p = float2(0, -0.05) + float2(cos(a) * 1.6, sin(a) * 0.75) * v * s;
-            p.y -= 0.16 * age * age * (0.4 + h.z);
+            // 沿著火柱的不同高度甩出去。
+            float2 p = float2(0.06 * cos(a), -0.12 + 0.50 * h.z * min(1.0, age * 9.0)) + float2(cos(a) * 1.5, sin(a) * 0.55) * v * s;
+            p.y -= 0.18 * age * age * (0.4 + h.z);
             return p + 0.05 * float2(sin(age * 5.0 + h.z * 20.0), cos(age * 4.0 + h.x * 20.0)) * s;
         }
         return 0;
@@ -176,18 +181,18 @@ enum PhoenixFireShaders {
             p = phoenixEmberPath(3, h, 1.0, age, f);
             q = phoenixEmberPath(3, h, 1.0, max(0.0, age - 0.028), f);
             float t = age / life;
-            light = f.drop.y * (1.0 - t) * 1.5;
+            light = f.drop.y * smoothstep(0.02, 0.16, age) * (1.0 - t) * 1.4;
             heat = 1.1 - 0.5 * t;
-            size = 0.7 + 1.1 * h.x;
+            size = 0.6 + 0.8 * h.x;
         }
         if (light <= 0.004) return out;
         float unit = max(1.0, f.view.z / 155.0);                  // 1 pt 左右
-        float radius = max(0.8, size * unit * 0.85) * 1.5;
+        float radius = max(0.8, size * unit * 0.80) * 1.35;
         float2 a = p * f.view.z, b = q * f.view.z, d = a - b;
         float len = length(d);
         d = len > 0.01 ? d / len : float2(1, 0);
         float2 corner = float2((vid & 1) ? 1.0 : -1.0, (vid & 2) ? 1.0 : -1.0);
-        float stretch = min(len * 0.5, 14.0 * unit);
+        float stretch = min(len * 0.7, 16.0 * unit);
         float2 at = (a + b) * 0.5 + d * corner.x * (stretch + radius) + float2(-d.y, d.x) * corner.y * radius;
         out.position = float4(at * 2.0 / f.view.xy, 0, 1);
         out.at = corner;

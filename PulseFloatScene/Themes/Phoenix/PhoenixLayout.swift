@@ -15,7 +15,7 @@ struct PhoenixFeather: BitwiseCopyable {
 
 /// 鳳凰的羽毛清單：由後往前的繪圖順序，左翼尖到右翼尖是低頻到高頻。
 enum PhoenixLayout {
-    enum Kind: Float { case flight = 0, covert, streamer, scale, crest, flesh, yolk, tail }
+    enum Kind: Float { case flight = 0, covert, streamer, scale, crest, flesh, egg, tail }
 
     struct Spec {
         var kind: Kind
@@ -45,8 +45,8 @@ enum PhoenixLayout {
     static let firstFlight = specs.firstIndex { $0.kind == .flight } ?? 0
     /// 右翼第一根飛羽。
     static let firstRight = specs.firstIndex { $0.kind == .flight && $0.side > 0 } ?? 0
-    /// 巨翼用到的羽毛（飛羽與大覆羽），由後往前。
-    static let giants: [Int] = specs.indices.filter { specs[$0].kind == .flight || (specs[$0].kind == .covert && specs[$0].length > 0.15 && specs[$0].side != 0) }
+    /// 巨翼用到的羽毛（飛羽與覆羽），由後往前。
+    static let giants: [Int] = specs.indices.filter { specs[$0].kind == .flight || (specs[$0].kind == .covert && specs[$0].side != 0) }
 
     static func hash(_ index: Int, _ salt: Int) -> Float {
         let value = sin(Double(index) * 12.9898 + Double(salt) * 78.233) * 43_758.5453
@@ -54,16 +54,17 @@ enum PhoenixLayout {
     }
 
     private static func make() -> [Spec] {
-        var list: [Spec] = [Spec(kind: .yolk, length: 0.46, width: 0.2)]
+        var list: [Spec] = []
         tail(&list)
         for side: Float in [-1, 1] { wing(side, &list) }
         body(&list)
+        list.append(Spec(kind: .egg, length: 0.50, width: 0.186))
         return list
     }
 
     private static func tail(_ list: inout [Spec]) {
         // 長帶由外往內畫；外側的弧掃到畫面兩端，中央一條垂直落下。
-        let lengths: [Float] = [1.12, 0.80, 0.50], starts: [Float] = [-0.60, -0.92, -1.20], bends: [Float] = [0.72, 1.04, 1.20]
+        let lengths: [Float] = [1.12, 0.80, 0.50], starts: [Float] = [-0.50, -0.90, -1.30], bends: [Float] = [0.62, 0.98, 1.28]
         for index in 0..<3 {
             for side: Float in [-1, 1] {
                 let uneven: Float = side < 0 ? 1 : 0.93

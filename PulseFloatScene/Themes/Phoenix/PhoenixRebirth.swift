@@ -33,23 +33,23 @@ enum PhoenixRebirth {
     }
 
     static func giantOpacity(_ age: Float) -> Float {
-        PhoenixMotion.smooth(0.0, 0.05, age + 0.017) * (1 - PhoenixMotion.smooth(1.02, 1.20, age))
+        PhoenixMotion.smooth(0.02, 0.09, age + 0.017) * (1 - PhoenixMotion.smooth(1.02, 1.20, age))
     }
 
     /// 飛羽落定的時刻：由身體往翼尖一根接一根。
-    static func landing(_ order: Float, _ seed: Float) -> Float { 1.40 + 0.66 * order + 0.09 * seed }
+    static func landing(_ order: Float, _ seed: Float) -> Float { 1.28 + 0.76 * order + 0.11 * seed }
 
-    /// 卵裡每根羽毛的位置：像松果的鱗片，由下往上一排排疊。
+    /// 收攏時每根羽毛飛到卵面上的位置：像松果的鱗片，由下往上一排排疊。
     static func egg(_ index: Int, of count: Int) -> (point: SIMD2<Float>, angle: Float, length: Float, width: Float) {
-        let rows = 17, per = max(1, (count + rows - 1) / rows), row = index / per
+        let rows = 13, per = max(1, (count + rows - 1) / rows), row = index / per
         let height = Float(row) / Float(rows - 1)
         let across = (Float(index % per) + (row % 2 == 0 ? 0.25 : 0.75)) / Float(per) * 2 - 1
-        let y = -0.185 + 0.385 * height
+        let y = -0.215 + 0.415 * height
         // 蛋形：下半較寬。
-        let v = (y + 0.03) / 0.235
-        let half = 0.168 * max(0, 1 - v * v).squareRoot() * (1 - 0.16 * v)
+        let v = (y + 0.02) / 0.225
+        let half = 0.160 * max(0, 1 - v * v).squareRoot() * (1 - 0.16 * v)
         let x = sin(across * 1.5)
-        let tilt = x * (0.72 * height + 0.10 - 0.55 * max(0, 0.4 - height))
-        return (SIMD2(half * x * 0.94, y + 0.045), -.pi / 2 + tilt, 0.092, 0.0235)
+        let tilt = x * (0.85 * height - 0.95 * max(0, 0.45 - height))
+        return (SIMD2(half * x * 0.96, y + 0.040), -.pi / 2 + tilt, 0.098 - 0.02 * height, 0.0285)
     }
 }

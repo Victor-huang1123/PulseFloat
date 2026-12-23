@@ -6,7 +6,7 @@ struct PhoenixTones {
     let deep, body, bright, hot, gold: SIMD3<Float>
 
     init(_ id: PaletteID) {
-        let base = luminous(id, saturation: 0.52, boost: 0.35, light: 0.85)
+        let base = luminous(id, saturation: 0.55, boost: 0.35, light: 0.85), pale = luminous(id, saturation: 0.30, boost: 0.2, light: 0.92)
         switch id {
         case .mono, .graphite, .lab:
             // 中性配色是銀鳳凰：靠明暗分層，淺色桌布上羽根要夠深。
@@ -19,10 +19,10 @@ struct PhoenixTones {
             gold = id == .lab ? base.2 : (id == .mono ? SIMD3(0.98, 0.95, 0.88) : SIMD3(0.96, 0.86, 0.68))
         default:
             let warm = base.1.x > base.1.z * 1.6
-            deep = (base.2 * 0.74 + base.1 * 0.26) * (warm ? 0.40 : 0.36)
+            deep = (base.2 * 0.80 + base.1 * 0.20) * (warm ? 0.40 : 0.34)
             body = base.1 * 0.62 + base.2 * 0.34
-            bright = base.0 * 0.80 + base.1 * 0.22
-            hot = lifted(base.0, 0.34)
+            bright = warm ? base.0 * 0.80 + base.1 * 0.22 : pale.0 * 0.72 + base.1 * 0.28
+            hot = warm ? lifted(base.0, 0.34) : lifted(pale.0, 0.45)
             gold = warm ? lifted(base.0, 0.30) : SIMD3(1.0, 0.84, 0.55)
         }
     }

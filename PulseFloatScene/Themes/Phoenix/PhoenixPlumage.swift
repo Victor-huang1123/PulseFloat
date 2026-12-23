@@ -131,11 +131,13 @@ struct PhoenixPlumage {
             feather.form = SIMD4(spec.width, spec.bend * (1 - 0.4 * flare), spec.curl, 1)
             feather.fire = SIMD4(0.22 + 1.2 * snap + 0.3 * motion.live * motion.loudness + glory, 0.8, 0, 0)
             feather.look.w = min(1, head.w)
-        case .yolk:
-            feather.spine = SIMD4(0, 0.215, -.pi / 2, spec.length)
+        case .egg:
+            feather.spine = SIMD4(0, 0.225, -.pi / 2, spec.length)
             feather.form = SIMD4(spec.width, 0, 0, 1)
-            feather.fire = SIMD4(0.5 + 0.7 * motion.gather, 0, 0, 0)
-            feather.look.w = PhoenixMotion.smooth(0.35, 0.9, motion.gather)
+            // 爆點之後卵殼的裂縫在 0.1 秒內撐開；shell 是裂開前的樣子。
+            let formed = beat.drop.strength > 0 ? motion.shell : motion.gather, age = beat.drop.strength > 0 ? beat.drop.age + 0.017 : 0
+            feather.fire = SIMD4(PhoenixMotion.smooth(0.3, 1, formed), age / 0.12, 0, 0)
+            feather.look.w = PhoenixMotion.smooth(0.42, 0.80, formed) * (1 - PhoenixMotion.smooth(0.05, 0.13, age))
         default:
             let at = trunk.sample(spec.along)
             let across = SIMD2(sin(at.angle), -cos(at.angle))
@@ -153,7 +155,7 @@ struct PhoenixPlumage {
 
     /// 張力：火由翼尖開始一根根熄掉，羽毛飛進來疊成一顆卵。
     private static func fold(_ feather: inout PhoenixFeather, index: Int, count: Int, kind: PhoenixLayout.Kind, seed: Float, gather: Float) {
-        guard kind != .yolk else { return }
+        guard kind != .egg else { return }
         let start = 0.22 + 0.34 * seed, t = PhoenixMotion.smooth(start, start + 0.36, gather)
         let ash = PhoenixMotion.smooth(0.05 + 0.4 * seed, 0.45 + 0.4 * seed, gather)
         feather.fire.w = ash
@@ -161,6 +163,8 @@ struct PhoenixPlumage {
         feather.fire.z *= 1 - ash
         if kind == .flesh || kind == .crest { feather.look.w *= 1 - PhoenixMotion.smooth(0.4, 0.8, gather); return }
         toEgg(&feather, PhoenixRebirth.egg(index, of: count), t)
+        // 貼上卵面之後融進卵殼。
+        feather.look.w *= 1 - PhoenixMotion.smooth(0.82, 1, t)
     }
 
     private static func toEgg(_ feather: inout PhoenixFeather, _ egg: (point: SIMD2<Float>, angle: Float, length: Float, width: Float), _ t: Float) {
@@ -181,6 +185,7 @@ struct PhoenixPlumage {
                          shell: Float, reborn: Float, glory: Float) {
         if age < 0.42 {
             // 卵裂開：每一片都往外飛、燒掉。
+            guard spec.kind != .egg else { return }
             guard spec.kind != .crest, spec.kind != .flesh else { feather.look.w = min(feather.look.w, reborn); return }
             let egg = PhoenixRebirth.egg(index, of: count)
             Self.toEgg(&feather, egg, PhoenixMotion.smooth(0.2, 0.7, shell))
@@ -190,15 +195,15 @@ struct PhoenixPlumage {
             let point = from + direction * reach + SIMD2(0, 0.25 * reach)
             feather.spine = SIMD4(point.x, point.y, atan2(direction.y, direction.x) + (seed - 0.5) * 9 * age, feather.spine.w)
             feather.fire = SIMD4(0.8 + 0.5 * seed, 1, 0.3, max(0, 0.7 - age * 5))
-            feather.look.w = (1 - PhoenixMotion.smooth(0.10 + 0.12 * seed, 0.22 + 0.18 * seed, age)) * (spec.kind == .yolk ? 0 : 1)
+            feather.look.w = (1 - PhoenixMotion.smooth(0.10 + 0.12 * seed, 0.22 + 0.18 * seed, age))
             return
         }
         if spec.isMeteor {
             let order = spec.kind == .flight ? abs(spec.band - 0.5) * 2 : 0.25 + 0.6 * spec.along
             let since = age - PhoenixRebirth.landing(order, seed)
             if since < 0 {
-                let t = max(0, 1 + since / 0.50), fall = pow(t, 1.7), side: Float = spec.side < 0 ? -1 : 1
-                let offset = SIMD2(side * (0.35 + 0.45 * seed), 0.95 + 0.35 * seed)
+                let t = max(0, 1 + since / 0.66), fall = pow(t, 1.5), side: Float = spec.side < 0 ? -1 : 1
+                let offset = SIMD2(side * (0.30 + 0.45 * seed), 0.78 + 0.30 * seed)
                 let from = atan2(offset.y, offset.x)
                 var turn = (feather.spine.z - from).truncatingRemainder(dividingBy: 2 * .pi)
                 if turn > .pi { turn -= 2 * .pi } else if turn < -.pi { turn += 2 * .pi }
@@ -219,8 +224,8 @@ struct PhoenixPlumage {
             }
             return
         }
-        if spec.kind == .yolk { feather.look.w = 0; return }
-        if spec.kind == .scale || spec.kind == .flesh || spec.kind == .crest { feather.look.w = min(feather.look.w, reborn); return }
+        if spec.kind == .egg { feather.look.w = 0; return }
+        if spec.kind != .covert { feather.look.w = min(feather.look.w, reborn); return }
         let since = PhoenixRebirth.sincePassing(feather.spine.x, age: age)
         feather.look.w = PhoenixMotion.smooth(-0.03, 0.03, since)
         if since > -0.03 { feather.fire.x += 1.35 * exp(-max(0, since) / 0.24) * (1 - PhoenixMotion.smooth(2.2, 2.39, age)) }
@@ -239,7 +244,7 @@ struct PhoenixPlumage {
             var feather = Self.wing(spec, joints, scale: 1.35, reach: pose.reach, motion: motion, strength: 0.3)
             feather.spine.y -= 0.10
             // 火還在往外燒：羽根已經成形，羽尖全是火舌。
-            feather.fire = SIMD4(0.42 + feather.fire.x * 0.35 + 0.5 * exp(-age / 0.15), 0.55, 0.55, 0)
+            feather.fire = SIMD4(0.26 + feather.fire.x * 0.32 + 0.6 * exp(-age / 0.15), 0.42, spec.kind == .flight ? 0.55 : 0, 0)
             feather.look.y = PhoenixLayout.hash(index, 7)
             // 浪過之後，後面的巨翼已經燒完；w 帶著浪的前緣給著色器逐像素遮。
             feather.look.w = alpha * min(1, 0.55 + 0.45 * strength)
@@ -268,7 +273,10 @@ struct PhoenixPlumage {
             point.y += lift * (1 - along) - 0.03
             var level = BeatField.sample(motion.bands, at: (u + 1) / 2) * motion.live * (1 - PhoenixMotion.smooth(0.05, 0.55, gather))
             level = level * 0.95 + 0.35 * motion.pulse(0.02 + 0.13 * along) * motion.live * (1 - gather) + 0.10 * motion.live * (1 - gather)
-            if age < 2.4 { level *= PhoenixMotion.smooth(0.02, 0.5, PhoenixRebirth.sincePassing(point.x, age: age)) }
+            if age < 2.4 {
+                let landed = PhoenixRebirth.landing(distance, 0.5)
+                level *= PhoenixMotion.smooth(landed - 0.12, landed + 0.20, age)
+            }
             // 頸後的火壓低，頭才有乾淨的輪廓。
             level *= (0.35 + 0.65 * PhoenixMotion.smooth(0.05, 0.28, distance)) * (1 - PhoenixMotion.smooth(0.88, 1, distance))
             ridge[index] = SIMD4(point.x, point.y, level, .pi / 2 - u * 0.62)

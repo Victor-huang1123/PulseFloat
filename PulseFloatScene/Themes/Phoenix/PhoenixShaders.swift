@@ -91,6 +91,48 @@ enum PhoenixShaders {
         return out;
     }
 
+    // 一片鱗狀的羽毛：s 沿羽軸 0…1，回傳半寬。
+    inline float phoenixShard(float s) { return 0.60 * sqrt(max(0.0, 1.0 - pow(saturate((s - 0.30) / 0.70), 1.7))) * smoothstep(-0.2, 0.25, s); }
+
+    // 卵：炭黑的羽毛像松果一樣一層層包起來，裡面的火由縫隙透出來。p 以卵的半寬為 1（y 向上）。
+    // gather 是成形的程度，burst 0…1 是裂開的程度。
+    inline float4 phoenixEgg(float2 p, float px, float gather, float burst, constant PhoenixFrame &f) {
+        float swell = 1.0 + 0.10 * burst;
+        p /= swell;
+        float girth = sqrt(max(0.0, 1.0 - p.y * p.y)) * (1.0 - 0.15 * p.y) * 0.96;
+        float cover = saturate((girth - abs(p.x)) * px * 0.8 + 0.5) * step(abs(p.y), 1.0);
+        if (cover <= 0.0) return 0;
+        float sx = clamp(p.x / max(girth, 1e-3), -0.999, 0.999);
+        float along = asin(sx) / PI, depth = sqrt(1.0 - sx * sx) * sqrt(max(0.0, 1.0 - 0.8 * p.y * p.y));
+        float v = (1.0 - asin(clamp(p.y, -1.0, 1.0)) / (PI * 0.5)) * 4.0;
+        // 上排蓋住下排：先看上一排的羽尖有沒有蓋到這裡。
+        float edge = 1e3, s = 0, u = 0, id = 0;
+        for (int k = 2; k >= 0; k--) {
+            float row = floor(v) - float(k), local = (v - row) / 2.35;
+            float columns = 9.0, c = along * columns + (fmod(abs(row), 2.0) > 0.5 ? 0.5 : 0.0);
+            float across = c - floor(c) - 0.5;
+            float inside = phoenixShard(local) - abs(across);
+            if (local < 1.0 && inside > 0) { s = local; u = across; id = row * 17.0 + floor(c); edge = min(edge, 1e3); break; }
+            edge = min(edge, length(float2(-inside, max(0.0, local - 0.9) * 0.8)));
+        }
+        float tone = hash11(id + 40.0);
+        float light = 0.40 + 0.75 * saturate(0.55 * depth - 0.45 * sx + 0.35 * p.y);
+        float stripe = 0.5 + 0.5 * cos(TAU * (s * 9.0 - abs(u) * 8.0));
+        float3 coal = mix(f.deep.rgb * 0.55, float3(luma(f.deep.rgb)) * 0.7, 0.35) * light * (0.65 + 0.5 * tone) * (0.45 + 0.75 * s);
+        coal *= 1.0 - 0.22 * stripe * smoothstep(50.0, 120.0, px);
+        coal += f.body.rgb * 0.10 * smoothstep(0.045, 0.0, abs(u)) * (1.0 - s) * light;
+        // 縫隙裡的火：貼著上排羽緣最亮，靠近中央與下方更熱，像呼吸一樣明滅。
+        float breath = 0.78 + 0.44 * vnoise(float2(p.x * 1.6 + 5.0, p.y * 1.6 - f.deep.w * 0.9));
+        float core = saturate(1.05 - length(p * float2(0.85, 0.95) + float2(0, 0.12)));
+        float seam = exp(-edge * mix(7.0, 2.2, burst)) * depth;
+        float fire = seam * (0.32 + 1.7 * core) * breath * gather * gather + burst * (0.35 + 0.9 * core);
+        float3 c = coal * (1.0 - saturate(fire * 0.8)) + phoenixRamp(0.18 + 0.80 * fire, f) * fire;
+        // 右緣一道很暗的背光，輪廓在深色桌布上仍看得出來。
+        float rim = smoothstep(0.55, 0.05, depth);
+        c += f.body.rgb * rim * 0.16 * (0.5 + 0.5 * sx);
+        return float4(c, 1.0) * cover * 0.97;
+    }
+
     inline float phoenixProfile(int kind, float t, float ratio, float across, float covered) {
         switch (kind) {
             case 0: { // 飛羽：外側的羽片較窄，羽尖收成圓弧
@@ -129,18 +171,17 @@ enum PhoenixShaders {
         float opacity = in.look.w;
         if (isGiant) {
             // 火浪掃過的地方，巨翼已經燒完。
-            float edge = in.look.x - 10.0 + 0.16 * (vnoise(in.world * 9.0 + 3.0) - 0.5);
-            opacity *= smoothstep(edge - 0.02, edge + 0.10, abs(in.world.x));
+            float edge = in.look.x - 10.10 + 0.16 * (vnoise(in.world * 9.0 + 3.0) - 0.5);
+            opacity *= smoothstep(edge - 0.10, edge + 0.08, length(float2(in.world.x, in.world.y * 0.55 + 0.05)));
+            // 靠近視窗邊緣就燒散成不規則的火舌，不會露出矩形。
+            float2 frame = abs(in.world) * f.view.z * 2.0 / f.view.xy;
+            float burn = mix(hash11(seed * 173.0), vnoise(float2(x * 2.6 + seed * 40.0, t * ratio * 0.45 - f.deep.w * 3.0)), 0.6);
+            opacity *= smoothstep(1.06, 0.70, max(frame.x, frame.y * 0.98) + 0.46 * (burn - 0.45));
         }
         float heat = in.fire.x, reach = in.fire.y, flame = kind == 2 ? 0.0 : in.fire.z, ash = in.fire.w;
 
         if (kind == 6) {
-            float2 e = float2(2.0 * t - 1.0, x);
-            float r = dot(e, e);
-            float glow = saturate(1.0 - r);
-            float3 c = phoenixRamp(0.35 + 0.75 * glow * heat, f) * (0.7 + 0.5 * heat);
-            float a = smoothstep(0.0, 0.25, glow) * opacity;
-            return float4(c * a, a);
+            return phoenixEgg(float2(x, 1.0 - 2.0 * t), px, heat, reach, f) * opacity;
         }
 
         float w = phoenixProfile(kind, t, ratio, x, in.geo.z);
@@ -189,7 +230,7 @@ enum PhoenixShaders {
         if (kind != 5) {
             float thick = max(0.075 * (1.0 - 0.7 * t), 0.55 / px);
             float shaft = saturate(1.0 - (ax - thick) * px) * step(ax, thick + 1.0 / px) * smoothstep(1.0, 0.72, t);
-            float strength = (kind == 0 ? 0.62 : (kind == 2 || kind == 4 ? 0.85 : 0.22)) * min(1.0, px / 7.0);
+            float strength = (kind == 0 ? (isGiant ? 0.40 : 0.62) : (kind == 2 || kind == 4 ? 0.85 : 0.22)) * min(1.0, px / 7.0);
             col = mix(col, mix(f.gold.rgb, f.hot.rgb, saturate(glow)) * (0.62 + 0.38 * in.look.z), shaft * strength);
         }
         if (kind == 2 || kind == 4) {
