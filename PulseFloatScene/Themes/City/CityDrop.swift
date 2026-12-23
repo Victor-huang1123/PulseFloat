@@ -96,7 +96,7 @@ enum CityDropShader {
     vertex SparkOut city_drop_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], constant CityDropCall &b [[buffer(0)]],
                                      constant CityView &view [[buffer(1)]]) {
         int group = int(b.call.x);
-        float i = float(iid), n = b.call.y, step = float(vid / 2) / max(1.0, b.call.z - 1), seed = view.drop.w, now = view.drop.x + 0.035;
+        float i = float(iid), n = b.call.y, step = float(vid / 2) / max(1.0, b.call.z - 1), seed = view.drop.w, now = view.drop.x + 0.06;
         float3 rnd = hash31(i * 1.71 + seed * 533.0 + float(group) * 97.0);
         float amount = 0.80 + 0.20 * min(view.water.w, 1.4), ground = view.water.x;
         float2 from, v;

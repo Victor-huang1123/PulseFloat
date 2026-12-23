@@ -4,7 +4,7 @@ import simd
 
 /// 與 MSL 的 `TunnelUniforms` 逐位元相同；欄位說明見 `TunnelShaders`。
 private struct TunnelUniforms: BitwiseCopyable {
-    var shape, bend, look, depth, light, portal, deep: SIMD4<Float>
+    var shape, bend, look, depth, light, portal, deep, warp, form, stage: SIMD4<Float>
 }
 
 /// 時空隧道：頻譜歷史捲成隧道，大鼓是迎面衝來的光環（Metal）。
@@ -14,6 +14,8 @@ final class TunnelTheme: GPUTheme {
     private var settings = SceneSettings()
     private var beat = BeatField()
     private var motion = TunnelMotion()
+    private var drop = TunnelDrop()
+    private var spectral: Float = 0
     private var colors = Palette(.aurora).simd
     private var portal = SIMD3<Float>(repeating: 1)
     private var deep = SIMD3<Float>(repeating: 0)
@@ -29,7 +31,8 @@ final class TunnelTheme: GPUTheme {
         glow = GlowPass(context: context)
     }
 
-    var isAtRest: Bool { beat.isAtRest && motion.isAtRest }
+    var isAtRest: Bool { beat.isAtRest && motion.isAtRest && drop.hush == 0 }
+    var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings
@@ -37,11 +40,16 @@ final class TunnelTheme: GPUTheme {
         portal = lifted((colors.1 + colors.2) * 0.5, 0.34)
         let shade = (colors.0 + colors.1) * 0.5
         deep = shade * shade * 0.25 + SIMD3(0.006, 0.008, 0.016)
+        // 沒有色相的配色只留一點點色散。
+        spectral = settings.palette == .mono || settings.palette == .graphite || settings.palette == .lab ? 0.15 : 0.78
         if settings.quality == .low { emission = nil }
     }
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
+        drop.update(beat: beat)
+        motion.warp = drop.warp
+        motion.hush = drop.hush
         motion.update(values: frame.values, beat: beat, amount: settings.effects.amount)
     }
 
@@ -66,7 +74,14 @@ final class TunnelTheme: GPUTheme {
         guard let encoder = pass.commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else { return }
         encoder.label = "tunnel"
         let extra: [MTLPixelFormat] = bloom == nil ? [] : [.rgba16Float]
-        let walls = bloom == nil ? "tunnel_low" : (settings.quality == .high ? "tunnel_high" : "tunnel_medium")
+        // 躍遷的畫面本來就有快門的模糊：一個取樣就夠，變形的截面才不會超出 GPU 預算。
+        let fine = settings.quality == .high && drop.warp < 0.25
+        let plain = bloom == nil ? "tunnel_low" : (fine ? "tunnel_high" : "tunnel_medium")
+        let walls = drop.isStaged ? plain + "_warp" : plain
+        if drop.isActive, settings.quality == .high, bloom != nil {
+            // 減速時會換回雙取樣：先備好，也讓 `PipelineSurvey` 記得到這一支。
+            _ = context.renderPipeline(TunnelShaders.source, fragment: "tunnel_high_warp", extraFormats: extra)
+        }
         if let pipeline = context.renderPipeline(TunnelShaders.source, fragment: walls, extraFormats: extra) {
             encoder.setRenderPipelineState(pipeline)
             encoder.setUniforms(uniforms, index: 0)
@@ -94,7 +109,7 @@ final class TunnelTheme: GPUTheme {
     private func makeUniforms(_ pass: GPUPass) -> TunnelUniforms {
         let aspect = min(5, max(0.6, Float(pass.width) / Float(max(1, pass.height))))
         // 視窗上緣的視角斜率：略小於 1，視窗邊緣看到的是離鏡頭一點距離的牆。
-        let slope: Float = 0.84
+        let slope: Float = 0.84 * drop.stretch
         let flash = beat.kick * beat.kick * settings.effects.amount
         let look = motion.gaze()
         return TunnelUniforms(
@@ -103,7 +118,9 @@ final class TunnelTheme: GPUTheme {
             look: SIMD4(look.x, look.y, motion.punch, TunnelMotion.rowLength),
             depth: SIMD4(motion.phase, TunnelMotion.exit, TunnelMotion.relief, motion.presence),
             light: SIMD4(min(1.4, flash), min(1.3, flash), 2 * slope / Float(max(1, pass.height)), 26),
-            portal: SIMD4(portal, motion.rowSeed), deep: SIMD4(deep, 1))
+            portal: SIMD4(portal, motion.rowSeed), deep: SIMD4(deep, 1),
+            warp: SIMD4(drop.warp, drop.tension, drop.morph, Float(motion.travel.truncatingRemainder(dividingBy: 128))), form: drop.form,
+            stage: SIMD4(drop.front, motion.blur, drop.flash * min(1.2, settings.effects.amount), spectral))
     }
 
     private func emissionTexture(_ pass: GPUPass) -> (any MTLTexture)? {

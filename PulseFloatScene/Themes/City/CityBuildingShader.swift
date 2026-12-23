@@ -84,7 +84,7 @@ enum CityBuildingShader {
             lit *= h < 0.70 ? 1 - 0.62 * hush : 1 + 0.25 * hush;
             if (h >= 0.70) lit += 0.85 * hush * round3;
             if (view.drop.y > 0) {
-                float t = view.drop.x + 0.05 - h * DROP_CLIMB;
+                float t = view.drop.x + 0.08 - h * DROP_CLIMB;
                 float heat = view.drop.y * smoothstep(0.0, 0.03, t) * (0.9 * exp(-max(t, 0.0) / 0.14) + 0.75 * (1 - smoothstep(0.7, 2.0, view.drop.x)));
                 lit += heat * round3 * (h < 0.70 ? 0.55 + 0.45 * f : 0.9);
                 tint = mix(tint, mix(view.warm.rgb, float3(1), 0.25), saturate(heat) * 0.7);
