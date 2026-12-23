@@ -35,8 +35,8 @@ enum MomentShaders {
         float2 slope = q / (half_ * half_) / r;
         float steep = max(length(slope), 1e-4), d = (r - front) / steep;
         float2 normal = slope / steep;
-        float width = (0.050 + 0.085 * saturate(front)) * (0.75 + 0.25 * power), x = d / width;
-        float glass = smoothstep(1.0, 0.94, abs(x)) * settle;
+        float width = (0.050 + 0.085 * saturate(front)) * (0.75 + 0.25 * power), x = clamp(d / width, -1.0, 1.0);
+        float glass = saturate((width - abs(d)) * size.y + 0.5);
 
         // 欠阻尼的彈簧：打下的那一幀已經衝到最前面。越靠近視窗邊緣動得越少，畫面不會被切掉。
         float spring = 0.060 * power * exp(-age * 7.5) * cos(age * 17.0);
@@ -44,39 +44,41 @@ enum MomentShaders {
         float hold = smoothstep(0.0, 0.16, min(border.x, border.y)) * settle;
         float2 base = q * (1.0 - spring / (1.0 + spring) * hold);
         // 厚玻璃：中間放大，邊緣急遽彎折；最初幾幀整張畫面沿著衝的方向拉出色散。
-        float2 bend = -normal * width * (0.62 * x + 0.95 * x * x * x * x * x) * glass * min(power, 1.3) * edge;
+        float2 bend = -normal * width * (0.62 * x + 0.95 * x * x * x * x * x) * settle * min(power, 1.3) * edge;
         // 往外取樣時最多取到視窗邊，滿版的主題才不會在玻璃裡缺一角；波前離開視窗時折射也跟著放鬆。
         float2 room = saturate(border * 0.8 / max(abs(bend) * 1.2, 1e-4));
         bend *= select(float2(1), room, bend * q > 0.0) * (1.0 - smoothstep(0.80, 1.35, front));
         float2 rush = -q * 0.075 * power * exp(-age * 16.0) * hold;
-        float4 c;
+        float2 plain = base * size.y / size + 0.5;
+        float4 c = stage.sample(linearZero, plain);
         if (glass > 0.0 || age < 0.2) {
+            float2 shift = (glass > 0.0 ? bend : float2(0)) * size.y / size, smear = rush * size.y / size;
             float3 sum = 0, weight = 0;
             float cover = 0;
             int count = int(u.pulse.w), i = 0;
             while (i < count) {
                 float w = float(i) / float(count - 1);
                 float3 tint = wavelength(w);
-                float4 s = stage.sample(linearZero, (base + bend * (0.80 + 0.40 * w) + rush * w) * size.y / size + 0.5);
+                float4 s = stage.sample(linearZero, plain + shift * (0.80 + 0.40 * w) + smear * w);
                 sum += s.rgb * tint;
                 weight += tint;
                 cover += s.a;
                 i += 1;
             }
-            c.rgb = sum / weight;
-            c.a = max(cover / float(count), brightest(c.rgb));
-        } else {
-            c = stage.sample(linearZero, base * size.y / size + 0.5);
+            float4 split = float4(sum / weight, cover / float(count));
+            split.a = max(split.a, brightest(split.rgb));
+            // 玻璃的輪廓以覆蓋率混合，邊緣才不會有鋸齒；一開始整張畫面都在色散，慢慢收回玻璃裡。
+            c = mix(c, split, max(glass, smoothstep(0.2, 0.1, age)));
         }
 
         // 波前剛過去的地方：亮部被扯走一點，再慢慢補回來。
-        float behind = d < 0 ? exp(d / 0.20) * settle : 0.0;
-        c *= 1.0 - 0.22 * min(power, 1.2) * behind * (1.0 - glass);
+        float behind = smoothstep(width, -width, d) * exp(min(d + width, 0.0) / 0.20) * settle;
+        c *= 1.0 - 0.22 * min(power, 1.2) * behind;
 
         // 管壁上的光：左上方來的主光，加上兩側細亮的邊。
         float facing = 0.30 + 0.70 * pow(abs(dot(normal, float2(-0.50, -0.866))), 1.6);
-        float rimWidth = 0.75 * point, spread = 1.0 - 0.45 * saturate(front);
-        float outer = exp(-pow((d - width * 0.96) / rimWidth, 2.0)), inner = exp(-pow((d + width * 0.96) / rimWidth, 2.0));
+        float rimWidth = 0.85 * point, spread = 1.0 - 0.45 * saturate(front);
+        float outer = exp(-pow((d - width) / rimWidth, 2.0)), inner = exp(-pow((d + width) / rimWidth, 2.0));
         float gleam = exp(-pow((x - 0.42) / 0.13, 2.0)) * facing * facing + 0.5 * exp(-pow((x + 0.55) / 0.10, 2.0)) * (1.0 - facing);
         float3 light = mix(accent, float3(1), 0.38) * (0.95 * outer + 0.50 * inner) * facing + mix(accent, float3(1), 0.22) * gleam * 0.42;
         // 外側一圈極細的光譜，內側柔和的餘光。
