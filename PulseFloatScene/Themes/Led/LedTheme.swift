@@ -40,7 +40,7 @@ final class LedTheme: GPUTheme {
         glow = GlowPass(context: context)
         ring = GPURing(device: context.device, label: "led cells")
         // 還沒畫過、不知道尺寸之前先用常見視窗（402×155 pt）的格數前進狀態。
-        matrix.resize(columns: 51, rows: 18)
+        matrix.resize(columns: 50, rows: 18)
     }
 
     var isAtRest: Bool { beat.isAtRest && matrix.isSettled }

@@ -94,7 +94,8 @@ final class RadialTheme: GPUTheme {
 
     // MARK: - 幾何
 
-    private var rotation: Float { Float((beat.time * 0.11).truncatingRemainder(dividingBy: 2 * .pi)) }
+    /// 每秒約 0.11 弧度；6 小時剛好 378 圈，`BeatField.time` 回捲時不會跳。shader 裡隨時鐘擺動、繞行的部分也取整數圈。
+    private var rotation: Float { Float((beat.time * (378 * 2 * .pi / 21_600)).truncatingRemainder(dividingBy: 2 * .pi)) }
 
     private func geometry(_ size: SIMD2<Float>) -> Geometry {
         let short = min(size.x, size.y)
@@ -431,7 +432,7 @@ final class RadialTheme: GPUTheme {
         float track = smoothstep(0.02, 0.0, abs(r - 0.62)) + smoothstep(0.02, 0.0, abs(r - 0.8));
         base += 0.012 * groove - 0.02 * track;
         // 兩道對角的反光隨時鐘微微搖擺。
-        float sway = a - 0.75 - 0.22 * sin(u.view.w * 0.7);
+        float sway = a - 0.75 - 0.22 * sin(u.view.w * (TAU * 2406.0 / 21600.0));
         float sheen = pow(abs(cos(sway)), 26.0) + 0.45 * pow(abs(cos(sway + 1.15)), 40.0);
         float3 tint = vivid(u.color, 0.5 + 0.5 * cos(a - u.disc.w));
         base += tint * sheen * smoothstep(0.34, 0.6, r) * (0.34 + 0.05 * groove);
@@ -483,7 +484,7 @@ final class RadialTheme: GPUTheme {
             float a = atan2(q.y, q.x);
             float width = max(0.55, R * 0.018);
             float line = saturate(0.5 + (width - abs(r - R + width)) * px);
-            float lag = a - u.view.w * 0.9;
+            float lag = a - u.view.w * (TAU * 3094.0 / 21600.0);
             lag = -(lag - TAU * ceil(lag / TAU));                  // 亮點後方的角度 0…2π
             float comet = exp(-lag * 1.5) + exp(-(TAU - lag) * 14);
             float3 rim = mix(own, float3(1), saturate(comet * 0.85 + near * 0.3));

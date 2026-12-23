@@ -80,7 +80,24 @@ struct ConstellationSky: Sendable {
 
     // MARK: - 佈局
 
-    /// 頻段數或寬高比改變時重新排星；位置只由編號決定。
+    /// 只有寬高比改變（拖曳視窗大小時幾乎每一步都是）：重新排星，但亮度、連線與準星的目標照舊。
+    /// 排完才放回去，希臘字母的位置才不會受當下的亮度影響。
+    private mutating func reshape(aspect: Float) {
+        let old = (stars: stars, links: links, loudest: loudest, bass: bassStar)
+        layOut(count: old.stars.count, aspect: aspect)
+        for index in stars.indices {
+            stars[index].level = old.stars[index].level
+            stars[index].speed = old.stars[index].speed
+            stars[index].chosen = old.stars[index].chosen
+            stars[index].prominence = old.stars[index].prominence
+            stars[index].flash = old.stars[index].flash
+        }
+        links = old.links
+        loudest = old.loudest
+        bassStar = old.bass
+    }
+
+    /// 頻段數改變時重新排星；位置只由編號與寬高比決定。
     private mutating func layOut(count: Int, aspect: Float) {
         self.aspect = aspect
         stars.removeAll(keepingCapacity: true)
@@ -188,10 +205,10 @@ struct ConstellationSky: Sendable {
 
     mutating func update(values: [Float], aspect rawAspect: Float, beat: BeatField, amount: Float) {
         let aspect = min(8, max(0.5, rawAspect)), dt = beat.dt
-        if stars.count != values.count || self.aspect != aspect { layOut(count: values.count, aspect: aspect) }
+        if stars.count != values.count { layOut(count: values.count, aspect: aspect) } else if self.aspect != aspect { reshape(aspect: aspect) }
         moving = false
         guard !stars.isEmpty else { return }
-        let count = stars.count, half = dt * 0.5
+        let count = stars.count, steps = springSteps(dt), step = dt / Float(steps)
         let window = count >= 48 ? 2 : 1
         var top = 0, low = 0, index = 0
         var heard = SIMD8<Float>(repeating: 0)
@@ -202,9 +219,9 @@ struct ConstellationSky: Sendable {
             var level = stars[index].level, speed = stars[index].speed
             let stiffness: Float = target > level ? 2600 : 420, damping: Float = target > level ? 64 : 36
             var pass = 0
-            while pass < 2 {
-                speed += ((target - level) * stiffness - speed * damping) * half
-                level += speed * half
+            while pass < steps {
+                speed += ((target - level) * stiffness - speed * damping) * step
+                level += speed * step
                 pass += 1
             }
             if !level.isFinite || !speed.isFinite { level = target; speed = 0 }

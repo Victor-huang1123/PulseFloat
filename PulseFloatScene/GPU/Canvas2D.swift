@@ -485,7 +485,7 @@ public final class Canvas2D {
             float2 m0 = (v[0] + v[1]) * 0.5, g = (v[2] + v[3]) * 0.5 - m0;
             t = saturate(dot(p - m0, g) / max(dot(g, g), 1e-6));
         } else if (kind == 5) {
-            float2 uv = mix(it.b.xy, it.b.zw, (p - it.a.xy) / it.a.zw);
+            float2 uv = mix(it.b.xy, it.b.zw, (p - it.a.xy) / it.a.zw) / float2(atlas.get_width(), atlas.get_height());
             return float4(it.c0.rgb * it.c0.a, it.c0.a) * atlas.sample(linearClamp, uv).r;
         } else {
             float2 half_ = it.a.zw * 0.5;

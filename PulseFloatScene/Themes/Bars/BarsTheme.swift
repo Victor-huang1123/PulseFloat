@@ -270,7 +270,7 @@ final class BarsTheme: GPUTheme {
         uniforms.view = SIMD4(size.x, size.y, pass.scale, (0.5 + 0.4 * settings.effects.amount) * light.gain)
         uniforms.grid = SIMD4(grid.left, grid.pitch, grid.barWidth, Float(grid.count))
         uniforms.rail = SIMD4(rail, maxHeight, settings.mirror ? 2 : (settings.reflection ? 1 : 0), pass.isThumbnail ? 0 : 1)
-        uniforms.gas = SIMD4(Float(beat.time.truncatingRemainder(dividingBy: 1024)), beat.activity, unit, Float(waves.count))
+        uniforms.gas = SIMD4(Float(beat.time), beat.activity, unit, Float(waves.count))
         uniforms.cap.x = cap
         var index = 0
         while index < waves.count {
@@ -356,7 +356,7 @@ final class BarsTheme: GPUTheme {
         var band = band
         band.body = SIMD4(tones.body, 1)
         band.hot = SIMD4(tones.hot, 1)
-        band.wall = SIMD4(tones.wall, 1)
+        band.wall = SIMD4(tones.wall, colors.isNeutral ? 1 : 0)
         band.deep = SIMD4(tones.deep, 1)
         band.glow = SIMD4(tones.glow, 1)
         return band

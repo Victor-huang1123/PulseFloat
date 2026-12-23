@@ -44,13 +44,23 @@ struct NeonTubes: Sendable {
     private(set) var arcs: [Arc] = []
     private(set) var isSettled = true
     private var arcCount = 0
+    /// 剛換過管數：這一幀沒有同一支管子的上一刻可比，不算往上衝。
+    private var resized = false
 
+    /// 換管數時每支新管子接手相對位置上舊管子的狀態：拖曳改變視窗大小時畫面才不會閃黑、下一幀也不會誤判成過壓。
     mutating func resize(_ count: Int) {
-        let wanted = max(1, count)
-        guard wanted != self.count else { return }
+        let wanted = max(1, count), old = self.count
+        guard wanted != old else { return }
+        let oldTubes = tubes, oldGhosts = ghosts
         self.count = wanted
         tubes = [SIMD4<Float>](repeating: .zero, count: wanted)
         ghosts = [Float](repeating: 0, count: wanted * Self.ghostRows)
+        guard old > 0 else { return }
+        resized = true
+        for index in tubes.indices { tubes[index] = oldTubes[index * old / wanted] }
+        for slot in ghosts.indices {
+            ghosts[slot] = oldGhosts[slot / Self.ghostRows * old / wanted * Self.ghostRows + slot % Self.ghostRows]
+        }
     }
 
     mutating func update(frame: SpectrumFrame, beat: BeatField, amount: Float) {
@@ -70,7 +80,7 @@ struct NeonTubes: Sendable {
             let height = shaped < 0.002 ? 0 : shaped
             let charge = overvolt(at: (Float(index) + 0.5) / Float(count), tube: index)
             let previous = tubes[index].x
-            let surge = max(tubes[index].z * cool, min(1, max(0, height - previous) * 9))
+            let surge = max(tubes[index].z * cool, resized ? 0 : min(1, max(0, height - previous) * 9))
             tubes[index] = SIMD4(height, charge, surge < 0.004 ? 0 : surge, 0)
             brightest = max(brightest, max(height, max(charge, tubes[index].z)))
             let lit = height * rows
@@ -85,6 +95,7 @@ struct NeonTubes: Sendable {
             }
             index += 1
         }
+        resized = false
         isSettled = brightest == 0 && arcs.isEmpty
     }
 

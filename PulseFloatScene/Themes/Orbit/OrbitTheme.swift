@@ -113,8 +113,7 @@ final class OrbitTheme: GPUTheme {
         }
         bandsMoving = false
         let average = 1 - exp(-dt / 0.28)
-        // 兩個小步積分，60 Hz 以下也穩定。
-        let half = dt * 0.5
+        let steps = springSteps(dt), step = dt / Float(steps)
         var index = 0
         while index < count {
             let value = BeatField.sample(frame.values, index)
@@ -124,9 +123,9 @@ final class OrbitTheme: GPUTheme {
             var height = heights[index], speed = speeds[index]
             let stiffness: Float = target > height ? 3000 : 900, damping: Float = target > height ? 66 : 50
             var pass = 0
-            while pass < 2 {
-                speed += ((target - height) * stiffness - speed * damping) * half
-                height += speed * half
+            while pass < steps {
+                speed += ((target - height) * stiffness - speed * damping) * step
+                height += speed * step
                 pass += 1
             }
             if !height.isFinite || !speed.isFinite { height = target; speed = 0 }

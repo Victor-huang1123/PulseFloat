@@ -106,6 +106,22 @@ final class SceneRendererTests: XCTestCase {
         }
     }
 
+    func testIdleTicksNeverWakeARestingTheme() throws {
+        // 靜止時 FrameClock 降到 10 fps，dt 夾在 0.05；有一次不靜止，更新率就會跳回全速。
+        for theme in Self.themes {
+            let renderer = try makeRenderer(theme)
+            let audio = DemoAudio(seed: 9), silence = SpectrumFrame.silent(bandCount: 64)
+            play(renderer, audio, seconds: 2, program: .music)
+            for _ in 0..<80 { renderer.advance(frame: silence, dt: 0.05) }
+            var awake = 0
+            for _ in 0..<100 {
+                renderer.advance(frame: silence, dt: 0.05)
+                if !renderer.isAtRest { awake += 1 }
+            }
+            XCTAssertEqual(awake, 0, "\(theme) 靜止後又動了起來")
+        }
+    }
+
     func testEveryStyleQualityAndPaletteApplies() throws {
         for theme in Self.themes {
             let renderer = try makeRenderer(theme)

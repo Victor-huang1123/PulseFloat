@@ -94,6 +94,23 @@ final class NeonThemeTests: XCTestCase {
         XCTAssertTrue(tubes.isSettled)
     }
 
+    func testResizingKeepsTheTubesWithoutASurge() {
+        var tubes = NeonTubes(), beat = BeatField()
+        tubes.resize(41)
+        let steady = frame(0.6, low: 0.9)
+        func step() {
+            beat.update(frame: steady, dt: dt)
+            tubes.update(frame: steady, beat: beat, amount: 1)
+        }
+        for _ in 0..<60 { step() }
+        tubes.resize(44)
+        XCTAssertEqual(tubes.tubes[2].x, tubes.tubes[3].x, accuracy: 0.05)
+        XCTAssertGreaterThan(tubes.tubes[30].x, 0.4, "換管數的那一幀不能變暗")
+        XCTAssertGreaterThan(tubes.ghosts[30 * NeonTubes.ghostRows + 5], 0.9)
+        step()
+        XCTAssertLessThan(tubes.tubes[30].z, 0.05, "音量沒變，不能誤判成往上衝")
+    }
+
     func testTubesStaySeparateAtFullVolume() throws {
         let renderer = try makeRenderer()
         var i = 0

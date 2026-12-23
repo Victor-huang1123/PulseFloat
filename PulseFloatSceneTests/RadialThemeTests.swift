@@ -118,6 +118,19 @@ final class RadialThemeTests: XCTestCase {
         XCTAssertFalse(vinyl.pixels == icon.pixels)
     }
 
+    func testClockWrapDoesNotTurnTheRing() throws {
+        // `BeatField.time` 每 6 小時回到 0。
+        func image(at time: Double) throws -> SceneImage {
+            let renderer = try makeRenderer()
+            return try XCTUnwrap(renderer.renderOffscreen(frame: frame(low: 0.9, high: 0.1, time: time), dt: dt, width: width, height: height))
+        }
+        func difference(_ a: SceneImage, _ b: SceneImage) -> Int {
+            zip(a.pixels, b.pixels).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+        }
+        let before = try image(at: 21_599.999), after = try image(at: 21_600), turned = try image(at: 21_608)
+        XCTAssertLessThan(difference(before, after) * 8, difference(before, turned))
+    }
+
     func testMalformedInputLeavesNoTrace() throws {
         let damaged = try makeRenderer(), clean = try makeRenderer()
         var bad = frame(low: .nan, high: .infinity, onset: .nan)

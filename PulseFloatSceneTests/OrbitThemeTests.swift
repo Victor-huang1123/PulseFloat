@@ -50,6 +50,15 @@ final class OrbitThemeTests: XCTestCase {
         XCTAssertGreaterThan(light(high, x: right, y: sky), light(low, x: right, y: sky) + 12)
     }
 
+    func testBeamsStandAtTwentyFramesPerSecond() throws {
+        let music = frame(low: 0.9, high: 0.9), sky = 0.22...0.45
+        let smooth = try render(makeRenderer(), music, frames: 60)
+        let slow = try makeRenderer()
+        for _ in 0..<20 { slow.advance(frame: music, dt: 0.05) }
+        let image = try XCTUnwrap(slow.renderOffscreen(frame: music, dt: 0.05, width: width, height: height))
+        XCTAssertEqual(light(image, x: 0.2...0.8, y: sky), light(smooth, x: 0.2...0.8, y: sky), accuracy: 8)
+    }
+
     func testKickLightRunsAlongTheHorizonFromTheSunrise() throws {
         // 同一段音樂，差別只在第 60 幀有沒有一記大鼓；比較大鼓後兩個時間點的差異落在哪裡。
         func difference(after frames: Int, x: ClosedRange<Double>) throws -> Double {

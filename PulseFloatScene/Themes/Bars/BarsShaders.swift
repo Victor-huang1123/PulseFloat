@@ -85,8 +85,10 @@ enum BarsShaders {
             c = mix(c, b.hot.rgb, lip * 0.85);
             c = mix(c, mix(float3(1), b.glow.rgb, wall), glint * 0.9);
             // 行進波：尾流把整管染成飽和的本色；波峰的芯是白熱的，管壁留著顏色。
-            c = mix(c, mix(b.hot.rgb, b.glow.rgb, 0.4 + 0.6 * wall), lit.x * 0.65 * (1 - lip));
-            c = mix(c, mix(float3(1), b.glow.rgb, 0.9 * wall), lit.y * 0.92);
+            // 中性配色（wall.w 為 1）的光暈接近白色，管壁改留原本的深色，淺色桌布上波峰裡的柱子才有輪廓。
+            float3 rim = mix(b.glow.rgb, b.wall.rgb, b.wall.w);
+            c = mix(c, mix(b.hot.rgb, rim, 0.4 + 0.6 * wall), lit.x * 0.65 * (1 - lip));
+            c = mix(c, mix(float3(1), rim, mix(0.9, 1.0, b.wall.w) * wall), lit.y * 0.92);
             a = mix(a, 1.0, max(max(lit.x * 0.9, lit.y), max(lip, glint)));
             float power = 0.04 + b.shape.w * (0.08 + 0.55 * s * s + 0.5 * lip) + 0.4 * lit.x + 1.1 * lit.y + 1.2 * glint;
             lay(ink, c, a * cover, b.glow.rgb * power * cover);

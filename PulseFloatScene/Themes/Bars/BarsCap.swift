@@ -48,6 +48,8 @@ struct BarsCap {
                 rise = 0
             }
         }
+        // 停在原位的帽子不受重力：dt 較大時一步的重力就超過回彈的門檻，會原地彈個不停、永遠不靜止。
+        guard hop > 0 || hopVelocity > 0 else { return }
         hopVelocity -= Self.gravity * dt
         hop += hopVelocity * dt
         if hop <= 0 {

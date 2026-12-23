@@ -2,6 +2,10 @@ import Foundation
 import PulseFloatCore
 import simd
 
+/// 「軌道」與「星圖」的頻段彈簧一幀要積分幾步：平常兩步，掉到 28 fps 以下時加到三步。
+/// 彈簧很硬，一步超過約 0.02 秒就會發散、被壓成 0。
+func springSteps(_ dt: Float) -> Int { max(2, Int((dt / 0.018).rounded(.up))) }
+
 /// 「軌道」與「星圖」共用的拍點動作：大鼓變成有重量的位移，並從重拍的間隔推測下一拍，讓畫面在拍點前先收一口氣（預備動作）。
 /// 值型別；沒有聲音後所有包絡在 1 秒內歸零。
 struct SpaceDrums: Sendable {

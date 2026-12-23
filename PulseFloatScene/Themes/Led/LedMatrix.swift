@@ -37,12 +37,21 @@ struct LedMatrix: Sendable {
     /// 波前走完全程的秒數、最亮的那一段停留多久、之後餘光退去的時間常數。
     private static let rippleTravel: Float = 0.8, rippleHold: Float = 0.025, rippleTrail: Float = 0.1
 
+    /// 換格數時把原本的亮度依相對位置搬到新的格子：拖曳改變視窗大小時畫面才不會閃黑、下一幀也不會誤判成整排往上衝。
     mutating func resize(columns: Int, rows: Int) {
         guard columns != self.columns || rows != self.rows else { return }
+        let oldColumns = self.columns, oldRows = self.rows, oldCells = cells
         self.columns = max(1, columns)
         self.rows = max(1, rows)
         cells = [SIMD4<Float>](repeating: .zero, count: self.columns * self.rows)
-        heights = [Float](repeating: 0, count: self.columns)
+        // 無限大：下一幀沒有上一刻的高度可比，不算往上衝。
+        heights = [Float](repeating: .infinity, count: self.columns)
+        if !oldCells.isEmpty {
+            for index in cells.indices {
+                let column = index % self.columns * oldColumns / self.columns, row = index / self.columns * oldRows / self.rows
+                cells[index] = oldCells[row * oldColumns + column]
+            }
+        }
         rings = (0..<cells.count).map { index in
             let x = Float(index % self.columns), y = Float(index / self.columns)
             return Int((x * x + y * y * 1.2).squareRoot())

@@ -37,7 +37,7 @@ final class NeonTheme: GPUTheme {
         tubeRing = GPURing(device: context.device, label: "neon tubes")
         ghostRing = GPURing(device: context.device, label: "neon ghosts")
         // 還沒畫過、不知道尺寸之前先用常見視窗（402×155 pt）的管數前進狀態。
-        tubes.resize(42)
+        tubes.resize(41)
     }
 
     var isAtRest: Bool { beat.isAtRest && tubes.isSettled }

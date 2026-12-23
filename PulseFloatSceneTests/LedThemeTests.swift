@@ -65,6 +65,19 @@ final class LedThemeTests: XCTestCase {
         XCTAssertEqual(panel.matrix.cells.map { $0.max() }.max(), 0)
     }
 
+    func testResizingKeepsTheSpectrumWithoutAFlare() {
+        var panel = Panel()
+        panel.step(frame(low: 0.7, high: 0.4), 60)
+        func litShare() -> Float { Float(panel.matrix.cells.count { $0.x > 0.5 }) / Float(panel.matrix.cells.count) }
+        let lit = litShare(), hot = panel.matrix.cells.map(\.z).max() ?? 0
+        for (columns, rows) in [(53, 18), (60, 20), (44, 16)] {
+            panel.matrix.resize(columns: columns, rows: rows)
+            XCTAssertGreaterThan(litShare(), lit * 0.8, "\(columns)×\(rows) 換格數的那一幀不能變暗")
+            panel.step(frame(low: 0.7, high: 0.4))
+            XCTAssertLessThanOrEqual(panel.matrix.cells.map(\.z).max() ?? 0, hot + 0.1, "音量沒變，柱頂不能突然發熱")
+        }
+    }
+
     func testHatSparklesOnlyInTheEmptyAreaAboveTheTreble() {
         var panel = Panel()
         panel.step(frame(low: 0.3, high: 0.1), 100)

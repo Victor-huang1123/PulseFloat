@@ -1,5 +1,5 @@
 import PulseFloatCore
-import PulseFloatScene
+@testable import PulseFloatScene
 import XCTest
 
 /// 「星圖」的行為：重力波由左往右推開星空、響亮的頻段點亮對應的星、設定會改變畫面、異常輸入後能復原。
@@ -66,6 +66,34 @@ final class ConstellationThemeTests: XCTestCase {
         }
         let quiet = try image(frame(low: 0.3, high: 0)), bright = try image(frame(low: 0.3, high: 0.9))
         XCTAssertGreaterThan(difference(quiet, bright, x: 0.70...0.95), 3 * difference(quiet, bright, x: 0.05...0.30))
+    }
+
+    func testAspectChangeKeepsStarsAndLinks() {
+        var sky = ConstellationSky(), beat = BeatField()
+        let music = frame(low: 0.7, high: 0.5)
+        func step(_ aspect: Float, dt: Double) {
+            beat.update(frame: music, dt: dt)
+            sky.update(values: music.values, aspect: aspect, beat: beat, amount: 1)
+        }
+        for _ in 0..<90 { step(2.594, dt: dt) }
+        let links = sky.links.map { SIMD2($0.from, $0.to) }, loudest = sky.loudest, levels = sky.stars.map(\.level)
+        XCTAssertFalse(links.isEmpty)
+        let home = sky.stars[40].home
+        step(2.6, dt: dt)
+        XCTAssertNotEqual(sky.stars[40].home, home, "寬高比改變要重新排星")
+        XCTAssertEqual(sky.loudest, loudest)
+        XCTAssertEqual(sky.links.map { SIMD2($0.from, $0.to) }, links)
+        for (star, level) in zip(sky.stars, levels) { XCTAssertEqual(star.level, level, accuracy: 0.05) }
+    }
+
+    func testStarsFollowTheMusicAtTwentyFramesPerSecond() {
+        var sky = ConstellationSky(), beat = BeatField()
+        let music = frame(low: 0.7, high: 0)
+        for _ in 0..<20 {
+            beat.update(frame: music, dt: 0.05)
+            sky.update(values: music.values, aspect: 2.6, beat: beat, amount: 1)
+        }
+        XCTAssertEqual(sky.stars[5].level, 0.69, accuracy: 0.03)
     }
 
     func testEffectLevelAndPaletteChangeTheImage() throws {

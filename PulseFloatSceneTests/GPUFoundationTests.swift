@@ -145,6 +145,45 @@ final class GPUFoundationTests: XCTestCase {
         XCTAssertGreaterThan(covered, 120)
     }
 
+    func testTextAtlasNeverDropsOrOverwritesGlyphs() throws {
+        let atlas = TextAtlas(context: try context())
+        func texels(_ glyph: TextAtlas.Glyph, in texture: (any MTLTexture)?) throws -> [UInt8] {
+            let texture = try XCTUnwrap(texture), width = Int(glyph.uv.z - glyph.uv.x), height = Int(glyph.uv.w - glyph.uv.y)
+            var bytes = [UInt8](repeating: 0, count: width * height)
+            texture.getBytes(&bytes, bytesPerRow: width, from: MTLRegionMake2D(Int(glyph.uv.x), Int(glyph.uv.y), width, height), mipmapLevel: 0)
+            return bytes
+        }
+        func fill(_ sizes: Range<Int>) throws {
+            for size in sizes {
+                for letter in ["8", "k", "H", "z"] {
+                    let font = TextAtlas.Font(size: Float(size), mono: true, weight: .regular)
+                    XCTAssertGreaterThan(try XCTUnwrap(atlas.glyph(letter, font: font, halo: false, scale: 2)).size.x, 0)
+                }
+            }
+        }
+        atlas.beginFrame()
+        let first = try XCTUnwrap(atlas.glyph("8", font: TextAtlas.Font(size: 20, mono: true, weight: .bold), halo: false, scale: 2))
+        let drawn = try texels(first, in: atlas.texture)
+        XCTAssertGreaterThan(drawn.max() ?? 0, 200)
+        // 同一幀放不下：圖集長高，已經排好的字還在原位。
+        try fill(8..<90)
+        let grown = atlas.texture
+        XCTAssertGreaterThan(grown?.height ?? 0, TextAtlas.side)
+        XCTAssertEqual(try texels(first, in: grown), drawn)
+        // 之後的幀快滿時換新貼圖，還在 GPU 上的舊幀看到的內容不變。
+        var frames = 0
+        while atlas.texture === grown, frames < 60 {
+            atlas.beginFrame()
+            try fill(90 + frames..<91 + frames)
+            frames += 1
+        }
+        XCTAssertFalse(atlas.texture === grown)
+        XCTAssertEqual(try texels(first, in: grown), drawn)
+        // 比圖集還寬的一行也畫得出來。
+        let wide = try XCTUnwrap(atlas.glyph(String(repeating: "wide ", count: 60), font: TextAtlas.Font(size: 14, mono: false, weight: .regular), halo: false, scale: 2))
+        XCTAssertEqual(wide.size.x, wide.advance, accuracy: 5)
+    }
+
     func testSparksAreDeterministicAndBurnOut() {
         func positions() -> [SIMD2<Float>] {
             let pool = SparkPool(capacity: 8)

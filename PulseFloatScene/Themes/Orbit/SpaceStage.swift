@@ -28,7 +28,7 @@ struct SpaceInk {
         tint = (rich(colors.0, 0.42, 0.62), rich(colors.1, 0.60, 0.62), rich(colors.2, 0.66, 0.62))
         line = (rich(colors.0, 0.84, 0.5), rich(colors.1, 0.86, 0.5), rich(colors.2, 0.86, 0.5))
         neutral = gray ? 1 : 0
-        text = Self.balanced(line.1, luminance: 0.23)
+        text = Self.balanced(line.1, luminance: 0.19)
         let night = simd_mix(line.1, line.2, SIMD3(repeating: 0.5))
         deep = night / max(night.max(), 0.01) * (gray ? 0.17 : 0.27)
     }

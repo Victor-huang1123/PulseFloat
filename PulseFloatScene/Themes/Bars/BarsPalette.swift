@@ -12,7 +12,8 @@ struct BarsPalette {
     }
 
     private let palette: Palette
-    private let isNeutral: Bool
+    /// 單色、石墨、實驗室米白：沒有色相可用。
+    let isNeutral: Bool
     /// 三個顏色裡最低與最高的飽和度。整組都鮮豔的配色（新東京）在兩色交界也要維持鮮豔，不能混成灰色；
     /// 柔和的配色（抹茶、櫻花）管底也不能比配色本身鮮豔太多。
     private let vividness: Float

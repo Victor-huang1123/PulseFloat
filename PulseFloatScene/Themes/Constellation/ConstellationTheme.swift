@@ -37,8 +37,6 @@ final class ConstellationTheme: GPUTheme {
     private let starRing: GPURing
     private let linkRing: GPURing
     private var cloud: (any MTLTexture)?
-    private var labels: (any MTLTexture)?
-    private var labelKey = ""
 
     private var settings = SceneSettings()
     private var ink = SpaceInk(.aurora)
@@ -231,11 +229,10 @@ final class ConstellationTheme: GPUTheme {
         gather(toPoints: toPoints, unit: unit, small: small)
         drawCloud(pass, uniforms, quality: quality)
         drawScene(pass, uniforms, to: scene)
-        drawLabels(pass, size: size, toPoints: toPoints, unit: unit)
         let grade = SpaceStage.Grade(light: SIMD4((0.90 + 0.20 * settings.effects.amount) * (small ? 0.55 : 1), 1, 16 * max(0.3, size.y / 155), 11 * max(0.3, size.y / 155)),
-                                     frame: SIMD4(size.x, size.y, labels == nil ? 0 : 1, 1.25))
-        stage.finish(pass, grade: grade, levels: small ? 3 : (quality == .low ? 4 : 5), spread: 0.55, threshold: 0.60, labels: labels)
-        if let note { drawReticle(pass, size: size, toPoints: toPoints, unit: unit, note: note) }
+                                     frame: SIMD4(size.x, size.y, 0, 1.25))
+        stage.finish(pass, grade: grade, levels: small ? 3 : (quality == .low ? 4 : 5), spread: 0.55, threshold: 0.60, labels: nil)
+        if labelled { drawNotes(pass, size: size, toPoints: toPoints, unit: unit, note: note) }
     }
 
     private func gather(toPoints: SIMD2<Float>, unit: Float, small: Bool) {
@@ -329,33 +326,6 @@ final class ConstellationTheme: GPUTheme {
         return SIMD4(head.x, head.y, tail.x, tail.y)
     }
 
-    /// 固定的註記（公式、主星的希臘字母）只在尺寸、配色或頻段數改變時畫一次。
-    private func drawLabels(_ pass: GPUPass, size: SIMD2<Float>, toPoints: SIMD2<Float>, unit: Float) {
-        guard !pass.isThumbnail, size.x >= 160 else {
-            labels = nil
-            labelKey = ""
-            return
-        }
-        let key = "\(pass.width)x\(pass.height)x\(pass.scale)/\(settings.palette.rawValue)/\(sky.stars.count)/\(settings.aspect)"
-        guard key != labelKey else { return }
-        labelKey = key
-        if labels?.width != pass.width || labels?.height != pass.height {
-            labels = context.texture(width: pass.width, height: pass.height, format: .bgra8Unorm, label: "constellation labels")
-        }
-        guard let labels else { return }
-        canvas.begin(pass)
-        canvas.text("Σ|X[k]|²", x: size.x * 0.065, y: size.y * 0.165, size: 8 * unit, color: SIMD4(ink.text, 0.80))
-        canvas.text("f = k·fs/N", x: size.x * 0.935, y: size.y * 0.885, size: 8 * unit, color: SIMD4(ink.text, 0.80), align: .right)
-        if size.x >= 520 { canvas.text("h = ΔL/L", x: size.x * 0.40, y: size.y * 0.905, size: 8 * unit, color: SIMD4(ink.text, 0.80), align: .center) }
-        var index = 0
-        while index < sky.letters.count && index < Self.letters.count {
-            let place = sky.letters[index] * toPoints
-            canvas.text(Self.letters[index], x: place.x, y: place.y + 2.8 * unit, size: 8.5 * unit, mono: false, color: SIMD4(ink.text, 0.92), align: .center)
-            index += 1
-        }
-        canvas.end(pass, to: labels, bloom: 0)
-    }
-
     /// 讀數的中心（pt）；跟著重力波一起晃。
     private func noteCenter(_ toPoints: SIMD2<Float>) -> SIMD2<Float> {
         reticleCenter(toPoints) + noteOffset * toPoints.y
@@ -372,19 +342,34 @@ final class ConstellationTheme: GPUTheme {
         return center + shift
     }
 
-    /// 最大聲的星：慢慢轉動的細圈準星與頻率讀數。
-    private func drawReticle(_ pass: GPUPass, size: SIMD2<Float>, toPoints: SIMD2<Float>, unit: Float, note: SIMD2<Float>) {
-        let center = reticleCenter(toPoints), alpha = lock * lock
-        let radius = (8.5 + 2.5 * drums.thump + 9 * (1 - lock)) * unit, turn = Float(beat.time.truncatingRemainder(dividingBy: 40)) * 0.157_08
+    /// 所有的字與準星：角落的公式、主星旁的希臘字母，以及最大聲的星（慢慢轉動的細圈與頻率讀數，note 是讀數的中心）。
+    private func drawNotes(_ pass: GPUPass, size: SIMD2<Float>, toPoints: SIMD2<Float>, unit: Float, note: SIMD2<Float>?) {
+        let formula = SIMD4(ink.text, 1), center = note == nil ? nil : reticleCenter(toPoints)
         canvas.begin(pass)
-        var quarter = 0
-        while quarter < 4 {
-            let start = turn + 0.9 * (1 - lock) + Float(quarter) * .pi / 2 + 0.28
-            canvas.arc(center: center, radius: radius, width: 0.9 * unit, start: start, end: start + 1.0, color: SIMD4(ink.text, 0.95 * alpha))
-            quarter += 1
+        canvas.text("Σ|X[k]|²", x: size.x * 0.065, y: size.y * 0.165, size: 8 * unit, color: formula)
+        canvas.text("f = k·fs/N", x: size.x * 0.935, y: size.y * 0.885, size: 8 * unit, color: formula, align: .right)
+        if size.x >= 520 { canvas.text("h = ΔL/L", x: size.x * 0.40, y: size.y * 0.905, size: 8 * unit, color: formula, align: .center) }
+        var index = 0
+        while index < sky.letters.count && index < Self.letters.count {
+            let place = sky.letters[index] * toPoints
+            // 準星壓到的字母讓開，圓圈才不會從字中間穿過去。
+            let near = center.map { 1 - simd_smoothstep(15 * unit, 19 * unit, simd_distance($0, place)) } ?? 0
+            canvas.text(Self.letters[index], x: place.x, y: place.y + 2.8 * unit, size: 8.5 * unit, mono: false,
+                        color: SIMD4(ink.text, 0.92 * (1 - near * min(1, 2 * lock))), align: .center)
+            index += 1
         }
-        canvas.text(reticleText, x: note.x, y: note.y + 0.35 * Self.noteSize * unit, size: Self.noteSize * unit, weight: .bold,
-                    color: SIMD4(ink.text, alpha), align: .center)
+        if let note, let center {
+            let alpha = lock * lock, radius = (8.5 + 2.5 * drums.thump + 9 * (1 - lock)) * unit
+            let turn = Float(beat.time.truncatingRemainder(dividingBy: 40)) * 0.157_08
+            var quarter = 0
+            while quarter < 4 {
+                let start = turn + 0.9 * (1 - lock) + Float(quarter) * .pi / 2 + 0.28
+                canvas.arc(center: center, radius: radius, width: 0.9 * unit, start: start, end: start + 1.0, color: SIMD4(ink.text, 0.95 * alpha))
+                quarter += 1
+            }
+            canvas.text(reticleText, x: note.x, y: note.y + 0.35 * Self.noteSize * unit, size: Self.noteSize * unit, weight: .bold,
+                        color: SIMD4(ink.text, alpha), align: .center)
+        }
         canvas.end(pass, clear: false, bloom: 0)
     }
 }

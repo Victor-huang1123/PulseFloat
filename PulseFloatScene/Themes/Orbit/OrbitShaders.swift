@@ -283,11 +283,12 @@ enum OrbitShaders {
         float3 rgb = u.deep.rgb * (0.55 + 0.75 * exp(-depth / (16 * unit)));
         rgb += rich * dusk * 0.42 + lo * pow(saturate(dusk), 3.0) * 0.34;
 
-        // 文字附近的燈火與格線讓開。
-        float quiet = 1;
+        // 文字附近的燈火與格線讓開；hush 是標籤底下要壓暗多少。
+        float quiet = 1, hush = 0;
         for (int k = 0; k < 3; k++) {
             float2 e = max(abs(p - u.label[k].xy) - u.label[k].zw, 0.0);
             quiet *= smoothstep(0.0, 6.0 * unit, length(e));
+            hush = max(hush, bell(length(e) / (6.0 * unit)));
         }
         if (!small) {
             // 自轉一圈 = 整數格，所有層都接得起來。
@@ -323,6 +324,10 @@ enum OrbitShaders {
         float swell = 1 + 0.9 * u.motion.z + 0.8 * wave.x;
         rgb += mix(mid, lo, saturate(air * 0.6 - 0.1)) * air * 0.30 * day * swell;
         rgb += mix(lo, float3(1), 0.4) * exp(-depth / (3.2 * unit * swell)) * dawn * (0.35 + 0.9 * u.sun.y);
+        // 中性配色沒有色相，幾層光加起來只會是一片白：柔和地封頂，太陽與地平線才分得出來。
+        rgb = mix(rgb, 0.72 * (1 - exp(-rgb / 0.72)), u.ink[0].w);
+        // 標籤是淺色的字：重拍時底下的光再強也留一塊柔和的暗處。
+        rgb = mix(rgb, min(rgb, u.deep.rgb * 1.5), 0.75 * hush);
 
         int count = int(u.span.z + 0.5);
         if (count > 0) {
@@ -399,7 +404,7 @@ enum OrbitShaders {
         // 地平線的亮線：日出處最亮，鼓點的光從那裡往兩側跑。
         float dawn = exp(-abs(d) / (size.x * 0.085)), wide = exp(-d * d / (size.x * size.x * 0.13));
         float limb = bell((alt - 0.1) / (0.55 * unit + 0.35 * dawn * unit));
-        float line = limb * (0.30 + 0.34 * wide + 0.95 * dawn * (0.35 + u.sun.y) + 0.22 * u.motion.z + 2.1 * wave.x) * side;
+        float line = limb * (0.30 + 0.34 * wide + 0.95 * dawn * (0.35 + u.sun.y) + 0.22 * u.motion.z + 2.1 * wave.x) * side * (1 - 0.32 * u.ink[0].w);
         c = over(c, float4(mix(mix(u.audio.color[1].rgb, u.audio.color[0].rgb, 0.6), float3(1), saturate(0.25 + 0.55 * dawn + 0.4 * wave.x)) * line, saturate(line)));
 
         // 太陽：被行星遮住大半，鼓點讓它探出頭；沿地平線有一道細長的眩光。
