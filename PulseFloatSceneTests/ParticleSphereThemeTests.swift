@@ -287,4 +287,23 @@ final class ParticleSphereThemeTests: XCTestCase {
             XCTAssertGreaterThan(colors.bodyOpacity, 0.6, "\(style)")
         }
     }
+
+    /// 超新星：張力收緊球，爆點那一幀交棒，2.4 秒後完全回到平常的狀態。
+    func testNovaHandsOverTensionAndEndsCompletely() {
+        var beat = BeatField(), nova = ParticleSphereNova()
+        var frame = SpectrumFrame.silent(bandCount: 64)
+        frame.features.activity = 1
+        frame.features.tension = 1
+        func step() { beat.update(frame: frame, dt: 1.0 / 60); nova.advance(beat, effects: 1) }
+        for _ in 0..<120 { step() }
+        XCTAssertGreaterThan(nova.squeeze, 0.9)
+        (frame.features.tension, frame.features.drop, frame.features.kick) = (0, 1, 1)
+        step()
+        XCTAssertGreaterThan(nova.squeeze, 0.7, "從收緊的樣子炸開")
+        XCTAssertGreaterThan(nova.strength, 0.9)
+        frame.features.drop = 0
+        for _ in 0..<150 { step() }
+        XCTAssertTrue(nova.isSettled)
+        XCTAssertEqual(nova.packed, .zero, "平常的 uniform 都是 0")
+    }
 }
