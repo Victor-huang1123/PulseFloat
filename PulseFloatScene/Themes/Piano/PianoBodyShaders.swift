@@ -203,7 +203,7 @@ enum PianoBodyShaders {
         float stage = f.state.z, dusk = piano_dusk(p.x, f.state.y);
         float3 light = piano_field(p.x, field);
         float near = exp(-mask.w * 3.2);
-        float3 c = base.rgb * mix(1.0, 0.42, stage * (1 - mask.z)) * mix(1.0, dusk, 0.75);
+        float3 c = base.rgb * mix(1.0, 0.30, stage * (1 - mask.z)) * mix(1.0, dusk, 0.75);
         c += light * mask.x * float3(0.42, 0.33, 0.22) * near * base.a;
         // 面板上的倒影往上淡掉；外框頂面只有一點。
         float up = saturate((screen.y - 2.4) / 1.9);

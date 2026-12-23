@@ -55,7 +55,8 @@ public struct NoteBank: Sendable {
     private static let noises = 14
     private static let parts = keyCount * timbres + hums + noises
     private static let hopSeconds = 0.010
-    static func hertz(_ key: Int) -> Double { 27.5 * pow(2, Double(key) / 12) }
+    private static let pitches = (0...binCount).map { 27.5 * pow(2, Double($0) / 12) }
+    private static func hertz(_ key: Int) -> Double { pitches[key] }
 
     private static func timeConstant(_ key: Int, _ tuning: Tuning) -> Double {
         let half = hertz(key) * 0.0595 * Double(tuning.width)
@@ -65,11 +66,12 @@ public struct NoteBank: Sendable {
     /// 每列一個樣板、每欄一個半音，總和為 1。順序：每個音四種音色、低音的純音（大鼓）、寬頻噪音。
     private static func makeTemplates(_ tuning: Tuning) -> [Float] {
         var table = [Float](repeating: 0, count: parts * binCount)
+        let constants = (0..<binCount).map { 2 * .pi * timeConstant($0, tuning) }, tilts = (0..<binCount).map { tilt($0, tuning) }
         func add(_ row: Int, hz: Double, _ amount: Double) {
             var bin = 0
             while bin < binCount {
-                let offset = (hz - hertz(bin)) * 2 * .pi * timeConstant(bin, tuning)
-                table[row * binCount + bin] += Float(amount / (1 + offset * offset) * tilt(bin, tuning))
+                let offset = (hz - pitches[bin]) * constants[bin]
+                table[row * binCount + bin] += Float(amount / (1 + offset * offset) * tilts[bin])
                 bin += 1
             }
         }
@@ -244,11 +246,15 @@ public struct NoteBank: Sendable {
     /// 每個琴鍵 0...1：0 沒有在響，否則是相對於目前最大聲的音的強度。
     public private(set) var notes = [Float](repeating: 0, count: keyCount)
 
-    public init(sampleRate: Double = 48_000) { self.init(sampleRate: sampleRate, tuning: Tuning()) }
+    public init(sampleRate: Double = 48_000) { self.init(sampleRate: sampleRate, tuning: Tuning(), templates: Self.standardTemplates) }
 
-    init(sampleRate: Double, tuning: Tuning) {
+    /// 樣板和取樣率無關，整個行程只算一次。
+    private static let standardTemplates = makeTemplates(Tuning())
+
+    /// 調整參數用。
+    init(sampleRate: Double, tuning: Tuning, templates: [Float]? = nil) {
         self.tuning = tuning
-        templates = Self.makeTemplates(tuning)
+        self.templates = templates ?? Self.makeTemplates(tuning)
         setSampleRate(sampleRate)
     }
 

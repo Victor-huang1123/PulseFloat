@@ -102,16 +102,19 @@ enum PianoKeyShaders {
             } else {
                 shade = mix(0.34 + 0.30 * smoothstep(1.0, 0.0, down), 0.9, flight);
             }
-            float3 ivory = float3(0.86, 0.79, 0.665) * (0.985 + 0.03 * vnoise(float2(in.world.x * 7, l.z * 0.9)));
+            float3 ivory = float3(0.88, 0.815, 0.725) * (0.985 + 0.03 * vnoise(float2(in.world.x * 7, l.z * 0.9)));
             c = ivory * f.lamp.rgb * pool * diffuse * shade;
             c += ivory * around * 0.85 * (isTop ? 1.0 : 0.5);
             // 象牙的薄釉。
             c += piano_room(r, f) * 0.10 * shade + f.lamp.rgb * edge * 0.10 * pool * shade;
+            // 在空中轉到迎著燈的角度時，釉面整片亮起來。
+            c += f.lamp.rgb * flight * 0.55 * pow(saturate(dot(r, normalize(float3(-0.25, 0.80, 0.55)))), 14.0);
             // 按下的鍵由裡往外透光，根部最亮。
             float inner = 0.20 + 1.30 * exp(-l.z / 1.9);
             c *= 1 - saturate(k.light.x) * bed * (0.80 - 0.35 * smoothstep(1.0, 6.0, l.z)) * (1 - tone * 0.6);
             c += tone * k.light.x * inner * (isTop ? 1.0 : 0.65);
             c += tone * edge * 0.55 * flight;
+            c *= 1 - 0.30 * flight * (1 - saturate(n.y * 0.6 + n.z * 0.5 + 0.3));
         } else {
             float fresnel = 0.045 + 0.955 * pow(1 - saturate(-dot(v, n)), 5.0);
             c = float3(0.0070, 0.0068, 0.0078) * (0.5 + pool);

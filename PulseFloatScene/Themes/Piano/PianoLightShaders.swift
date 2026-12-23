@@ -95,15 +95,14 @@ enum PianoLightShaders {
         // s 是起音後多久發出來的光；花紋跟著光一起往上走。
         float s = high - y;
         float flow = vnoise(float2(s * 0.9 + in.b.x * 40, in.uv.x * 0.7 + in.b.x * 9));
-        float body = smoothstep(1.02, 0.80, x) * (0.46 + 0.40 * x * x) * (0.70 + 0.60 * flow);
+        float body = smoothstep(1.02, 0.90, x) * (0.40 + 0.55 * x * x * x) * (0.70 + 0.60 * flow);
         float core = exp(-x * x * 30) * (0.75 + 0.5 * flow);
         float halo = exp(-x * x * 0.95) * 0.13;
         float head = exp(-max(0.0, high - y) * 1.6) * smoothstep(1.0, 0.3, x);
         float root = held * exp(-max(0.0, y) * 0.85) * exp(-x * x * 2.2);
         // 光裡的塵：跟著光往上飄的細點。
-        float2 cell = float2(floor(in.uv.x * 2.2 + 20), floor(s * 2.6)), jitter = hash22(cell + in.b.x * 91);
-        float2 local = float2(fract(in.uv.x * 2.2 + 20), fract(s * 2.6)) - 0.25 - 0.5 * jitter;
-        float dust = step(0.72, hash21(cell * 1.7 + in.b.x * 33)) * smoothstep(0.20, 0.02, length(local * float2(1.0, 0.85))) * smoothstep(2.2, 1.2, x) * f.look.x * 0.5;
+        float2 grain = float2(in.uv.x * in.b.y + 9, s) * 2.1, cell = floor(grain), jitter = hash22(cell + in.b.x * 91);
+        float dust = step(0.80, hash21(cell * 1.7 + in.b.x * 33)) * smoothstep(0.13, 0.02, length(grain - cell - 0.2 - 0.6 * jitter)) * smoothstep(2.3, 1.4, x) * f.look.x * 0.5;
         float3 hot = in.tone * 0.45 + 0.62;
         float3 c = in.tone * (body * 0.85 + halo + head * 0.45 + root * 1.1) + mix(in.tone, hot, 0.55) * (core * 0.95 + dust * 0.9) + hot * root * exp(-max(0.0, y) * 2.2) * 0.9;
         c *= fade * strength * piano_dusk(in.position.x / f.view.z - f.view.x * 0.5 / f.view.z, f.state.y);
@@ -146,7 +145,7 @@ enum PianoLightShaders {
         PianoLightOut out;
         out.uv = q; out.a = 0; out.b = 0; out.tone = 0;
         out.position = float4(2, 2, 0, 1);
-        float2 at; float size, power; float3 tone;
+        float2 at, streak = 0; float size, power; float3 tone;
         const uint sparks = 6 * 16;
         if (iid < sparks) {
             // 小鼓：琴槌敲在弦上濺起的火星。每一下集中在兩三處。
@@ -160,9 +159,10 @@ enum PianoLightShaders {
             float3 p = piano_project(float3(x, 2.4, -2.75), f);
             float speed = snap.y * f.state.w;
             at = p.xy + float2((h.x - 0.5) * 9, 5 + 11 * h.y) * speed * snap.x * (1 - 0.35 * t) + float2(0, -20) * snap.x * snap.x;
-            size = (0.05 + 0.06 * h.y) * (1 - 0.5 * t);
-            power = snap.y * snap.y * (1 - t) * 2.4;
-            tone = mix(float3(1.0, 0.50, 0.14), piano_tone(saturate((x + 26) / 52), f), 0.35);
+            size = (0.040 + 0.045 * h.y) * (1 - 0.4 * t);
+            streak = (float2((h.x - 0.5) * 9, 5 + 11 * h.y) * speed + float2(0, -40) * snap.x) * 0.022;
+            power = snap.y * snap.y * (1 - t) * 3.4;
+            tone = float3(1.0, 0.42, 0.09);
         } else {
             // 塵埃：懸在琴弦上方，照到光才看得見；高頻打擊讓其中幾顆閃一下。
             float n = float(iid - sparks);
@@ -180,7 +180,7 @@ enum PianoLightShaders {
         }
         if (power < 0.01) return out;
         size = max(size, 1.1 / f.view.z);
-        out.position = piano_clip(at + q * size * 2.2, 90, f);
+        out.position = piano_clip(at + q * size * (streak.y == 0 ? float2(2.2) : float2(1.25, 2.2)) + streak * q.y, 90, f);
         out.a = float4(power, 0, 0, 0);
         out.tone = tone;
         return out;
