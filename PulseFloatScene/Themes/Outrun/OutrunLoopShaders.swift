@@ -85,7 +85,7 @@ enum OutrunLoopShaders {
         out.uv = float2(side * width, s);
         // 路由入口往前長出來，尾端與入口都融進黑暗。
         float grow = smoothstep(0.0, 1.0, curl) * (ring + tail + 6.0);
-        out.look = float4(smoothstep(-lead, -lead + 5.0, s) * smoothstep(ring + tail, ring + 1.0, s) * smoothstep(grow, grow - 8.0, s) * smoothstep(0.02, 0.22, curl),
+        out.look = float4(smoothstep(-5.0, 1.5, s) * smoothstep(ring + tail, ring + 1.0, s) * smoothstep(grow, grow - 8.0, s) * smoothstep(0.02, 0.22, curl),
                           0, width, saturate(0.5 + 0.5 * p.up.y));
         out.car = car.at;
         out.world = at;
@@ -141,7 +141,7 @@ enum OutrunLoopShaders {
         // 離鏡頭很近的那一段快速散掉，才不會蓋住畫面。
         // 剛彈射時光帶幾乎正對鏡頭，方向不穩定，先由橫向的眩光撐場。
         float life = S.drop.w * smoothstep(0.05, 0.20, now) * (0.55 * exp(-old / 0.9) + 0.45) * smoothstep(3.0, 6.0, at.z) * mix(1.0, exp(-old / 0.10), smoothstep(0.30, 0.05, age));
-        life *= mix(1.0, exp(-old / 0.12), smoothstep(outrunEnter + 0.05, outrunEnter - 0.08, age));
+        life *= mix(1.0, exp(-old / 0.05), smoothstep(outrunEnter + 0.09, outrunEnter - 0.02, age));
         life *= mix(1.0, exp(-old / 0.10), smoothstep(outrunLeave, outrunLeave + 0.1, age));
         out.color = S.color[7].rgb * (2.6 + 4.0 * exp(-old / 0.05)) * life + S.color[3].rgb * 0.8 * exp(-old / 0.03) * life;
         return out;
