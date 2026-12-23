@@ -20,7 +20,7 @@ enum OutrunRidgeShaders {
         // 沒有音樂時的山形：兩個尺度的起伏，往夕陽的方向低下去。
         float wave = 0.5 + 0.5 * sin(x * 17.0 + seed * 1.7) * sin(x * 7.3 + seed);
         float valley = 0.45 + 0.55 * smoothstep(0.05, 0.36, abs(x - 0.5));
-        float still = (0.020 + 0.040 * wave * valley + 0.026 * m * valley) * (1.0 + 0.40 * float(range));
+        float still = (0.022 + 0.048 * wave * valley + 0.036 * m * valley) * (1.0 + 0.40 * float(range));
         float loud = pow(band, 1.3) * (0.165 + 0.022 * float(range)) * (0.66 + 0.55 * m) * (0.70 + 0.30 * smoothstep(0.02, 0.20, abs(x - 0.53)));
         float height = (still + loud) * (1 - 0.35 * S.mood.x);
         float fall = row == 0 ? 1.0 : row == 1 ? 0.62 + 0.18 * (m - 0.5) : row == 2 ? 0.27 + 0.12 * (m - 0.5) : 0.0;

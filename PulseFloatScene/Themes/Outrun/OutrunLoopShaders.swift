@@ -139,7 +139,8 @@ enum OutrunLoopShaders {
         out.uv = float2(t, v * 2.2);
         float old = now - age;
         // 離鏡頭很近的那一段快速散掉，才不會蓋住畫面。
-        float life = S.drop.w * (0.55 * exp(-old / 0.9) + 0.45) * smoothstep(3.0, 6.0, at.z) * mix(1.0, exp(-old / 0.10), smoothstep(0.30, 0.05, age));
+        // 剛彈射時光帶幾乎正對鏡頭，方向不穩定，先由橫向的眩光撐場。
+        float life = S.drop.w * smoothstep(0.05, 0.20, now) * (0.55 * exp(-old / 0.9) + 0.45) * smoothstep(3.0, 6.0, at.z) * mix(1.0, exp(-old / 0.10), smoothstep(0.30, 0.05, age));
         life *= mix(1.0, exp(-old / 0.12), smoothstep(outrunEnter + 0.05, outrunEnter - 0.08, age));
         life *= mix(1.0, exp(-old / 0.10), smoothstep(outrunLeave, outrunLeave + 0.1, age));
         out.color = S.color[7].rgb * (2.6 + 4.0 * exp(-old / 0.05)) * life + S.color[3].rgb * 0.8 * exp(-old / 0.03) * life;

@@ -85,13 +85,13 @@ enum OutrunWorldShaders {
         return out;
     }
 
-    // 大鼓的光：每一下由車尾出發，在畫面上等速往地平線衝。near 是（車尾距離 ÷ 這一點的距離）。
+    // 大鼓的光：每一下由車底出發，在畫面上等速往地平線衝。near 是（車尾距離 ÷ 這一點的距離）。
     inline float outrun_rush(float near, float side, constant GPUAudio &A, float amount) {
         float sum = 0;
         for (int i = 0; i < 6; i++) {
             float4 k = A.kicks[i];
             if (k.y <= 0 || k.x > 0.95) { continue; }
-            float gap = near - (1 - k.x / 0.42), power = k.y * k.y;
+            float gap = near - 0.88 * (1 - k.x / 0.42), power = k.y * k.y;
             float shape = gap < 0 ? exp(-gap * gap / 0.0009) : exp(-gap / 0.13);
             float wide = exp(-max(side - 3.6, 0.0) / (0.6 + 30.0 * power));
             sum += shape * power * wide * exp(-max(k.x - 0.40, 0.0) / 0.12) * smoothstep(1.45, 1.0, near);

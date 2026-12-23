@@ -22,7 +22,9 @@ enum OutrunCarShaders {
         OutrunCarOut out;
         float3 right = cross(pose.up, pose.forward);
         out.local = v.position.xyz;
-        out.world = outrun_place(pose, p);
+        // 在迴圈上稍微放大，遠處仍看得出是同一輛車。
+        float ring = S.drop.y * smoothstep(outrunEnter - 0.10, outrunEnter + 0.20, S.drop.x) * smoothstep(outrunLeave + 0.10, outrunLeave - 0.20, S.drop.x);
+        out.world = outrun_place(pose, p * (1 + 0.28 * ring));
         out.normal = right * n.x + pose.up * n.y + pose.forward * n.z;
         out.side = right;
         out.up = pose.up;
@@ -42,7 +44,7 @@ enum OutrunCarShaders {
         if (r.z > 0.05) {
             float2 s = r.xy / r.z * outrunLens - S.sun.xy;
             float disc = smoothstep(S.sun.z * 1.06, S.sun.z * 0.94, length(s));
-            c += mix(S.color[4].rgb, S.color[3].rgb, saturate(s.y / S.sun.z * 0.5 + 0.5)) * disc * exp(-max(s.y + S.sun.y, 0.0) / 0.13) * 1.7;
+            c += mix(S.color[4].rgb, S.color[3].rgb, saturate(s.y / S.sun.z * 0.5 + 0.5)) * disc * exp(-max(s.y + S.sun.y, 0.0) / 0.13) * (1.15 - 0.45 * S.drop.z);
             c += S.color[4].rgb * 0.16 * exp(-max(length(s) - S.sun.z, 0.0) / 0.22);
         }
         // 遠山擋住地平線，漆面上才有一條清楚的暗邊。
@@ -66,7 +68,7 @@ enum OutrunCarShaders {
         float bar = S.body.y, heat = S.body.z;
         float3 red = S.color[7].rgb;
         if (part == 4) { return float4(S.color[0].rgb * 0.02, 1); }
-        if (part == 6) { return float4(S.color[0].rgb * 0.02 + (S.color[4].rgb + S.color[3].rgb * 0.8) * heat * 3.2, 1); }
+        if (part == 6) { return float4(S.color[0].rgb * 0.02 + (S.color[4].rgb + S.color[3].rgb * 0.4) * heat * 1.9, 1); }
         // 沒有朝向鏡頭的法線（圓角內插）推回輪廓上。
         n = normalize(n + v * max(0.0, 0.02 - dot(n, v)));
 
@@ -161,6 +163,8 @@ enum OutrunCarShaders {
         // 夕陽在輪廓勾出的細光。
         float rim = pow(1 - facing, 4.0) * smoothstep(-0.1, 0.7, n.y) * smoothstep(-0.2, 0.3, S.sun.y);
         c += (S.color[3].rgb * 0.5 + S.color[2].rgb * 0.5) * rim * (0.50 + 1.3 * S.drop.z) * gloss * dark;
+        // 迴圈上：太陽在圓心，照亮車頂；兩側的燈軌照亮車身。
+        c += (S.color[4].rgb * 0.075 * saturate(dot(n, up)) + S.color[9].rgb * 0.060 * (1 - abs(dot(n, up))) + S.color[3].rgb * 0.30 * pow(saturate(dot(n, normalize(up + v))), 48.0)) * S.drop.z * dark * (0.35 + 0.65 * gloss);
         // 排氣與濕地面把紅光反射到車尾下緣。
         c += red * bar * (part == 3 ? 0.018 : 0.035) * smoothstep(0.55, 0.15, p.y) * saturate(-dot(n, ahead)) * dark;
         return float4(c + glow, 1);

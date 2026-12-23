@@ -55,7 +55,7 @@ enum OutrunRoadsideShaders {
     }
     fragment float4 outrun_palm_fragment(OutrunPalmOut in [[stage_in]], constant OutrunScene &S [[buffer(0)]], constant float4 &P [[buffer(1)]], texture2d<float> palm [[texture(0)]]) {
         float4 t = palm.sample(mipClamp, in.uv, bias(-0.5));
-        float light = in.look.x * (0.35 + 0.65 * S.mood.y);
+        float light = in.look.x * (0.35 + 0.65 * S.mood.y) * (1 - 0.65 * S.mood.x);
         float3 base = mix(S.color[2].rgb * 0.24, S.color[0].rgb * 0.16, 0.45 + 0.55 * in.look.z);
         // 平常是逆光的剪影，只有邊緣沾到夕陽；小鼓從樹下往上打燈。
         float3 c = base * t.a + S.color[4].rgb * 0.10 * t.b * in.look.z * (1 - 0.8 * S.mood.x);
@@ -95,7 +95,7 @@ enum OutrunRoadsideShaders {
     }
     fragment float4 outrun_tube_fragment(OutrunTubeOut in [[stage_in]], constant OutrunScene &S [[buffer(0)]], constant float4 &P [[buffer(1)]]) {
         float v = abs(in.uv.y), body = smoothstep(1.15, 0.75, v), core = exp(-v * v * 2.2), halo = exp(-v * 1.3) * smoothstep(3.0, 2.0, v);
-        float light = in.look.x * (0.35 + 0.65 * S.mood.y);
+        float light = in.look.x * (0.35 + 0.65 * S.mood.y) * (1 - 0.65 * S.mood.x);
         float3 tone = in.look.z > 0.5 ? S.color[5].rgb : S.color[9].rgb;
         float3 c = S.color[0].rgb * 0.35 * body + tone * core * (0.34 + 0.25 * S.mood.w) * (1 - 0.8 * S.mood.x) + tone * light * (core * 4.0 + halo * 0.8);
         float a = max(body * 0.9, saturate(light * halo));
