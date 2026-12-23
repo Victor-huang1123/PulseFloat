@@ -30,7 +30,7 @@ struct KoiTones {
         moss = (green * (0.35 + 0.65 * chroma) + grey * 0.65 * (1 - chroma)) * 0.76 + tint * 0.075
         let pink = SIMD3<Float>(0.95, 0.42, 0.58)
         lotus = pink * (0.72 - 0.42 * (1 - chroma)) + hue(high) * (0.26 + 0.40 * (1 - chroma))
-        gold = SIMD3<Float>(1.0, 0.70, 0.24) * (0.84 - 0.44 * (1 - chroma)) + hue(high) * (0.16 + 0.40 * (1 - chroma))
+        gold = SIMD3<Float>(1.0, 0.70, 0.24) * (0.92 - 0.52 * (1 - chroma)) + hue(high) * (0.08 + 0.48 * (1 - chroma))
     }
 
     private func shifted(_ c: SIMD3<Float>, _ amount: Float) -> SIMD3<Float> {

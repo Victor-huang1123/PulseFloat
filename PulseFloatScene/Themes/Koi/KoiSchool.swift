@@ -94,16 +94,19 @@ struct KoiSchool {
         push += SIMD2(cos(wander), sin(wander)) * 0.55
         var other = 0
         while other < fish.count {
-            if other != index, abs(KoiBreed.school[other].depth - breed.depth) < 0.5 {
+            if other != index {
                 let away = me.position - fish[other].position, distance = simd_length(away)
-                if distance < 34, distance > 0.01 {
-                    push += away / distance * (1 - distance / 34) * 2.1
-                } else if distance < 70 {
+                if distance < 52, distance > 0.01 {
+                    push += away / distance * (1 - distance / 52) * 2.6
+                } else if distance < 80 {
                     push += fish[other].direction * 0.12
                 }
             }
             other += 1
         }
+        // 不要一直躲在蓮花下面；最大的那尾尤其要看得見。
+        let bloom = me.position - world * SIMD2(0.63, 0.36), hidden = simd_length(bloom)
+        if hidden < 58, hidden > 0.1 { push += bloom / hidden * (1 - hidden / 58) * (index == KoiBreed.hero ? 3.4 : 1.5) }
         push += shore(me.position + me.direction * 14) * 3.2
         var cruise = (11 + 24 * beat.energy) * (0.85 + 0.3 * breed.seed) * (breed.length / 34)
         var agility: Float = 1.7 + me.speed * 0.022

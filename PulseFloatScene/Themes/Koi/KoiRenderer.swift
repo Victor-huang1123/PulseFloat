@@ -196,8 +196,7 @@ final class KoiRenderer {
         let bodyPoints = isFlying ? bodyRing.upload(scene.dragon.body) : nil
         let strandPoints = isFlying ? strandRing.upload(scene.dragon.strandsBuffer) : nil
         let marks = markRing.upload(marks)
-        // 半解析度的那一份只給光暈用。
-        for target in [front, halo] {
+        func layer(_ target: any MTLTexture) {
             guard let encoder = pass.encoder(to: target, label: "koi front") else { return }
             encoder.setVertexBuffer(frame, offset: 0, index: 0)
             encoder.setFragmentBuffer(frame, offset: 0, index: 0)
@@ -219,6 +218,9 @@ final class KoiRenderer {
             }
             encoder.endEncoding()
         }
+        // 半解析度的那一份只給光暈用。
+        layer(front)
+        layer(halo)
     }
 
     private var markPipeline: (any MTLRenderPipelineState)? {

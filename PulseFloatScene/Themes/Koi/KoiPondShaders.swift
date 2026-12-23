@@ -104,7 +104,7 @@ enum KoiPondShaders {
         float d = length(r) + (vnoise(r * 2.1 + s.w * 40) - 0.5) * 0.34;
         float dome = 1 - d * d * d;
         // 幾個斜切面，像劈過的石頭而不是卵石。
-        float facet = abs(vnoise(r * 1.5 + s.w * 90) - 0.5) + 0.35 * vnoise(r * 5 + s.w * 20) + 0.12 * vnoise(p * 1.3);
+        float facet = abs(vnoise(r * 1.5 + s.w * 90) - 0.5) + 0.35 * vnoise(r * 5 + s.w * 20) + 0.05 * vnoise(p * 1.1);
         return dome <= 0 ? dome : dome * (0.62 + 0.55 * facet);
     }
     fragment KoiShoreOut koi_bake_shore(FullscreenOut in [[stage_in]], constant KoiFrame &f [[buffer(0)]],

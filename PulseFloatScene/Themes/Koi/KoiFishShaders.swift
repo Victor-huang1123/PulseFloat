@@ -133,7 +133,7 @@ enum KoiFishShaders {
             float2 d = float2((s - 0.145) / 0.072, t / 0.62);
             c = mix(c, k.patch.rgb, 1 - smoothstep(0.86, 1.02, length(d)));
         } else {                    // 黃寫：墨地黃斑
-            c = mix(k.accent.rgb, k.patch.rgb, smoothstep(0.44, 0.47, n));
+            c = mix(k.accent.rgb, k.patch.rgb, smoothstep(0.52, 0.55, n));
         }
         return c;
     }
