@@ -145,6 +145,11 @@ enum UkiyoShaders {
             c = mix(c, pale, uk_streak(x + 0.52, body, seed + 0.3, 0.06 + 0.07 * tall, 0.95));
             c = mix(c, foamInk, uk_streak(x + 0.30, body, seed + 0.7, great ? 0.075 : 0.05, 0.8) * tall);
             if (quality > 0.5) c = mix(c, key, uk_streak(x * 2.0 + 0.2, body, seed + 0.5, 0.045, 0.8) * 0.85 * tall);
+            // 高畫質：再刻一層髮絲般的細線。
+            if (quality > 1.5) {
+                c = mix(c, deep, uk_streak(x * 3.0 + 0.4, body, seed + 0.9, 0.10, 0.45) * 0.8 * tall);
+                c = mix(c, pale, uk_streak(x * 3.7 + 0.1, body, seed + 0.2, 0.055, 0.35) * 0.7 * tall);
+            }
         } else {
             c = mix(c, mid, uk_streak(bend * n + seed * 5, body, seed, 0.14, 1.1));
         }

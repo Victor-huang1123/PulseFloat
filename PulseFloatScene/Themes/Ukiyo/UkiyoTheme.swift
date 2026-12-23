@@ -17,6 +17,7 @@ final class UkiyoTheme: GPUTheme {
     private var beat = BeatField()
     private(set) var motion = UkiyoMotion()
     private(set) var sea = UkiyoSea()
+    /// 船在前、海鳥在後：位置、俯仰、大小。
     private var boatPlaces: [SIMD4<Float>] = []
     private var print: (any MTLTexture)?, canvas: (any MTLTexture)?
 
@@ -50,9 +51,13 @@ final class UkiyoTheme: GPUTheme {
         motion.layDrops(lift: lift)
         layBoats(width: width, lift: lift)
         let quality = pass.isThumbnail || settings.quality == .low ? 0 : settings.quality == .medium ? 1 : 2
-        let view = makeView(width: width, height: height, unit: unit, lift: lift, quality: quality, thumbnail: pass.isThumbnail)
-        bake.prepare(pass, view: view)
-        prepareTextures(pass)
+        // 低畫質：色版用較低的解析度印，紙紋仍是原尺寸。
+        let share: Float = settings.quality == .low && !pass.isThumbnail ? 0.68 : 1
+        let paper = makeView(width: width, height: height, unit: unit, lift: lift, quality: quality, thumbnail: pass.isThumbnail)
+        var view = paper
+        view.frame.z = unit * share
+        bake.prepare(pass, view: paper)
+        prepareTextures(width: max(1, Int(Float(pass.width) * share)), height: max(1, Int(Float(pass.height) * share)))
         guard let mesh, let print, let canvas, let horns = hornRing.upload(sea.horns), let boats = boatRing.upload(boatPlaces) else {
             pass.encoder()?.endEncoding()
             return
@@ -69,7 +74,7 @@ final class UkiyoTheme: GPUTheme {
         encoder.endEncoding()
 
         pass.fullscreen(context.renderPipeline(UkiyoShaders.source, fragment: "ukiyo_paper_fragment"), label: "ukiyo paper") { encoder in
-            encoder.setUniforms(view, index: 0)
+            encoder.setUniforms(paper, index: 0)
             encoder.setFragmentTexture(print, index: 0)
             encoder.setFragmentTexture(bake.paper, index: 1)
         }
@@ -102,13 +107,18 @@ final class UkiyoTheme: GPUTheme {
             encoder.setRenderPipelineState(wave)
             encoder.drawPrimitives(type: .triangle, vertexStart: part.lowerBound, vertexCount: part.count, instanceCount: range.count, baseInstance: range.lowerBound)
         }
+        func figures(_ count: Int, from first: Int, places: Range<Int>) {
+            encoder.setRenderPipelineState(stroke)
+            encoder.setVertexBufferOffset(first * MemoryLayout<UkiyoStroke>.stride, index: 4)
+            encoder.setVertexBufferOffset(places.lowerBound * MemoryLayout<SIMD4<Float>>.stride, index: 5)
+            encoder.setUniforms(Int32(count), index: 6, fragment: false)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 26, instanceCount: count * places.count)
+        }
+        if !thumbnail { figures(mesh.gullStrokes, from: mesh.boatStrokes, places: motion.boats.count..<boatPlaces.count) }
         let swell = thumbnail ? mesh.thumbnail : mesh.swell, ranges = sea.ranges, end = ranges[3].upperBound
         waves(ranges[0].lowerBound..<ranges[UkiyoSea.main].upperBound, swell)
         waves(end..<sea.horns.count, mesh.great)
-        encoder.setRenderPipelineState(stroke)
-        var strokes = Int32(mesh.strokeCount)
-        encoder.setVertexBytes(&strokes, length: MemoryLayout<Int32>.size, index: 6)
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 26, instanceCount: mesh.strokeCount * boatPlaces.count)
+        figures(mesh.boatStrokes, from: 0, places: 0..<motion.boats.count)
         waves(ranges[3], swell)
         if let drops, !motion.drops.isEmpty {
             encoder.setRenderPipelineState(dot)
@@ -134,6 +144,14 @@ final class UkiyoTheme: GPUTheme {
             boatPlaces.append(SIMD4(place.x * width - 5 * climb, place.y - boat.lift + lift - 10 * climb, boat.pitch - 0.5 * climb, place.scale))
             i += 1
         }
+        // 三隻千鳥：盤旋的弧線在靜止時收回原點，巨浪立起來時往右上避開。
+        i = 0
+        while i < 3 {
+            let n = Float(i), life = motion.life, scatter = ride * (20 + 9 * n)
+            let sway = SIMD2(beat.wave(0.43 - 0.05 * Double(i), Double(i) * 1.7) * 11, beat.wave(0.71, Double(i) * 2.3) * 3.4) * life
+            boatPlaces.append(SIMD4(width * 0.17 + n * 14 + sway.x + scatter * 9, 58 + 7 * abs(n - 1) + n * 2 + lift * 0.8 + sway.y - scatter * 0.9, 0.08 * n - 0.1, 0.95 - 0.13 * n))
+            i += 1
+        }
     }
 
     private func makeView(width: Float, height: Float, unit: Float, lift: Float, quality: Int, thumbnail: Bool) -> UkiyoView {
@@ -149,9 +167,9 @@ final class UkiyoTheme: GPUTheme {
             earth: ink(inks.earth), accent: ink(inks.accent), foam: ink(inks.foam), skyTop: ink(inks.skyTop), skyLow: ink(inks.skyLow))
     }
 
-    private func prepareTextures(_ pass: GPUPass) {
-        guard print?.width != pass.width || print?.height != pass.height else { return }
-        print = context.texture(width: pass.width, height: pass.height, format: .bgra8Unorm, label: "ukiyo print")
-        canvas = context.texture(width: pass.width, height: pass.height, format: .bgra8Unorm, samples: 4, label: "ukiyo canvas")
+    private func prepareTextures(width: Int, height: Int) {
+        guard print?.width != width || print?.height != height else { return }
+        print = context.texture(width: width, height: height, format: .bgra8Unorm, label: "ukiyo print")
+        canvas = context.texture(width: width, height: height, format: .bgra8Unorm, samples: 4, label: "ukiyo canvas")
     }
 }

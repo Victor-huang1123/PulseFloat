@@ -106,6 +106,9 @@ enum UkiyoSceneShaders {
             float swing = 1.7 * sin(v.sea.y / 12 * 2.6 + k.style.y) * v.sea.z;
             c.x += swing * 0.6; d.x += swing * 1.6;
         }
+        // 海鳥的翅膀：靜止時停在滑翔的姿勢。
+        c.y -= k.style.w * 0.7 * sin(v.sea.y / 12 * 7 + boat.x) * v.sea.z;
+        d.y -= k.style.w * 2.2 * sin(v.sea.y / 12 * 7 + boat.x - 0.5) * v.sea.z;
         float2 centre = r * r * r * a + 3 * r * r * q * b + 3 * r * q * q * c + q * q * q * d;
         float2 dir = normalize(r * r * (b - a) + 2 * r * q * (c - b) + q * q * (d - c) + float2(1e-4, 0));
         float wide = 0.5 * (r < 0.5 ? mix(k.widths.y, k.widths.z, (q - 0.5) * 2) : mix(k.widths.x, k.widths.y, smoothstep(0.0, 1.0, q * 2)));
@@ -180,11 +183,14 @@ enum UkiyoSceneShaders {
         for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
             float2 o = float2(i, j), h = hash22(home + o + 60);
             float late = 0.20 * h.x + 0.34 * smoothstep(20.0, 110.0, (home.y + o.y) * lace.y - lift), open = saturate((away - late) / 0.44);
-            hole = smin(hole, length((u - o - 0.5 - (h - 0.5) * 0.6) * lace) - 23 * sqrt(open) + 1.5, 6.0);
+            hole = smin(hole, length((u - o - 0.5 - (h - 0.5) * 0.6) * lace) - 23 * sqrt(open) + 1.5 - 5 * smoothstep(0.35, 0.8, open), 6.0);
         }
+        hole /= clamp(length(float2(dfdx(hole), dfdy(hole))) * v.frame.z, 0.3, 1.2);
         float field = min(edge, hole), a = saturate(0.5 + (field + w) / px) * step(-1e4, best);
         if (a <= 0) return float4(0);
         float3 line = v.ink[1].rgb, soft = mix(v.ink[3].rgb, v.ink[4].rgb, 0.55), white = v.ink[7].rgb;
+        // 幾團印上淡藍，白沫才有前後。
+        white = mix(white, v.ink[4].rgb, 0.62 * step(0.76, fract(id * 5.3)));
         float3 c = mix(line, white, saturate(0.5 + (field - w * 0.25) / px));
         // 每一團裡面一兩道跟著輪廓的淡色弧線，只在受光的一側。
         float arc = smoothstep(0.15, 0.75, turn), inside = step(w * 1.6, field);
@@ -224,12 +230,12 @@ enum UkiyoSceneShaders {
     fragment float4 ukiyo_paper_fragment(FullscreenOut in [[stage_in]], constant UkView &v [[buffer(0)]],
                                          texture2d<float> print [[texture(0)]], texture2d<float> washi [[texture(1)]]) {
         uint2 at = uint2(in.position.xy);
-        float3 c = print.read(at).rgb, paper = v.ink[0].rgb;
+        float3 c = print.sample(linearClamp, in.uv).rgb, paper = v.ink[0].rgb;
         float4 w = washi.read(at);
         // 墨的厚薄：越深的色版越看得到木紋；紙的明暗透過每一塊顏色。
         float amount = saturate(distance(c, paper) * 1.5);
         float density = 1 + (w.g - 0.5) * 0.46 * amount;
-        float3 ink = pow(clamp(c / max(paper, 0.02), 0.01, 6.0), float3(density));
+        float3 ink = pow(clamp(c / max(paper, 0.02), 0.01, 14.0), float3(density));
         float3 lit = paper * ink * (1 + (w.r - 0.5) * 0.17);
         float alpha = 0.975 * w.b, shade = 0.30 * w.a * (1 - w.b);
         return dither(float4(saturate(lit) * alpha, alpha + shade), in.position.xy);

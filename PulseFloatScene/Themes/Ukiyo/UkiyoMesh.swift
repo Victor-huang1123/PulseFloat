@@ -43,7 +43,9 @@ struct UkiyoMesh {
     let swell: Range<Int>
     let great: Range<Int>
     let thumbnail: Range<Int>
-    let strokeCount: Int
+    /// `strokes` 前段是船、後段是海鳥。
+    let boatStrokes: Int
+    let gullStrokes: Int
 
     init?(device: any MTLDevice) {
         var fingers: [Finger] = [], vertices: [Vertex] = []
@@ -52,8 +54,8 @@ struct UkiyoMesh {
         swell = range { Self.horn(&vertices, rows: 22, columns: 3, fingers: small, joints: 9) }
         great = range { Self.horn(&vertices, rows: 56, columns: 8, fingers: large, joints: 14) }
         thumbnail = range { Self.horn(&vertices, rows: 12, columns: 2, fingers: small, joints: 5) }
-        let strokes = UkiyoStrokes.boat
-        strokeCount = strokes.count
+        let strokes = UkiyoStrokes.boat + UkiyoStrokes.gull
+        (boatStrokes, gullStrokes) = (UkiyoStrokes.boat.count, UkiyoStrokes.gull.count)
         guard let a = device.makeBuffer(bytes: vertices, length: vertices.count * MemoryLayout<Vertex>.stride, options: .storageModeShared),
               let b = device.makeBuffer(bytes: fingers, length: fingers.count * MemoryLayout<Finger>.stride, options: .storageModeShared),
               let c = device.makeBuffer(bytes: strokes, length: strokes.count * MemoryLayout<UkiyoStroke>.stride, options: .storageModeShared) else { return nil }
@@ -109,36 +111,50 @@ struct UkiyoStroke: BitwiseCopyable {
 }
 
 enum UkiyoStrokes {
+    /// 千鳥：身體與一對翅膀，朝左飛。
+    static let gull: [UkiyoStroke] = {
+        var all: [UkiyoStroke] = []
+        all.stroke(SIMD2(0.2, 0), SIMD2(1.6, -2.2), SIMD2(3.4, -3.4), SIMD2(6.4, -3.6), SIMD3(1.5, 1.7, 0.3), ink: 4, line: 0.5, flap: 1)
+        all.stroke(SIMD2(-2.4, 0.2), SIMD2(-0.8, -0.5), SIMD2(1.2, 0.3), SIMD2(3.2, 0.9), SIMD3(1.3, 1.9, 0.5), ink: 7, line: 0.5)
+        all.stroke(SIMD2(-0.4, 0.1), SIMD2(-0.6, -2.4), SIMD2(-1.8, -4.0), SIMD2(-4.4, -5.0), SIMD3(1.6, 1.8, 0.3), ink: 7, line: 0.5, flap: 1)
+        return all
+    }()
+
     /// 押送船，船頭朝左衝向浪：長而低的船身、高高翹起的船頭、伏著身子的船伕與槳。單位以船長 46 為準。
     static let boat: [UkiyoStroke] = {
         var all: [UkiyoStroke] = []
-        func stroke(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ c: SIMD2<Float>, _ d: SIMD2<Float>, _ w: SIMD3<Float>, ink: Float, line: Float = 0.75, oar: Float = -1) {
-            let ab = SIMD4(a.x, a.y, b.x, b.y), cd = SIMD4(c.x, c.y, d.x, d.y), widths = SIMD4(w.x, w.y, w.z, line)
-            if line > 0 { all.append(UkiyoStroke(ab: ab, cd: cd, widths: widths, style: SIMD4(1, oar, 1, 0))) }
-            all.append(UkiyoStroke(ab: ab, cd: cd, widths: widths, style: SIMD4(ink, oar, 0, 0)))
-        }
         // 遠側的槳先畫，被船身蓋住。
         for i in 0..<4 {
             let x = Float(i) * 6.2 - 6.5
-            stroke(SIMD2(x, -3.6), SIMD2(x + 1.6, -0.5), SIMD2(x + 3, 3), SIMD2(x + 4.6, 7.4), SIMD3(0.75, 0.75, 1.5), ink: 1, line: 0, oar: Float(i) * 0.35)
+            all.stroke(SIMD2(x, -3.6), SIMD2(x + 1.6, -0.5), SIMD2(x + 3, 3), SIMD2(x + 4.6, 7.4), SIMD3(0.75, 0.75, 1.5), ink: 1, line: 0, oar: Float(i) * 0.35)
         }
         // 船伕：弓著的背、頭巾、頭髮。
         for i in 0..<4 {
             let x = Float(i) * 6.2 - 4.6, ink: Float = i % 2 == 0 ? 3 : 2
-            stroke(SIMD2(x + 2.6, 0.2), SIMD2(x + 3.4, -3.4), SIMD2(x + 1.4, -6.2), SIMD2(x - 1.4, -5.6), SIMD3(4.4, 4.2, 2.8), ink: ink)
-            stroke(SIMD2(x - 2.0, -6.0), SIMD2(x - 2.4, -6.1), SIMD2(x - 2.8, -6.1), SIMD2(x - 3.1, -5.9), SIMD3(2.5, 2.7, 2.3), ink: 7)
+            all.stroke(SIMD2(x + 2.6, 0.2), SIMD2(x + 3.4, -3.4), SIMD2(x + 1.4, -6.2), SIMD2(x - 1.4, -5.6), SIMD3(4.4, 4.2, 2.8), ink: ink)
+            all.stroke(SIMD2(x - 2.0, -6.0), SIMD2(x - 2.4, -6.1), SIMD2(x - 2.8, -6.1), SIMD2(x - 3.1, -5.9), SIMD3(2.5, 2.7, 2.3), ink: 7)
         }
         // 蓋著草蓆的貨。
-        stroke(SIMD2(18.6, -1.2), SIMD2(16.5, -4.6), SIMD2(22.0, -4.8), SIMD2(22.4, -1.4), SIMD3(2.4, 3.4, 2.4), ink: 4)
+        all.stroke(SIMD2(18.6, -1.2), SIMD2(16.5, -4.6), SIMD2(22.0, -4.8), SIMD2(22.4, -1.4), SIMD3(2.4, 3.4, 2.4), ink: 4)
         // 船身由船尾到船頭。
-        stroke(SIMD2(26, -3.6), SIMD2(12, 3.4), SIMD2(-10, 3.6), SIMD2(-27, -8.4), SIMD3(3.4, 5.6, 1.2), ink: 5)
-        stroke(SIMD2(24.6, -3.9), SIMD2(12, 1.9), SIMD2(-9, 1.9), SIMD2(-24, -7.3), SIMD3(0.4, 1.5, 0.4), ink: 7, line: 0)
-        stroke(SIMD2(24.8, -2.7), SIMD2(12, 3.3), SIMD2(-9, 3.4), SIMD2(-24, -6.4), SIMD3(0.2, 0.65, 0.2), ink: 1, line: 0)
+        all.stroke(SIMD2(26, -3.6), SIMD2(12, 3.4), SIMD2(-10, 3.6), SIMD2(-27, -8.4), SIMD3(3.4, 5.6, 1.2), ink: 5)
+        all.stroke(SIMD2(24.6, -3.9), SIMD2(12, 1.9), SIMD2(-9, 1.9), SIMD2(-24, -7.3), SIMD3(0.4, 1.5, 0.4), ink: 7, line: 0)
+        all.stroke(SIMD2(24.8, -2.7), SIMD2(12, 3.3), SIMD2(-9, 3.4), SIMD2(-24, -6.4), SIMD3(0.2, 0.65, 0.2), ink: 1, line: 0)
         // 近側的手臂連著槳。
         for i in 0..<4 {
             let x = Float(i) * 6.2 - 6.2
-            stroke(SIMD2(x + 2.2, -3.8), SIMD2(x + 1.0, -2.2), SIMD2(x, -1.8), SIMD2(x - 0.8, -1.6), SIMD3(1.3, 1.1, 0.8), ink: 7, line: 0, oar: Float(i) * 0.35)
+            all.stroke(SIMD2(x + 2.2, -3.8), SIMD2(x + 1.0, -2.2), SIMD2(x, -1.8), SIMD2(x - 0.8, -1.6), SIMD3(1.3, 1.1, 0.8), ink: 7, line: 0, oar: Float(i) * 0.35)
         }
         return all
     }()
+}
+
+extension [UkiyoStroke] {
+    /// 加上一筆；line 大於 0 時先鋪一層較寬的墨線當外框。
+    fileprivate mutating func stroke(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ c: SIMD2<Float>, _ d: SIMD2<Float>, _ w: SIMD3<Float>,
+                                     ink: Float, line: Float = 0.75, oar: Float = -1, flap: Float = 0) {
+        let ab = SIMD4(a.x, a.y, b.x, b.y), cd = SIMD4(c.x, c.y, d.x, d.y), widths = SIMD4(w.x, w.y, w.z, line)
+        if line > 0 { append(UkiyoStroke(ab: ab, cd: cd, widths: widths, style: SIMD4(1, oar, 1, flap))) }
+        append(UkiyoStroke(ab: ab, cd: cd, widths: widths, style: SIMD4(ink, oar, 0, flap)))
+    }
 }

@@ -79,7 +79,8 @@ struct UkiyoSea {
         crest.halfWidth = r.halfWidth * (0.9 + 0.25 * varied) * (1.55 - 0.55 * smooth(crest.height / 34)) + min(16, crest.height * 0.16)
         guard row > 0 else { return crest }
         let steep = row == 3 ? (crest.height - 20) / 22 : (crest.height - r.low * 1.75) / (row == main ? 30 : 17)
-        crest.curl = smooth(steep) * (0.66 + 0.34 * seed)
+        // 平靜的浪也微微前傾，才是浪，不是山。
+        crest.curl = 0.16 + 0.22 * varied + smooth(steep) * (0.62 - 0.22 * varied + 0.36 * seed)
         crest.open = min(1, smooth(steep * 1.1 - 0.12) + 0.5 * surge)
         return crest
     }
