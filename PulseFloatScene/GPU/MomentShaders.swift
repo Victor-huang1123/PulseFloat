@@ -84,7 +84,8 @@ enum MomentShaders {
         // 外側一圈極細的光譜，內側柔和的餘光。
         float fringe = (d - width) / (6.5 * point);
         if (fringe > 0.0 && fringe < 1.0) light += wavelength(1.0 - fringe) * mix(float3(1), accent, 0.45) * 0.42 * facing * sin(fringe * PI);
-        light += accent * (0.26 * exp(-abs(d) / (width * 0.9)) + 0.20 * behind) * (0.6 + 0.4 * facing);
+        // 波前離開視窗時餘光先退，才不會在邊緣照出一個方框。
+        light += accent * (0.26 * exp(-abs(d) / (width * 0.9)) + 0.20 * behind) * (0.6 + 0.4 * facing) * (1.0 - smoothstep(0.62, 1.12, front));
         light *= settle * spread * min(power, 1.3) * smoothstep(0.02, 0.16, front);
         // 後面跟著一道細細的餘波。
         float second = front_radius(age - 0.13), late = (r - second) / steep;
