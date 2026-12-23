@@ -90,7 +90,8 @@ struct RadialDrop: Sendable {
             let late = speed * 0.011 * Float(ghost), faint: Float = ghost == 0 ? 1 : min(1, abs(speed) / 5) * (ghost == 1 ? 0.30 : 0.14)
             if faint > 0.02 {
                 var from = point(0, late), i = 1
-                let steps = ghost == 0 ? 4 + min(8, Int(abs(twist) * 7)) : 6
+                // 視窗越大段數越多，彎曲處才看不出折角。
+                let steps = ghost == 0 ? 4 + min(g.size.y > 230 ? 14 : 8, Int(abs(twist) * (g.size.y > 230 ? 13 : 7))) : 6
                 while i <= steps {
                     let s0 = Float(i - 1) / Float(steps), s1 = Float(i) / Float(steps), to = point(s1, late)
                     let c0 = simd_mix(root, tip, SIMD3(repeating: s0)), c1 = simd_mix(root, tip, SIMD3(repeating: s1))
