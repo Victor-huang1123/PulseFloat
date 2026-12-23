@@ -38,14 +38,15 @@ final class VisualizerView: NSView {
             silentDrawTime = nil
             needsDisplay = true
             sceneHost.setArtwork(artwork)
+            onNeedsFullRate?()
         }
     }
     /// 浮動視窗看得到（可見且沒有被遮住、螢幕沒睡）且主題中央可以放封面（圓環放射、黑洞）時為 true。
     private(set) var isShowingRadial = false
     /// isShowingRadial 改變時呼叫（App 層用來啟停「正在播放」偵測）。
     var onRadialVisibilityChange: ((Bool) -> Void)?
-    /// 視窗被遮住或重新露出時呼叫（FrameClock 用來立刻恢復完整更新頻率）。
-    var onVisibilityChange: (() -> Void)?
+    /// 視窗重新露出、換主題或換封面時呼叫：FrameClock 立刻回到全速，轉場才不會等下一次待機刷新。
+    var onNeedsFullRate: (() -> Void)?
     private var occlusionObserver: (any NSObjectProtocol)?
 
     init(config: VisualizerConfig) {
@@ -96,7 +97,7 @@ final class VisualizerView: NSView {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.refreshRadialVisibility()
-                self?.onVisibilityChange?()
+                self?.onNeedsFullRate?()
             }
         }
     }
@@ -131,6 +132,7 @@ final class VisualizerView: NSView {
         updateSceneHost()
         needsDisplay = true
         refreshRadialVisibility()
+        onNeedsFullRate?()
     }
 
     /// 隱藏時丟棄殘影；恢復顯示後由下一個共用 tick 提供最新資料。

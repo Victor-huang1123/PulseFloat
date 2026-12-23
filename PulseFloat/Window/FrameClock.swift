@@ -44,7 +44,7 @@ final class FrameClock {
         self.visualizerView = visualizerView
         self.statusItemController = statusItemController
         target.clock = self
-        visualizerView.onVisibilityChange = { [weak self] in self?.resumeFullRate() }
+        visualizerView.onNeedsFullRate = { [weak self] in self?.resumeFullRate() }
     }
 
     func start() {
@@ -97,7 +97,7 @@ final class FrameClock {
         (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
     }
 
-    /// 收音裝置接上、視窗重新露出時立即恢復完整更新頻率，不必等下一次待機刷新。
+    /// 收音裝置接上、視窗重新露出、換主題時立即恢復完整更新頻率，不必等下一次待機刷新。
     func resumeFullRate() {
         setRate(.full)
     }
