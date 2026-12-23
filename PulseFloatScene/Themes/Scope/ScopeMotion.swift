@@ -55,9 +55,9 @@ struct ScopeMotion {
                     reach: min(1, 0.22 + age / 0.16),
                     presence: min(1, 0.35 + age / 0.10) * (1 - ease(age, 1.9, duration)),
                     spin: age * 1.15,
-                    tilt: 0.12 + 0.42 * ease(age, 0.10, 0.75) - 0.16 * ease(age, 0.8, 2.1),
-                    roll: 0.20 * sin(age * 2.6) * ease(age, 0.1, 0.6) * (1 - straighten),
-                    flare: exp(-age / 0.13))
+                    tilt: 0.06 + 0.22 * ease(age, 0.10, 0.75) - 0.08 * ease(age, 0.8, 2.1),
+                    roll: 0.10 * sin(age * 2.6) * ease(age, 0.1, 0.6) * (1 - straighten),
+                    flare: exp(-age / 0.07))
     }
 
     /// start...end 之間由 0 平滑升到 1。

@@ -12,7 +12,7 @@ struct ScopeSignal {
     private static let stride = 8
     private static let shapeCount = window / stride
 
-    /// x 中央聲道、y 左右差、z 低通後的中央聲道（觸發與 XY 圖形用）。
+    /// x 光束畫的中央聲道（2 kHz 以上收到三成）、y 低通後的左右差、z 低通後的中央聲道（觸發與 XY 圖形用）、w 未處理的中央聲道。
     private(set) var samples = [SIMD4<Float>](repeating: .zero, count: length)
     /// 掃描從第幾個樣本開始。
     private(set) var offset: Float = 0
@@ -57,26 +57,29 @@ struct ScopeSignal {
             let raw = i >= missing ? wave[first + i - missing] : .zero
             let left = raw.x.isFinite ? min(4, max(-4, raw.x)) : 0, right = raw.y.isFinite ? min(4, max(-4, raw.y)) : 0
             let mid = (left + right) * 0.5
-            samples[i] = SIMD4(mid, (left - right) * 0.5, 0, 0)
+            samples[i] = SIMD4(0, (left - right) * 0.5, 0, mid)
             mean += mid
             i += 1
         }
         mean /= Float(Self.length)
-        // 往前、往後各濾一次：相位不變，低通波形與原波形的過零點對得上（約 380 Hz）。
-        let k: Float = 0.05
-        var a = samples[0].x - mean, b = a
+        // 往前、往後各濾一次：相位不變，低通波形與原波形的過零點對得上（低頻約 150 Hz）。
+        // 光束像示波器的頻寬限制：滿滿的鈸聲只留下細毛，線才不會糊成一塊。
+        let k = SIMD4<Float>(0.25, 0.05, 0.019, 0)
+        var a = SIMD4(samples[0].w - mean, samples[0].y, samples[0].w - mean, 0), b = a
         i = 0
         while i < Self.length {
-            a += (samples[i].x - mean - a) * k
+            let mid = samples[i].w - mean
+            a += (SIMD4(mid, samples[i].y, mid, 0) - a) * k
             b += (a - b) * k
-            samples[i].z = b
+            samples[i] = SIMD4(a.x, b.y, b.z, mid)
             i += 1
         }
-        a = b
+        a = samples[Self.length - 1]
         i = Self.length - 1
         while i >= 0 {
-            a += (samples[i].z - a) * k
-            samples[i].z = a
+            let raw = samples[i].w
+            a += (samples[i] - a) * k
+            samples[i] = SIMD4(a.x + (raw - a.x) * 0.28, a.y, a.z, raw)
             i -= 1
         }
     }

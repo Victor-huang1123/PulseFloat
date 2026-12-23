@@ -50,13 +50,13 @@ enum ScopeShaders {
     }
     inline float2x2 turned(float a) { float s = sin(a), c = cos(a); return float2x2(c, s, -s, c); }
 
-    // 每點輸出：xy 位置、z 亮度倍率、w 光點半徑倍率。
+    // 每點輸出：xy 位置、z 亮度倍率、w 色相（0 波形的磷光、1 圖形的磷光）；線框越遠越偏向 1，也越失焦。
     kernel void scope_points(uint id [[thread_position_in_grid]], constant ScopeUniforms &u [[buffer(0)]], constant GPUAudio &audio [[buffer(1)]],
                              const device float4 *wave [[buffer(2)]], const device float4 *bands [[buffer(3)]], device float4 *out [[buffer(4)]]) {
         float U = u.view.w;
         uint count = uint(u.count.x);
         float2 p;
-        float bright = 1, focus = 1;
+        float bright = 1, hue = 1;
         if (id < count) {
             float s = float(id) / float(count - 1);
             float3 sound = soundAt(wave, u.sweep.x + s * u.sweep.y);
@@ -64,13 +64,13 @@ enum ScopeShaders {
             // 波形：掃過整個寬度，經過 XY 圖形時收小，讓圖形站在線上。
             float x = (s * 2 - 1) * u.trace.x * (1 - 0.70 * tension * (2 - tension));
             float gap = (x + u.view.x * 0.5 - u.knot.x) / (0.62 * U);
-            float ends = smoothstep(0.0, 0.05, s) * (1 - smoothstep(0.95, 1.0, s));
-            float swing = sound.x * u.trace.y * ends * (1 - 0.90 * tension) * (1 - 0.74 * exp(-gap * gap * gap * gap) * (1 - tension) * saturate(u.knot.w));
+            float swing = sound.x * u.trace.y * (1 - 0.90 * tension) * (1 - 0.74 * exp(-gap * gap * gap * gap) * (1 - tension) * saturate(u.knot.w));
             float y = u.bundle.w * tanh(swing / u.bundle.w);
-            y += tension * tension * U * 0.022 * sin(s * 61 + u.sweep.z) * sin(s * 23 - u.sweep.z * 1.7) * ends;
+            y += tension * tension * U * 0.022 * sin(s * 61 + u.sweep.z) * sin(s * 23 - u.sweep.z * 1.7);
             p = float2(x, y);
-            bright = mix(0.0, 1.0, smoothstep(0.0, 0.03, s) * (1 - smoothstep(0.97, 1.0, s)));
+            bright = smoothstep(0.0, 0.05, s) * (1 - smoothstep(0.95, 1.0, s));
             bright *= 1 + 1.7 * tension;
+            hue = 0.35 * smoothstep(0.3, 1.0, s) * (1 - tension);
 
             if (u.coil.w > 0) {
                 // 線框：同一條線捲成彈簧，再彎成閉合的環；b = 0、r = 0 時就是一條直線。
@@ -95,13 +95,13 @@ enum ScopeShaders {
                 q.xz = turned(u.turn.x * b) * q.xz;
                 q.yz = turned(u.turn.y) * q.yz;
                 q.xy = turned(u.turn.z) * q.xy;
-                float lens = 4.6 / (4.6 + q.z);
-                float2 solid = q.xy * lens * U;
+                float lens = 7.5 / (7.5 + q.z);
+                float2 solid = (q.xy * lens - float2(0, 0.09)) * U;
                 float depth = saturate(0.5 - q.z / (2 * (u.ring.x + u.ring.y)));
                 p = mix(p, solid, u.coil.w);
-                float shade = mix(0.20, 1.25, depth * depth) + 1.6 * u.turn.w;
+                float shade = mix(0.30, 1.05, depth * depth) + 1.1 * u.turn.w;
                 bright = mix(bright * (1 + 1.5 * u.turn.w), shade, u.coil.w);
-                focus = mix(1.0, mix(1.25, 0.92, depth), u.coil.w);
+                hue = mix(hue, 1 - smoothstep(0.15, 0.80, depth), u.coil.w);
             }
         } else {
             // XY 圖形：中央聲道的三個延遲當作三維座標，左右差推開水平方向；慢慢轉動，看得出是一個立體的結。
@@ -113,13 +113,14 @@ enum ScopeShaders {
             q.xz = turned(u.embed.y) * q.xz;
             q.yz = turned(0.35) * q.yz;
             float calm = 1 - u.embed.z, angle = s * TAU;
-            q += float3(cos(angle), sin(angle) * 0.34, sin(angle) * 0.9) * u.embed.w / U * calm;
+            // 沒有聲音時停在一個 3:2 的李沙育圖形。
+            q = q + float3(1.25 * sin(angle * 2), sin(angle * 3), 0.5 * cos(angle)) * u.embed.w / U * calm;
             float lens = 4.0 / (4.0 + q.z);
             p = q.xy * lens * U + u.knot.xy - u.view.xy * 0.5;
             bright = mix(smoothstep(0.0, 0.16, s) * (1 - smoothstep(0.84, 1.0, s)), 1.0, calm * calm) * (0.95 - 0.55 * clamp(q.z, -0.9, 0.9));
         }
         p = bulge(p, U) + u.view.xy * 0.5;
-        out[id] = float4(p + magnet(p, u), bright, focus);
+        out[id] = float4(p + magnet(p, u), bright, hue);
     }
 
     // MARK: 電子束
@@ -148,9 +149,10 @@ enum ScopeShaders {
             float2 node = float2(sin((s * 3.5 + u.bundle.z) * PI), sin(((s + 1.0 / float(main)) * 3.5 + u.bundle.z) * PI));
             a.y += lane * u.bundle.y * node.x;
             b.y += lane * u.bundle.y * node.y;
-            share = strand == 0 ? 1 : 0.42;
+            share = strand == 0 ? 1 : mix(0.42, 0.14, u.coil.w);
         }
-        float sigma = u.trace.w * 0.5 * (a.w + b.w);
+        float hue = 0.5 * (a.w + b.w);
+        float sigma = u.trace.w * (isMain ? mix(0.95, 1.20, hue * u.coil.w) : 1.0);
         float2 along = b.xy - a.xy;
         float length_ = max(length(along), 1e-4);
         along /= length_;
@@ -163,11 +165,11 @@ enum ScopeShaders {
         out.position = float4(p / u.view.xy * float2(2, -2) + float2(-1, 1), 0, 1);
         // 能量守恆：走得越快每個像素越暗。完全照物理時陡的地方看不見，所以只取一部分。
         float slow = isMain ? 2 * u.trace.x / float(main) : 0.011 * u.view.w;
-        float rate = isMain ? mix(0.50, 0.80, u.coil.w) : 0.55;
+        float rate = isMain ? mix(0.42, 0.80, u.coil.w) : 0.55;
         if (isMain) slow = mix(slow, 0.030 * u.view.w, u.coil.w);
         float energy = 0.5 * (a.z + b.z) * share * pow(slow / max(slow * 0.35, length_), 1 - rate) * length_ / reach;
         energy *= isMain ? u.trace.z : u.knot.w;
-        out.energy = isMain ? float2(energy, 0) : float2(0, energy);
+        out.energy = energy * float2(1 - hue, hue);
         return out;
     }
     inline float erf_(float x) {

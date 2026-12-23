@@ -59,12 +59,19 @@ final class ScopeTheme: GPUTheme {
         if let hit = beat.snapHit { bundlePhase = hit.seed }
         // 顫抖的相位只在有聲音時前進。
         phase = Float(beat.angle(26))
-        var index = 0, quiet = true
+        var index = 0, mean: Float = 0, quiet = true
         while index < Self.bandCount {
-            let target = BeatField.resample(frame.values, index, of: Self.bandCount) * beat.activity
-            let value = approach(bands[index / 4][index % 4], target, dt: beat.dt, attack: 0.015, release: 0.12, snap: 0.002)
-            bands[index / 4][index % 4] = value
-            if value != 0 { quiet = false }
+            mean += BeatField.resample(frame.values, index, of: Self.bandCount) / Float(Self.bandCount)
+            index += 1
+        }
+        index = 0
+        while index < Self.bandCount {
+            // 拉開頻段之間的差距，很滿的音樂也看得出頻譜的形狀。
+            let value = BeatField.resample(frame.values, index, of: Self.bandCount)
+            let target = BeatField.unit(value * 0.7 + (value - mean) * 1.4) * beat.activity
+            let next = approach(bands[index / 4][index % 4], target, dt: beat.dt, attack: 0.015, release: 0.12, snap: 0.002)
+            bands[index / 4][index % 4] = next
+            if next != 0 { quiet = false }
             index += 1
         }
         let settled = quiet && beat.isAtRest && signal.isSettled && motion.isSettled
@@ -168,10 +175,10 @@ final class ScopeTheme: GPUTheme {
         let tension = motion.tension, coil = motion.coil
         let ember = min(1, amount)
         let swell = 1 + 0.42 * amount * beat.kick * beat.kick
-        let drive = 1 + 1.15 * amount * beat.kick
+        let drive = 1 + 0.85 * amount * beat.kick
         let halfWidth = max(1, width * 0.5 - min(9 * scale, width * 0.05))
         let spot = max(0.62, scale * 0.52 * min(1.8, max(0.75, height / scale / 155)))
-        let reach = min(halfWidth / unit * 0.40, 1.7), centre = SIMD2(width * (0.775 + (0.5 - 0.775) * tension), unit)
+        let reach = min(halfWidth / unit * 0.71, 2.1), centre = SIMD2(width * (0.775 + (0.5 - 0.775) * tension), unit)
         let split = beat.snap * beat.snap * min(1.3, amount)
         let strands = split > 0.03 && detail > 0 ? (detail == 1 ? 3 : (detail == 2 ? 5 : 7)) : 1
         let ripples = ScopeMotion.ripples(beat.kicks)
@@ -180,19 +187,19 @@ final class ScopeTheme: GPUTheme {
         let isStill = isAtRest
         return Uniforms(
             view: SIMD4(width, height, scale, unit),
-            trace: SIMD4(halfWidth, signal.gain * signal.level * unit * 0.62 * swell, 0.95 * drive, spot),
+            trace: SIMD4(halfWidth, signal.gain * signal.level * unit * 0.66 * swell, 1.45 * (drive + (1.1 - drive) * coil.presence), spot),
             sweep: SIMD4(signal.offset, Float(ScopeSignal.window), phase, tension),
             knot: SIMD4(centre.x, centre.y, signal.knotGain * 0.52 * (1 - 0.92 * tension) * (1 + 0.12 * amount * beat.kick),
-                        0.70 * (1 - coil.presence) * (1 - tension * tension) * (0.55 + 0.45 * signal.level) * (1 + 0.5 * amount * beat.kick)),
-            embed: SIMD4(signal.delay, Float(beat.angle(0.35)), signal.level, unit * 0.30 * (1 - tension)),
+                        0.95 * (1 - coil.presence) * (1 - tension * tension) * (0.55 + 0.45 * signal.level) * (1 + 0.5 * amount * beat.kick)),
+            embed: SIMD4(signal.delay, Float(beat.angle(0.35)), signal.level, unit * 0.36 * (1 - tension)),
             coil: SIMD4(coil.bend, coil.girth, coil.reach, coil.presence),
             turn: SIMD4(coil.spin, coil.tilt, coil.roll, coil.flare * ember),
-            ring: SIMD4(reach, 0.44 * (0.85 + 0.15 * amount), detail == 0 ? 31 : (detail == 1 ? 45 : 61), 2),
+            ring: SIMD4(reach, 0.36 * (0.85 + 0.15 * amount), detail == 0 ? 31 : (detail == 1 ? 45 : 61), 2),
             bundle: SIMD4(Float(strands), split * unit * 0.20, bundlePhase, unit * 0.80),
             ripple0: ripple(ripples.0), ripple1: ripple(ripples.1),
             count: SIMD4(Float(sizes.trace), Float(sizes.knot), detail == 0 ? 24 : Float(Self.bandCount), Float(detail)),
-            decay: SIMD4(exp(-elapsed / 0.028), exp(-elapsed / 0.24), 0.62, isStill ? 1 : 0),
+            decay: SIMD4(exp(-elapsed / 0.016), exp(-elapsed / 0.24), 1.1, isStill ? 1 : 0),
             fastA: SIMD4(tones.trace, 1), slowA: SIMD4(tones.afterglow, 1), fastB: SIMD4(tones.figure, 1), slowB: SIMD4(tones.figureGlow, 1),
-            glass: SIMD4(tones.glass, 0.88))
+            glass: SIMD4(tones.glass, 0.92))
     }
 }

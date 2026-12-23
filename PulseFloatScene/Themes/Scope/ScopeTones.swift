@@ -12,7 +12,7 @@ struct ScopeTones {
         let isLowBrighter = luma(c.0) >= luma(c.2)
         trace = isLowBrighter ? c.0 : c.2
         afterglow = saturated(isLowBrighter ? c.2 : c.0, floor: id == .mono || id == .graphite ? 0 : 0.6)
-        figure = c.1
+        figure = lifted(afterglow + (c.1 - afterglow) * 0.30, 0.06)
         figureGlow = afterglow
         glass = SIMD3(0.018, 0.022, 0.030) + afterglow * 0.016
     }
