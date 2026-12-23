@@ -56,6 +56,10 @@ struct RainMotion {
         return 0.34 + 0.13 * sin(x * 0.9 + 0.6) + 0.09 * sin(x * 2.3 + 1.9)
     }
 
+    private static func spread(_ value: Float, _ mean: Float) -> Float {
+        min(1, max(0.05, 0.02 + 0.92 * value + 0.75 * (value - mean)))
+    }
+
     mutating func update(frame: SpectrumFrame, dt rawDT: Double, amount: Float) {
         beat.update(frame: frame, dt: rawDT)
         let dt = beat.dt
@@ -65,9 +69,16 @@ struct RainMotion {
 
         let isLive = beat.activity > 0.02
         isLampSettled = true
+        // 以平均為準拉開高低差：滿載的歌整排都亮時，仍看得出頻譜的輪廓。
+        var mean: Float = 0
         var i = 0
+        while i < levels.count { mean += BeatField.resample(frame.values, i, of: levels.count); i += 1 }
+        mean /= Float(levels.count)
+        i = 0
         while i < levels.count {
-            let target = isLive ? 0.05 + 0.97 * BeatField.resample(frame.values, i, of: levels.count) : Self.restLevel(i)
+            // 很小聲時回到靜止的天際線，音樂淡出不會先整排熄掉再亮起來。
+            let quiet = Self.restLevel(i) * max(0, 1 - beat.level * 2.5)
+            let target = isLive ? max(quiet, Self.spread(BeatField.resample(frame.values, i, of: levels.count), mean)) : Self.restLevel(i)
             levels[i] = approach(levels[i], target, dt: dt, attack: 0.030, release: isLive ? 0.16 : 0.5, snap: 2e-3)
             if levels[i] != target { isLampSettled = false }
             i += 1
@@ -100,7 +111,7 @@ struct RainMotion {
     }
 
     /// 水幕下緣的高度（MSL 有同樣的式子）；打下的那一幀已經進到畫面裡。
-    static func edge(_ age: Float) -> Float { 0.08 + 1.35 * pow(age / 0.27, 1.25) }
+    static func edge(_ age: Float) -> Float { 0.13 + 1.35 * pow(age / 0.27, 1.25) }
 
     private mutating func moveCars() {
         var i = 0

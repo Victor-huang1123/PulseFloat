@@ -59,7 +59,7 @@ enum RainSceneShaders {
         float3 tone = palette3(audio.color, (column + 0.5) / COLUMNS);
         float up = saturate((GROUND - p.y) / RISE);
         // 遠方的城市光害：貼著地平線最亮，把樓影襯出來。
-        float3 haze = mix(tone, u.warm.rgb, 0.35) * (0.006 + 0.052 * exp(-up * 3.0)) * (0.7 + 0.6 * u.light.y);
+        float3 haze = mix(tone, u.warm.rgb, 0.35) * (0.006 + 0.052 * exp(-up * 3.0)) * (1 - 0.25 * u.light.y);
         float3 c = u.night.rgb * 1.5 + haze * (1 - b.r * 0.82);
         // 樓下的街燈照亮牆腳。
         c += b.r * mix(u.warm.rgb, tone, 0.45) * 0.07 * exp(-up * 7.0);
@@ -116,7 +116,7 @@ enum RainSceneShaders {
         float rough = vnoise(float2(p.x * 9.0, p.y * 120.0)) - 0.5;
         float puddle = smoothstep(0.35, 0.65, vnoise(float2(p.x * 3.1 + 4.0, p.y * 17.0)));
         float2 m = float2(p.x + rough * mix(0.055, 0.018, puddle) * (0.3 + depth), GROUND - (p.y - GROUND) * 2.5);
-        float3 c = building_light(blocks, m, audio, u) * mix(0.22, 0.62, puddle) * (1 - 0.45 * depth);
+        float3 c = building_light(blocks, m, audio, u) * mix(0.28, 0.80, puddle) * (1 - 0.45 * depth);
         c += u.night.rgb * 0.8;
         float curb = smoothstep(0.010, 0.0, abs(p.y - GROUND - 0.006));
         c += curb * mix(u.warm.rgb, audio.color[1].rgb, 0.5) * 0.10;
@@ -143,7 +143,9 @@ enum RainSceneShaders {
             }
             c /= 11.0;
         }
-        return float4(c * mix(1.7, 0.55, blur), 1);
+        // 對焦時把暗部壓深：牆面沉下去，窗光才亮得起來。
+        c = mix(c * c / (c + 0.022), c, blur);
+        return float4(c * mix(2.5, 0.55, blur), 1);
     }
 
     struct Lamp { float4 place; float4 color; float4 info; };

@@ -214,7 +214,7 @@ struct RainDrops {
         while hits > 0 {
             // 落在右半邊的機會多一點：低頻在左、高頻在右。
             let x = (0.08 + 0.86 * pow(random.next(), 0.72)) * aspect, y = random.next(0.10...0.80)
-            impact(SIMD2(x, y), r: random.next(0.020...0.031) * (0.75 + 0.35 * strength), strength: strength, amount: amount)
+            impact(SIMD2(x, y), r: random.next(0.024...0.037) * (0.75 + 0.35 * strength), strength: strength, amount: amount)
             hits -= 1
         }
         var specks = 3 + Int((5 * strength + 4 * treble) * amount)
@@ -238,7 +238,8 @@ struct RainDrops {
             i += 1
         }
         add(x: p.x, y: p.y, r: min(Self.largest * 0.8, cbrt(volume)), splash: 0.6 + 0.4 * strength, age: 0)
-        let count = 7
+        addSpark(p, .zero, r: r * 1.5, span: 0.14, light: (0.10 + 0.22 * strength) * amount)
+        let count = 8
         let start = random.next() * 6.28
         i = 0
         while i < count {
@@ -292,6 +293,9 @@ struct RainDrops {
             i += 1
         }
         guard step > 0 else { return }
+        var bigCount = 0
+        i = 0
+        while i < drops.count { if drops[i].r > 0.024 { bigCount += 1 }; i += 1 }
         i = 0
         while i < tracks.count { if tracks[i].age < Self.fogAgain { tracks[i].age += step }; i += 1 }
         condense(step)
@@ -303,7 +307,9 @@ struct RainDrops {
         rain += step * (3 + 5 * energy)
         while rain > 1 {
             rain -= 1
-            settle(r: random.next() > 0.66 ? random.next(0.028...0.054) : random.next(0.005...0.018))
+            // 大水滴有上限：很久沒有重拍時，玻璃也不會擠滿。
+            let isBig = random.next() > 0.66 && bigCount < 34
+            settle(r: isBig ? random.next(0.028...0.054) : random.next(0.005...0.018))
         }
     }
 

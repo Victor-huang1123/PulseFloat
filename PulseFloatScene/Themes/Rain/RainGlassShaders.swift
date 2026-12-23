@@ -56,8 +56,8 @@ enum RainGlassShaders {
     vertex QuadOut rain_drop_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], constant GPUAudio &audio [[buffer(0)]],
                                     constant RainUniforms &u [[buffer(1)]], const device DropInstance *list [[buffer(2)]]) {
         DropInstance d = list[iid];
-        // 縮圖只有 48 px 高，水滴放大才認得出來。
-        float zoom = audio.view.y < 110 ? 1.7 : 1.0;
+        // 縮圖只有 48 px 高：只留幾顆放大的水滴，才認得出來。
+        float zoom = audio.view.y < 110 ? (d.place.z > 0.034 && d.shape.x < 0.6 ? 1.9 : 0.0) : 1.0;
         float2 r = d.place.zw * zoom, corner = quad_corner(vid) * 1.45;
         corner.y = corner.y < 0 ? corner.y * (1 + 1.1 * d.shape.y) : corner.y;
         QuadOut out;
@@ -80,7 +80,7 @@ enum RainGlassShaders {
         float t = atan2(q.y, q.x);
         float still = 1 - 0.7 * tail;
         float edge = 1 + still * (0.075 * sin(t * 2 + seed) + 0.055 * sin(t * 3 + seed * 2.3) + 0.022 * sin(t * 5 + seed * 4.1));
-        edge += splat * (0.16 * sin(t * 9 + seed * 3) + 0.09 * sin(t * 14 + seed * 5));
+        edge += splat * (0.62 * (vnoise(float2(cos(t), sin(t)) * 3.4 + in.b.x * 90.0) - 0.45) + 0.05 * sin(t * 11 + seed * 5));
         q /= edge;
         float d = length(q), px = max(in.b.w, 0.6);
         float cover = saturate((1 - d) * px + 0.5) * saturate(px * 0.8);
@@ -115,7 +115,7 @@ enum RainGlassShaders {
 
     // 水幕下緣：與 RainMotion.edge 相同，再加上不整齊的水舌。
     inline float sheet_edge(float x, float age, float seed) {
-        float y = 0.08 + 1.35 * pow(max(age, 0.0) / 0.27, 1.25);
+        float y = 0.13 + 1.35 * pow(max(age, 0.0) / 0.27, 1.25);
         return y + 0.13 * (vnoise(float2(x * 3.3, seed * 31.0)) - 0.35) + 0.045 * (vnoise(float2(x * 13.0, seed * 17.0 + age * 5.0)) - 0.5);
     }
 
@@ -183,7 +183,7 @@ enum RainGlassShaders {
         float4 m = mist.sample(linearClamp, uv);
         float2 bead = m.xy * 2 - 1;
         float dry = smoothstep(0.25, 0.8, fog);
-        float cover = m.z * dry * (1 - 0.45 * haze);
+        float cover = m.z * dry * (1 - 0.45 * haze) * step(110.0, audio.view.y);
         float3 inside = view.sample(mipClamp, at - bead * float2(0.055, 0.075) * toUV, level(base + 1.6)).rgb;
         float shade = 0.55 + 0.75 * smoothstep(0.9, -0.7, bead.y);
         shade *= 1 - 0.55 * smoothstep(0.6, 1.05, length(bead));
@@ -203,7 +203,7 @@ enum RainGlassShaders {
             float r = w.z / w.a, d = min(length(q), 1.0);
             float2 centre = p - q * r;
             float2 look = centre + float2(0, 0.06) - q * float2(0.62, 0.50) * (0.62 + 0.38 * d * d);
-            float lod = clamp(log2(0.62 * float(city.get_height()) / max(2.0, r * 2 * audio.view.y)) + 0.15, 0.0, 6.0);
+            float lod = clamp(log2(0.62 * float(city.get_height()) / max(2.0, r * 2 * audio.view.y)) + 0.45, 0.0, 6.0);
             float3 c = city.sample(mipClamp, look * toUV, level(lod)).rgb * 1.9;
             c += wide * 0.30 + soft * 0.18;
             // 下緣的暗邊、上緣的薄邊；右下透出一彎折射光。
@@ -229,15 +229,15 @@ enum RainGlassShaders {
             float streak = saturate(-flow.x * 0.9 + flow.y * 0.4);
             lit += film * streak * streak * (wide * 1.2 + soft * 0.5);
             float edge = sheet_edge(p.x, wash, audio.drop.w);
-            float line = above * exp(-pow((edge - p.y - 0.014) / 0.010, 2.0));
+            float line = above * exp(-pow((edge - p.y - 0.015) / 0.012, 2.0));
             lit *= 1 - 0.45 * above * exp(-pow((edge - p.y - 0.045) / 0.022, 2.0));
-            float broken = 0.25 + 1.1 * vnoise(float2(p.x * 9.0, wash * 14.0));
+            float broken = 0.45 + 1.2 * vnoise(float2(p.x * 9.0, wash * 14.0));
             lit += line * broken * (wide * 3.2 + soft * 1.2 + audio.color[1].rgb * 0.10) + lip * soft * 0.9;
         }
 
         // 玻璃板：圓角、極細的邊、四周稍暗。
         float2 size = audio.view.xy / audio.view.z, pt = position / audio.view.z;
-        float corner = min(14.0, min(size.x, size.y) * 0.5);
+        float corner = min(14.0, min(size.x, size.y) * 0.18);
         float inside_ = -sdBox(pt - size * 0.5, size * 0.5 - 0.5, corner);
         float pane = saturate(inside_ * audio.view.z + 0.5);
         lit *= mix(0.62, 1.0, smoothstep(0.0, min(26.0, size.y * 0.2), inside_));

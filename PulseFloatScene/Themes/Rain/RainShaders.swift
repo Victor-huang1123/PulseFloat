@@ -27,7 +27,7 @@ enum RainShaders {
         float level = u.levels[i / 4][i % 4];
         level = max(level, u.light.y * (0.80 + 0.2 * hash11(column + 3.0)));
         float lit = smoothstep(-0.09, 0.05, level - h);
-        return 0.022 + lit * (0.55 + 1.05 * smoothstep(0.26, 0.0, abs(level - h)));
+        return 0.022 + lit * (0.40 + 1.40 * smoothstep(0.24, 0.0, abs(level - h)));
     }
 
     // 濾光：線性 HDR → sRGB，亮處保留色相，只有最亮的芯變白。
