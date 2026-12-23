@@ -22,6 +22,9 @@ enum FountainCurtainShaders {
         float f = clamp(q, -1.0, 1.0) * 0.5 + 0.5, cell = q * 9 * 0.5 + 0.5;
         float gun = (fract(cell) - 0.5) / 9 * 2 * v.basin.x * 0.93;   // 離最近一支水砲多遠
         float density = 0, white = 0;
+        // 每支水砲點火的那一下，池面炸開一圈水花。
+        float puff = 3 + 90 * t, skirt = t > 0.3 ? 0.0 : exp(-gun * gun / (puff * puff)) * exp(-y / (4 + 95 * t)) * exp(-t / 0.075)
+            * (0.5 + 1.6 * vnoise(float2(gun, y) * 0.8 / (0.3 + 4 * t) + 40 * abs(q))) * (1 + 1.4 * exp(-q * q * 40));
         int layers = v.mood.x < 1 ? 1 : 3;
         for (int layer = 0; layer < layers; layer++) {
             float seed = float(layer) * 57 + 11;
@@ -52,9 +55,11 @@ enum FountainCurtainShaders {
                 white += amount * exp(-root * root / 22000);
             }
         }
-        if (density <= 0) return 0;
+        if (density + skirt <= 0) return 0;
         density /= float(layers) * 0.62;
         white /= float(layers) * 0.62;
+        density += skirt;
+        white += skirt * 0.6;
         // 燈往兩側掃過水幕，顏色跟著移動；每一段的亮度仍是那個頻段的音量。
         float age = v.drop.x, sweep = age * 0.55;
         float3 color = fountainTone(v, 0.5 + 0.5 * sin(abs(q) * 3.0 - sweep * 5.0 + 0.4 * sin(y * 0.03 + age * 3)));

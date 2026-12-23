@@ -137,6 +137,8 @@ struct FountainMotion {
             if beat.activity > 0.02 { target = max(target, 0.03) }
             if target > 0 { target += beat.kick * beat.kick * 0.13 * min(1.3, amount) * exp(-x * x * 2.2) }
             target *= gate(x, beat: beat)
+            // 張力到底時，中央還有一點細小的水泡。
+            if beat.drop.strength == 0, tension > 0.5, abs(x) < 0.05 { target = max(target, 0.045 + 0.02 * beat.wave(9, Double(jet))) }
             levels[jet] = approach(levels[jet], min(1.06, target), dt: beat.dt, attack: 0.016, release: 0.10, snap: 2e-3)
             jet += 1
         }

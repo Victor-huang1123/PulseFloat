@@ -30,7 +30,7 @@ enum FountainWaterShaders {
         out.tall = 24 + 34 * exp(-x * x * 3.2) * (1 - 0.5 * v.drop.z);
         out.p = float2(q.x * 9, q.y * out.tall * 2.6);
         out.position = fountainClip(v, float2(jet.place.x + out.p.x, fountainFront(v, jet.place.x) - out.p.y));
-        out.color = jet.lamp.rgb * min(jet.lamp.w, 1.5) * (1 - 0.35 * v.drop.z);
+        out.color = jet.lamp.rgb * min(jet.lamp.w, 1.5) * (1 - 0.35 * v.drop.z) * (1.55 - 0.55 * v.mood.z);
         return out;
     }
 
@@ -145,6 +145,8 @@ enum FountainWaterShaders {
     }
 
     // MARK: 小鼓：兩側的噴嘴把水甩過整排水柱，像辮子一樣交叉
+    constant float fountainSpurt = 0.21;
+
     inline float2 fountainArcAt(constant FountainView &v, float4 shot, int strand, float emitted, float tau, thread float2 &velocity) {
         float side = strand < 5 ? -1 : 1, k = float(strand % 5);
         float tall = (0.52 + 0.36 * shot.z) * (1 - 0.055 * k), speed = v.flow.y * sqrt(tall), flight = 2 * speed / v.flow.x;
@@ -158,16 +160,16 @@ enum FountainWaterShaders {
                                                 constant int2 &detail [[buffer(3)]]) {
         float4 shot = v.arc[instance / 10];
         int strand = int(instance % 10);
-        float side = float(vid & 1) * 2 - 1, emitted = 0.15 * float(vid / 2) / float(detail.x);
+        float side = float(vid & 1) * 2 - 1, emitted = fountainSpurt * float(vid / 2) / float(detail.x);
         float tau = max(0.0, shot.y + 0.016 - emitted);
         float2 velocity, at = fountainArcAt(v, shot, strand, emitted, tau, velocity);
         float2 normal = normalize(float2(velocity.y, velocity.x));
-        float wide = 1.0 + 4.6 * tau, taper = smoothstep(0.0, 0.03, emitted) * smoothstep(0.15, 0.09, emitted);
+        float wide = 1.0 + 4.6 * tau, taper = smoothstep(0.0, 0.03, emitted) * smoothstep(fountainSpurt, fountainSpurt * 0.6, emitted);
         at += normal * side * wide;
         FountainWaterOut out;
         out.position = shot.z <= 0 ? float4(0, 0, -2, 1) : fountainClip(v, float2(at.x, fountainFront(v, at.x) - max(at.y, 0.0)));
         out.a = float4(side, wide, at.y, fract(shot.w * 5) * 20 + 20 + emitted);
-        out.b = float3(length(velocity) * 0.6 + 60, tau, step(1e-4, tau) * taper * smoothstep(-1.0, 2.0, at.y) * (0.35 + 0.95 * shot.z) * (0.8 + 0.35 * v.mood.y));
+        out.b = float3(length(velocity) * 0.6 + 60, tau, step(1e-4, tau) * taper * smoothstep(-1.0, 2.0, at.y) * (0.5 + 1.5 * shot.z) * (0.8 + 0.35 * v.mood.y));
         out.color = float4(fountainTone(v, strand < 5 ? 0.12 : 0.88), float(instance) * 17);
         out.kind = float2(0.55, 0.9);
         return out;
@@ -246,7 +248,7 @@ enum FountainWaterShaders {
             color = fountainTone(v, shot.x * 0.45 + 0.5);
             base = fountainFront(v, shot.x * v.basin.x * 0.9);
         } else {
-            float emitted = 0.15 * r.x, tau = shot.y + 0.012 - emitted;
+            float emitted = fountainSpurt * r.x, tau = shot.y + 0.012 - emitted;
             if (tau <= 0) return fountainNone();
             int strand = n % 10;
             at = fountainArcAt(v, shot, strand, emitted, tau, velocity) + (r2.xy - 0.5) * float2(34, 30) * tau;
@@ -254,7 +256,7 @@ enum FountainWaterShaders {
             base = fountainFront(v, at.x);
         }
         if (at.y < 0) return fountainNone();
-        color = mix(color, float3(1), 0.55) * (0.5 + shot.z);
+        color = mix(color, float3(1), 0.55) * (0.5 + shot.z) * (slot < 6 ? 1.0 : 0.7);
         return fountainDot(v, vid, float2(at.x, base - at.y), velocity * 0.6, 0.18 + 0.55 * pow(r2.z, 4.0), color * 1.6);
     }
     """
