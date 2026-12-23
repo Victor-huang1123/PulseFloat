@@ -10,11 +10,11 @@ enum MomentShaders {
         float4 accent; // 震波的顏色
         float4 grid;   // 碎片的欄、列、重新開始、保留
     };
-    constant float FRONT_REACH = 1.36, FRONT_TIME = 0.92, FRONT_EASE = 2.3;
+    constant float FRONT_REACH = 1.66, FRONT_TIME = 1.02, FRONT_EASE = 2.0;
 
     // 震波在 age 秒時的半徑，以及半徑 r 的地方被掃到的時刻。
-    inline float front_radius(float age) { return FRONT_REACH * (1.0 - pow(1.0 - saturate(age / FRONT_TIME), FRONT_EASE)); }
-    inline float front_arrival(float r) { return FRONT_TIME * (1.0 - pow(saturate(1.0 - r / FRONT_REACH), 1.0 / FRONT_EASE)); }
+    inline float front_radius(float age) { return FRONT_REACH * (1.0 - pow(1.0 - saturate((age + 0.02) / FRONT_TIME), FRONT_EASE)); }
+    inline float front_arrival(float r) { return FRONT_TIME * (1.0 - pow(saturate(1.0 - r / FRONT_REACH), 1.0 / FRONT_EASE)) - 0.02; }
     inline float brightest(float3 c) { return max(c.r, max(c.g, c.b)); }
     // 加一層光：不透明度跟著最亮的通道，淺色桌布上是有色的光而不是變白。
     inline float4 lit(float4 c, float3 light) { float a = min(1.0, brightest(light)); return float4(light, a) + c * (1.0 - a); }
@@ -40,11 +40,14 @@ enum MomentShaders {
 
         // 欠阻尼的彈簧：打下的那一幀已經衝到最前面。越靠近視窗邊緣動得越少，畫面不會被切掉。
         float spring = 0.060 * power * exp(-age * 7.5) * cos(age * 17.0);
-        float2 border = (half_ - abs(q));
+        float2 border = half_ - abs(q);
         float hold = smoothstep(0.0, 0.16, min(border.x, border.y)) * settle;
         float2 base = q * (1.0 - spring / (1.0 + spring) * hold);
         // 厚玻璃：中間放大，邊緣急遽彎折；最初幾幀整張畫面沿著衝的方向拉出色散。
         float2 bend = -normal * width * (0.62 * x + 0.95 * x * x * x * x * x) * glass * min(power, 1.3) * edge;
+        // 往外取樣時最多取到視窗邊，滿版的主題才不會在玻璃裡缺一角；波前離開視窗時折射也跟著放鬆。
+        float2 room = saturate(border * 0.8 / max(abs(bend) * 1.2, 1e-4));
+        bend *= select(float2(1), room, bend * q > 0.0) * (1.0 - smoothstep(0.80, 1.35, front));
         float2 rush = -q * 0.075 * power * exp(-age * 16.0) * hold;
         float4 c;
         if (glass > 0.0 || age < 0.2) {
@@ -81,15 +84,19 @@ enum MomentShaders {
         if (fringe > 0.0 && fringe < 1.0) light += wavelength(1.0 - fringe) * mix(float3(1), accent, 0.45) * 0.42 * facing * sin(fringe * PI);
         light += accent * (0.26 * exp(-abs(d) / (width * 0.9)) + 0.20 * behind) * (0.6 + 0.4 * facing);
         light *= settle * spread * min(power, 1.3) * smoothstep(0.02, 0.16, front);
+        // 後面跟著一道細細的餘波。
+        float second = front_radius(age - 0.13), late = (r - second) / steep;
+        light += mix(accent, float3(1), 0.25) * (0.55 * exp(-pow(late / (1.1 * point), 2.0)) + 0.16 * exp(-abs(late) / 0.045))
+            * facing * settle * min(power, 1.3) * smoothstep(0.05, 0.3, second) * (1.0 - 0.6 * saturate(second));
 
         // 橫向的光條：只有最初幾幀，由中央射向兩端。
-        float flash = exp(-age * 11.0) * smoothstep(1.0, 0.6, age / 0.45) * power;
+        float flash = exp(-age * 9.0) * smoothstep(1.0, 0.6, age / 0.45) * power;
         if (flash > 0.004) {
-            float reach = half_.x * (0.40 + 0.60 * smoothstep(0.0, 0.07, age)), along = saturate(1.0 - abs(q.x) / reach);
+            float reach = half_.x * (0.80 + 0.25 * smoothstep(0.0, 0.06, age)), along = saturate(1.0 - abs(q.x) / reach);
             float y = abs(q.y) / point;
-            float core = exp(-pow(y / (0.5 + 1.2 * along * along), 2.0)) * along, halo = exp(-y / (2.0 + 7.0 * along)) * along * along;
+            float core = exp(-pow(y / (0.7 + 1.9 * along * along), 2.0)) * sqrt(along), halo = exp(-y / (2.5 + 9.0 * along)) * along;
             float heart = exp(-dot(q, q) / 0.012);
-            light += (mix(accent, float3(1), 0.45) * core * 1.0 + accent * (0.42 * halo + 0.40 * heart)) * flash;
+            light += (mix(accent, float3(1), 0.45) * core * 1.1 + accent * (0.60 * halo + 0.55 * heart)) * flash;
         }
         return lit(c, softClip(light) * edge);
     }
@@ -126,7 +133,7 @@ enum MomentShaders {
     struct ShardOut { float4 position [[position]]; float2 local; float4 color [[flat]]; };
 
     inline float2 shard_place(float2 home, float2 outward, float2 flow, float speed, float t) {
-        return home + outward * speed * (1.0 - exp(-4.2 * t)) / 4.2 + flow * t * t * 0.55;
+        return home + outward * speed * (1.0 - exp(-4.2 * t)) / 4.2 + flow * t * t * 0.85;
     }
 
     vertex ShardOut moment_shard_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], const device Shard *shards [[buffer(1)]],
@@ -136,18 +143,20 @@ enum MomentShaders {
         out.local = 0; out.color = 0;
         Shard shard = shards[iid];
         float2 rnd = hash22(float2(shard.home.w * 911.0, float(iid % 977)));
-        float t = u.view.w - shard.home.z, life = 0.30 + 0.50 * rnd.x * rnd.x, power = min(u.pulse.x, 1.5), glow = brightest(shard.color.rgb);
+        float t = u.view.w - shard.home.z, life = 0.38 + 0.55 * rnd.x, power = min(u.pulse.x, 1.5), glow = brightest(shard.color.rgb);
         if (shard.home.z < 0 || t < 0 || t >= life || glow < 0.14 || shard.home.w > 0.30 + 0.35 * power) return out;
         float2 half_ = float2(u.view.x / u.view.y, 1.0) * 0.5, home = shard.home.xy, slope = home / (half_ * half_);
         // 沿著波前的法線飛；正中央沒有方向，隨機挑一個。
         float2 outward = length(slope) > 0.02 ? normalize(slope) : float2(cos(rnd.y * TAU), sin(rnd.y * TAU));
         float2 flow = curl(home * 3.4 + u.pulse.y * 19.0, rnd.x * 0.8);
-        float speed = (0.45 + 1.25 * rnd.y * rnd.y) * (0.55 + 0.45 * power), burn = t / life;
-        float2 head = shard_place(home, outward, flow, speed, t), tail = shard_place(home, outward, flow, speed, max(0.0, t - 0.060 * (1.0 - 0.5 * burn)));
+        // 少數幾道又長又亮，其餘是細小的火星。
+        float grand = smoothstep(0.80, 0.98, rnd.y);
+        float speed = (0.40 + 0.75 * rnd.y + 1.30 * grand) * (0.55 + 0.45 * power), burn = t / life;
+        float2 head = shard_place(home, outward, flow, speed, t), tail = shard_place(home, outward, flow, speed, max(0.0, t - (0.065 + 0.060 * grand) * (1.0 - 0.3 * burn)));
         float2 along = head - tail;
         float point = u.view.z / u.view.y, reach = length(along);
         along = reach > 1e-5 ? along / reach : outward;
-        float width = (0.55 + 0.75 * rnd.x) * point * (1.0 - 0.45 * burn), tall = max(reach * 0.5, width);
+        float width = (0.55 + 0.55 * rnd.x + 0.70 * grand) * point * (1.0 - 0.45 * burn), tall = max(reach * 0.5, width);
         float2 corner = float2(vid & 1, vid >> 1) * 2.0 - 1.0, side = float2(-along.y, along.x);
         float2 p = (head + tail) * 0.5 + along * corner.x * (tall + width) + side * corner.y * (width + 0.5 * point);
         out.position = float4(p / half_ * float2(1, -1), 0, 1);
@@ -156,8 +165,8 @@ enum MomentShaders {
         float3 hue = shard.color.rgb / glow;
         float3 hot = mix(hue, u.accent.rgb / max(brightest(u.accent.rgb), 1e-3), 0.65 * smoothstep(0.15, 0.9, burn));
         float2 size = u.view.xy / u.view.z;
-        float fade = (1.0 - burn) * (1.0 - burn) * smoothstep(0.0, 0.02, t + 0.01) * edge_mask((head / half_ * 0.5 + 0.5) * size, size, 18.0);
-        fade *= (1.0 - smoothstep(0.80, 0.99, u.view.w / u.pulse.z)) * saturate(0.45 + glow) * min(1.0, 0.5 + 0.5 * power);
+        float fade = (1.0 - burn * burn) * (1.0 - 0.5 * burn) * (0.62 + 0.38 * grand) * smoothstep(0.0, 0.02, t + 0.01) * edge_mask((head / half_ * 0.5 + 0.5) * size, size, 18.0);
+        fade *= (1.0 - smoothstep(0.80, 0.99, u.view.w / u.pulse.z)) * saturate(0.55 + glow) * min(1.0, 0.5 + 0.5 * power);
         out.color = float4(hot, 1.0) * fade;
         return out;
     }
