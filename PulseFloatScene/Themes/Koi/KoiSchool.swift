@@ -124,7 +124,7 @@ struct KoiSchool {
         fish[index].speed += (cruise - me.speed) * (1 - exp(-dt / tau))
         if let hit = beat.kickHit { startle(index, hit) }
         fish[index].position += fish[index].direction * fish[index].speed * dt
-        fish[index].position = simd_clamp(fish[index].position, SIMD2(9, 11), world - SIMD2(9, 11))
+        fish[index].position = simd_clamp(fish[index].position, SIMD2(16, 19), world - SIMD2(16, 19))
         fish[index].turn += (KoiFishState.wrap(fish[index].heading - before) / max(dt, 1e-3) - me.turn) * (1 - exp(-dt / 0.07))
         let curl = max(-1.0, min(1.0, -fish[index].turn * 0.24))
         fish[index].bend += (curl - me.bend) * (1 - exp(-dt / 0.09))
@@ -173,7 +173,7 @@ struct KoiSchool {
 
     /// 靠近岸邊或角落的石頭時往內推（向量長度 0...約 2）。
     private func shore(_ p: SIMD2<Float>) -> SIMD2<Float> {
-        let half = world * 0.5, c = p - half, room = SIMD2(max(20, half.x - 34), max(20, half.y - 27))
+        let half = world * 0.5, c = p - half, room = SIMD2(max(20, half.x - 44), max(20, half.y - 36))
         var push = SIMD2<Float>.zero
         push.x = -c.x.sign(of: max(0, abs(c.x) - room.x) / 16)
         push.y = -c.y.sign(of: max(0, abs(c.y) - room.y) / 13)
@@ -182,7 +182,7 @@ struct KoiSchool {
 
     private func rock(_ away: SIMD2<Float>) -> SIMD2<Float> {
         let distance = simd_length(away)
-        return distance < 52 && distance > 0.1 ? away / distance * (1 - distance / 52) * 1.6 : .zero
+        return distance < 58 && distance > 0.1 ? away / distance * (1 - distance / 58) * 2.2 : .zero
     }
 }
 

@@ -16,10 +16,10 @@ struct KoiMark: BitwiseCopyable {
 /// 鯉躍龍門：爆點時黃金由水面躍出，化成光的龍，沿著橫貫全池的 8 字游一圈，再從龍門潛回水裡。
 /// 整條龍只由「頭在路徑上走了多遠」決定；路徑起點之前與終點之後都在水面下，所以是從水裡抽出來、再收回去的。
 struct KoiDragon {
-    static let bodyPoints = 74, strandPoints = 16, strands = 12
+    static let bodyPoints = 74, strandPoints = 26, strands = 12
     /// 魚身躍起、龍頭出水、龍尾入水的時刻（秒）。
     static let emerge: Float = 0.13, end: Float = 2.18
-    static let headLength: Float = 29
+    static let headLength: Float = 36
 
     private(set) var isFlying = false
     private(set) var body = [SIMD4<Float>](repeating: .zero, count: bodyPoints)
@@ -112,7 +112,7 @@ struct KoiDragon {
         facing = simd_normalize(front.0 - spot(7).0 + front.1 * 0.5)
         var index = 0
         while index < Self.bodyPoints {
-            let u = Float(index) / Float(Self.bodyPoints - 1), back = 5 + u * (length - 5)
+            let u = Float(index) / Float(Self.bodyPoints - 1), back = -5 + u * (length + 5)
             let (p, _, above) = spot(back)
             let girth = (5.4 + 3.4 * KoiFishState.smooth(0, 0.30, u)) * (1 - 0.94 * KoiFishState.smooth(0.34, 1, u))
             body[index] = SIMD4(p.x, p.y, girth * (0.4 + 0.6 * above), above)
@@ -131,7 +131,7 @@ struct KoiDragon {
         let isWhisker = index < 2, isTail = index >= 8
         let reach: Float = isWhisker ? 92 : isTail ? 40 - 9 * (row - 4) : 48 - 9 * (row - 1)
         let across = SIMD2(-facing.y, facing.x)
-        let root: SIMD2<Float> = isWhisker ? head + facing * Self.headLength * 0.62 + across * side * 4.0
+        let root: SIMD2<Float> = isWhisker ? head + facing * Self.headLength * 0.80 + across * side * 5.6
             : head - facing * (2 + 3 * (row - 1)) + across * side * (3.5 + 1.6 * (row - 1))
         var i = 0
         while i < Self.strandPoints {
@@ -139,15 +139,15 @@ struct KoiDragon {
             let back = isTail ? length - 8 + u * reach : u * reach - (isWhisker ? 18 : 0)
             let (p, along, above) = spot(max(0, back))
             let n = SIMD2(-along.y, along.x)
-            let flow = sin(u * 5.2 - age * (isWhisker ? 9 : 11) + Float(index) * 1.7)
-            let spread: Float = isWhisker ? 13 + 15 * sin(u * .pi * 0.8) : isTail ? (3 + 10 * row - 40) * u + 4 * u : 6 + (9 + 3 * row) * u
-            var q = p + n * side * spread + n * flow * (isWhisker ? 5 : 3.5) * u
+            let flow = sin(u * (isWhisker ? 6.5 : 5.2) - age * (isWhisker ? 9 : 11) + Float(index) * 1.7)
+            let spread: Float = isWhisker ? 9 + 20 * KoiFishState.smooth(0, 0.75, u) : isTail ? (3 + 10 * row - 40) * u + 4 * u : 6 + (9 + 3 * row) * u
+            var q = p + n * side * spread + n * flow * (isWhisker ? 7 : 3.5) * u
             if !isTail {
                 // 由頭上長出來，再慢慢順到身體兩側。
                 let hold = 1 - KoiFishState.smooth(0, 0.42, u)
                 q = q * (1 - hold) + (root + across * side * u * 22 - facing * u * reach * 0.8) * hold
             }
-            let width: Float = isWhisker ? 1.15 * (1 - 0.75 * u) : (isTail ? 1.9 : 2.3) * (1 - 0.88 * u)
+            let width: Float = isWhisker ? 1.15 * (1 - 0.75 * u) : (isTail ? 2.4 : 2.0) * (1 - 0.88 * u)
             strandsBuffer[index * Self.strandPoints + i] = SIMD4(q.x, q.y, width, above * (1 - 0.55 * u))
             i += 1
         }
@@ -168,7 +168,7 @@ struct KoiDragon {
     }
 
     func headMark(tone: SIMD3<Float>, alpha: Float) -> KoiMark {
-        KoiMark(at: head + facing * Self.headLength * 0.22, facing: facing, size: SIMD2(Self.headLength, Self.headLength * 0.80), kind: .head,
+        KoiMark(at: head + facing * Self.headLength * 0.30, facing: facing, size: SIMD2(Self.headLength, Self.headLength * 0.72), kind: .head,
                 alpha: alpha * presence * (1 - returned), tone: tone)
     }
 }

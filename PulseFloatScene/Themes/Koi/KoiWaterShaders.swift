@@ -64,10 +64,12 @@ enum KoiWaterShaders {
                   - koi_height(water, in.uv + float2(0, e.y), f.world.w) - koi_height(water, in.uv - float2(0, e.y), f.world.w);
         }
         float band = koi_band(f, in.uv.x);
-        float gain = f.light.x * (0.55 + 1.15 * band);
+        float gain = f.light.x * (0.45 + 1.30 * band);
         // 波峰像透鏡，把光聚在正下方。
-        float light = net * gain + clamp(focus * 1.6, -0.35, 1.3) * (0.4 + 0.6 * f.look.x);
-        float3 color = base.rgb * (0.82 + 0.75 * max(light, -0.4) * base.a) + f.glint.rgb * max(light, 0.0) * base.a * 0.17;
+        float light = net * gain + clamp(focus * 1.5, -0.25, 1.1) * (0.4 + 0.6 * f.look.x);
+        float3 color = base.rgb * (0.82 + 0.75 * max(light, -0.4) * base.a) + mix(f.glint.rgb, f.gold.rgb, 0.22) * max(light, 0.0) * base.a * 0.13;
+        // 龍在場時池子退到暗處，光都留給牠。
+        color *= 1 - 0.30 * f.look.w;
         // 漩渦中心的水比較深。
         float2 v = (p - f.vortex.xy) / float2(1.5, 1);
         color *= 1 - 0.55 * f.vortex.z * exp(-dot(v, v) / 420.0);
@@ -113,6 +115,20 @@ enum KoiWaterShaders {
                 light += mix(f.glint.rgb, f.gold.rgb, 0.35 * big) * core * o.w * mix(0.8, 1.5, big);
             }
         }
+        // 躍出水面的那一下：一圈水冠立起、散開，後面跟著掃過全池的大浪。
+        if (f.surge.w > 0 && f.surge.z < 1.1) {
+            float2 d = p - f.surge.xy;
+            float r = length(d), age = f.surge.z, turn = atan2(d.y, d.x);
+            float2 n = d / max(r, 0.5);
+            float2 lap = float2(cos(turn), sin(turn));
+            float ragged = vnoise(lap * 2.6 + 20) + 0.5 * vnoise(lap * 6.5 + 70);
+            float front = 14 + 330 * age * (1 - 0.22 * age), x = (r - front) / (3.5 + 11 * age), fade = pow(1 - age / 1.1, 2.0) * f.surge.w;
+            slope += n * (-x * exp(-x * x)) * fade * 1.5;
+            light += mix(f.gold.rgb, f.glint.rgb, 0.45) * exp(-x * x) * fade * (0.75 + 0.35 * dot(n, float2(-0.55, -0.83)));
+            float crown = 12 + 120 * age * (0.55 + 0.6 * ragged), y = (r - crown) / (1.6 + 5 * age);
+            float wall = exp(-y * y) + 0.45 * smoothstep(crown, 9.0, r) * pow(saturate(ragged - 0.25), 2.0);
+            light += mix(f.glint.rgb, f.gold.rgb, 0.30) * wall * exp(-age * 6.5) * f.surge.w * 1.25;
+        }
         // 漩渦：對數螺旋的水紋，越近中心越陡。
         if (f.vortex.z > 0) {
             float2 d = (p - f.vortex.xy) / float2(1.5, 1);
@@ -124,7 +140,7 @@ enum KoiWaterShaders {
             slope -= d / r * f.vortex.z * 0.42 * exp(-r * r / 260.0);
             light += f.glint.rgb * pow(saturate(arms), 9.0) * reach * f.vortex.z * 0.34;
         }
-        float2 bend = clamp(-slope * 11.0, -9.0, 9.0) / f.world.xy;
+        float2 bend = clamp(-slope * 10.0, -5.0, 5.0) / f.world.xy;
         float3 color;
         if (f.look.x > 0) {
             // 折射的一點點色散：波前才有虹邊。
@@ -136,12 +152,15 @@ enum KoiWaterShaders {
         float2 look = in.uv + clamp(slope, -0.8, 0.8) * float2(0.16, 0.42);
         float cloud = fbm(look * float2(3.2, 2.1) + 4.0, 3);
         float dusk = smoothstep(0.30, 0.78, cloud * 0.75 + 0.42 * (1 - look.y) * (0.45 + 0.55 * look.x));
-        color = mix(color, f.sky.rgb, dusk * 0.17);
+        color = mix(color, f.sky.rgb, dusk * 0.13);
+        // 最後的夕照：左上一抹暖光，跟著波面晃。
+        float2 west = (look - float2(0.20, 0.02)) * float2(1.5, 1.0);
+        color += mix(f.gold.rgb, f.lotus.rgb, 0.35) * 0.20 * exp(-dot(west, west) * 5.0) * (0.55 + 0.9 * cloud);
         float tilt = dot(slope, float2(-0.55, -0.83));
-        color += f.sky.rgb * max(tilt, 0.0) * 0.62;
-        color *= 1 - 0.42 * saturate(-tilt * 1.7);
+        color += f.sky.rgb * max(tilt, 0.0) * 0.55;
+        color *= 1 - 0.30 * saturate(-tilt * 1.5);
         float2 h = slope * 2.6 - float2(-0.42, -0.60);
-        color += f.glint.rgb * (0.75 * exp(-dot(h, h) * 26.0)) * saturate(length(slope) * 5);
+        color += mix(f.glint.rgb, f.gold.rgb, 0.45) * (0.85 * exp(-dot(h, h) * 26.0)) * saturate(length(slope) * 5);
         color += f.sky.rgb * height * 0.022;
         // 大鼓落下時，整池的光只微微抬高一點。
         color *= 1 + 0.10 * f.light.y;

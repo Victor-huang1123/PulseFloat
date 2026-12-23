@@ -16,14 +16,14 @@ struct KoiBreed {
 
     /// 由深到淺，也是繪製的順序；最後一尾是化龍的黃金。
     static let school: [KoiBreed] = [
-        KoiBreed(pattern: .kohaku, length: 27, depth: 0.95, seed: 0.62, home: SIMD2(0.735, 0.800), heading: 2.95, bend: -0.55, phase: 0.4),
-        KoiBreed(pattern: .asagi, length: 31, depth: 0.80, seed: 0.27, home: SIMD2(0.170, 0.420), heading: -0.95, bend: 0.75, phase: 2.0),
-        KoiBreed(pattern: .utsuri, length: 29, depth: 0.70, seed: 0.81, home: SIMD2(0.860, 0.560), heading: 1.95, bend: 0.60, phase: 1.1),
-        KoiBreed(pattern: .showa, length: 35, depth: 0.55, seed: 0.13, home: SIMD2(0.330, 0.790), heading: 0.12, bend: 0.50, phase: 3.1),
-        KoiBreed(pattern: .tancho, length: 32, depth: 0.40, seed: 0.45, home: SIMD2(0.480, 0.215), heading: 0.10, bend: -0.60, phase: 0.2),
-        KoiBreed(pattern: .sanke, length: 35, depth: 0.30, seed: 0.72, home: SIMD2(0.590, 0.640), heading: 2.70, bend: 0.70, phase: 1.7),
-        KoiBreed(pattern: .kohaku, length: 38, depth: 0.18, seed: 0.35, home: SIMD2(0.290, 0.300), heading: 0.42, bend: -0.65, phase: 2.6),
-        KoiBreed(pattern: .ogon, length: 41, depth: 0.05, seed: 0.09, home: SIMD2(0.430, 0.530), heading: -0.38, bend: 0.72, phase: 0.9)
+        KoiBreed(pattern: .kohaku, length: 32, depth: 0.95, seed: 0.62, home: SIMD2(0.735, 0.800), heading: 2.95, bend: -0.55, phase: 0.4),
+        KoiBreed(pattern: .asagi, length: 37, depth: 0.80, seed: 0.27, home: SIMD2(0.170, 0.420), heading: -0.95, bend: 0.75, phase: 2.0),
+        KoiBreed(pattern: .utsuri, length: 35, depth: 0.70, seed: 0.81, home: SIMD2(0.860, 0.560), heading: 1.95, bend: 0.60, phase: 1.1),
+        KoiBreed(pattern: .showa, length: 42, depth: 0.55, seed: 0.13, home: SIMD2(0.330, 0.790), heading: 0.12, bend: 0.50, phase: 3.1),
+        KoiBreed(pattern: .tancho, length: 38, depth: 0.40, seed: 0.45, home: SIMD2(0.480, 0.215), heading: 0.10, bend: -0.60, phase: 0.2),
+        KoiBreed(pattern: .sanke, length: 42, depth: 0.30, seed: 0.72, home: SIMD2(0.590, 0.640), heading: 2.70, bend: 0.70, phase: 1.7),
+        KoiBreed(pattern: .kohaku, length: 46, depth: 0.18, seed: 0.35, home: SIMD2(0.290, 0.300), heading: 0.42, bend: -0.65, phase: 2.6),
+        KoiBreed(pattern: .ogon, length: 49, depth: 0.05, seed: 0.09, home: SIMD2(0.430, 0.530), heading: -0.38, bend: 0.72, phase: 0.9)
     ]
     static let hero = school.count - 1
 }

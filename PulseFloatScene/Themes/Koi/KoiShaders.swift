@@ -9,7 +9,8 @@ enum KoiShaders {
         float4 light;      // 焦散增益、大鼓包絡、高頻包絡、能量（都已乘上活動量）
         float4 vortex;     // 漩渦中心 xy、強度、旋轉角
         float4 scroll;     // 兩層焦散的捲動量（貼圖座標）
-        float4 look;       // 細節 0／1、縮圖 0／1、有沒有前景層、金光
+        float4 look;       // 細節 0／1、縮圖 0／1、有沒有前景層、龍在場的程度
+        float4 surge;      // 爆點的出水處 xy、經過秒數、強度
         float4 drops[12];  // 落水點 xy、經過秒數、強度；前六個大鼓、後六個小鼓
         float4 bands[8];   // 32 個頻段
         float4 deep, shallow, sky, glint, stone, moss, lotus, gold;

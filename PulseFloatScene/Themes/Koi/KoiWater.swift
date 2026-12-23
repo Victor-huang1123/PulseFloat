@@ -69,12 +69,12 @@ final class KoiWater {
             // 左邊長而慢，右邊短而急。
             makerPhase[index] = (makerPhase[index] + omega(index) * dt).truncatingRemainder(dividingBy: 2 * .pi)
             let band = BeatField.resample(levels, index, of: Self.makers)
-            makerPower[index] = band * band * drive * (0.050 + 0.016 * Float(index))
+            makerPower[index] = band * band * drive * (0.026 + 0.012 * Float(index))
             index += 1
         }
     }
 
-    private func omega(_ index: Int) -> Float { 9.5 * pow(1.36, Float(index)) }
+    private func omega(_ index: Int) -> Float { 13 * pow(1.31, Float(index)) }
 
     func encode(_ pass: GPUPass, world: SIMD2<Float>, mask: any MTLTexture, fine: Bool) {
         // 每格 1 單位走三個小步，或 1.5 單位走兩步：波速相同，都在穩定範圍內。

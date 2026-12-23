@@ -5,7 +5,7 @@ enum KoiPondShaders {
     // 內部為正的距離（單位同池子座標）。
     inline float pond_inside(float2 p, float2 world) {
         float2 c = p - world * 0.5;
-        float wobble = (vnoise(p * 0.021 + 3.1) - 0.5) * 13 + (vnoise(p * 0.061 + 9.7) - 0.5) * 4.5;
+        float wobble = (vnoise(p * 0.016 + 3.1) - 0.5) * 11 + (vnoise(p * 0.045 + 9.7) - 0.5) * 3.5;
         float2 b = world * 0.5 - 9.0;
         return -sdBox(c, b, min(46.0, min(b.x, b.y) * 0.75)) + wobble - 2.0;
     }
@@ -58,7 +58,7 @@ enum KoiPondShaders {
                                     constant float4 *stones [[buffer(1)]], constant float4 *pads [[buffer(2)]], constant int2 &counts [[buffer(3)]]) {
         float2 p = in.uv * f.world.xy;
         float inside = pond_inside(p, f.world.xy);
-        float depth = smoothstep(2.0, 62.0, inside + (fbm(p * 0.03, 3) - 0.45) * 26);
+        float depth = smoothstep(-2.0, 46.0, inside + (fbm(p * 0.03, 3) - 0.45) * 24);
         float3 sand = mix(f.shallow.rgb, f.stone.rgb, 0.45) * (0.40 + 0.35 * fbm(p * 0.35, 4));
         float3 color = sand;
         const float3 light = normalize(float3(-0.55, -0.70, 0.75));
@@ -78,7 +78,9 @@ enum KoiPondShaders {
             color = body * (0.30 + 0.85 * saturate(dot(n, light)));
         }
         // 越深越看不清：對比與亮度一起被水吃掉。
-        color = mix(color * mix(float3(1), f.shallow.rgb * 1.7, 0.55), f.deep.rgb, 0.10 + 0.80 * depth);
+        color *= mix(float3(1), f.shallow.rgb * 2.1, 0.72);
+        float3 abyss = f.deep.rgb * (0.85 + 0.55 * (1 - in.uv.y) + 0.35 * vnoise(p * 0.018));
+        color = mix(color, abyss, 0.12 + 0.74 * depth);
         float shade = 1;
         for (int i = 0; i < counts.y; i++) {
             float4 o = pads[i];
@@ -126,11 +128,11 @@ enum KoiPondShaders {
             float3 n = normalize(float3(-slope, 1));
             float grain = fbm(p * 0.55 + s.w * 60, 4);
             float3 rock = f.stone.rgb * (0.55 + 0.75 * grain);
-            float green = smoothstep(0.43, 0.60, fbm(p * 0.13 + s.w * 30, 4) + 0.20 * (n.z - 0.6) + 0.06 * n.x);
-            float3 moss = f.moss.rgb * (0.62 + 0.85 * vnoise(p * 2.6)) * (0.8 + 0.4 * vnoise(p * 0.7));
+            float green = smoothstep(0.36, 0.62, fbm(p * 0.13 + s.w * 30, 4) + 0.20 * (n.z - 0.6) + 0.06 * n.x);
+            float3 moss = f.moss.rgb * (0.70 + 0.62 * vnoise(p * 1.7)) * (0.75 + 0.5 * vnoise(p * 0.5));
             float3 color = mix(rock, moss, green * 0.86);
             float lit = 0.22 + 0.98 * saturate(dot(n, light));
-            color *= lit;
+            color *= lit * mix(float3(1), mix(float3(1), f.gold.rgb, 0.45) * 1.25, saturate(dot(n, light)));
             color += f.sky.rgb * 0.10 * pow(saturate(n.z), 3.0) * (1 - green);
             // 水線：貼水的一圈是濕的、比較暗。
             color *= 0.42 + 0.58 * smoothstep(0.02, 0.24, h);
@@ -179,10 +181,10 @@ enum KoiPondShaders {
         float cover = smoothstep(-aa, aa, half_ - abs(q.y));
         if (cover <= 0) return float4(0);
         float across = q.y / max(half_, 1e-3);
-        float3 color = mix(float3(1.0, 0.95, 0.93), f.lotus.rgb, 0.10 + 0.80 * pow(t, 1.7));
+        float3 color = mix(float3(1.0, 0.95, 0.93), f.lotus.rgb, 0.06 + 0.86 * pow(t, 2.0));
         color *= 0.90 + 0.10 * cos(across * 2.6) - 0.05 * smoothstep(0.75, 1.0, abs(sin(across * 9.0)));
         float side = dot(normalize(float2(cos(turn), sin(turn))), normalize(float2(-0.6, -0.8)));
-        color *= (0.60 + 0.40 * lift) * (0.86 + 0.18 * side) * (0.55 + 0.45 * smoothstep(0.0, 0.45, t));
+        color *= (0.70 + 0.36 * lift) * (0.92 + 0.20 * side) * (0.50 + 0.55 * smoothstep(0.05, 0.5, t));
         color = mix(color, f.lotus.rgb * 0.55, 0.45 * smoothstep(0.72, 1.0, abs(across)));
         return float4(color, 1) * cover;
     }

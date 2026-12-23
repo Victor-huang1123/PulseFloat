@@ -43,14 +43,14 @@ enum KoiDragonShaders {
         float w = max(in.width, 0.2), aa = 1.0 / (w * f.world.z);
         const float2 sun = float2(-0.62, -0.78);
         float4 out = float4(0);
-        // 體側的鬃毛：往後掠的火焰狀細毛。
+        // 體側的流蘇：細而長的毛，往尾巴飄。
         float a = abs(t);
-        if (a > 0.85 && f.look.x > 0) {
-            float hair = fract(x / 6.6 + a * 1.25);
-            float flame = smoothstep(0.0, 0.75, hair) * smoothstep(1.0, 0.86, hair);
-            float reach = 1.0 + 0.62 * hair;
-            float cover = flame * smoothstep(reach, reach - 0.25, a);
-            out = float4(mix(s.rim.rgb, s.tone.rgb, 0.45), 1) * cover * 0.80;
+        if (a > 0.80 && f.look.x > 0) {
+            float comb = x / 2.6 - (a - 0.8) * 2.6 + 0.35 * sin(x * 0.31 + s.setup.w * 0.5);
+            float hair = 0.5 + 0.5 * cos(comb * TAU);
+            float reach = 1.18 + 0.42 * (0.5 + 0.5 * sin(x * 0.21 - s.setup.w * 0.6)) + 0.14 * hash11(floor(comb));
+            float cover = (0.25 + 0.75 * hair) * smoothstep(reach, 1.0, a);
+            out = float4(mix(s.rim.rgb, s.tone.rgb, 0.35 + 0.4 * hair), 1) * cover * 0.75;
         }
         float cover = smoothstep(1.0 + aa, 1.0 - aa, a);
         if (cover > 0) {
@@ -63,19 +63,20 @@ enum KoiDragonShaders {
             float edge = smoothstep(0.42, 0.60, arc) * smoothstep(0.86, 0.62, arc);
             float plate = smoothstep(0.70, 0.05, arc);
             float facing = 0.5 + 0.5 * dot(in.normal, sun) * t;
-            float3 c = mix(s.rim.rgb * 0.42, s.tone.rgb, 0.18 + 0.62 * up * (0.55 + 0.45 * plate));
-            c *= 0.62 + 0.62 * facing * (0.4 + 0.6 * up);
-            c += s.tone.rgb * edge * 0.42 * up;
-            // 光沿著身體往尾巴流。
-            float pulse = 0.5 + 0.5 * cos(x * 0.075 - s.setup.w);
-            c += mix(s.tone.rgb, f.glint.rgb, 0.3) * pulse * pulse * pulse * 0.45 * up;
-            c *= 1 - 0.55 * smoothstep(0.72, 1.0, a);
-            // 背鰭：一排往後倒的鋸齒。
-            float tooth = fract(x / 8.0), height = 0.50 * (1 - tooth) + 0.06;
-            float crest = smoothstep(height + aa, height - aa, abs(t)) ;
-            float3 flame = mix(s.rim.rgb, f.glint.rgb, 0.25 + 0.6 * tooth);
-            c = mix(c, flame * (0.72 + 0.5 * tooth), crest * 0.82);
-            c *= 1 - 0.45 * smoothstep(0.16, 0.0, abs(abs(t) - height)) * (1 - crest);
+            // 光由體內透出來：背脊是亮金，往兩側沉成餘燼，鱗片的邊緣透光。
+            float3 deep = s.rim.rgb * s.rim.rgb * 0.75, warm = s.tone.rgb * float3(1.0, 0.92, 0.74);
+            float3 c = mix(deep, warm, smoothstep(0.08, 0.95, up) * (0.42 + 0.58 * plate));
+            c *= 0.66 + 0.62 * facing * (0.4 + 0.6 * up);
+            c += s.tone.rgb * edge * 0.55 * up * up;
+            // 一道道光沿著身體往尾巴流。
+            float pulse = 0.5 + 0.5 * cos(x * 0.055 - s.setup.w);
+            c += s.tone.rgb * pow(pulse, 5.0) * 0.55 * up;
+            // 背鰭：脊線兩側各一排往後倒的焰，中間一道亮稜。
+            float tooth = fract(x / 7.5), sail = 0.40 * pow(tooth, 0.7) * smoothstep(1.0, 0.86, tooth) + 0.05;
+            float crest = smoothstep(sail + aa, sail - aa, a);
+            c = mix(c, mix(s.rim.rgb * 0.8, s.tone.rgb, 0.3 + 0.5 * tooth), crest * 0.85);
+            c *= 1 - 0.40 * smoothstep(0.11, 0.0, a - sail) * (1 - crest);
+            c = mix(c, mix(f.glint.rgb, float3(1, 0.97, 0.88), 0.5) * 1.15, smoothstep(0.10 + aa, 0.05, a) * 0.85);
             out = float4(c, 1) * cover + out * (1 - cover);
         }
         return out * alpha;
@@ -115,22 +116,20 @@ enum KoiDragonShaders {
         float h = saturate(dot(pa, ba) / dot(ba, ba));
         return length(pa - ba * h) - mix(ra, rb, h);
     }
-    // 頭骨與吻部；q 以頭的半長為 1，+x 是前方，y 已取絕對值。
+    // 頭骨與吻部；q 以頭的半長為 1，+x 是前方，y 已取絕對值。頭在前半，角往後伸滿後半。
     inline float dragon_skull(float2 q) {
-        float brow = length(q / float2(0.40, 0.33)) - 1;
-        brow *= 0.33;
-        float snout = sdBox(q - float2(0.46, 0), float2(0.36, 0.165), 0.12);
-        float nose = length((q - float2(0.78, 0.09)) / float2(0.13, 0.12)) * 0.12 - 0.12;
-        float jaw = koi_taper(q, float2(0.05, 0.24), float2(-0.38, 0.50), 0.13, 0.01);
-        float d = smin(brow, snout, 0.16);
-        d = smin(d, nose, 0.07);
-        return smin(d, jaw, 0.08);
+        float brow = (length((q - float2(0.16, 0)) / float2(0.31, 0.295)) - 1) * 0.295;
+        float cheek = (length((q - float2(0.10, 0.21)) / float2(0.18, 0.13)) - 1) * 0.12;
+        float snout = koi_taper(q, float2(0.30, 0), float2(0.74, 0), 0.205, 0.165);
+        float nose = length((q - float2(0.815, 0.095)) / float2(0.115, 0.105)) * 0.105 - 0.105;
+        float d = smin(smin(brow, cheek, 0.05), snout, 0.12);
+        return smin(d, nose, 0.13);
     }
     inline float dragon_horn(float2 q) {
-        float d = koi_taper(q, float2(-0.08, 0.15), float2(-0.52, 0.34), 0.075, 0.058);
-        d = min(d, koi_taper(q, float2(-0.52, 0.34), float2(-1.00, 0.30), 0.058, 0.014));
-        d = min(d, koi_taper(q, float2(-0.45, 0.31), float2(-0.74, 0.60), 0.048, 0.012));
-        return min(d, koi_taper(q, float2(-0.24, 0.22), float2(-0.36, 0.46), 0.042, 0.012));
+        float d = koi_taper(q, float2(0.04, 0.130), float2(-0.32, 0.300), 0.056, 0.046);
+        d = min(d, koi_taper(q, float2(-0.32, 0.300), float2(-0.92, 0.31), 0.044, 0.008));
+        d = min(d, koi_taper(q, float2(-0.30, 0.28), float2(-0.62, 0.52), 0.036, 0.007));
+        return min(d, koi_taper(q, float2(-0.12, 0.20), float2(-0.26, 0.40), 0.032, 0.007));
     }
     fragment float4 koi_mark_fragment(KoiMarkOut in [[stage_in]], constant KoiFrame &f [[buffer(0)]]) {
         float4 out = float4(0);
@@ -142,7 +141,7 @@ enum KoiDragonShaders {
             float2 world = in.along * q.x + float2(-in.along.y, in.along.x) * q.y;
             float spark = exp(-dot(world - float2(-0.30, -0.38), world - float2(-0.30, -0.38)) * 11);
             float3 c = in.tone * (0.55 + 0.65 * d * d) + spark * 0.75;
-            out = float4(c, 1) * cover * (0.62 + 0.38 * d);
+            out = float4(c, 1) * cover * (0.34 + 0.52 * d + 0.3 * spark);
             return out * in.alpha;
         }
         if (in.kind > 3.5) {
@@ -172,43 +171,51 @@ enum KoiDragonShaders {
         // 龍頭：俯視、左右對稱。
         float2 raw = float2(in.at.x * 1.05, in.at.y * in.size.y / in.size.x * 1.05);
         float2 q = float2(raw.x, abs(raw.y));
-        float horn = dragon_horn(q), skull = dragon_skull(q);
-        float horns = smoothstep(aa, -aa, horn);
-        if (horns > 0) {
-            float ring = 0.85 + 0.15 * cos(q.x * 46);
-            float3 c = mix(f.glint.rgb, f.gold.rgb, 0.35) * ring * (0.62 + 0.45 * smoothstep(0.0, -0.05, horn));
-            out = float4(c, 1) * horns;
+        float skull = dragon_skull(q), horn = dragon_horn(q);
+        // 頰邊的鬃：層層往後的焰，尾端轉亮。
+        float tuft = koi_taper(q, float2(0.10, 0.20), float2(-0.34, 0.56), 0.075, 0.0);
+        tuft = min(tuft, koi_taper(q, float2(0.02, 0.17), float2(-0.60, 0.43), 0.085, 0.0));
+        tuft = min(tuft, koi_taper(q, float2(0.0, 0.08), float2(-0.80, 0.19), 0.095, 0.0));
+        tuft = min(tuft, koi_taper(q, float2(0.26, 0.20), float2(0.02, 0.46), 0.050, 0.0));
+        float tufts = smoothstep(aa, -aa, tuft);
+        if (tufts > 0) {
+            float strand = 0.5 + 0.5 * cos(tuft * 150);
+            float3 c = mix(in.tone, f.glint.rgb, 0.10 + 0.55 * saturate(0.1 - q.x)) * (0.62 + 0.42 * strand);
+            out = float4(c, 1) * tufts;
         }
-        // 頰邊的鬃：三束往後的火焰。
-        float tuft = koi_taper(q, float2(-0.10, 0.27), float2(-0.62, 0.66), 0.10, 0.0);
-        tuft = min(tuft, koi_taper(q, float2(-0.18, 0.18), float2(-0.86, 0.46), 0.11, 0.0));
-        tuft = min(tuft, koi_taper(q, float2(-0.20, 0.05), float2(-0.98, 0.14), 0.13, 0.0));
-        float tufts = smoothstep(aa, -aa, tuft) * (1 - horns);
-        out = float4(mix(in.tone, f.glint.rgb, 0.25 + 0.4 * saturate(-q.x)) * (0.75 + 0.25 * cos(tuft * 90)), 1) * tufts + out * (1 - tufts);
         float cover = smoothstep(aa, -aa, skull);
         if (cover > 0) {
-            float e = 0.02;
+            float e = 0.015;
             float2 slope = float2(dragon_skull(q + float2(e, 0)) - skull, dragon_skull(q + float2(0, e)) - skull) / e;
             slope.y *= raw.y < 0 ? -1.0 : 1.0;
-            float dome = saturate(-skull / 0.17);
-            float3 n = normalize(float3(slope * (1 - dome) * 1.3, 0.55 + dome));
+            float dome = saturate(-skull / 0.13);
+            float3 n = normalize(float3(slope * (1 - dome) * 1.5, 0.45 + dome));
             float2 worldTilt = in.along * n.x + across * n.y;
-            float lit = 0.50 + 0.62 * saturate(dot(float3(worldTilt, n.z), normalize(float3(sun, 0.9))));
-            float3 c = in.tone * lit;
-            // 眉骨、鼻樑、鼻孔。
-            float brow = koi_taper(q, float2(0.30, 0.13), float2(-0.08, 0.27), 0.030, 0.050);
-            c = mix(c, mix(f.glint.rgb, f.gold.rgb, 0.4), smoothstep(aa * 2, -aa * 2, brow) * 0.85);
-            float ridge = koi_taper(q, float2(0.70, 0), float2(-0.10, 0), 0.020, 0.045);
-            c = mix(c, c * 1.4 + 0.08, smoothstep(aa * 3, -aa * 2, ridge) * 0.6);
-            c *= 1 - 0.75 * (1 - smoothstep(0.5, 1.1, length((q - float2(0.82, 0.095)) / float2(0.045, 0.030))));
-            // 眼：暗的眼窩裡一點強光。
-            float2 look = (q - float2(0.215, 0.215)) / float2(0.105, 0.058);
-            float socket = 1 - smoothstep(0.85, 1.25, length(look));
-            c = mix(c, f.deep.rgb * 0.5, socket * 0.92);
-            float iris = 1 - smoothstep(0.50, 0.72, length(look));
-            c = mix(c, f.glint.rgb * 1.7, iris);
-            c *= 1 - 0.45 * smoothstep(0.045, 0.0, abs(skull + 0.012));
+            float lit = 0.42 + 0.72 * saturate(dot(float3(worldTilt, n.z), normalize(float3(sun, 0.9))));
+            float3 c = mix(in.tone * in.tone * float3(0.75, 0.55, 0.5), in.tone * float3(1.0, 0.92, 0.80), 0.15 + 0.85 * dome) * lit;
+            // 吻上的橫紋、鼻樑的亮稜。
+            c *= 1 - 0.22 * smoothstep(0.55, 1.0, cos(q.x * 68)) * smoothstep(0.38, 0.46, q.x) * smoothstep(0.76, 0.70, q.x) * smoothstep(0.02, 0.05, q.y);
+            float ridge = koi_taper(q, float2(0.72, 0), float2(0.02, 0), 0.012, 0.034);
+            c = mix(c, mix(f.glint.rgb, in.tone, 0.35) * 1.05, smoothstep(aa * 2, -aa * 2, ridge) * 0.75);
+            // 額上的珠。
+            float pearl = length(q - float2(0.12, 0));
+            c = mix(c, f.glint.rgb * 1.5, smoothstep(0.062, 0.040, pearl));
+            c *= 1 - 0.80 * (1 - smoothstep(0.5, 1.1, length((q - float2(0.870, 0.088)) / float2(0.036, 0.030))));
+            // 眼：斜的暗眼窩裡一點強光，上面壓著眉。
+            float2 look = q - float2(0.350, 0.168);
+            look = float2(look.x * 0.94 + look.y * 0.34, -look.x * 0.34 + look.y * 0.94) / float2(0.105, 0.058);
+            c = mix(c, f.deep.rgb * 0.35, (1 - smoothstep(0.85, 1.20, length(look))) * 0.95);
+            c = mix(c, f.glint.rgb * 1.9, 1 - smoothstep(0.42, 0.66, length(look)));
+            float brow = koi_taper(q, float2(0.47, 0.095), float2(0.15, 0.255), 0.016, 0.040);
+            c = mix(c, mix(in.tone, f.glint.rgb, 0.45) * 1.1, smoothstep(aa * 1.5, -aa * 1.5, brow));
+            c *= 1 - 0.55 * smoothstep(0.030, 0.0, abs(skull + 0.008));
             out = float4(c, 1) * cover + out * (1 - cover);
+        }
+        float horns = smoothstep(aa, -aa, horn);
+        if (horns > 0) {
+            float ring = 0.95 + 0.05 * cos(q.x * 90);
+            float3 c = mix(float3(1.0, 0.96, 0.88), f.gold.rgb, 0.18 + 0.4 * smoothstep(-0.2, 0.1, q.x)) * ring * (0.55 + 0.50 * smoothstep(0.0, -0.028, horn));
+            out = float4(c, 1) * horns + out * (1 - horns);
         }
         return out * in.alpha;
     }

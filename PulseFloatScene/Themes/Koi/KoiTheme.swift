@@ -115,8 +115,8 @@ final class KoiTheme: GPUTheme {
         water.press(hero.position, radius: 9, force: 2.2)
         spray.reseed(hit.seed)
         let amount = settings.effects.amount
-        spray.burst(at: hero.position, count: Int(18 + 12 * amount), power: 92, size: 1.9, warm: 0.7, ring: 7)
-        spray.burst(at: hero.position, count: Int(12 + 10 * amount), power: 58, size: 1.4, warm: 0.35, ring: 9)
+        spray.burst(at: hero.position, count: Int(26 + 14 * amount), power: 132, size: 1.8, warm: 0.6, ring: 13)
+        spray.burst(at: hero.position, count: Int(20 + 12 * amount), power: 88, size: 1.3, warm: 0.3, ring: 15)
     }
 
     private func flyDragon(_ dt: Float) {

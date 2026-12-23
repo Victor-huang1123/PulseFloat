@@ -79,7 +79,7 @@ final class KoiRenderer {
             encoder.setUniforms(audio, index: 1, vertex: false)
         }
         if hasFront, let halo = stage.halo, let bloom = glow.blur(halo, commandBuffer: pass.commandBuffer, levels: scene.isRich ? 5 : 4, spread: 0.6, threshold: 0.35) {
-            glow.composite(bloom, over: pass.target, commandBuffer: pass.commandBuffer, intensity: 0.34 + 0.12 * scene.effects.amount, haze: 0.8,
+            glow.composite(bloom, over: pass.target, commandBuffer: pass.commandBuffer, intensity: 0.52 + 0.20 * scene.effects.amount, haze: 0.8,
                            edge: 16, scale: pass.scale)
         }
     }
@@ -91,11 +91,13 @@ final class KoiRenderer {
         func drift(_ speed: Double) -> Float { Float(beat.angle(speed) / (2 * .pi)) }
         frame.removeAll(keepingCapacity: true)
         frame.append(SIMD4(world.x, world.y, Float(pass.height) / world.y, scene.live))
-        frame.append(SIMD4(0.66 + 0.55 * scene.energy, beat.kick * scene.live * amount, beat.snap * scene.live, scene.energy))
+        frame.append(SIMD4(0.80 + 0.40 * scene.energy, beat.kick * scene.live * amount, beat.snap * scene.live, scene.energy))
         let gate = scene.school.gate
         frame.append(SIMD4(gate.x, gate.y, scene.school.gather * scene.live, scene.spin))
         frame.append(SIMD4(drift(0.20), drift(-0.13), drift(-0.17), drift(0.15)))
-        frame.append(SIMD4(scene.isFine ? 1 : 0, pass.isThumbnail ? 1 : 0, hasFront ? 1 : 0, scene.radiance))
+        frame.append(SIMD4(scene.isFine ? 1 : 0, pass.isThumbnail ? 1 : 0, hasFront ? 1 : 0, scene.dragon.presence * (1 - scene.dragon.returned) * scene.radiance))
+        let origin = scene.dragon.origin
+        frame.append(SIMD4(origin.x, origin.y, beat.drop.age, beat.drop.strength * scene.live * scene.radiance))
         var index = 0
         while index < 12 {
             let isKick = index < 6, pulses = isKick ? beat.kicks : beat.snaps, slot = isKick ? index : index - 6
@@ -223,11 +225,11 @@ final class KoiRenderer {
         context.renderPipeline(Self.source, vertex: "koi_mark_vertex", fragment: "koi_mark_fragment", format: .rgba16Float, blend: .premultiplied)
     }
 
-    /// 影子 → 爪 → 身體 → 鬃毛 → 頭與鬚。
+    /// 影子 → 爪 → 身體 → 鬃毛與鬚 → 頭。
     private func drawDragon(_ encoder: any MTLRenderCommandEncoder, _ scene: KoiScene, body: any MTLBuffer, strands: any MTLBuffer, marks: any MTLBuffer) {
         guard let strand = context.renderPipeline(Self.source, vertex: "koi_strand_vertex", fragment: "koi_strand_fragment", format: .rgba16Float, blend: .premultiplied),
               let mark = markPipeline else { return }
-        let gold = scene.tones.gold, ember = gold * gold * SIMD3(0.95, 0.72, 0.62)
+        let gold = scene.tones.gold, ember = gold * gold * SIMD3(0.92, 0.74, 0.62)
         func draw(_ kind: Float, _ points: any MTLBuffer, count: Int, instances: Int, first: Int = 0, tone: SIMD3<Float>, rim: SIMD3<Float>) {
             let setup = (SIMD4<Float>(kind, Float(count), scene.radiance, scene.beat.drop.age * 13), SIMD4<Float>(tone, 1), SIMD4<Float>(rim, 1))
             encoder.setRenderPipelineState(strand)
@@ -244,7 +246,7 @@ final class KoiRenderer {
         place(0, 4)
         draw(0, body, count: KoiDragon.bodyPoints, instances: 1, tone: gold, rim: ember)
         draw(1, strands, count: KoiDragon.strandPoints, instances: KoiDragon.strands - 2, first: 2, tone: lifted(gold, 0.35), rim: ember)
-        place(4, 1)
         draw(1, strands, count: KoiDragon.strandPoints, instances: 2, tone: scene.tones.glint, rim: gold)
+        place(4, 1)
     }
 }

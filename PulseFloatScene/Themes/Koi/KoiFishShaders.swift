@@ -181,13 +181,13 @@ enum KoiFishShaders {
                 float arc = length(float2(g.x - 0.15, g.y * 1.25));
                 float groove = smoothstep(0.52, 0.64, arc) * scaly * smoothstep(0.5, 1.6, size * f.world.z / 58);
                 bool net = int(k.kind.x) == 4;
-                c *= 1 - groove * (net ? 0.45 : 0.17);
+                c *= 1 - groove * (net ? 0.40 : 0.12);
                 if (net) c += (1 - smoothstep(0.1, 0.45, arc)) * scaly * 0.10 * (1 - abs(t));
                 // 圓柱狀的身體：側面暗、朝天光的一側亮。
                 float2 side = float2(-in.axis.y, in.axis.x) * -1.0;
                 float facing = dot(side, sun) * t;
                 float up = sqrt(max(1 - t * t, 0.0));
-                c *= 0.46 + 0.50 * up + 0.24 * facing;
+                c *= 0.52 + 0.52 * up + 0.24 * facing;
                 float gloss = exp(-pow((t - 0.30 * dot(side, sun)) / 0.20, 2.0)) * smoothstep(0.02, 0.12, s) * smoothstep(1.0, 0.5, s);
                 bool metal = int(k.kind.x) == 3;
                 c += mix(f.sky.rgb, float3(1, 0.96, 0.88), 0.55) * gloss * (metal ? 0.42 : 0.20) * (1 - 0.4 * groove);
@@ -212,7 +212,7 @@ enum KoiFishShaders {
         // 水裡的光：焦散也落在背上，越深越染上水色。
         float net = under > 0 ? koi_caustic(tile, in.world * 1.1 + 9, f) * k.extra.w : 0;
         out.rgb *= 1 + 0.55 * net * under;
-        float murk = under * (0.08 + 0.34 * k.look.w);
+        float murk = under * (0.03 + 0.27 * k.look.w);
         out.rgb = mix(out.rgb, f.shallow.rgb * 0.55 * out.a, murk);
         out.rgb = mix(out.rgb, f.gold.rgb * 1.35 * out.a, k.extra.x);
         return out * k.look.y;
