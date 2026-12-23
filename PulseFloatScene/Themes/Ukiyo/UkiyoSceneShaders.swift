@@ -7,7 +7,7 @@ enum UkiyoSceneShaders {
     inline float uk_fuji(float x) {
         float a = abs(x - 0.02 * sin(x * 9));
         float slope = pow(saturate(1 - a), 1.62);
-        return min(slope, 0.835 + 0.012 * sin(x * 70));
+        return min(slope, 0.835 + 0.011 * sin(x * 31 + 1) + 0.008 * sin(x * 67));
     }
     // 畫裡的橫霞：圓頭的長條疊在一起。
     inline float uk_mist(float2 p, float2 at, float reach, float r) { return sdSegment(p, at - float2(reach, 0), at + float2(reach, 0)) - r; }
@@ -163,22 +163,24 @@ enum UkiyoSceneShaders {
         float2 q = p - float2(40 * away, 16 * away * away);
 
         // 一團團圓沫像魚鱗一樣疊著，前面的蓋住後面的；前緣掃到哪裡就鼓到哪裡。
-        float2 pitch = float2(19, 13), g = q / pitch, cell = floor(g), f = g - cell;
+        float2 pitch = float2(19, 9.5), g = q / pitch, cell = floor(g), f = g - cell;
         float best = -1e5, edge = -9, turn = 0, id = 0;
-        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        for (int j = -1; j <= 2; j++) for (int i = -1; i <= 1; i++) {
             float2 o = float2(i, j), h = hash22(cell + o + 5);
-            float2 at = o + 0.5 + (h - 0.5) * 0.75, away2 = (f - at) * pitch;
-            float x = (cell.x + at.x) * pitch.x, r = (8.6 + 6.5 * fract(h.x * 13 + h.y * 7)) * smoothstep(-6.0, 26.0, front - x);
-            float d = r - length(away2);
-            if (d > -w && cell.y + at.y > best) { best = cell.y + at.y; edge = d; turn = dot(normalize(away2 + 1e-3), float2(-0.55, -0.83)); id = h.x; }
+            float2 at = o + 0.5 + (h - 0.5) * 0.8, away2 = (f - at) * pitch;
+            float x = (cell.x + at.x) * pitch.x, grow = smoothstep(-6.0, 26.0, front - x), size1 = fract(h.x * 13 + h.y * 7);
+            // 每一團的外緣是幾個大小不一的圓齒，不是正圓。
+            float angle = atan2(away2.y, away2.x), lobes = 5 + floor(h.y * 4), tooth = abs(sin(angle * lobes * 0.5 + h.x * 9 + 0.35 * sin(angle * 2 + h.y * 6)));
+            float d = ((8 + 8 * size1 * size1) * (0.80 + 0.24 * tooth)) * grow - length(away2 * float2(0.92, 1.05));
+            if (d > -w * grow && grow > 0.05 && cell.y + at.y > best) { best = cell.y + at.y; edge = d; turn = dot(normalize(away2 + 1e-3), float2(-0.55, -0.83)); id = h.x; }
         }
         // 退去：圓洞由上往下打開、連成一片蕾絲，最後只剩幾段細絲。
         float2 lace = float2(23, 15), k = (q + (float2(vnoise(q * 0.06), vnoise(q * 0.06 + 9)) - 0.5) * 9) / lace, home = floor(k), u = k - home;
-        float hole = 9;
+        float hole = 12;
         for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
             float2 o = float2(i, j), h = hash22(home + o + 60);
-            float late = 0.30 * h.x + 0.22 * saturate((home.y + o.y) * lace.y / 155), open = saturate((away - late) / 0.46);
-            hole = min(hole, length((u - o - 0.5 - (h - 0.5) * 0.6) * lace) - 21 * sqrt(open) + 1.5);
+            float late = 0.20 * h.x + 0.34 * smoothstep(20.0, 110.0, (home.y + o.y) * lace.y - lift), open = saturate((away - late) / 0.44);
+            hole = smin(hole, length((u - o - 0.5 - (h - 0.5) * 0.6) * lace) - 23 * sqrt(open) + 1.5, 6.0);
         }
         float field = min(edge, hole), a = saturate(0.5 + (field + w) / px) * step(-1e4, best);
         if (a <= 0) return float4(0);
@@ -187,7 +189,7 @@ enum UkiyoSceneShaders {
         // 每一團裡面一兩道跟著輪廓的淡色弧線，只在受光的一側。
         float arc = smoothstep(0.15, 0.75, turn), inside = step(w * 1.6, field);
         c = mix(c, soft, saturate(0.5 + (0.55 * arc - abs(edge - 2.3)) / px) * inside * step(0.02, arc));
-        c = mix(c, soft, saturate(0.5 + (0.38 * arc - abs(edge - 4.4)) / px) * inside * step(0.4, id) * step(0.02, arc));
+        c = mix(c, soft, saturate(0.5 + (0.38 * arc - abs(edge - 4.6 - id)) / px) * inside * step(0.45, id) * step(0.02, arc));
         c = mix(c, soft, saturate(0.5 + (0.32 - abs(hole - 1.9)) / px) * inside * step(0.02, away));
         return float4(c, 1) * a * sheet;
     }

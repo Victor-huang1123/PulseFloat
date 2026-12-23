@@ -125,10 +125,13 @@ final class UkiyoTheme: GPUTheme {
 
     private func layBoats(width: Float, lift: Float) {
         boatPlaces.removeAll(keepingCapacity: true)
+        let age = beat.drop.age, ride = beat.drop.strength > 0 ? UkiyoSea.smooth(0.12, 0.6, age) * (1 - UkiyoSea.smooth(1.3, 1.75, age)) : 0
         var i = 0
         while i < motion.boats.count {
             let place = UkiyoMotion.boats[i], boat = motion.boats[i]
-            boatPlaces.append(SIMD4(place.x * width, place.y - boat.lift + lift, boat.pitch, place.scale))
+            // 最左邊的船被巨浪捲上去，船頭朝天；其餘的滑進浪谷。
+            let climb = i == 0 ? ride : 0
+            boatPlaces.append(SIMD4(place.x * width - 5 * climb, place.y - boat.lift + lift - 10 * climb, boat.pitch - 0.5 * climb, place.scale))
             i += 1
         }
     }

@@ -120,7 +120,7 @@ enum UkiyoGreatWave {
     /// 停在最高點：富士山在浪的懷裡。
     private static let hold: [SIMD4<Float>] = [
         SIMD4(-96, 172, 338, 166), SIMD4(-88, 122, 246, 150), SIMD4(-66, 76, 180, 130), SIMD4(-28, 38, 136, 105),
-        SIMD4(30, 18, 118, 79), SIMD4(100, 13, 131, 57), SIMD4(166, 20, 166, 46), SIMD4(217, 55, 217, 55),
+        SIMD4(32, 18, 119, 80), SIMD4(116, 12, 138, 59), SIMD4(204, 20, 196, 45), SIMD4(270, 57, 270, 57),
     ]
     /// 砸下來。
     private static let fall: [SIMD4<Float>] = [

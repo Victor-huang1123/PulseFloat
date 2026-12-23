@@ -87,7 +87,7 @@ enum UkiyoShaders {
             float2 centre = base + r * r * r * c0 + 3 * r * r * q * c1 + 3 * r * q * q * c2 + q * q * q * c3;
             float2 dir = normalize(along + e1 * 1e-4), n = float2(-dir.y, dir.x);
             float wide = 0.5 * f.form.x * grow * (0.80 * pow(r, 0.62) + 0.30 * sin(q * PI) * r + 0.10 * r);
-            float line = uk_line(h.size.y * 0.72, v) * smoothstep(0.0, 0.25, open);
+            float line = uk_line(h.size.y * 0.72, v) * smoothstep(0.04, 0.4, open);
             if (out.part == 2) { wide += line * (0.85 + 0.4 * f.form.w); centre += dir * line * 1.6 * smoothstep(0.75, 1.0, q); }
             if (out.part == 4) {
                 // 爪的內側一道淡色的陰影線，兩端收尖。
@@ -153,10 +153,10 @@ enum UkiyoShaders {
 
         // 浪尖的白沫往下淌，邊緣是一格一格的圓齒，外面勾一道墨線。
         if (row > 0.5) {
-            float teeth = great ? 17 : 6, x = t * teeth + seed * 7, cell = floor(x), k = abs(fract(x) - 0.5) * 2;
+            float teeth = great ? 12 : 6, x = t * teeth + seed * 7, cell = floor(x), k = abs(fract(x) - 0.5) * 2;
             float drip = 0.05 + 0.13 * hash11(cell + seed * 33);
             float edge = 1.02 - foam * ((great ? 0.10 : 0.16) + (great ? 0.30 : 0.24) * smoothstep(0.62, 1.0, t) + (great ? 0.10 : 0.12) * smoothstep(0.30, 0.0, t));
-            float f = s - (edge - drip * foam * (1 - k * k * 1.15)), aa = max(fwidth(s), 1e-4);
+            float f = s - (edge - drip * foam * (1 - k * k * 1.15)), aa = max(length(float2(dfdx(f), dfdy(f))), 1e-4);
             float w = uk_line(0.62, v) * v.frame.z;
             c = mix(c, key, saturate(0.5 + w - abs(f / aa + w)));
             c = mix(c, foamInk, saturate(0.5 + f / aa));
