@@ -61,8 +61,6 @@ final class MobiusTheme: GPUTheme {
         motion = MobiusMotion(frames: pipelines?.geometry ?? [])
     }
 
-    var ownsDrop: Bool { true }
-
     var isAtRest: Bool { beat.isAtRest && motion.isSettled && !cut.isActive }
 
     func apply(_ settings: SceneSettings) {

@@ -74,8 +74,6 @@ final class ConstellationTheme: GPUTheme {
         ink = SpaceInk(settings.palette)
     }
 
-    var ownsDrop: Bool { true }
-
     var isAtRest: Bool {
         guard beat.isAtRest, drop.isAtRest, drums.isAtRest, sky.isAtRest, lock == 0 else { return false }
         var index = 0

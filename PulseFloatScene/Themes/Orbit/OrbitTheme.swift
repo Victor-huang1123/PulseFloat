@@ -73,8 +73,6 @@ final class OrbitTheme: GPUTheme {
         ink = SpaceInk(settings.palette)
     }
 
-    var ownsDrop: Bool { true }
-
     var isAtRest: Bool {
         guard beat.isAtRest, drop.isAtRest, drums.isAtRest, !bandsMoving, bass == 0, energy == 0, trail == 0, sunrise == Self.restingSunrise else { return false }
         var index = 0
