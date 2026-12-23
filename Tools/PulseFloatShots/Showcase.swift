@@ -5,14 +5,16 @@ import Foundation
 import PulseFloatCore
 import PulseFloatScene
 
-/// 示範影片的一段：主題、秒數，以及這一段要用的配色與材質。
+/// 示範影片的一段：主題、秒數，以及這一段要用的配色、材質與爆點時間。
 struct ShowcaseScene {
     let theme: ThemeID
     let seconds: Double
     let palette: PaletteID
     let style: SculptureStyle
+    /// 這一段開始後幾秒放爆點（對齊最近的大鼓）；nil 時由偵測器從音樂判斷。
+    let drop: Double?
 
-    /// `主題:秒數[:配色[:材質]]`，例如 `bars:5.6:glacier`、`mobius:6::amber`。
+    /// `主題:秒數[:配色[:材質[:爆點秒數]]]`，例如 `bars:5.6:glacier`、`mobius:6::amber`、`city:7.5:aurora::3.75`。
     init?(_ text: String) {
         let parts = text.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
         guard parts.count >= 2, let theme = ThemeID(rawValue: parts[0]), let seconds = Double(parts[1]), seconds > 0 else { return nil }
@@ -20,6 +22,7 @@ struct ShowcaseScene {
         self.seconds = seconds
         self.palette = parts.count > 2 ? PaletteID(rawValue: parts[2]) ?? .aurora : .aurora
         self.style = parts.count > 3 ? SculptureStyle(rawValue: parts[3]) ?? defaultStyle(theme) : defaultStyle(theme)
+        self.drop = parts.count > 4 ? Double(parts[4]) : nil
     }
 
     var title: String { theme.title }
@@ -48,7 +51,10 @@ func exportShowcase(to url: URL, scenes: [ShowcaseScene]) async -> Bool {
     renderer.setNowPlaying(nowPlaying)
     let starts = scenes.reduce(into: [0.0]) { $0.append(($0.last ?? 0) + $1.seconds) }
     let total = Int((starts.last ?? 0) * 60)
-    let (frames, chunks) = analyse(makeAudio(), frames: total)
+    var (frames, chunks) = analyse(makeAudio(), frames: total)
+    for (scene, start) in zip(scenes, starts) {
+        if let drop = scene.drop { stage(drop: start + drop, from: start, until: start + scene.seconds, in: &frames) }
+    }
     guard let film = Film(url: url, width: canvasWidth, height: canvasHeight, megabits: 24, sound: chunks) else { return false }
     var index = 0, frame = 0, songs = 0
     while frame < total {
@@ -82,6 +88,19 @@ func exportShowcase(to url: URL, scenes: [ShowcaseScene]) async -> Bool {
         frame += 1
     }
     return await film.finish()
+}
+
+/// 把 start…end 這一段的爆點改成只發生在 time 附近的那一下大鼓，張力由段落開頭（最多 4 秒前）往上升。
+private func stage(drop time: Double, from start: Double, until end: Double, in frames: inout [SpectrumFrame]) {
+    let first = max(0, Int(start * 60)), last = min(frames.count, Int(end * 60)), wanted = Int(time * 60)
+    let near = max(first, wanted - 15)..<min(last, wanted + 16)
+    guard let hit = near.max(by: { frames[$0].features.kick < frames[$1].features.kick }) else { return }
+    let ramp = Float(min(240, max(1, hit - first)))
+    for index in first..<last {
+        frames[index].features.drop = index == hit ? 1 : 0
+        frames[index].features.tension = index < hit ? max(0, 1 - Float(hit - index) / ramp) : 0
+    }
+    frames[hit].features.kick = 1
 }
 
 /// 深色的抽象桌布：斜向漸層加上幾團柔和的光。
