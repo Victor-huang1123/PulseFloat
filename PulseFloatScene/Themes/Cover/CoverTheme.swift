@@ -13,6 +13,7 @@ final class CoverTheme: GPUTheme {
         var frame, audio, pose, clock, change, counts, history, kind: SIMD4<Float>
         var cropA, cropB: SIMD4<Float>
         var tintA0, tintA1, tintA2, tintB0, tintB1, tintB2: SIMD4<Float>
+        var drop: SIMD4<Float>
     }
 
     /// 粒子的 GPU 結構大小（五個 float4）。
@@ -31,6 +32,7 @@ final class CoverTheme: GPUTheme {
     private var beat = BeatField()
     private var motion = CoverMotion()
     private var change = CoverChange()
+    private var drop = CoverDrop()
     /// 換圖時的舊圖；平常與 `next` 相同。
     private var current = CoverSource.record
     private var next = CoverSource.record
@@ -50,7 +52,11 @@ final class CoverTheme: GPUTheme {
         blank?.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &clear, bytesPerRow: 4)
     }
 
-    var isAtRest: Bool { beat.isAtRest && beat.activity == 0 && motion.isAtRest && change.isSettled && waiting == nil }
+    var isAtRest: Bool { beat.isAtRest && beat.activity == 0 && motion.isAtRest && drop.isAtRest && change.isSettled && waiting == nil }
+
+    var ownsDrop: Bool { true }
+    /// 張力或爆點正在演。
+    private var isStaging: Bool { beat.drop.strength > 0 || !drop.isAtRest }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings
@@ -78,6 +84,7 @@ final class CoverTheme: GPUTheme {
         hasStarted = true
         beat.update(frame: frame, dt: dt)
         motion.update(beat: beat, values: frame.values, amount: settings.effects.amount)
+        drop.update(beat: beat)
         guard change.advance(beat.dt, hurried: waiting != nil) else { return }
         current = next
         if let artwork = waiting {
@@ -93,7 +100,9 @@ final class CoverTheme: GPUTheme {
         let layout = Layout(pass: pass, quality: settings.quality)
         guard prepare(pass, count: layout.total),
               let particles, let glowSource, let blank,
-              let simulate = context.computePipeline(CoverShaders.source, "cover_particles"),
+              // 兩個版本都在第一次繪製時備妥，爆點那一幀才不用等編譯。
+              let calm = context.computePipeline(CoverShaders.source, "cover_particles"),
+              let staged = context.computePipeline(CoverShaders.source, "cover_particles_drop"),
               let sprite = context.renderPipeline(CoverShaders.source, vertex: "cover_vertex", fragment: "cover_fragment", blend: .premultiplied),
               let ember = context.renderPipeline(CoverShaders.source, vertex: "cover_vertex", fragment: "cover_glow_fragment", format: .rgba16Float,
                                                  blend: .premultiplied),
@@ -104,6 +113,7 @@ final class CoverTheme: GPUTheme {
         }
         let uniforms = makeUniforms(layout), audio = beat.uniforms(pass, colors: palette, effects: settings.effects)
         encoder.label = "cover particles"
+        let simulate = isStaging ? staged : calm
         encoder.setComputePipelineState(simulate)
         encoder.setBuffer(particles, offset: 0, index: 0)
         encoder.setUniforms(uniforms, index: 1)
@@ -126,7 +136,9 @@ final class CoverTheme: GPUTheme {
         }
         draw(pass, sprite, to: pass.target, clear: blurred == nil, underlay: true, layout: layout, particles: particles)
         if let blurred {
-            pass.fullscreen(context.renderPipeline(CoverShaders.source, fragment: "cover_bloom", blend: .premultiplied), clear: false, label: "cover bloom") { encoder in
+            let calm = context.renderPipeline(CoverShaders.source, fragment: "cover_bloom", blend: .premultiplied)
+            let staged = context.renderPipeline(CoverShaders.source, fragment: "cover_bloom_drop", blend: .premultiplied)
+            pass.fullscreen(isStaging ? staged : calm, clear: false, label: "cover bloom") { encoder in
                 encoder.setFragmentTexture(blurred, index: 0)
                 encoder.setUniforms(uniforms, index: 1, vertex: false)
                 encoder.setUniforms(audio, index: 2, vertex: false)
@@ -183,7 +195,8 @@ final class CoverTheme: GPUTheme {
             kind: SIMD4(current.kind.rawValue, next.kind.rawValue, mip(current, layout), mip(next, layout)),
             cropA: current.crop, cropB: next.crop,
             tintA0: tint(current, 0), tintA1: tint(current, 1), tintA2: tint(current, 2),
-            tintB0: tint(next, 0), tintB1: tint(next, 1), tintB2: tint(next, 2))
+            tintB0: tint(next, 0), tintB1: tint(next, 1), tintB2: tint(next, 2),
+            drop: drop.uniform)
     }
 
     /// 一顆粒子大約涵蓋幾個貼圖像素，就取那一級 mipmap。
