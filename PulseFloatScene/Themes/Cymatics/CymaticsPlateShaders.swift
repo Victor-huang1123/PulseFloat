@@ -49,8 +49,26 @@ extension CymaticsShaders {
         return slope;
     }
 
-    fragment float4 cymatics_plate(FullscreenOut in [[stage_in]], constant Cymatics &u [[buffer(0)]], constant GPUAudio &a [[buffer(1)]],
-                                   texture2d<float> field [[texture(0)]], texture2d<float> heap [[texture(1)]]) {
+    // 爆點那一擊：一道大波由中央推到板邊，板面在沙子下方盪著。
+    inline float2 strike_slope(constant Cymatics &u, float2 p) {
+        if (u.drop.z <= 0) return 0;
+        float radius = max(length(p), 1e-3), behind = 0.20 + 2.6 * u.drop.y - radius;
+        return p / radius * u.drop.z * u.life.y * 0.55 * sin(behind * 21.0) * smoothstep(-0.05, 0.05, behind) * exp(-max(behind, 0.0) * 2.2 - u.drop.y * 1.8);
+    }
+    // 張力時燈光收到沙丘上，其餘沉進暗處；沙子在空中時板面也暗一些，雕塑才浮得出來。
+    inline float strike_dim(constant Cymatics &u, float2 p, float aspect) {
+        float pool = exp(-dot(p, p) * 3.2);
+        return mix(1.0, 0.22 + 0.55 * pool, u.drop.x) * (1.0 - 0.45 * show_aloft(u));
+    }
+    // 沙子還在空中，新的節線先在板面上亮起來，等它們落下。
+    inline float3 strike_glow(constant Cymatics &u, float3 f, float2 p, float3 tint) {
+        float d = f.x / sqrt(dot(f.yz, f.yz) + 0.02);
+        float front = smoothstep(0.0, 0.15, 0.10 + 2.6 * u.drop.y - length(p));
+        float charge = u.drop.x * u.drop.x * exp(-dot(p, p) * 9.0) * 0.30;
+        return tint * (show_aloft(u) * front * (0.55 * exp(-d * d * 5200.0) + 0.16 * exp(-d * d * 420.0)) + charge);
+    }
+
+    template <bool DROP> __attribute__((always_inline)) float4 plate_color(FullscreenOut in, constant Cymatics &u, constant GPUAudio &a, texture2d<float> field, texture2d<float> heap) {
         float2 px = in.position.xy;
         float aspect = u.view.w, thick = u.camera.w, pt = u.size.z;
         float2 p = unproject(u, px, 0), low = unproject(u, px, -thick);
@@ -78,6 +96,7 @@ extension CymaticsShaders {
         float2 uv = plate_uv(p, aspect);
         float3 f = field.sample(linearClamp, uv).xyz;
         float2 slope = plate_slope(u, a, p, f, edge);
+        if (DROP) slope += strike_slope(u, p);
         float hair = vnoise(float2(p.x * 5.0 + 40.0, p.y * 210.0)) * 0.6 + vnoise(float2(p.x * 13.0, p.y * 460.0 + 90.0)) * 0.4 - 0.5;
         // 髮絲沿 x：反光往垂直方向拉長，成為一道斜斜的光帶；板面一有起伏光帶就跟著彎。
         float at = p.x / aspect + 0.16 * p.y + slope.x * 1.15 + slope.y * 0.75 + hair * 0.020;
@@ -98,6 +117,7 @@ extension CymaticsShaders {
 
         // 沙子的影子與沙光映在金屬上
         float dense = heap.sample(mipClamp, uv, level(0)).g, near = heap.sample(mipClamp, uv, level(3.0)).r, around = heap.sample(mipClamp, uv, level(4.6)).r;
+        if (DROP) dense = heap.sample(mipClamp, uv, level(2.6 * show_aloft(u))).g;
         float shade = 0;
         float2 cast = -CAST * float2(1.0 / aspect, -1.0);
         for (int i = 1; i <= 4; i++) {
@@ -107,6 +127,7 @@ extension CymaticsShaders {
         metal *= (1.0 - 0.72 * smoothstep(0.0, 0.011, shade)) * (1.0 - 0.45 * saturate(dense * 0.9));
         float3 tint = sand_tint(u, a, p);
         float power = sand_power(u, a, p);
+        if (DROP) metal = metal * strike_dim(u, p, aspect) + strike_glow(u, f, p, tint);
         metal += tint * (0.08 * near + 0.26 * around) * (0.45 + 1.9 * power);
 
         // 沙堆的底：顆粒畫在上面；沒有它，縫隙會透出金屬而像一片散點。
@@ -129,5 +150,9 @@ extension CymaticsShaders {
         float opacity = 0.955 * body;
         return dither(float4(solid * opacity, opacity + shadow * (1.0 - opacity)), px);
     }
+    fragment float4 cymatics_plate(FullscreenOut in [[stage_in]], constant Cymatics &u [[buffer(0)]], constant GPUAudio &a [[buffer(1)]],
+                                   texture2d<float> field [[texture(0)]], texture2d<float> heap [[texture(1)]]) { return plate_color<false>(in, u, a, field, heap); }
+    fragment float4 cymatics_plate_drop(FullscreenOut in [[stage_in]], constant Cymatics &u [[buffer(0)]], constant GPUAudio &a [[buffer(1)]],
+                                   texture2d<float> field [[texture(0)]], texture2d<float> heap [[texture(1)]]) { return plate_color<true>(in, u, a, field, heap); }
     """
 }

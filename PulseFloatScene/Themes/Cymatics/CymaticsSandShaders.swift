@@ -106,6 +106,10 @@ extension CymaticsShaders {
         g.at.xy = keep_inside(p, aspect);
         sand[id] = g;
     }
+    """
+
+    /// 沙堆高度圖與影子。DROP 是張力與爆點專用的版本，平常的版本不受影響。
+    static let heap = """
 
     // MARK: 沙堆：r 是落在板上的沙，g 是影子（跟著高度往背光處移開、變大變淡）
     struct HeapOut {
@@ -113,18 +117,25 @@ extension CymaticsShaders {
         float size [[point_size]];
         float2 weight [[flat]];
     };
-    vertex HeapOut cymatics_heap_vertex(uint id [[vertex_id]], constant Grain *sand [[buffer(0)]], constant Cymatics &u [[buffer(1)]],
-                                        constant float4 &heap [[buffer(2)]]) {
-        Grain g = sand[id];
+    template <bool DROP> inline HeapOut heap_point(uint id, Grain g, constant Cymatics &u, constant float4 &heap) {
         float h = g.at.z;
         float2 uv = plate_uv(g.at.xy + CAST * h * 1.1, u.view.w);
         HeapOut out;
         out.position = float4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0, 1);
         float spread = 1.0 + 22.0 * h;
+        if (DROP) spread = min(spread, 2.6);   // 飛得再高也不畫成一大片，柔和由 mipmap 補
         out.size = heap.x * spread;
         float down = 1.0 - smoothstep(0.0, 0.012, h);
         out.weight = heap.y * float2(down, 1.0 / (spread * spread) * (1.0 - 0.5 * smoothstep(0.0, 0.2, h)));
         return out;
+    }
+    vertex HeapOut cymatics_heap_vertex(uint id [[vertex_id]], constant Grain *sand [[buffer(0)]], constant Cymatics &u [[buffer(1)]],
+                                        constant float4 &heap [[buffer(2)]]) { return heap_point<false>(id, sand[id], u, heap); }
+    vertex HeapOut cymatics_heap_drop(uint id [[vertex_id]], constant Grain *sand [[buffer(0)]], constant Cymatics &u [[buffer(1)]],
+                                      constant float4 &heap [[buffer(2)]], texture2d<float> field [[texture(1)]]) {
+        Grain g = sand[id];
+        g.at.xyz = staged(id, g, u, field).at;
+        return heap_point<true>(id, g, u, heap);
     }
     fragment float2 cymatics_heap_fragment(HeapOut in [[stage_in]], float2 at [[point_coord]]) {
         float d = length(at - 0.5) * 2.0;

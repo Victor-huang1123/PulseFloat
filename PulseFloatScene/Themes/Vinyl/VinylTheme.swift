@@ -12,6 +12,7 @@ final class VinylTheme: GPUTheme {
         var meter, glow, strobe, paper: SIMD4<Float>
         var low, mid, high: SIMD4<Float>
         var band0, band1, band2, band3, band4, band5, band6, band7: SIMD4<Float>
+        var drop: SIMD4<Float>
     }
 
     private struct BakeParams: BitwiseCopyable {
@@ -64,6 +65,8 @@ final class VinylTheme: GPUTheme {
         return true
     }
 
+    var ownsDrop: Bool { true }
+
     func apply(_ settings: SceneSettings) {
         self.settings = settings
         tones = Tones(settings.palette)
@@ -109,8 +112,10 @@ final class VinylTheme: GPUTheme {
         guard baked.count == 3, let art = labelTexture() else { return }
         let uniforms = makeUniforms(pass, art: art)
         let audio = beat.uniforms(pass, colors: tones.spectrum, effects: settings.effects)
-        let pipeline = context.renderPipeline(VinylShaders.source, fragment: "vinyl_scene", format: pass.target.pixelFormat)
-        pass.fullscreen(pipeline, label: "vinyl") { encoder in
+        // 兩個版本都在第一次繪製時備妥，爆點那一幀才不用等編譯。
+        let calm = context.renderPipeline(VinylShaders.source, fragment: "vinyl_scene", format: pass.target.pixelFormat)
+        let staged = context.renderPipeline(VinylShaders.source, fragment: "vinyl_scene_drop", format: pass.target.pixelFormat)
+        pass.fullscreen(beat.drop.strength > 0 || !motion.drop.isAtRest ? staged : calm, label: "vinyl") { encoder in
             encoder.setUniforms(uniforms, index: 0, vertex: false)
             encoder.setUniforms(audio, index: 1, vertex: false)
             encoder.setFragmentTexture(baked[0], index: 0)
@@ -191,19 +196,22 @@ final class VinylTheme: GPUTheme {
     private func makeUniforms(_ pass: GPUPass, art: any MTLTexture) -> Uniforms {
         let detail: Float = pass.isThumbnail || settings.quality == .low ? 0 : (settings.quality == .medium ? 1 : 2)
         let kind: Float = label.texture == nil ? 2 : (label.kind == .appIcon ? 1 : 0)
-        let heat = 0.30 + 0.70 * motion.warmth
+        // 張力像把整座唱機的電壓調低。
+        let warmth = motion.warmth * (1 - 0.85 * motion.drop.hold)
+        let heat = 0.30 + 0.70 * warmth
         // 燈泡調暗時色溫變低：靜止的錶面是溫暖的餘光。
-        let meter = tones.meter + (SIMD3<Float>(1.0, 0.56, 0.21) - tones.meter) * 0.88 * (1 - motion.warmth)
+        let meter = tones.meter + (SIMD3<Float>(1.0, 0.56, 0.21) - tones.meter) * 0.88 * (1 - warmth)
         return Uniforms(
             view: viewVector(pass),
             disc: SIMD4(motion.slide, motion.height, motion.opacity, motion.angle),
             stylus: SIMD4(motion.stylus, detail),
             needles: SIMD4(motion.left.value, motion.right.value, motion.left.peak, motion.right.peak),
-            lamps: SIMD4(0.54 + 0.32 * motion.warmth, heat, 0.03 + motion.plasma, motion.strobe),
+            lamps: SIMD4(0.54 + 0.32 * warmth + 0.30 * motion.drop.rush * motion.warmth, heat, 0.03 + motion.plasma, motion.strobe),
             label: SIMD4(kind, Float(art.width), pass.isThumbnail ? 1 : 0, 0.62),
             meter: SIMD4(meter, 1), glow: SIMD4(tones.glow, 1), strobe: SIMD4(tones.strobe, 1), paper: SIMD4(tones.paper, 1),
             low: SIMD4(tones.lines.0, 1), mid: SIMD4(tones.lines.1, 1), high: SIMD4(tones.lines.2, 1),
-            band0: bands[0], band1: bands[1], band2: bands[2], band3: bands[3], band4: bands[4], band5: bands[5], band6: bands[6], band7: bands[7])
+            band0: bands[0], band1: bands[1], band2: bands[2], band3: bands[3], band4: bands[4], band5: bands[5], band6: bands[6], band7: bands[7],
+            drop: SIMD4(motion.drop.hold, motion.smear, motion.drop.rush * beat.activity, 0))
     }
 }
 

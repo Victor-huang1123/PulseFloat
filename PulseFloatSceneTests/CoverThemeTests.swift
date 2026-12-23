@@ -148,4 +148,30 @@ final class CoverThemeTests: XCTestCase {
         XCTAssertTrue(renderer.isAtRest, "3 秒內要靜止")
         XCTAssertTrue(try draw(renderer, silent).pixels == expected.pixels, "壞輸入過後要回到乾淨的靜止畫面")
     }
+
+    /// 爆點把整張封面炸成星系，中途還換了歌：演完之後要和沒有爆點的畫面逐像素相同。
+    func testDropLandsExactlyEvenWhenTheTrackChanges() throws {
+        let staged = try makeRenderer(DemoArtwork.artwork(0)), plain = try makeRenderer(DemoArtwork.artwork(0))
+        let drop = 60, change = drop + 40, landed = drop + 146
+        var index = 0, largest = 0.0
+        while index <= landed {
+            let frame = music(index, onset: index == drop)
+            var loaded = frame
+            loaded.features.tension = index < drop ? Float(index) / Float(drop) : 0
+            loaded.features.drop = index == drop ? 1 : 0
+            if index == change {
+                staged.setNowPlaying(DemoArtwork.artwork(1))
+                plain.setNowPlaying(DemoArtwork.artwork(1))
+            }
+            if index == drop + 30 || index == landed {
+                let a = try draw(staged, loaded), b = try draw(plain, frame)
+                if index == landed { XCTAssertTrue(a.pixels == b.pixels, "落地後與平常相同") } else { largest = difference(a, b, in: 1.2..<2.6) }
+            } else {
+                staged.advance(frame: loaded, dt: dt)
+                plain.advance(frame: frame, dt: dt)
+            }
+            index += 1
+        }
+        XCTAssertGreaterThan(largest, 8, "星系要鋪滿封面以外的寬度")
+    }
 }

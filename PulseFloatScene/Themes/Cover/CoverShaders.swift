@@ -15,6 +15,7 @@ enum CoverShaders {
         float4 kind;     // x 舊圖種類、y 新圖種類（0 封面、1 圖示、2 唱片）、z／w 取樣的 mip
         float4 crop[2];
         float4 tint[6];  // 舊圖低中高、新圖低中高
+        float4 drop;     // x 張力、y 爆點那一刻的張力、z 絲流往內吸的相位
     };
     struct CoverParticle {
         float4 place;    // xy 位置 px、zw 動態模糊的半向量 px
@@ -209,8 +210,11 @@ enum CoverShaders {
         return smoothstep(0.0, 9 * unit, d) * smoothstep(0.0, 34 * unit, min(px.x, audio.view.x - px.x));
     }
 
+    \(CoverDrop.source)
+
     // MARK: 封面本體
-    inline CoverParticle coverFace(uint id, constant CoverUniforms &u, constant GPUAudio &audio, const device float2 *h,
+    // DROP 是爆點與張力專用的版本；平常的版本編譯出來和沒有大場面時完全相同，不多花時間。
+    template <bool DROP> inline CoverParticle coverFace(uint id, constant CoverUniforms &u, constant GPUAudio &audio, const device float2 *h,
                                    texture2d<float> artA, texture2d<float> artB) {
         CoverParticle out;
         out.place = float4(-1e4, -1e4, 0, 0); out.color = 0; out.shape = 0; out.under = 0; out.seat = 0;
@@ -237,6 +241,16 @@ enum CoverShaders {
             storm = w.y * (1 - w.z);
             landing = w.z * (1 - w.z) * 4 * step(0.5, w.z);
         }
+        // 爆點：捲成星系的程度與漩渦共用同一套光塵外觀。
+        bool dropping = DROP && coverDropping(audio);
+        float tight = DROP ? u.drop.x : 0.0, lift = 0;
+        CoverBlast blast = { 0, 1, 0 };
+        if (DROP && dropping) {
+            float rank = coverGroove(g).x;
+            blast = coverBlast(rank, rnd, audio.drop.x);
+            storm = max(storm, 1 - blast.home);
+            lift = coverHistory(h, u, rank, audio.drop.x * 0.1).x * (0.20 + 0.15 * rnd.z) * blast.open;
+        }
         if (ink.a < 0.01) return out;
 
         float edge = smoothstep(0.55, 1.0, max(abs(g.x), abs(g.y)));
@@ -247,6 +261,8 @@ enum CoverShaders {
             float back = pass == 0 ? 0.0 : u.clock.w;
             if (pass == 1 && changing) back = max(back, 1e-4);
             float3 p = coverPlaced(g, rnd, relief, u, h, back);
+            if (DROP && tight > 0) p = coverCore(p, g, rnd, tight, u.clock.x - back);
+            if (DROP && dropping) p = coverBlown(p, g, rnd, coverBlast(coverGroove(g).x, rnd, audio.drop.x + 0.017 - back), audio.drop.x + 0.017 - back, lift, u, audio);
             float r = length(p.xy);
             float2 s = coverShock(r, u, audio, back) * solid;
             if (pass == 0) shock = s;
@@ -260,7 +276,7 @@ enum CoverShaders {
             if (pass == 0) seat = coverLens(p, u).xy;
             // 以上是整片一起動；以下是少數粒子各自脫離，底色留在原位，所以縫裡不會破洞。
             p += loose * float3(0.40, 0.40, 1.1) * (abs(s.x) * free);
-            p.x += sign(g.x) * fray * solid * (1 - storm);
+            p.x += sign(g.x) * fray * solid * (1 - storm) * (DROP ? 1 - tight : 1.0);
             float buzz = edge * u.audio.z * u.frame.w * 0.028 * rnd.z * rnd.z;
             float time = u.clock.x - back;
             p.xy += float2(sin(time * (31 + 17 * rnd.x) + rnd.y * TAU), sin(time * (27 + 21 * rnd.y) + rnd.w * TAU)) * buzz;
@@ -285,6 +301,12 @@ enum CoverShaders {
         float speck = mix(1.0, 0.50 + 0.62 * rnd.x * rnd.x, storm) * (1 + 2.2 * bokeh);
         out.shape = float4(u.frame.z * scale * (0.90 + 0.18 * bright) * speck * (1 + blur), saturate(0.10 + blur * 0.9 + 0.5 * storm),
                            ink.light * (1 - 0.45 * storm) + 0.85 * flash * calm + storm * (0.22 * calm + 0.7 * exp(-2.6 * length(view[0].xy))) + 0.6 * landing * rnd.x + 3.0 * twinkle, twinkle);
+        if (DROP && tight > 0) {
+            out.shape.x *= mix(1.0, 0.62, tight);
+            out.color.rgb *= 1 + 0.25 * tight * tight * calm;
+            out.shape.z += 0.55 * tight * tight * (0.3 + 0.7 * bright);
+        }
+        if (DROP && dropping) coverStarlight(out, blast, length(view[0].xy), lift, rnd, u, audio);
         // 粒子散開時從縫裡看到的是同色的暗底，而不是桌布；捲成漩渦時底色消失，只剩光塵。
         out.under = float4(1.9, 0.76 + 0.16 * bright + 0.10 * flash, 0.94 * (1 - storm) * (1 - storm), 0.35);
         out.seat.xy = audio.view.xy * 0.5 + seat * u.frame.x;
@@ -294,20 +316,22 @@ enum CoverShaders {
     // MARK: 兩側的絲流
     // 每條絲線固定在一個頻率；粒子沿著它往外走，帶著離開封面那一刻的能量。
     // 帶子的上下位置是低頻到高頻累加的厚度，所以側翼的輪廓就是正在往外流的頻譜。
-    inline float3 coverThread(float side, float up, float f, float w, float s, float change, constant CoverUniforms &u, const device float2 *h, thread float2 &e) {
+    template <bool DROP> inline float3 coverThread(float side, float up, float f, float w, float s, float change, constant CoverUniforms &u, const device float2 *h, thread float2 &e) {
         e = coverHistory(h, u, f, s * u.history.w);
         // 起點貼著主體的邊：封面是直線，唱片是傾斜的橢圓。
         float2 square = float2(0.93, up * f * 0.90), badge = float2(0.70, up * f * 0.72);
         float2 rim = float2(RECORD_RADIUS * 0.98 * sqrt(max(0.0, 1 - f * f * 0.90)), up * f * 0.80 + 0.05);
         // App 圖示四周有留白：由圖示背後長出來，邊上才沒有缺口。
         float2 root = mix(u.kind.x > 1.5 ? rim : (u.kind.x > 0.5 ? badge : square), u.kind.y > 1.5 ? rim : (u.kind.y > 0.5 ? badge : square), change);
+        if (DROP) root *= 1 - 0.72 * u.drop.x;
         float x = root.x + (u.frame.y + 0.03 - root.x) * (0.22 * s + 0.78 * pow(s, 1.55));
         float leave = smoothstep(0.0, 0.42, s);
         float spread = 0.012 + 0.12 * f + 1.45 * e.y;
+        if (DROP) spread *= 1 - 0.62 * u.drop.x * (1 - 0.45 * s);   // 張力：兩側收成往核心灌進去的漏斗
         float y = mix(root.y, up * spread, leave);
         float time = u.clock.x, activity = u.audio.w;
         // 旗子一樣的起伏往外傳；離封面越遠擺動越大。
-        float wind = leave * activity * (0.45 + 0.75 * u.audio.y);
+        float wind = (DROP ? 1 - 0.6 * u.drop.x : 1.0) * leave * activity * (0.45 + 0.75 * u.audio.y);
         y += wind * (0.13 * sin(x * 2.0 - time * 2.7 + side * 0.8) + 0.05 * sin(x * 4.3 - time * 3.9 + f * 2.5));
         float z = leave * (0.42 * sin(x * 1.5 - time * 1.4 + up * f * 2.6 + side) * (0.35 + 0.65 * activity) + 0.12 * (w - 0.5));
         // 靜止時留一點固定的弧度，不是直線。
@@ -321,7 +345,7 @@ enum CoverShaders {
         return c.rgb / max(c.a, 0.05);
     }
 
-    inline CoverParticle coverFlow(uint id, constant CoverUniforms &u, constant GPUAudio &audio, const device float2 *h,
+    template <bool DROP> inline CoverParticle coverFlow(uint id, constant CoverUniforms &u, constant GPUAudio &audio, const device float2 *h,
                                    texture2d<float> artA, texture2d<float> artB) {
         CoverParticle out;
         out.place = float4(-1e4, -1e4, 0, 0); out.color = 0; out.shape = 0; out.under = 0; out.seat = 0;
@@ -332,12 +356,12 @@ enum CoverShaders {
         float4 rnd = float4(hash22(float2(line, side * 7 + 11)), hash22(float2(bead * 1.3 + 5, line + side * 31)));
         float up = (line & 1) == 0 ? -1.0 : 1.0;
         float f = saturate((float(line / 2) + rnd.x) / (u.counts.y * 0.5));
-        float s = fract((float(bead) + rnd.z * 0.8) / u.counts.z + rnd.y + u.clock.y);
+        float s = fract((float(bead) + rnd.z * 0.8) / u.counts.z + rnd.y + u.clock.y - (DROP ? u.drop.z : 0.0));
 
         float change = u.change.w > 0.5 ? 1.0 : smoothstep(0.45, 1.05, u.change.x);
         float2 e, unused;
-        float3 p = coverThread(side, up, f, rnd.x, s, change, u, h, e);
-        float3 q = coverThread(side, up, f, rnd.x, s - 0.028, change, u, h, unused);
+        float3 p = coverThread<DROP>(side, up, f, rnd.x, s, change, u, h, e);
+        float3 q = coverThread<DROP>(side, up, f, rnd.x, s - 0.028, change, u, h, unused);
         float r = length(p.xy);
         float2 shock = coverShock(r, u, audio, 0.0);
         float2 push = p.xy / max(r, 0.05) * shock.x * 0.14;
@@ -352,6 +376,23 @@ enum CoverShaders {
             p.xy = rotate2(p.xy, swirl); q.xy = rotate2(q.xy, swirl);
             hush = 1 - 0.80 * bump;
         }
+        // 爆點：絲流的光塵也被甩出去，成為星系外緣的塵埃，最後再接回兩側。
+        float flung = 0, spark = 0, mist = 0;
+        float4 dust = 0;
+        if (DROP && coverDropping(audio)) {
+            dust = float4(hash22(float2(id, 17.3)), hash22(float2(id * 0.37, 5.1)));
+            float3 star[2];
+            for (int i = 0; i < 2; i++) {
+                float time = audio.drop.x + 0.017 * (1 - i);
+                CoverBlast blast = coverBlast(0.55 + 0.45 * dust.z, dust, time);
+                star[i] = coverGalaxy(0.12 + 0.88 * dust.x, dust.w * TAU, dust, time, blast.open, 0, u, audio);
+                star[i] = mix(star[i], i == 0 ? p : q, blast.home);
+                if (i == 0) flung = 1 - blast.home;
+            }
+            p = star[0]; q = star[1];
+            spark = flung * step(0.97, dust.y);
+            mist = flung * step(0.82, dust.z);
+        }
         float3 a = coverLens(p, u), b = coverLens(q, u);
         float2 px = audio.view.xy * 0.5 + a.xy * u.frame.x;
 
@@ -363,6 +404,8 @@ enum CoverShaders {
         float body = max(energy * 1.75, wisp);
         float sheen = 0.62 + 0.38 * sin(f * 23.0 + p.x * 2.2 * side - u.clock.x * 1.3);
         float alpha = saturate(body) * fade * hush * mix(0.55, 1.0, sheen) * (0.74 + 0.26 * rnd.w);
+        if (DROP) alpha *= 1 - 0.45 * u.drop.x * s;
+        if (DROP) alpha = mix(mix(alpha, 0.30 + 0.55 * dust.z, flung), 0.075, mist);   // 其中一些是又大又淡的星雲，把旋臂連成一片
         if (alpha < 0.012) return out;
 
         // 顏色：封面邊緣同高度的顏色，混進代表色。
@@ -389,7 +432,15 @@ enum CoverShaders {
                            (0.30 + 0.45 * energy + 0.5 * flash) * hush + 2.5 * twinkle, twinkle);
         // 每條絲線下面墊一層寬而薄的紗，整片看起來是綢緞而不是一根根的線。
         // 紗比線深而且飽和：淺色桌布靠它托住顏色，深色桌布上則讓亮線更分明。
-        out.under = float4(3.4, 0.72, 0.66 * saturate(energy * 1.6 + 0.2), 1.0);
+        out.under = float4(3.4, 0.72, 0.66 * saturate(energy * 1.6 + 0.2) * (DROP ? 1 - flung : 1.0), 1.0);
+        if (DROP && flung > 0) {
+            out.color.a *= coverShore(px, flung, audio);
+            out.shape.x = mix(out.shape.x, u.frame.z * a.z * (0.45 + 0.35 * dust.x + 0.8 * spark), flung);
+            out.shape.z = mix(out.shape.z, 0.35 + 1.6 * spark, flung);
+            out.shape.x = mix(out.shape.x, u.frame.x * (0.10 + 0.13 * dust.y), mist);
+            out.shape.y = mix(out.shape.y, 1.0, mist);
+            out.place.zw *= 1 - mist;
+        }
         out.seat.xy = px;
         return out;
     }
@@ -398,7 +449,13 @@ enum CoverShaders {
                                 constant GPUAudio &audio [[buffer(2)]], const device float2 *history [[buffer(3)]],
                                 texture2d<float> artA [[texture(0)]], texture2d<float> artB [[texture(1)]]) {
         uint face = uint(u.counts.x) * uint(u.counts.x);
-        out[id] = id < face ? coverFace(id, u, audio, history, artA, artB) : coverFlow(id - face, u, audio, history, artA, artB);
+        out[id] = id < face ? coverFace<false>(id, u, audio, history, artA, artB) : coverFlow<false>(id - face, u, audio, history, artA, artB);
+    }
+    kernel void cover_particles_drop(uint id [[thread_position_in_grid]], device CoverParticle *out [[buffer(0)]], constant CoverUniforms &u [[buffer(1)]],
+                                constant GPUAudio &audio [[buffer(2)]], const device float2 *history [[buffer(3)]],
+                                texture2d<float> artA [[texture(0)]], texture2d<float> artB [[texture(1)]]) {
+        uint face = uint(u.counts.x) * uint(u.counts.x);
+        out[id] = id < face ? coverFace<true>(id, u, audio, history, artA, artB) : coverFlow<true>(id - face, u, audio, history, artA, artB);
     }
 
     // MARK: 繪製
@@ -466,14 +523,28 @@ enum CoverShaders {
         float3 ink = mix(u.tint[1].rgb, u.tint[4].rgb, saturate(u.change.x / u.change.z)) * 0.10;
         return dither(float4(ink * a, a), in.position.xy);
     }
-    fragment float4 cover_bloom(FullscreenOut in [[stage_in]], texture2d<float> glow [[texture(0)]], constant CoverUniforms &u [[buffer(1)]],
-                                constant GPUAudio &audio [[buffer(2)]]) {
+    // 爆點：星系底下不是暗影，而是一層與封面同色的星雲。
+    fragment float4 cover_shade_drop(FullscreenOut in [[stage_in]], texture2d<float> glow [[texture(0)]], constant CoverUniforms &u [[buffer(1)]],
+                                     constant GPUAudio &audio [[buffer(2)]]) {
+        float2 drop = float2(0, -3.0 * audio.view.z) / audio.view.xy;
+        float cover = glow.sample(linearZero, in.uv + drop).a, time = audio.drop.x;
+        float mist = audio.drop.y * smoothstep(0.0, 0.25, time) * (1 - smoothstep(1.30, 1.90, time));
+        float a = mix(0.58, 0.40, mist) * (1 - exp(-cover * 0.60)) * coverWindow(in.position.xy, audio);
+        float3 ink = mix(u.tint[1].rgb, u.tint[4].rgb, saturate(u.change.x / u.change.z)) * mix(0.10, 0.62, mist);
+        return dither(float4(ink * a, a), in.position.xy);
+    }
+    template <bool DROP> inline float4 coverBloom(FullscreenOut in, texture2d<float> glow, constant CoverUniforms &u, constant GPUAudio &audio) {
         float4 source = glow.sample(linearZero, in.uv);
         float3 c = source.rgb * (0.42 + 0.16 * u.frame.w);
         c = 1 - exp(-c);
+        if (DROP) c = min(c + coverFlare(in.position.xy, u, audio), 1.0);
         // 封面本身不透明，光直接加上去；絲流與四周的光暈要帶足 alpha，淺色桌布上才是有色的光。
         float a = max(c.r, max(c.g, c.b)) * mix(0.90, 0.26, smoothstep(0.55, 0.95, source.a));
         return dither(float4(c, a) * coverWindow(in.position.xy, audio), in.position.xy);
     }
+    fragment float4 cover_bloom(FullscreenOut in [[stage_in]], texture2d<float> glow [[texture(0)]], constant CoverUniforms &u [[buffer(1)]],
+                                constant GPUAudio &audio [[buffer(2)]]) { return coverBloom<false>(in, glow, u, audio); }
+    fragment float4 cover_bloom_drop(FullscreenOut in [[stage_in]], texture2d<float> glow [[texture(0)]], constant CoverUniforms &u [[buffer(1)]],
+                                constant GPUAudio &audio [[buffer(2)]]) { return coverBloom<true>(in, glow, u, audio); }
     """)
 }

@@ -15,6 +15,7 @@ enum VinylShaders {
         float4 meter, glow, strobe, paper;   // 錶燈、輝光、頻閃點、圖示底紙的顏色（線性）
         float4 low, mid, high;               // 頻段顏色（線性）
         float4 bands[8];  // 32 個頻段 0…1，低頻在前
+        float4 drop;      // 張力、轉動殘影（弧度）、暴衝 0…1（見 `VinylDrop`）
     };
 
     inline float v_band(constant VUniforms &u, float x) {
@@ -24,13 +25,23 @@ enum VinylShaders {
     }
     inline float3 v_tone(constant VUniforms &u, float x) { return x < 0.5 ? mix(u.low.rgb, u.mid.rgb, x * 2) : mix(u.mid.rgb, u.high.rgb, x * 2 - 1); }
 
-    float3 v_label(float2 q, float r, float foot, constant VUniforms &u, texture2d<float> art) {
+    \(VinylDrop.source)
+
+    // DROP 是張力與爆點專用的版本；平常的版本編譯出來和沒有大場面時完全相同。
+    template <bool DROP> float3 v_label(float2 q, float r, float foot, constant VUniforms &u, texture2d<float> art) {
         float c = cos(u.disc.w), s = sin(u.disc.w);
         float2 uv = float2(c * q.x + s * q.y, -s * q.x + c * q.y) / V_LABEL_R;
         bool icon = u.label.x > 0.5 && u.label.x < 1.5;
         float span = icon ? 1.5 : 1.0;
         float lod = log2(max(1.0, u.label.y * foot * span / (2.0 * V_LABEL_R))) - 0.35;
         float4 t = art.sample(mipClamp, uv * 0.5 * span + 0.5, level(max(0.0, lod)));
+        if (DROP && u.drop.y > 0.01) {
+            for (int i = 1; i < 8; i++) {
+                float a = u.drop.y * float(i) / 7.0, c1 = cos(a), s1 = sin(a);
+                t += art.sample(mipClamp, float2(c1 * uv.x - s1 * uv.y, s1 * uv.x + c1 * uv.y) * 0.5 * span + 0.5, level(max(0.0, lod)));
+            }
+            t /= 8.0;
+        }
         float3 image = toLinear(saturate(t.rgb / max(t.a, 1e-3)));
         float3 col = icon ? mix(u.paper.rgb * (0.92 + 0.08 * step(0.93, length(uv))), image, t.a) : image;
         // 紙標的壓邊與一圈細線。
@@ -39,13 +50,15 @@ enum VinylShaders {
     }
 
     // q：相對唱片中心的水平位置；V 指向鏡頭。
-    float3 v_record(float2 q, float r, float foot, float3 p, float3 V, constant VUniforms &u, constant GPUAudio &audio, texture2d<float> art) {
+    template <bool DROP> float3 v_record(float2 q, float r, float foot, float3 p, float3 V, constant VUniforms &u, constant GPUAudio &audio, texture2d<float> art) {
         float3 N = float3(0, 1, 0), key = normalize(V_KEY_POS - p);
         float phase = u.disc.w;
         if (r < V_LABEL_R) {
-            float3 paper = v_label(q, r, foot, u, art);
+            float3 paper = v_label<DROP>(q, r, foot, u, art);
             float3 H = normalize(key + V);
-            return paper * (0.30 + 0.86 * saturate(key.y)) + 0.05 * pow(saturate(dot(N, H)), 40.0);
+            float3 lit = paper * (0.30 + 0.86 * saturate(key.y)) + 0.05 * pow(saturate(dot(N, H)), 40.0);
+            if (DROP) lit += v_charge(q, r, 0.0, 0.0, u, audio) + paper * v_wash(r, 14.0, u, audio) * 0.8;
+            return lit;
         }
         float detail = u.stylus.w;
         float2 e = q / max(r, 1e-3);
@@ -103,6 +116,7 @@ enum VinylShaders {
             float dot_ = smoothstep(0.36, 0.05, length(local));
             col += (warm * 0.5 + tone) * dot_ * step(0.93, h) * (0.12 + soft) * audio.beat.w * power * groove * 0.9;
         }
+        if (DROP) col = col * v_house(u) + v_charge(q, r, groove, lines, u, audio) + v_wash(r, 2.5, u, audio) * groove * (0.15 + 0.8 * lines);
         // 死蠟、引入圈與盤面的鏡面反射。
         float smooth_ = 1.0 - groove;
         float3 R = reflect(-V, normalize(N + float3(e.x, 0, e.y) * (0.05 * smooth_)));
