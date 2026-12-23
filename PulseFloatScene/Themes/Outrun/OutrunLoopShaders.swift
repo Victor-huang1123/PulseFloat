@@ -10,7 +10,7 @@ enum OutrunLoopShaders {
 
     // 捲路面：curl 0 是往前的直路，1 是閉合的圓；s 是弧長。
     inline OutrunPose outrun_curl(float s, float curl) {
-        float turn = mix(PI * 0.5, 0.36, smoothstep(0.0, 0.8, curl)), k = max(curl, 1e-3) / outrunRing, a = s * k;
+        float turn = mix(PI * 0.5, 0.10, smoothstep(0.0, 0.8, curl)), k = max(curl, 1e-3) / outrunRing, a = s * k;
         float3 h = float3(cos(turn), 0, sin(turn)), n = float3(-h.z, 0, h.x), up = float3(0, 1, 0);
         OutrunPose p;
         p.at = outrunGate + (h * sin(a) + up * (1 - cos(a))) / k + n * outrunShift * (s / (TAU * outrunRing) - 0.5) * curl;
@@ -34,7 +34,7 @@ enum OutrunLoopShaders {
             float t = age / outrunEnter;
             t = t * (0.42 + 0.58 * t);
             float3 way;
-            p.at = outrun_bezier(home, home + ahead * 6.0, gate.at - gate.forward * 5.5, gate.at, t, way);
+            p.at = outrun_bezier(home, home + ahead * 5.0, gate.at - gate.forward * 3.0 - ahead * 1.5, gate.at, t, way);
             p.forward = normalize(way);
         } else if (age < outrunLeave) {
             // 上坡變慢、下坡變快；正上方剛好在一秒。
@@ -70,7 +70,7 @@ enum OutrunLoopShaders {
         if (s < 0) {
             float3 way, from = float3(outrunRoadX, 0, outrunGate.z - 9.0);
             float u = 1 + s / lead;
-            p.at = outrun_bezier(from, from + float3(0, 0, 4), gate.at - gate.forward * 4.0, gate.at, u, way);
+            p.at = outrun_bezier(from, from + float3(0, 0, 5), gate.at - gate.forward * 3.0 - float3(0, 0, 1), gate.at, u, way);
             p.forward = normalize(way);
             p.up = float3(0, 1, 0);
             width = mix(3.4, width, smoothstep(0.0, 1.0, u));
@@ -95,7 +95,7 @@ enum OutrunLoopShaders {
         float side = abs(in.uv.x), half_ = in.look.z, px = fwidth(in.uv.x), pz = fwidth(in.uv.y);
         float a = in.look.x;
         if (a < 0.004) { discard_fragment(); }
-        float edge = outrun_line(half_ - 0.10 - side, 0.045, px), glow = exp(-(half_ - 0.10 - side) / 0.22);
+        float rail = abs(half_ - 0.10 - side), edge = outrun_line(rail, 0.045, px), glow = exp(-rail / 0.22);
         float rib = outrun_line(outrun_near(in.uv.y, 2.0), 0.03, pz);
         float dash = outrun_line(side, 0.05, px) * smoothstep(pz, -pz, abs(fract(in.uv.y / 4.0) * 4.0 - 2.0) - 0.8);
         float gap = distance(in.world, in.car);
@@ -112,7 +112,7 @@ enum OutrunLoopShaders {
         c += S.color[3].rgb * dash * 0.55;
         c += S.color[7].rgb * heat * 0.9;
         c *= 1 - 0.75 * exp(-gap * gap / 1.4);
-        a *= 0.96 * outrun_mask(in.position.xy, S);
+        a *= 0.96 * outrun_rim(in.position.xy, S);
         return float4(c * a, a);
     }
 
@@ -143,7 +143,7 @@ enum OutrunLoopShaders {
     }
     fragment float4 outrun_trail_fragment(OutrunGlowOut in [[stage_in]], constant OutrunScene &S [[buffer(0)]]) {
         float core = exp(-in.uv.y * in.uv.y * 1.3), hot = exp(-in.uv.y * in.uv.y * 7.0);
-        float3 c = in.color * (core * 0.65 + hot * 1.1) * outrun_mask(in.position.xy, S);
+        float3 c = in.color * (core * 0.65 + hot * 1.1) * outrun_rim(in.position.xy, S);
         return float4(c, saturate(max(c.r, max(c.g, c.b))) * 0.9);
     }
 
@@ -166,7 +166,7 @@ enum OutrunLoopShaders {
             out.color = S.color[7].rgb * power * 0.9;
         } else if (instance < 3) {
             float side = instance == 1 ? -0.365 : 0.365, heat = S.body.z * (0.9 + 0.1 * sin(S.drop.x * 90 + side * 9));
-            float len = 0.10 + 1.5 * heat * S.drop.y;
+            float len = 0.10 + 0.8 * heat * S.drop.y;
             float3 at = outrun_place(pose, float3(side + corner.x * (0.10 + 0.05 * heat), 0.285 - 0.05 * corner.y, -2.26 - len * (0.5 - 0.5 * corner.y)));
             float3 v = outrun_view(at, S);
             if (v.z < 0.5 || heat < 0.02) { return out; }

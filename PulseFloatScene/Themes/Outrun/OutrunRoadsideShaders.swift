@@ -56,11 +56,11 @@ enum OutrunRoadsideShaders {
     fragment float4 outrun_palm_fragment(OutrunPalmOut in [[stage_in]], constant OutrunScene &S [[buffer(0)]], constant float4 &P [[buffer(1)]], texture2d<float> palm [[texture(0)]]) {
         float4 t = palm.sample(mipClamp, in.uv, bias(-0.5));
         float light = in.look.x * (0.35 + 0.65 * S.mood.y);
-        float3 base = mix(S.color[2].rgb * 0.30, S.color[0].rgb * 0.22, 0.25 + 0.75 * in.look.z);
+        float3 base = mix(S.color[2].rgb * 0.24, S.color[0].rgb * 0.16, 0.45 + 0.55 * in.look.z);
         // 平常是逆光的剪影，只有邊緣沾到夕陽；小鼓從樹下往上打燈。
         float3 c = base * t.a + S.color[4].rgb * 0.10 * t.b * in.look.z * (1 - 0.8 * S.mood.x);
         float rise = mix(1.0, 0.35, in.mirror);
-        c += (S.color[9].rgb * 1.9 + S.color[6].rgb * 0.5) * light * (0.25 * t.a + 1.1 * t.r + 0.7 * t.b) * rise;
+        c += (S.color[9].rgb * 1.9 + S.color[6].rgb * 0.5) * light * (0.05 * t.a + 0.55 * t.r + 1.1 * t.b * t.b) * rise;
         float a = in.look.y * outrun_mask(in.position.xy, S) * (P.x > 0 ? 1.0 : 0.42 * exp(-in.mirror * 1.6) * (0.6 + 0.4 * S.road.z));
         return float4(c, t.a) * a;
     }

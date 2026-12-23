@@ -43,7 +43,7 @@ extension OutrunScene {
         let right = flat * cos(tilt) + over * sin(tilt), up = over * cos(tilt) - flat * sin(tilt)
 
         let surge = live * smooth(0.06, 0.50, age) * (1 - smooth(1.55, 2.30, age))
-        let sink = 0.05 * (1 - motion.life) + 0.36 * close
+        let sink = 0.115 * (1 - motion.life) + 0.36 * close
         let radius = 0.325 * (1 + 0.012 * motion.lamp * min(1.3, amount)) * (1 + 0.42 * surge)
         let rise = 0.105 + 0.205 * surge - sink * (1 - surge)
         // 張力把格線由遠而近一排排熄掉；爆點的波前再由近而遠點亮。

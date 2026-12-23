@@ -41,10 +41,14 @@ enum OutrunCarShaders {
         c += (S.color[1].rgb * 0.75 + S.color[2].rgb * 0.24) * exp(-sq((e - 0.30) / 0.16)) * (1 - ahead) * dusk;
         if (r.z > 0.05) {
             float2 s = r.xy / r.z * outrunLens - S.sun.xy;
-            float disc = smoothstep(S.sun.z * 1.12, S.sun.z * 0.90, length(s));
+            float disc = smoothstep(S.sun.z * 1.06, S.sun.z * 0.94, length(s));
+            float v = saturate((S.sun.z * 0.62 - s.y) / (S.sun.z * 1.05));
+            disc *= 1 - 0.85 * smoothstep(0.16, 0.0, abs(fract(v * 7.0 - S.sun.w) - 0.5) - mix(0.05, 0.30, v)) * smoothstep(0.0, 0.06, v);
             c += mix(S.color[4].rgb, S.color[3].rgb, saturate(s.y / S.sun.z * 0.5 + 0.5)) * disc * 1.0;
             c += S.color[4].rgb * 0.16 * exp(-max(length(s) - S.sun.z, 0.0) / 0.22);
         }
+        // 遠山擋住地平線，漆面上才有一條清楚的暗邊。
+        c *= 1 - 0.78 * ahead * smoothstep(0.075, 0.055, e);
         // 掠過頭頂的燈在漆面上拉出一道光。
         if (e > 0.02) {
             float z = at.z + r.z / e * 5.0 + fmod(S.road.x, 8.0);
@@ -153,7 +157,7 @@ enum OutrunCarShaders {
         float sun = saturate(dot(n, normalize(float3(0, S.sun.y + 0.25, 1.1))));
         float3 c = paint * (sky * 1.6 + S.color[4].rgb * sun * 1.4 + S.color[2].rgb * 0.35) * dark;
         // 金屬漆的底色也帶一點環境，清漆在掠射角變成鏡子。
-        c += env * (paint * 1.4 + fresnel * coat * 0.8) * gloss * mix(0.35, 1.0, dark);
+        c += env * (paint * 1.4 + fresnel * coat * 0.62) * gloss * mix(0.35, 1.0, dark);
         // 夕陽在輪廓勾出的細光。
         float rim = pow(1 - facing, 4.0) * smoothstep(-0.1, 0.7, n.y) * smoothstep(-0.2, 0.3, S.sun.y);
         c += (S.color[3].rgb * 0.5 + S.color[2].rgb * 0.5) * rim * 0.35 * gloss * dark;

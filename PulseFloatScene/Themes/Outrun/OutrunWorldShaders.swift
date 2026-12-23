@@ -3,7 +3,7 @@ enum OutrunWorldShaders {
     static let text = """
     // MARK: 天空
     // s 是天空座標（地平線 y = 0）；pixel 是一個像素的大小。
-    inline float3 outrun_sky(float2 s, float pixel, constant OutrunScene &S, bool stars) {
+    inline float3 outrun_sky(float2 s, float pixel, constant OutrunScene &S, bool stars, thread float &disc) {
         float e = max(s.y, 0.0), x = s.x - S.sun.x;
         float3 c = mix(S.color[2].rgb * 0.62, S.color[1].rgb * 0.62, smoothstep(0.0, 0.20, e));
         c = mix(c, S.color[0].rgb, smoothstep(0.12, 0.50, e));
@@ -26,7 +26,7 @@ enum OutrunWorldShaders {
             c += step(0.90, hash21(i)) * (0.3 + h.x) * exp(-r * r * 1.4) * smoothstep(0.16, 0.42, e) * (0.55 + 0.8 * S.mood.x);
         }
         // 夕陽：上緣到下緣的漸層，被一條條往下移動、越往下越寬的橫縫切開。
-        float disc = smoothstep(pixel, -pixel, d - S.sun.z);
+        disc = smoothstep(pixel, -pixel, d - S.sun.z);
         if (disc > 0) {
             float t = saturate(0.5 + 0.5 * q.y / S.sun.z);
             float3 sun = mix(S.color[4].rgb * 1.05, S.color[3].rgb * 1.55, smoothstep(0.30, 0.95, t));
@@ -44,7 +44,8 @@ enum OutrunWorldShaders {
     constant float2 outrunMirror = float2(1.7, 0.9);
     fragment float4 outrun_mirror_fragment(FullscreenOut in [[stage_in]], constant OutrunScene &S [[buffer(0)]]) {
         float2 s = float2((in.uv.x * 2 - 1) * outrunMirror.x, (1 - in.uv.y) * outrunMirror.y);
-        return float4(outrun_sky(s, outrunMirror.y * fwidth(in.uv.y), S, false), 1);
+        float disc;
+        return float4(outrun_sky(s, outrunMirror.y * fwidth(in.uv.y), S, false, disc), 1);
     }
     inline float2 outrun_mirror_uv(float2 s) { return float2(s.x / outrunMirror.x * 0.5 + 0.5, 1 - s.y / outrunMirror.y); }
 
@@ -60,7 +61,7 @@ enum OutrunWorldShaders {
         float2 u = in.uv;
         float grain = 0.5 * outrun_tile(u * 256, 256) + 0.3 * outrun_tile(u * 128, 128) + 0.2 * outrun_tile(u * 37, 37);
         float pool = 0.50 * outrun_tile(u * 5, 5) + 0.28 * outrun_tile(u * 11, 11) + 0.15 * outrun_tile(u * 23, 23) + 0.07 * outrun_tile(u * 61, 61);
-        float glint = pow(outrun_tile(u * 200 + 0.5, 200), 14.0);
+        float glint = pow(outrun_tile(u * 256 + 0.5, 256), 18.0);
         float ripple = 0.6 * outrun_tile(u * 48 + 5, 48) + 0.4 * outrun_tile(u * 97 + 9, 97);
         return float4(grain, pool, glint, ripple);
     }
@@ -103,13 +104,14 @@ enum OutrunWorldShaders {
         constexpr sampler ground(filter::linear, mip_filter::linear, address::repeat, max_anisotropy(8));
         float2 px = in.position.xy;
         float mask = outrun_mask(px, S), pixel = S.screen.w;
-        if (mask < 0.002) { return float4(0); }
         float3 ray = in.ray;
         float2 s = float2(ray.x, ray.y) / max(ray.z, 0.05) * outrunLens;
         if (ray.y > 0) {
-            float3 c = outrun_sky(s, pixel * outrunLens / S.camera.w, S, S.frame.z > 0.5);
-            return float4(c * 0.95, 0.95) * mask;
+            float disc;
+            float3 c = outrun_sky(s, pixel * outrunLens / S.camera.w, S, S.frame.z > 0.5, disc);
+            return float4(c * 0.95, 0.95) * max(mask, disc * outrun_rim(px, S));
         }
+        if (mask < 0.002) { return float4(0); }
         float reach = S.camera.y / max(-ray.y, 1e-4);
         float3 p = S.camera.xyz + ray * reach;
         float dist = min(p.z, 900.0), z = p.z + S.road.x, x = p.x - outrunRoadX, side = abs(x);
@@ -124,14 +126,14 @@ enum OutrunWorldShaders {
         // 反射：越粗糙直向拉得越長，水窪幾乎是鏡子。
         float puddle = smoothstep(0.52 - 0.16 * wet, 0.64 - 0.10 * wet, pool);
         float rough = mix(mix(0.42, 0.13, puddle), 0.05, wet * 0.72);
-        float2 m = float2(s.x + (stone.a - 0.5) * 0.020 * (1 - 0.7 * wet) * far, -s.y);
+        float2 m = float2(s.x + (stone.a - 0.5) * 0.050 * (1 - 0.7 * wet) * far, -s.y);
         float spread = rough * (0.10 + m.y * 1.1);
         float3 seen = 0;
         int taps = S.frame.z > 1.5 ? 8 : S.frame.z > 0.5 ? 5 : 3;
         float total = 0;
         for (int i = 0; i < taps; i++) {
             float o = (float(i) + 0.5) / float(taps) * 2 - 1, w = 1 - 0.7 * o * o;
-            float2 at = float2(m.x + o * spread * 0.06, max(m.y + o * spread, 0.003));
+            float2 at = float2(m.x + o * spread * 0.26, max(m.y + o * spread, 0.003));
             seen += mirror.sample(linearClamp, outrun_mirror_uv(at), level(0)).rgb * w;
             total += w;
         }
@@ -178,7 +180,7 @@ enum OutrunWorldShaders {
             float2 e = float2(side - 3.32, outrun_near(z, 4.0)) / float2(max(0.07, px1 * 0.9), max(0.16, pz1 * 0.6));
             float dot_ = exp(-dot(e, e)) * min(1.0, 0.16 / max(pz1 * 0.35, 0.02));
             c += (S.color[3].rgb * 0.7 + S.color[9].rgb) * dot_ * pick * fade * 7.0;
-            c += (S.color[3].rgb + seen) * stone.b * onRoad * fade * 5.0 * smoothstep(20.0, 4.0, dist) * step(0.45, hash21(floor(float2(x, z) * 2.0) + floor(h.w * 61.0)));
+            c += (S.color[3].rgb + seen) * stone.b * onRoad * fade * 3.0 * smoothstep(20.0, 4.0, dist) * step(0.45, hash21(floor(float2(x, z) * 2.0) + floor(h.w * 61.0)));
         }
 
         // 車：接觸陰影、尾燈照在濕路面上的紅光與往鏡頭拉長的倒影。

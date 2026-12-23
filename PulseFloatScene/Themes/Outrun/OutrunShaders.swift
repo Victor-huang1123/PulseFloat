@@ -45,6 +45,11 @@ enum OutrunShaders {
         float bottom = smoothstep(0.0, 0.13, 1 - y - 0.09 * smoothstep(0.8, 0.0, side));
         return smoothstep(0.0, 0.46, side) * top * bottom;
     }
+    // 太陽、迴圈這些完整的物件只在視窗的最邊緣淡出。
+    inline float outrun_rim(float2 px, constant OutrunScene &S) {
+        float y = (px.y - S.frame.y) * S.screen.w, x = px.x * S.screen.w;
+        return smoothstep(0.0, 0.09, min(min(x, S.frame.x - x), min(y, 1 - y)));
+    }
     // 寬 w 的線，d 是到中線的距離，pixel 是一個像素涵蓋的長度；細到不足一個像素時變淡而不是閃爍。
     inline float outrun_line(float d, float w, float pixel) {
         float half_ = max(w, pixel * 0.6);
