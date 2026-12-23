@@ -82,8 +82,6 @@ public struct DropDetector: Sendable {
     /// 高頻與整體的快慢兩種平均（dB），用來聽出越來越滿的鋪陳。
     private var brisk = SIMD2<Float>(repeating: -100), calm = SIMD2<Float>(repeating: -100)
     private var build: Float = 0
-    /// 越來越滿持續了幾秒；停下來很快就忘。
-    private var building: Float = 0
     /// 幾乎沒有聲音持續了幾秒。
     private var faint: Float = 0
     private var tension: Float = 0
@@ -116,7 +114,7 @@ public struct DropDetector: Sendable {
         (lowPeaks, totalPeaks, totalPowers, punches) = (Window(), Window(), Window(), Window())
         (freshPunch, freshAge, usual, density, hasBeat) = (0, 0, 0, 0, false)
         (fullest, sinceFullest) = (0, 0)
-        (away, heard, loudest, build, building) = (0, 0, 0, 0, 0)
+        (away, heard, loudest, build) = (0, 0, 0, 0)
         faint = 0
     }
 
@@ -176,10 +174,10 @@ public struct DropDetector: Sendable {
                 let near = 0.153 * clamp(lead, -6, 7) + 0.184 * clamp(lowRise, -6, 9) + 0.137 * clamp(peakRise, -3, 6)
                 let past = 0.083 * min(away, 5) - 0.131 * min(density, 4) + 0.042 * clamp(level, -10, -4)
                 let usualScore = level > (lead > 8 ? -10.5 : -7) && rise > 4 ? near + past - Self.returnBar : -1
-                // 輕的節奏或小鼓滾奏一路打到底、低頻沒有空下來：改看是不是最重的那種鼓隔了很久才回來，或剛鋪陳過。
+                // 輕的節奏或小鼓滾奏一路打到底、低頻沒有空下來：改看是不是最重的那種鼓隔了很久才回來。
                 let isBigger = lead > 2.2 && lowRise > -1 && peakRise > 1.5 && rise > 5
                 let isFullest = sinceFullest > Self.cooldown && Self.db(punch / fullest) > -2.5
-                score = isBigger && (isFullest || building > 1.5 && level > 0) ? max(0.5, usualScore) : usualScore
+                score = isBigger && isFullest ? max(0.5, usualScore) : usualScore
             }
             if score > 0 { drop = min(1, 0.75 + 0.15 * score) }
         }
@@ -204,7 +202,7 @@ public struct DropDetector: Sendable {
         }
         freshPunch = max(freshPunch, punch)
         freshAge = 0
-        if drop > 0 { (sinceDrop, away, tension, build, building) = (0, 0, 0, 0, 0) }
+        if drop > 0 { (sinceDrop, away, tension, build) = (0, 0, 0, 0) }
         return drop
     }
 
@@ -254,7 +252,6 @@ public struct DropDetector: Sendable {
         calm += (now - calm) * (Self.blockSeconds / 3.5)
         let swell = min(1, max(0, ((brisk - calm).max() - 1.2) / 4))
         build += (swell - build) * (Self.blockSeconds / 0.5)
-        building = min(6, max(0, building + (build > 0.2 ? Self.blockSeconds : -Self.blockSeconds * 2)))
         faint = total > Self.db(loudest) - 40 ? 0 : faint + Self.blockSeconds
         var goal: Float = 0
         if hasBeat, away > 1.8 {
