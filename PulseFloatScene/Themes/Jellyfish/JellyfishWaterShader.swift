@@ -24,7 +24,7 @@ enum JellyfishWaterShader {
         bool bloom = inst >= draw.x;
         float live = f.view.w, settled = 1.0 - live;
         float near = h.z * h.z;
-        // 視差用 1/4 的倍數，漂流距離每 4 單位歸零時才接得起來。
+        // 視差用 1/4 的倍數（橫向再減半），漂流距離每 8 單位歸零時才接得起來。
         float speed = (1.0 + floor(near * 3.99)) * 0.25;
         float drift = settled > 0.5 ? 0.0 : f.view.z;
         float2 cell = fract(float2(h.x + drift * speed * 0.5 * (h.y > 0.5 ? 1.0 : 2.0), h.y - drift * speed));
