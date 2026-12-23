@@ -42,6 +42,7 @@ final class SnowBake {
             descriptor.colorAttachments[index].texture = texture
             descriptor.colorAttachments[index].loadAction = .clear
             descriptor.colorAttachments[index].storeAction = .store
+            descriptor.colorAttachments[index].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         }
         guard let encoder = pass.commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else { return }
         encoder.label = "snow scene"

@@ -94,7 +94,7 @@ final class SnowTheme: GPUTheme {
             drop: SIMD4(drop.age, drop.strength, aurora, motion.smoke),
             meteor: SIMD4(motion.meteorProgress, motion.meteor.seed, motion.meteor.strength * min(1.2, 0.5 + 0.5 * amount), 0),
             sky: SIMD4(colors.sky, 1), gold: SIMD4(colors.gold, 1),
-            tone0: SIMD4(colors.tones[0], 1), tone1: SIMD4(colors.tones[1], 1), tone2: SIMD4(colors.tones[2], 1))
+            tone0: SIMD4(colors.tones[0], colors.neutral ? 0 : 1), tone1: SIMD4(colors.tones[1], 1), tone2: SIMD4(colors.tones[2], 1))
     }
 
     private func prepareTextures(_ pass: GPUPass, quality: Int) {

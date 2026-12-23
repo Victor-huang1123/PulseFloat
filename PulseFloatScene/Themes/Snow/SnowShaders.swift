@@ -15,7 +15,7 @@ enum SnowShaders {
         float4 meteor;  // 進度 0…1（沒有時 −1）、種子、強度、—
         float4 sky;     // 地平線的霧色
         float4 gold;    // 星星與窗的暖光
-        float4 tones[3];
+        float4 tones[3]; // 配色低／中／高；第一個的 a 是 0 表示中性配色
     };
 
     // 稜線高度（與 SnowLayout.line 相同）；q 是 0…1 的橫向位置。
@@ -34,8 +34,8 @@ enum SnowShaders {
     inline float vignette(float2 p, constant SnowView &V) {
         float2 q = float2((p.x / V.frame.x) * 2 - 1, p.y);
         float corner = smoothstep(66.0, -6.0, q.y) * 0.13 + smoothstep(118.0, 152.0, q.y) * 0.10;
-        float side = 1 - smoothstep(0.76, 0.985, abs(q.x) + corner + 0.045 * (vnoise(float2(q.y * 0.05, q.x > 0 ? 4.0 : 9.0)) - 0.5));
-        return side * smoothstep(-2.0, 32.0, q.y + 10 * (1 - q.x * q.x));
+        float side = 1 - smoothstep(0.82, 0.99, abs(q.x) + corner + 0.045 * (vnoise(float2(q.y * 0.05, q.x > 0 ? 4.0 : 9.0)) - 0.5));
+        return side * smoothstep(-1.0, 26.0, q.y + 10 * (1 - q.x * q.x));
     }
     """
 
@@ -119,11 +119,17 @@ enum SnowShaders {
                 float len = (i % 2 == 0 ? 1.0 : 0.52) * seed;
                 rays += exp(-across * (3.4 + 9.0 * along / len)) * pow(saturate(1 - along / len), 2.4) * (i % 2 == 0 ? 1.0 : 0.7);
             }
-            float glow = exp(-r * 0.95) * smoothstep(1.0, 0.6, length(p));
-            float3 c = tone * (rays * (0.16 + 0.85 * flare) + glow * (0.30 + 0.7 * flare));
+            float glow = 1.25 / (1 + r * r * (1.3 - 0.35 * min(flare, 2.0))) * pow(saturate(1 - length(p)), 1.6);
+            float3 c = tone * (rays * (0.16 + 0.85 * flare) + glow * (0.26 + 0.34 * flare));
             c += float3(1, 0.98, 0.93) * rays * rays * 0.35 * flare;
             float4 out = glowing(c);
             return float4(mix(out.rgb, softClip(facet), body), mix(out.a, 1.0, body));
+        }
+        if (kind < 5.5) {               // 繞著樹往下跑的光圈：正面一道細光，兩側與背面淡掉
+            float r = length(p), d = abs(r - 0.86), front = smoothstep(-0.45, 0.55, p.y);
+            float width = 0.010 + 0.05 * front;
+            float c = exp(-d * d / (width * width)) + 0.32 * exp(-d * 9) * smoothstep(1.0, 0.92, r);
+            return glowing(mix(tone, float3(1, 0.97, 0.90), 0.35 * exp(-d * 40)) * c * front * power);
         }
         // 四芒星閃：雪面的冰晶與吊飾的反光
         float2 q = abs(p);
@@ -137,19 +143,40 @@ enum SnowShaders {
         float3 sum = 0;
         int curtains = V.mood.x > 1.5 ? 3 : 2;
         for (int i = 0; i < curtains; i++) {
-            float k = i, fold = 13 * sin(p.x * 0.0135 * (1 + 0.35 * k) + k * 2.3 + clock * 0.55) + 5 * sin(p.x * 0.047 + clock * 0.9 + k * 4.0);
-            float h = 76 - 12 * k + fold - p.y;
-            if (h < -4) continue;
+            float k = i, fold = 17 * sin(p.x * 0.0145 * (1 + 0.35 * k) + k * 2.3 + clock * 0.55) + 5 * sin(p.x * 0.047 + clock * 0.9 + k * 4.0);
+            float h = 70 - 9 * k + fold - p.y;
+            if (h < -8) continue;
             float x = p.x + 0.16 * h + 7 * sin(p.x * 0.05 + k + clock * 0.7);
             float broad = vnoise(float2(x * 0.055 + k * 9, clock * 0.5 + k)), fine = vnoise(float2(x * 0.42, clock * 1.1 + k * 5));
             float ray = broad * broad * (0.45 + 0.9 * fine);
-            float body = smoothstep(-3.0, 3.0, h) * exp(-max(0.0, h) / (14 + 34 * broad));
-            float hem = exp(-abs(h - 1.0) / 1.8) * 0.55;
+            float body = smoothstep(-7.0, 5.0, h) * exp(-max(0.0, h) / (14 + 34 * broad));
+            float hem = exp(-abs(h - 1.0) / 2.6) * 0.40;
             float3 c = mix(V.tones[0].rgb, V.tones[1].rgb, saturate(h / 26 + 0.25 * k));
             c = mix(c, V.tones[2].rgb, saturate(h / 58 - 0.15 + 0.2 * k));
-            sum += c * (body * 2.1 + hem * (0.4 + fine)) * ray * (1.0 - 0.22 * k);
+            // 冷色的配色在下緣透一點極光本來的青綠。
+            float cool = saturate((V.tones[1].b - V.tones[1].r) * 1.6) * V.tones[0].a;
+            c = mix(c, float3(0.30, 1.0, 0.74), cool * 0.46 * exp(-max(0.0, h) / 13));
+            sum += c * (body * 1.75 + hem * (0.5 + 1.2 * fine)) * ray * (1.0 - 0.22 * k);
         }
         return sum;
+    }
+
+    // 大鼓的光沿雪面往外擴的一圈，以及沿樹往下掃的一道；回傳照在雪與枝葉上的光量。
+    inline float2 kick_light(float2 p, constant SnowView &V, constant GPUAudio &audio) {
+        float ground = 0, tree = 0;
+        float2 q = p - V.hero.xy;
+        float r = length(q * float2(1, 3.6)), side = smoothstep(V.hero.w * 1.1, V.hero.w * 0.5, abs(q.x));
+        for (int i = 0; i < 6; i++) {
+            float4 k = audio.kicks[i];
+            if (k.y <= 0 || k.x > 0.62) continue;
+            float t = k.x + 0.035, force = k.y * k.y, front = 34 + 420 * t / (1 + 0.7 * t), d = r - front;
+            float wide = d > 0 ? 20.0 : 42.0;
+            ground += force * exp(-d * d / (wide * wide)) * pow(saturate(1 - k.x / 0.62), 1.5);
+            float run = 1 - min(1.0, t / 0.44), y = -V.hero.z * (1 - 1.12 * (1 - run * run)), e = q.y - y;
+            float tall = e > 0 ? 7.0 : 17.0;
+            tree += force * exp(-e * e / (tall * tall)) * side * saturate(1 - k.x / 0.5);
+        }
+        return min(float2(ground * smoothstep(-34.0, -8.0, q.y), tree), 1.4) * V.mood.y;
     }
 
     inline float smoke(float2 p, float phase) {
@@ -182,21 +209,33 @@ enum SnowShaders {
         float3 lamp = 1 - exp(-(glow * 1.05 + pool * 1.25));
         c += lamp * m.r * (0.50 + 1.4 * c);
         c += glow * 0.20;
+        if (audio.beat.x > 0 || V.mood.w > 0) {
+            float2 beat = kick_light(p, V, audio);
+            float near = smoothstep(0.55, 0.62, m.g);
+            // 暖光照在藍色的雪上直接相加會變成粉紅，所以往被照亮的雪色混過去。
+            float3 warm = mix(V.gold.rgb * float3(1.0, 0.80, 0.52), V.tones[0].rgb * 0.92, smoothstep(50.0, 210.0, abs(p.x - V.hero.x)));
+            c = mix(c, warm * min(1.15, (luma(c) * 1.05 + 0.20) / max(0.2, luma(warm))), saturate(0.72 * beat.x * near * m.r * smoothstep(0.02, 0.22, luma(c))));
+            c += m.r * beat.y * V.gold.rgb * float3(1, 0.84, 0.58) * 0.75 * smoothstep(0.84, 0.90, m.g);
+        }
         // 窗光：中心偏黃、邊緣偏橘。
         float pane = m.b;
         c = mix(c, mix(V.gold.rgb * float3(0.98, 0.72, 0.42), V.gold.rgb * float3(1.0, 0.95, 0.80), smoothstep(0.6, 1.0, pane)) * (0.22 + 0.86 * V.cabin.w), saturate(pane * 2) * 0.96);
         if (V.star.w >= 0) {
             // 爆點的光環：一圈細光掃過，經過的樹與雪被照亮。
-            float d = length((p - V.star.xy) * float2(1, 1.18)) - V.star.w, power = V.drop.y * exp(-V.drop.x * 2.1);
+            float d = length((p - V.star.xy) * float2(1, 1.18)) - V.star.w, power = V.drop.y * exp(-V.drop.x * 2.1) * smoothstep(12.0, 40.0, V.star.w);
             float shell = exp(-abs(d) / 1.5) + 0.42 * exp(-max(0.0, -d) / 20) * step(d, 0.0) * smoothstep(0.0, 26.0, V.star.w);
             float3 tint = mix(V.gold.rgb, V.tones[1].rgb, saturate(V.star.w / 210));
             c += tint * shell * power * (0.42 * open + 1.15 * m.r);
+            // 星星迸開的長光芒，隨光環伸長、很快變淡。
+            float2 q = p - V.star.xy; float r = length(q); float2 way = q / max(r, 0.01);
+            float beam = pow(vnoise(way * 6.0 + 30), 3.0) * 1.9 + pow(vnoise(way * 19.0 + 90), 5.0) * 1.7;
+            c += V.gold.rgb * beam * exp(-r / (26 + 0.55 * V.star.w)) * smoothstep(4.0, 16.0, r) * V.drop.y * exp(-V.drop.x * 5.5) * (0.85 * open + 0.55 * m.r);
         }
         float moving = smoke((p - V.cabin.xy) / V.cabin.z - float2(12, -38), V.drop.w * 0.5), still = V.air.x < 1 ? smoke((p - V.cabin.xy) / V.cabin.z - float2(12, -38), 1.7) : 0;
         float puff = mix(still, moving, V.air.x) * 0.95;
         c = mix(c, float3(0.34, 0.42, 0.62) + V.gold.rgb * 0.10, saturate(puff) * 0.62);
         // 邊緣的夜色往藍提一點：疊在淺色桌布上才不會是灰邊。
-        c = mix(c, max(c, float3(0.13, 0.22, 0.52) * 0.8 + V.sky.rgb * 0.4), (1 - fade) * 0.55 * open * base.a);
+        c = mix(c, max(c, V.sky.rgb * float3(0.75, 1.0, 1.35)), smoothstep(1.0, 0.30, fade) * 0.55 * open * base.a);
         c = softClip(c) * fade;
         float peak = max(c.r, max(c.g, c.b));
         return dither(float4(c, max(cover * mix(0.93, 1.0, m.g), peak)), in.position.xy);

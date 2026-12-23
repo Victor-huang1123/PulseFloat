@@ -99,13 +99,18 @@ struct SnowMotion {
         while i < beat.kicks.slots.count {
             let hit = beat.kicks.slots[i]
             if hit.strength > 0, hit.age < 0.6 {
-                let t = (hit.age + 0.035) / 0.44, front = 1.12 * (1 - (1 - min(1, t)) * (1 - min(1, t)))
-                let d = along - front, tail: Float = d > 0 ? 0.05 : 0.20
+                let d = along - front(hit), tail: Float = d > 0 ? 0.05 : 0.20
                 sum += hit.strength * hit.strength * exp(-d * d / (tail * tail)) * max(0, 1 - hit.age / 0.6)
             }
             i += 1
         }
         return min(1.5, sum)
+    }
+
+    /// 這一下的光跑到樹的哪裡：0 頂…1 底，先快後慢。
+    static func front(_ hit: BeatPulse) -> Float {
+        let rest = 1 - min(1, (hit.age + 0.035) / 0.44)
+        return 1.12 * (1 - rest * rest)
     }
 
     /// 大鼓讓燈泡串從聖誕樹往兩側彈一下。

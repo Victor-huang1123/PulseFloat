@@ -7,7 +7,7 @@ struct SnowLights {
         var place, look, color: SIMD4<Float>
     }
 
-    private enum Kind: Float { case wire = 0, lamp, bulb, bauble, star, glint }
+    private enum Kind: Float { case wire = 0, lamp, bulb, bauble, star, hoop, glint }
 
     /// 0..<lightEnd 是光、lightEnd..<poolEnd 是光池、之後是本體。
     private(set) var sprites: [Sprite] = []
@@ -25,7 +25,7 @@ struct SnowLights {
         var i = 0
         while i < SnowLayout.lampCount {
             let lamp = lamp(i, layout: layout, motion: motion, beat: beat, ring: ring)
-            add(lamp.at + SIMD2(0, 5), SIMD2(repeating: 6 + 3.5 * lamp.power), .wire, 0, colors.lamp((Float(i) + 0.5) / size), 0.25 + 1.0 * lamp.power)
+            add(lamp.at + SIMD2(0, 5), SIMD2(repeating: 5 + 7 * min(1.5, lamp.power)), .wire, 0, colors.lamp((Float(i) + 0.5) / size), 0.12 + 1.25 * lamp.power)
             i += 1
         }
         i = 0
@@ -34,7 +34,7 @@ struct SnowLights {
             add(bulb.position, SIMD2(repeating: 3.2 + 1.6 * min(1.6, power)), .wire, 0, colors.chain(i), 0.62 * power)
             i += 1
         }
-        add(layout.star, SIMD2(repeating: 11 + 9 * star), .wire, 0, colors.gold, 0.35 + 1.15 * star)
+        add(layout.star, SIMD2(repeating: 12 + 13 * star), .wire, 0, colors.gold, 0.32 + 0.50 * star)
         let windows = windowPower(motion: motion, beat: beat, ring: ring, layout: layout)
         let house = layout.cabin
         add(house + SIMD2(4.4, -8) , SIMD2(9, 7), .wire, 0, colors.gold * SIMD3(1, 0.70, 0.40), 0.85 * windows)
@@ -82,12 +82,22 @@ struct SnowLights {
             i += 1
         }
         i = 0
+        while i < beat.kicks.slots.count {
+            let hit = beat.kicks.slots[i]
+            if hit.strength > 0.3, hit.age < 0.44 {
+                let along = SnowMotion.front(hit), half = SnowLayout.reach(along) * layout.hero.w * 1.12 + 1.5
+                add(SIMD2(layout.hero.x, layout.hero.y - layout.hero.z * (0.97 - 0.88 * along) + half * 0.26), SIMD2(half, half * 0.30) / 0.86, .hoop, 0, colors.gold,
+                    hit.strength * hit.strength * min(1.3, 0.45 + 0.55 * amount) * (1 - SnowMotion.smooth(0.74, 1.0, along)))
+            }
+            i += 1
+        }
+        i = 0
         while i < SnowLayout.lampCount {
             let lamp = lamp(i, layout: layout, motion: motion, beat: beat, ring: ring)
             add(hang(lamp.at, layout: layout, beat: beat, amount: amount) + SIMD2(0, 4.6), SIMD2(3.6, 5.0), .lamp, 0, colors.lamp((Float(i) + 0.5) / size), 0.16 + 0.95 * lamp.power)
             i += 1
         }
-        let rays: Float = 15 + 24 * star
+        let rays: Float = 13 + 27 * star
         add(layout.star, SIMD2(repeating: rays), .star, rays / 5.2, colors.gold, min(1.6, star))
         if detail > 0 { sparkle(layout: layout, beat: beat, colors: colors, amount: amount, detail: detail) }
     }
@@ -98,19 +108,19 @@ struct SnowLights {
         let at = layout.wire((Float(i) + 0.5) / Float(SnowLayout.lampCount)), distance = simd_length(at - layout.star)
         let order = 1 - distance / max(1, layout.width * 0.62), level = motion.lamps[i]
         let gate = motion.gate(order: order, distance: distance, ring: ring)
-        return (at, gate * (0.16 + 0.98 * level * level.squareRoot() + 0.9 * motion.flash(distance: distance, ring: ring, strength: beat.drop.strength)))
+        return (at, gate * (0.10 + 1.25 * level * level * (0.55 + 0.45 * level) + 0.35 * beat.kick * beat.kick * max(0, 1 - Float(i) / 7) + 0.9 * motion.flash(distance: distance, ring: ring, strength: beat.drop.strength)))
     }
 
     private func chainPower(_ bulb: SnowLayout.Bulb, layout: SnowLayout, motion: SnowMotion, beat: BeatField, amount: Float, ring: Float) -> Float {
         let height = 1 - bulb.along, distance = bulb.along * layout.hero.z
         let filled = SnowMotion.smooth(height - 0.08, height + 0.04, motion.fill * 1.08)
         let gate = motion.gate(order: 0.12 + 0.88 * height, distance: distance, ring: ring)
-        let value = 0.50 + 0.40 * filled + 1.35 * amount * SnowMotion.cascade(beat, along: bulb.along) + 0.9 * motion.flash(distance: distance, ring: ring, strength: beat.drop.strength)
+        let value = 0.40 + 0.36 * filled + 1.7 * amount * SnowMotion.cascade(beat, along: bulb.along) + 0.9 * motion.flash(distance: distance, ring: ring, strength: beat.drop.strength)
         return gate * value * (0.16 + 0.84 * bulb.front)
     }
 
     func starPower(motion: SnowMotion, beat: BeatField, amount: Float) -> Float {
-        var power = 0.22 + 0.10 * motion.fill + 0.62 * amount * beat.kick * beat.kick
+        var power = 0.22 + 0.10 * motion.fill + 1.0 * amount * beat.kick * beat.kick
         power += 0.95 * motion.tension * motion.tension
         if beat.drop.strength > 0 { power += beat.drop.strength * (1.7 * exp(-beat.drop.age * 3.4) + 0.35 * max(0, 1 - beat.drop.age / 2)) }
         return min(2.4, power)
@@ -180,9 +190,10 @@ struct SnowColors {
     var tones = [SIMD3<Float>](repeating: SIMD3(repeating: 1), count: 3)
     var gold = SIMD3<Float>(1, 0.79, 0.44)
     var sky = SIMD3<Float>(0.10, 0.19, 0.40)
+    let neutral: Bool
 
     init(_ id: PaletteID) {
-        let neutral = id == .mono || id == .graphite || id == .lab
+        neutral = id == .mono || id == .graphite || id == .lab
         let base = luminous(id, saturation: 0.62, boost: 0.35, light: neutral ? 0.82 : 0.95)
         tones = [base.0, base.1, base.2]
         let middle = (base.0 + base.1 + base.2) / 3

@@ -140,7 +140,7 @@ extension SnowShaders {
             c = mix(c, rock, smoothstep(-0.4, 0.6, below) * 0.85);
         }
         // 天空只到雪坡後面，底部讓給雪地自己的邊緣。
-        return scene_out(c, 0.08, 0, 0, smoothstep(134.0, 122.0, p.y));
+        return scene_out(c, 0.08, 0, 0, 1 - smoothstep(122.0, 134.0, p.y));
     }
 
     // MARK: 小木屋（四分之三側面：左邊山牆、右邊長牆，屋頂壓著厚雪）

@@ -78,15 +78,15 @@ extension SnowShaders {
             float x = V.hero.x + dx, delay = abs(dx) / 430, t = kick.x + 0.035 - delay;
             float life = 0.55 + 0.35 * h.z;
             if (t <= 0 || t >= life || x < 0 || x > V.frame.x) return hidden();
-            float up = (22 + 46 * h.y * h.y) * force * exp(-abs(dx) / (V.frame.x * 0.55));
+            float up = (30 + 58 * h.y * h.y) * force * exp(-abs(dx) / (V.frame.x * 0.55));
             float ground = mix(snow_line(2, x / V.frame.x) + 5, 147.0, 0.15 + 0.75 * g.x);
             at = float2(x + sign(dx) * 13 * t * (0.4 + g.y), ground - up * t + 62 * t * t);
             if (at.y > ground + 1) return hidden();
             float f = t / life;
             alpha = smoothstep(0.0, 0.06, f) * (1 - f) * mix(0.55, 1.0, force);
             bool mist = k % 9 == 0;
-            radius = mist ? 2.2 + 4.5 * g.z * f + 1.5 : mix(0.38, 0.95, g.z);
-            alpha *= mist ? 0.20 : 1.0;
+            radius = mist ? 2.2 + 4.5 * g.z * f + 1.5 : mix(0.45, 1.15, g.z);
+            alpha *= mist ? 0.26 : 1.25;
             twinkle = mist ? 1.0 : 0.65 + 0.7 * step(0.72, fract(g.z * 7 + t * 9));
         }
         float2 uv = (at + float2(0, V.frame.z)) / float2(V.frame.x, V.frame.y + 2 * V.frame.z);
@@ -140,7 +140,7 @@ extension SnowShaders {
         float pick = fract(b.w * 5.3);
         float3 tone = pick < 0.45 ? V.gold.rgb : V.tones[int(pick * 97) % 3].rgb;
         float radius = (0.95 + 0.30 * b.z) * spread;
-        FlakeOut out = flake(b.xy, corner, radius, tone, on, spread > 1.5 ? 4 : 3, 0, 0, V);
+        FlakeOut out = flake(b.xy, corner, radius, tone, spread > 1.5 ? on * (0.72 - 0.15 * b.z) : on, spread > 1.5 ? 4 : 3, 0, 0, V);
         return out;
     }
 
