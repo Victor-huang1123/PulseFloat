@@ -147,7 +147,7 @@ enum OutrunWorldShaders {
         float3 field = S.color[0].rgb * 0.42 + S.color[5].rgb * 0.012;
         float gloss = mix(0.55, 1.0, puddle) * mix(0.75, 1.15, wet);
         // 暗下來的黃會變成橄欖綠，倒影往夕陽下緣的顏色靠。
-        seen *= mix(float3(1), S.color[4].rgb / max(max(S.color[4].r, S.color[4].g), S.color[4].b), 0.45);
+        seen *= mix(float3(1), S.color[4].rgb / max(max(S.color[4].r, S.color[4].g), S.color[4].b), 0.65);
         float3 c = mix(field + seen * grazing * 0.24, tar + seen * grazing * gloss, onRoad);
 
         // 格線：每一排有自己的開關（張力由遠而近熄掉），大鼓的光沿著它衝出去。
