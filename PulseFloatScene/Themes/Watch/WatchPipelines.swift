@@ -8,7 +8,7 @@ final class WatchPipelines {
     static let heightFormat = MTLPixelFormat.rg16Float
     static let samples = 4
 
-    let parts, ground, streaks, shadow, height: any MTLRenderPipelineState
+    let parts, ground, streaks, shadow, height, gather, merge: any MTLRenderPipelineState
     let nearest, readOnly, ignore: any MTLDepthStencilState
     let vertices, indices: any MTLBuffer
     /// 快取以 context 的位址為鍵：留住它，位址才不會被另一個 context 重複使用。
@@ -42,6 +42,8 @@ final class WatchPipelines {
               let shadow = context.renderPipeline(WatchShaders.source, vertex: "watch_shadow_vertex", fragment: nil, depth: Self.depthFormat),
               let height = context.renderPipeline(WatchShaders.source, vertex: "watch_height_vertex", fragment: "watch_height_fragment",
                                                   format: Self.heightFormat, depth: Self.depthFormat),
+              let gather = context.renderPipeline(WatchShaders.source, fragment: "watch_gather_fragment", format: .rgba16Float, extraFormats: [.rgba16Float]),
+              let merge = context.renderPipeline(WatchShaders.source, fragment: "watch_merge_fragment"),
               let nearest = state(.less, write: true), let readOnly = state(.less, write: false), let ignore = state(.always, write: false),
               let vertices = mesh.vertices.withUnsafeBytes({ raw in raw.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: raw.count) } }),
               let indices = mesh.indices.withUnsafeBytes({ raw in raw.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: raw.count) } })
@@ -52,6 +54,8 @@ final class WatchPipelines {
         self.streaks = streaks
         self.shadow = shadow
         self.height = height
+        self.gather = gather
+        self.merge = merge
         self.nearest = nearest
         self.readOnly = readOnly
         self.ignore = ignore
