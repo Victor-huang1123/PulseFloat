@@ -26,6 +26,22 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
     case liquid
     /// 封面粒子：正在播放的封面散成上萬顆粒子，換歌時重組（Metal）。
     case cover
+    /// 城市煙火：頻段是河岸的摩天樓，大鼓把煙火送上夜空（Metal）。
+    case city
+    /// 稜鏡：白光穿過玻璃晶體，散成由頻段組成的光譜（Metal ray tracing）。
+    case prism
+    /// 晶片：立體的金屬繞線層，大鼓是沿時脈樹擴散的脈衝（Metal）。
+    case chip
+    /// 水墨山水：手卷上的山稜是頻譜，大鼓是落在紙上的墨（Metal）。
+    case ink
+    /// 磁流體：黑亮的液面隨頻段豎起尖刺（Metal ray marching）。
+    case ferro
+    /// 聲紋沙畫：數萬顆沙粒在振動的金屬板上排成克拉德尼圖形（Metal）。
+    case cymatics
+    /// 黑膠唱機：封面在唱片中央旋轉，配上有慣性的 VU 表（Metal）。
+    case vinyl
+    /// 時空隧道：頻譜歷史捲成隧道，大鼓是迎面衝來的光環（Metal）。
+    case tunnel
     /// 黑洞：事件視界、光子環與吸積盤（SceneKit 3D）。
     case blackHole = "blackhole"
     /// 粒子球：數萬顆粒子組成、隨頻段起伏的球（SceneKit 3D）。
@@ -33,11 +49,39 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
     /// 音訊地形：頻譜歷史堆成的山脈地形（SceneKit 3D）。
     case terrain
 
+    /// 選單與示範影片顯示的名稱。
+    public var title: String {
+        switch self {
+        case .bars: "經典直條"
+        case .radial: "圓環放射"
+        case .neon: "霓虹光暈"
+        case .led: "極簡點陣"
+        case .orbit: "軌道"
+        case .hud: "儀表"
+        case .constellation: "星圖"
+        case .mobius, .analysis: "無限 Möbius"
+        case .fluid: "流體極光"
+        case .liquid: "液態金屬"
+        case .cover: "封面粒子"
+        case .blackHole: "黑洞"
+        case .particleSphere: "粒子球"
+        case .terrain: "音訊地形"
+        case .city: "城市煙火"
+        case .prism: "稜鏡"
+        case .chip: "晶片"
+        case .ink: "水墨山水"
+        case .ferro: "磁流體"
+        case .cymatics: "聲紋沙畫"
+        case .vinyl: "黑膠唱機"
+        case .tunnel: "時空隧道"
+        }
+    }
+
     /// 選單與快速切換列出的主題（「解析」與「無限」是同一個 Möbius，只留一個）。
     public static let selectable: [ThemeID] = allCases.filter { $0 != .analysis }
 
-    /// 會用到正在播放的封面（圓環放射與黑洞放在中央，封面粒子把它打散）。
-    public var showsCenterArtwork: Bool { self == .radial || self == .blackHole || self == .cover }
+    /// 會用到正在播放的封面（圓環放射、黑洞與黑膠唱機放在中央，封面粒子把它打散）。
+    public var showsCenterArtwork: Bool { self == .radial || self == .blackHole || self == .cover || self == .vinyl }
 
     /// 使用雕塑材質色彩的主題（無限 Möbius 與 3D 主題）。
     public var usesSculptureStyle: Bool { self == .mobius || self == .analysis || isScene }

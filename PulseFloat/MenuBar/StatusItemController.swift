@@ -418,24 +418,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         }
     }
 
-    private static func title(for theme: ThemeID) -> String {
-        switch theme {
-        case .bars: "經典直條"
-        case .radial: "圓環放射"
-        case .neon: "霓虹光暈"
-        case .led: "極簡點陣"
-        case .orbit: "軌道"
-        case .hud: "儀表"
-        case .constellation: "星圖"
-        case .mobius, .analysis: "無限 Möbius"
-        case .fluid: "流體極光"
-        case .liquid: "液態金屬"
-        case .cover: "封面粒子"
-        case .blackHole: "黑洞・3D"
-        case .particleSphere: "粒子球・3D"
-        case .terrain: "音訊地形・3D"
-        }
-    }
+    private static func title(for theme: ThemeID) -> String { theme.isScene ? theme.title + "・3D" : theme.title }
 
     @objc private func toggleVisibility() {
         panelController.toggleVisibility()

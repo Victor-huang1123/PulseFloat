@@ -48,6 +48,14 @@ public enum GPUThemeFactory {
         case .fluid: FluidTheme(context: context)
         case .liquid: LiquidTheme(context: context)
         case .cover: CoverTheme(context: context)
+        case .city: CityTheme(context: context)
+        case .prism: PrismTheme(context: context)
+        case .chip: ChipTheme(context: context)
+        case .ink: InkTheme(context: context)
+        case .ferro: FerroTheme(context: context)
+        case .cymatics: CymaticsTheme(context: context)
+        case .vinyl: VinylTheme(context: context)
+        case .tunnel: TunnelTheme(context: context)
         case .analysis, .blackHole, .particleSphere, .terrain: nil
         }
     }
@@ -55,7 +63,9 @@ public enum GPUThemeFactory {
     /// 所有 Metal 主題與共用工具的 shader，給 `GPUContext.prewarm` 用。
     public static var shaders: [GPUShader] {
         [Canvas2D.source, GlowPass.source, TransitionPass.source, BarsShaders.source, FluidShaders.source, LiquidShader.source, CoverShaders.source,
-         OrbitShaders.source, ConstellationShaders.source, HUDShaders.source, MobiusShaders.source]
+         OrbitShaders.source, ConstellationShaders.source, HUDShaders.source, MobiusShaders.source,
+         CityShaders.source, PrismShaders.source, ChipShaders.source, InkShaders.source, FerroShaders.source, CymaticsShaders.source,
+         VinylShaders.source, TunnelShaders.source]
     }
 }
 

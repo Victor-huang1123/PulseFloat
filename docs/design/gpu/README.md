@@ -4,6 +4,8 @@ T07 把所有主題搬到 GPU，並加入三個新主題（流體極光、液態
 每個 2D 主題是一個 `GPUTheme`（`PulseFloatScene/GPU/GPUTheme.swift`，**先讀它的規則**），由 `SceneRenderer` 畫進 `CAMetalLayer`；
 黑洞、粒子球、地形仍是 SceneKit 主題（`PulseFloatScene/Themes/*Theme.swift`），兩種由同一個 `SceneRenderer` 管理與轉場。
 
+第二批主題（城市煙火、稜鏡、晶片、水墨山水、磁流體、聲紋沙畫、黑膠唱機、時空隧道）的設計見 [new-themes.md](new-themes.md)。
+
 ## 可用的地基（`PulseFloatScene/GPU/`）
 
 | 檔案 | 內容 |

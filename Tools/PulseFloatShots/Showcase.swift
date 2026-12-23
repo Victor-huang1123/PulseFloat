@@ -22,24 +22,7 @@ struct ShowcaseScene {
         self.style = parts.count > 3 ? SculptureStyle(rawValue: parts[3]) ?? defaultStyle(theme) : defaultStyle(theme)
     }
 
-    var title: String {
-        switch theme {
-        case .bars: "經典直條"
-        case .radial: "圓環放射"
-        case .neon: "霓虹光暈"
-        case .led: "極簡點陣"
-        case .orbit: "軌道"
-        case .hud: "儀表"
-        case .constellation: "星圖"
-        case .mobius, .analysis: "無限 Möbius"
-        case .fluid: "流體極光"
-        case .liquid: "液態金屬"
-        case .cover: "封面粒子"
-        case .blackHole: "黑洞"
-        case .particleSphere: "粒子球"
-        case .terrain: "音訊地形"
-        }
-    }
+    var title: String { theme.title }
 }
 
 /// 1920×1080、60 fps 的示範影片：桌布上一條置中的浮動視窗，下方是主題名稱。畫面用 App 的 SceneRenderer 逐格算出來，
