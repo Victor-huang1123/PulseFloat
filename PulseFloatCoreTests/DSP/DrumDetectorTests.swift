@@ -74,6 +74,19 @@ final class DrumDetectorTests: XCTestCase {
         XCTAssertLessThan(light.map(\.strength).max() ?? 1, 0.5)
     }
 
+    func testEqualKicksReportEqualStrengthEvenWhenTheBodyArrivesLate() {
+        // 128 BPM、一樣重的低沉大鼓；槌頭先到，鼓身晚 0、10、20 ms 才衝上來。
+        let beat = 60.0 / 128
+        let found = detect(seconds: 8) { time in
+            let index = Int(time / beat), t = time - Double(index) * beat, b = t - Double(index % 3) * 0.01
+            let body = b < 0 ? 0 : 0.8 * sin(2 * .pi * 48 * b) * min(1, b / 0.02) * (b < 0.28 ? 1 : exp(-60 * (b - 0.28)))
+            return body + 0.06 * sin(2 * .pi * 60 * t) * exp(-20 * t) + self.hat(t)
+        }
+        let later = found.kicks.filter { $0.time > 1.2 }
+        XCTAssertEqual(later.count, 14)
+        XCTAssertGreaterThan(later.map(\.strength).min() ?? 0, 0.8, "一樣重的大鼓不能忽重忽輕：\(later.map(\.strength))")
+    }
+
     func testBlockSizeAndSampleRateDoNotChangeWhatIsFound() {
         let wave: (Double) -> Double = { t in self.bass(t) + self.kick(t.truncatingRemainder(dividingBy: 0.5)) }
         let reference = detect(seconds: 4, wave).kicks.count

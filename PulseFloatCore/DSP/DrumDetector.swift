@@ -60,13 +60,17 @@ public struct DrumDetector: Sendable {
             var share: Float
             /// 往回看幾格找低點。
             var lookBack: Int
-            /// 越過門檻後等幾格才確認大小：真正的鼓在這段時間內就會衝到頂，慢慢變大的長音不會。
+            /// 越過門檻後至少等幾格；之後不再明顯變大、或已經夠大，就回報。
             var confirm: Int
+            /// 最多等幾格。很低的大鼓要 20...30 ms 才衝到頂，太早量會把同樣重的兩下報成一重一輕。
+            var patience: Int
             /// 兩下之間至少隔幾格。
             var gap: Int
         }
 
         static let floorDb: Float = -75
+        /// 小於這個振幅的一跳不算數（底噪）。
+        static let quietest: Float = 0.004
         let tuning: Tuning
         var first = Biquad(), second = Biquad()
         var decay: Float = 0
@@ -75,12 +79,20 @@ public struct DrumDetector: Sendable {
         var cursor = 0
         /// 最近幾秒最大的一跳（線性振幅），慢慢往下忘。
         var biggest: Float = 0
+        /// 最近幾秒打擊時最高的包絡，忘得一樣快。
+        var loudest: Float = 0
         var ripple: Float = 0
         var wait = 0
         var isArmed = true
-        /// 剛越過門檻、還在等確認的格數；0 表示沒有。
+        /// 越過門檻後等了幾格；0 表示沒有在等。
         var pending = 0
+        /// 起跳前的低點。
         var base: Float = 0
+        /// 等待期間最像鼓的一次加權：槌頭的聲音比低頻早到，等到頂時已經消失了。
+        var likeness: Float = 0
+        var previous: Float = 0
+        /// 剛剛因為太小而沒被採用的高度；沒有時為無限大。
+        var refused: Float = .infinity
 
         init(_ tuning: Tuning) { self.tuning = tuning }
 
@@ -94,6 +106,15 @@ public struct DrumDetector: Sendable {
         /// 這一格相對於剛剛的低點上升了多少 dB。
         private(set) var rise: Float = 0
 
+        /// 相對於最近最重的一下有多重（0.15...1）。主要看跳了多高；上一下的尾音還沒散時跳得比較少，所以也看絕對音量。
+        private mutating func strength(height: Float) -> Float {
+            let level = envelope * likeness
+            loudest = max(loudest, level)
+            guard biggest > Self.quietest, loudest > 0 else { return 1 }
+            let ratio = min(1, powf(height / biggest, 0.7) * powf(level / loudest, 0.3))
+            return min(1, max(0.15, 0.15 + 0.85 * (ratio - tuning.share) / (1 - tuning.share)))
+        }
+
         /// 一格結束：回傳這一格確認的打擊強度（沒有時為 0）。weight 0...1 是「像不像鼓」的加權。
         mutating func finishBlock(seconds: Float, weight: Float = 1) -> Float {
             var lowest = envelope
@@ -105,27 +126,45 @@ public struct DrumDetector: Sendable {
             past[cursor & 15] = envelope
             cursor = (cursor + 1) & 15
             rise = Self.db(envelope) - Self.db(lowest)
-            biggest = max(0.004, biggest * (1 - seconds / 4))
+            biggest = max(Self.quietest, biggest * (1 - seconds / 4))
+            loudest *= 1 - seconds / 4
             wait = max(0, wait - 1)
+            let growth = envelope - previous
+            previous = envelope
 
             var hit: Float = 0
             let threshold = min(9, max(tuning.minimumRise, tuning.minimumRise * 0.6 + tuning.ripple * ripple))
             if pending > 0 {
-                pending -= 1
-                if pending == 0 {
-                    let jump = max(0, envelope - base) * weight
+                pending += 1
+                likeness = max(likeness, weight)
+                let jump = max(0, envelope - base) * likeness
+                let isRising = growth > (envelope - base) * 0.06
+                if pending > tuning.confirm && (!isRising || jump > biggest * 0.6) || pending > tuning.patience {
+                    pending = 0
                     if jump > biggest * tuning.share {
+                        // 還在往上衝時，先估計再兩格會到多高。
+                        hit = strength(height: isRising ? jump + growth * likeness * 1.5 : jump)
                         biggest = max(biggest, jump)
-                        hit = min(1, max(0.15, 0.15 + 0.85 * (jump / biggest - tuning.share) / (1 - tuning.share)))
                         wait = tuning.gap
+                    } else {
+                        refused = envelope
                     }
                 }
+            } else if !isArmed && wait == 0 && envelope > refused * 1.5 {
+                // 太小而沒被採用的隆起，後面接著真正的鼓身：再等它衝到頂。
+                pending = 1
+                likeness = max(likeness, weight)
+                refused = .infinity
             } else if isArmed && wait == 0 && rise > threshold && envelope > 0.002 {
-                pending = tuning.confirm
+                pending = 1
                 base = lowest
+                likeness = weight
                 isArmed = false
             }
-            if !isArmed && pending == 0 && rise < threshold * 0.6 { isArmed = true }
+            if !isArmed && pending == 0 && rise < threshold * 0.6 {
+                isArmed = true
+                refused = .infinity
+            }
             // 平常的起伏只在沒有鼓點時學，鼓點本身不會把門檻推高。
             if wait == 0 { ripple += (rise - ripple) * min(1, seconds / 0.8) }
             return hit
@@ -133,8 +172,8 @@ public struct DrumDetector: Sendable {
     }
 
     private static let blockSeconds = 0.005
-    private var low = Band(.init(release: 0.075, minimumRise: 3.0, ripple: 1.0, share: 0.30, lookBack: 8, confirm: 2, gap: 20))
-    private var high = Band(.init(release: 0.020, minimumRise: 5.0, ripple: 1.0, share: 0.12, lookBack: 8, confirm: 1, gap: 14))
+    private var low = Band(.init(release: 0.075, minimumRise: 3.0, ripple: 1.0, share: 0.35, lookBack: 8, confirm: 2, patience: 8, gap: 20))
+    private var high = Band(.init(release: 0.020, minimumRise: 5.0, ripple: 1.0, share: 0.12, lookBack: 8, confirm: 1, patience: 3, gap: 14))
     private var blockLength = 240
     private var filled = 0
     /// 最近幾格高頻上升的 dB，每格退 2.5。
