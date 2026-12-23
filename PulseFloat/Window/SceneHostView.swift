@@ -77,6 +77,9 @@ final class SceneHostView: NSView {
         }
     }
 
+    /// 轉場的速度倍率。
+    var transitionSpeed: Double = 1 { didSet { renderer?.transitionSpeed = transitionSpeed } }
+
     /// 切換主題或外觀設定。
     func configure(theme: ThemeID, look: VisualizerConfig.Look) {
         self.look = look

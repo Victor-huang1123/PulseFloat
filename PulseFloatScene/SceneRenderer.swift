@@ -62,7 +62,7 @@ public struct SceneImage: Sendable {
 }
 
 /// 把 GPU 主題（SceneKit 主題經 `SCNRenderer`，Metal 主題直接編碼）畫進 CAMetalLayer（即時）或離屏貼圖（測試、截圖、預覽）。
-/// 即時畫面切換主題時由 `TransitionPass` 做粒子轉場。
+/// 即時畫面切換主題時由 `TransitionPass` 做轉場。
 /// 由 App 唯一的畫面時鐘在主執行緒驅動；主題回報靜止且沒有任何改變時不重繪（GPU 也不工作）。
 @MainActor
 public final class SceneRenderer {
@@ -82,6 +82,8 @@ public final class SceneRenderer {
     public var contentScale: Float = 2
     /// 切換主題與外觀時是否做轉場（即時畫面開啟；測試、截圖、縮圖預設關閉）。
     public var transitionsEnabled = false
+    /// 轉場的速度倍率；在選單裡一個個滑過預覽時快一點。
+    public var transitionSpeed: Double = 1
     /// 「減少動態效果」：換主題也只做短淡化。
     public var prefersReducedMotion = false
     public private(set) var settings = SceneSettings()
@@ -129,7 +131,7 @@ public final class SceneRenderer {
     /// 切換主題（不是 GPU 主題時清空）並套用設定。
     public func setTheme(_ id: ThemeID, settings: SceneSettings) {
         if themeID != id {
-            beginTransition(prefersReducedMotion ? .fade : .particles)
+            beginTransition(prefersReducedMotion ? .fade : .entering(id))
             themeID = id
             let previous = theme?.stage
             theme = SceneThemeFactory.make(id)
@@ -272,7 +274,7 @@ public final class SceneRenderer {
         gpuTheme?.update(frame: frame, dt: dt)
         lastKick = max(BeatField.unit(frame.features.kick), lastKick * exp(-Float(dt) / 0.11))
         if var active = transition {
-            active.elapsed += dt
+            active.elapsed += dt * transitionSpeed
             transition = active.elapsed < active.style.duration ? active : nil
         }
         timing.cpuUpdateMs = (CACurrentMediaTime() - start) * 1000
@@ -312,7 +314,13 @@ public final class SceneRenderer {
         encodeTheme(commandBuffer, target: stageTexture)
         transitionPass.encode(commandBuffer, from: transition.from, to: stageTexture, target: target, style: transition.style,
                               progress: Float(transition.elapsed / transition.style.duration), scale: contentScale, seed: transition.seed,
-                              kick: lastKick, amount: settings.effects.amount)
+                              kick: lastKick, amount: settings.effects.amount, accent: accent)
+    }
+
+    /// 轉場的光用配色的主色；材質主題沒有用配色時用中性的冷白。
+    private var accent: SIMD3<Float> {
+        guard themeID?.usesSculptureStyle != true || settings.style == .palette else { return SIMD3(0.80, 0.87, 0.98) }
+        return Palette(settings.palette).simd.1
     }
 
     private func encodeTheme(_ commandBuffer: any MTLCommandBuffer, target: any MTLTexture) {

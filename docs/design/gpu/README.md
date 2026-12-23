@@ -1,6 +1,6 @@
 # GPU 主題：架構、工具與驗收規則（T07）
 
-T07 把所有主題搬到 GPU，並加入三個新主題（流體極光、液態金屬、封面粒子）、全主題共用的鼓點偵測與粒子轉場。
+T07 把所有主題搬到 GPU，並加入三個新主題（流體極光、液態金屬、封面粒子）、全主題共用的鼓點偵測與轉場。
 每個 2D 主題是一個 `GPUTheme`（`PulseFloatScene/GPU/GPUTheme.swift`，**先讀它的規則**），由 `SceneRenderer` 畫進 `CAMetalLayer`；
 黑洞、粒子球、地形仍是 SceneKit 主題（`PulseFloatScene/Themes/*Theme.swift`），兩種由同一個 `SceneRenderer` 管理與轉場。
 
@@ -18,6 +18,7 @@ T07 把所有主題搬到 GPU，並加入三個新主題（流體極光、液態
 | `GlowColors.swift` | `luminous`／`saturated`／`brightened`：把淡色配色整理成適合發光、淺色桌布也看得出色相的版本 |
 | `SparkPool.swift` | 決定性亂數的火花（淡入、反彈次數） |
 | `ArtworkTexture.swift` | 封面貼圖與換圖淡入 |
+| `TransitionPass.swift`、`TransitionShaders.swift` | 切換主題的四種轉場（粒子、翻牌、水波、躍遷；`Style.entering` 依主題選）與短淡化 |
 
 `GPUContext.library` 失敗時訊息印在 stderr（`PulseFloat GPU: …`）；任何訊息都算沒完成。
 一幀內 `Canvas2D.begin/end` 可以有多個實例（例如背景層與前景層），第二個用 `end(pass, clear: false)`。

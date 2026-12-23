@@ -161,35 +161,41 @@ final class GPUFoundationTests: XCTestCase {
         XCTAssertEqual(positions(), positions())
     }
 
-    func testThemeTransitionBlendsThenFinishesExactlyOnTheNewTheme() throws {
-        let audio = DemoAudio(seed: 3)
-        var frames: [SpectrumFrame] = []
-        while frames.count < 60 { frames.append(audio.next(dt: dt)) }
+    func testEveryTransitionStyleStartsOnTheOldThemeAndFinishesExactlyOnTheNewOne() throws {
         let silent = SpectrumFrame.silent(bandCount: 64)
         func settle(_ renderer: SceneRenderer, seconds: Double) {
             var t = 0.0
             while t < seconds { renderer.advance(frame: silent, dt: dt); t += dt }
         }
-        let renderer = try XCTUnwrap(SceneRenderer())
-        renderer.transitionsEnabled = true
-        renderer.setTheme(.blackHole, settings: SceneSettings())
-        XCTAssertTrue(renderer.isAtRest, "第一個主題沒有舊畫面，不做轉場")
-        let before = try XCTUnwrap(renderer.renderOffscreen(frame: silent, dt: dt, width: 260, height: 100))
-        renderer.setTheme(.terrain, settings: SceneSettings())
-        XCTAssertFalse(renderer.isAtRest, "轉場進行中，即使靜音也要繼續畫")
-        let start = try XCTUnwrap(renderer.renderOffscreen(frame: silent, dt: 0, width: 260, height: 100))
-        var difference = 0, i = 0
-        while i < start.pixels.count { difference += abs(Int(start.pixels[i]) - Int(before.pixels[i])); i += 1 }
-        XCTAssertLessThan(Double(difference) / Double(start.pixels.count), 1.5, "第一格應該幾乎就是舊畫面")
-        settle(renderer, seconds: 1.5)
-        XCTAssertTrue(renderer.isAtRest)
-        let after = try XCTUnwrap(renderer.renderOffscreen(frame: silent, dt: dt, width: 260, height: 100))
+        func difference(_ a: SceneImage, _ b: SceneImage) -> Double {
+            var sum = 0, i = 0
+            while i < a.pixels.count { sum += abs(Int(a.pixels[i]) - Int(b.pixels[i])); i += 1 }
+            return Double(sum) / Double(a.pixels.count)
+        }
+        // 每一種進場方式各一個代表：粒子、翻牌、水波、躍遷。
+        for (target, duration) in [(ThemeID.terrain, 1.15), (.led, 0.95), (.liquid, 1.1), (.orbit, 0.95)] {
+            let renderer = try XCTUnwrap(SceneRenderer())
+            renderer.transitionsEnabled = true
+            renderer.setTheme(.blackHole, settings: SceneSettings())
+            XCTAssertTrue(renderer.isAtRest, "第一個主題沒有舊畫面，不做轉場")
+            let before = try XCTUnwrap(renderer.renderOffscreen(frame: silent, dt: dt, width: 260, height: 100))
+            renderer.setTheme(target, settings: SceneSettings())
+            XCTAssertFalse(renderer.isAtRest, "轉場進行中，即使靜音也要繼續畫")
+            let start = try XCTUnwrap(renderer.renderOffscreen(frame: silent, dt: 0, width: 260, height: 100))
+            XCTAssertLessThan(difference(start, before), 1.5, "\(target)：第一格應該幾乎就是舊畫面")
+            settle(renderer, seconds: duration * 0.5)
+            let middle = try XCTUnwrap(renderer.renderOffscreen(frame: silent, dt: dt, width: 260, height: 100))
+            settle(renderer, seconds: 3.5)
+            XCTAssertTrue(renderer.isAtRest, "\(target)")
+            let after = try XCTUnwrap(renderer.renderOffscreen(frame: silent, dt: dt, width: 260, height: 100))
+            XCTAssertGreaterThan(min(difference(middle, before), difference(middle, after)), 1, "\(target)：中途兩邊都不是")
 
-        let direct = try XCTUnwrap(SceneRenderer())
-        direct.setTheme(.terrain, settings: SceneSettings())
-        settle(direct, seconds: 1.5)
-        let expected = try XCTUnwrap(direct.renderOffscreen(frame: silent, dt: dt, width: 260, height: 100))
-        XCTAssertTrue(after.pixels == expected.pixels, "轉場結束後與直接切換的畫面完全相同")
+            let direct = try XCTUnwrap(SceneRenderer())
+            direct.setTheme(target, settings: SceneSettings())
+            settle(direct, seconds: 4)
+            let expected = try XCTUnwrap(direct.renderOffscreen(frame: silent, dt: dt, width: 260, height: 100))
+            XCTAssertTrue(after.pixels == expected.pixels, "\(target)：轉場結束後與直接切換的畫面完全相同")
+        }
     }
 
     func testRapidSwitchingAndResizingDuringATransitionIsSafe() throws {

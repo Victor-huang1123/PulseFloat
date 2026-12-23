@@ -43,8 +43,8 @@ final class VisualizerView: NSView {
     }
     /// 浮動視窗看得到（可見且沒有被遮住、螢幕沒睡）且主題中央可以放封面（圓環放射、黑洞）時為 true。
     private(set) var isShowingRadial = false
-    /// 選單滑過時的預覽：不因此啟動「正在播放」偵測，免得只是滑過就跳出授權視窗。
-    var isPreviewing = false
+    /// 選單滑過時的預覽：轉場快一點，也不因此啟動「正在播放」偵測，免得只是滑過就跳出授權視窗。
+    var isPreviewing = false { didSet { sceneHost.transitionSpeed = isPreviewing ? 1.6 : 1 } }
     /// isShowingRadial 改變時呼叫（App 層用來啟停「正在播放」偵測）。
     var onRadialVisibilityChange: ((Bool) -> Void)?
     /// 視窗重新露出、換主題或換封面時呼叫：FrameClock 立刻回到全速，轉場才不會等下一次待機刷新。
