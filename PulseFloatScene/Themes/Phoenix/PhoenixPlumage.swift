@@ -126,8 +126,8 @@ struct PhoenixPlumage {
             feather.fire = SIMD4(0.16 + motion.live * 0.35 * motion.loudness + 1.1 * snap + 0.35 * motion.pulse(0.12), 0.3, calm, 0)
         case .crest:
             let base = trunk.sample(1), flare = 0.9 * snap + 0.35 * motion.pulse(0.06)
-            let angle = 2.02 - spec.along * (1.75 + 0.42 * flare) + 0.2 * flare + head.z * 0.8 + motion.live * 0.05 * beat.wave(1.4, Double(spec.along) * 3)
-            feather.spine = SIMD4(base.point.x + 0.012 + 0.020 * spec.along, base.point.y + 0.024 - 0.014 * spec.along, angle, spec.length * (1 + 0.22 * flare))
+            let angle = 2.05 - spec.along * (1.15 + 0.42 * flare) + 0.25 * flare + head.z * 0.8 + motion.live * 0.05 * beat.wave(1.4, Double(spec.along) * 3)
+            feather.spine = SIMD4(base.point.x + 0.004 + 0.026 * spec.along, base.point.y + 0.028 - 0.016 * spec.along, angle, spec.length * (1 + 0.22 * flare))
             feather.form = SIMD4(spec.width, spec.bend * (1 - 0.4 * flare), spec.curl, 1)
             feather.fire = SIMD4(0.22 + 1.2 * snap + 0.3 * motion.live * motion.loudness + glory, 0.8, 0, 0)
             feather.look.w = min(1, head.w)
@@ -142,7 +142,7 @@ struct PhoenixPlumage {
             let isFlesh = spec.kind == .flesh, isTail = spec.kind == .tail || spec.kind == .covert
             let point = at.point + across * (spec.offset * at.width)
             feather.spine = SIMD4(point.x, point.y, isTail ? -.pi / 2 + spec.turn : at.angle - .pi + spec.turn, spec.length)
-            feather.form = SIMD4(spec.width, spec.bend, 0, spec.offset < 0 ? -1 : 1)
+            feather.form = SIMD4(isFlesh ? at.width * 0.92 : spec.width, spec.bend, 0, spec.offset < 0 ? -1 : 1)
             let height = spec.along
             feather.fire = SIMD4(isFlesh ? 0.1 : chest * (0.55 + 0.45 * (1 - abs(spec.offset))) + glory * 0.8 + 0.10 * height, isTail ? 0.3 : 0.7, 0, 0)
         }
@@ -270,7 +270,7 @@ struct PhoenixPlumage {
             level = level * 0.95 + 0.35 * motion.pulse(0.02 + 0.13 * along) * motion.live * (1 - gather) + 0.10 * motion.live * (1 - gather)
             if age < 2.4 { level *= PhoenixMotion.smooth(0.02, 0.5, PhoenixRebirth.sincePassing(point.x, age: age)) }
             // 頸後的火壓低，頭才有乾淨的輪廓。
-            level *= 0.35 + 0.65 * PhoenixMotion.smooth(0.05, 0.28, distance)
+            level *= (0.35 + 0.65 * PhoenixMotion.smooth(0.05, 0.28, distance)) * (1 - PhoenixMotion.smooth(0.88, 1, distance))
             ridge[index] = SIMD4(point.x, point.y, level, .pi / 2 - u * 0.62)
             index += 1
         }

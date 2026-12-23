@@ -75,7 +75,7 @@ struct PhoenixBody {
     private static let resting: [SIMD2<Float>] = [SIMD2(0.012, -0.215), SIMD2(0.004, -0.105), SIMD2(0, 0.020), SIMD2(0.046, 0.132), SIMD2(0.064, 0.214), SIMD2(0.012, 0.284)]
     /// 低頭：頭埋進胸口。
     private static let bowed: [SIMD2<Float>] = [SIMD2(0.012, -0.200), SIMD2(0.004, -0.100), SIMD2(0, 0.010), SIMD2(0.040, 0.100), SIMD2(0.010, 0.140), SIMD2(-0.050, 0.085)]
-    private static let widths: [Float] = [0.024, 0.066, 0.086, 0.052, 0.034, 0.031]
+    private static let widths: [Float] = [0.013, 0.040, 0.071, 0.043, 0.026, 0.026]
 
     init() { points = Self.upright }
 

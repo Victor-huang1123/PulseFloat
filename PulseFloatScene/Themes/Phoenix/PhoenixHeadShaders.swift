@@ -8,7 +8,7 @@ enum PhoenixHeadShaders {
     };
 
     vertex PhoenixHeadOut phoenix_head_vertex(uint vid [[vertex_id]], constant PhoenixFrame &f [[buffer(0)]]) {
-        const float radius = 0.0375;
+        const float radius = 0.0410;
         float2 corner = float2((vid & 1) ? 2.0 : -2.7, (vid & 2) ? 1.5 : -2.0);
         float s = sin(f.head.z), c = cos(f.head.z);
         float2 p = f.head.xy + float2x2(c, s, -s, c) * corner * radius;

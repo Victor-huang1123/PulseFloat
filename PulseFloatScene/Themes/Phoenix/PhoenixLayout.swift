@@ -63,23 +63,25 @@ enum PhoenixLayout {
 
     private static func tail(_ list: inout [Spec]) {
         // 長帶由外往內畫；外側的弧掃到畫面兩端，中央一條垂直落下。
-        let lengths: [Float] = [1.13, 0.80, 0.50], starts: [Float] = [-0.70, -1.02, -1.30], bends: [Float] = [0.62, 0.78, 0.74]
+        let lengths: [Float] = [1.12, 0.80, 0.50], starts: [Float] = [-0.60, -0.92, -1.20], bends: [Float] = [0.72, 1.04, 1.20]
         for index in 0..<3 {
             for side: Float in [-1, 1] {
                 let uneven: Float = side < 0 ? 1 : 0.93
-                list.append(Spec(kind: .streamer, side: side, along: 1 - Float(index) / 3, length: lengths[index] * uneven, width: 0.044,
-                                 turn: starts[index], bend: bends[index], curl: 0.9 - 0.15 * Float(index), shade: 0.95, isMeteor: true))
+                list.append(Spec(kind: .streamer, side: side, along: 1 - Float(index) / 3, length: lengths[index] * uneven, width: 0.034,
+                                 turn: starts[index], bend: bends[index], curl: 0.55 + 0.1 * Float(index), shade: 0.95, isMeteor: true))
             }
         }
-        list.append(Spec(kind: .streamer, side: 1, along: 0, length: 0.27, width: 0.040, turn: -1.62, bend: 0.12, curl: 0.35, isMeteor: true))
+        list.append(Spec(kind: .streamer, side: 1, along: 0, length: 0.20, width: 0.030, turn: -1.62, bend: 0.12, curl: 0.35, isMeteor: true))
         // 尾羽的扇面與尾上覆羽，蓋住長帶的根部。
-        for index in 0..<9 {
-            let x = Float(index) / 8 * 2 - 1, order = abs(x)
-            list.append(Spec(kind: .tail, along: 0.06, offset: x * 0.7, length: 0.20 - 0.045 * order, width: 0.024, turn: x * 0.62, bend: x * 0.25, shade: 0.72))
-        }
-        for index in 0..<7 {
-            let x = Float(index) / 6 * 2 - 1
-            list.append(Spec(kind: .covert, along: 0.12, offset: x * 0.8, length: 0.115 - 0.02 * abs(x), width: 0.024, turn: x * 0.42, shade: 0.9))
+        let rows: [(count: Int, length: Float, spread: Float, shade: Float)] = [(11, 0.205, 1.05, 0.66), (9, 0.150, 0.80, 0.80), (7, 0.105, 0.55, 0.95)]
+        for (row, values) in rows.enumerated() {
+            for index in 0..<values.count {
+                // 由兩側往中央疊，中央的一根在最上面。
+                let step = Float(index / 2) / Float(values.count / 2), side: Float = index % 2 == 0 ? -1 : 1
+                let x = side * (1 - step), length = values.length * (1 - 0.22 * abs(x))
+                list.append(Spec(kind: .tail, along: 0.05 + 0.06 * Float(row), offset: x * 0.8, length: length, width: 0.0165,
+                                 turn: x * values.spread, bend: x * 0.35, shade: values.shade))
+            }
         }
     }
 
@@ -131,23 +133,27 @@ enum PhoenixLayout {
     }
 
     private static func body(_ list: inout [Spec]) {
-        list.append(Spec(kind: .flesh, along: 0.52, length: 0.30, width: 0.088, shade: 0.8))
-        list.append(Spec(kind: .flesh, along: 0.98, length: 0.26, width: 0.040, shade: 0.9))
+        for index in 0..<10 {
+            list.append(Spec(kind: .flesh, along: 0.16 + 0.84 * Float(index) / 9, length: 0.11, width: 0.03, shade: 0.7))
+        }
         // 冠羽在頭的後面。
         for index in 0..<6 {
             let p = Float(index) / 5
-            list.append(Spec(kind: .crest, along: p, length: 0.100 + 0.052 * sin(p * 2.4 + 0.4), width: 0.0135, bend: -0.75 - 0.25 * p, curl: -0.5))
+            list.append(Spec(kind: .crest, along: p, length: 0.105 + 0.060 * sin(p * 2.6 + 0.35), width: 0.0092, bend: -1.15 + 0.25 * p, curl: -0.25))
         }
         // 胸與頸：一排排疊上去，上排蓋住下排。
-        let rows = 19
+        let rows = 23
         for row in 0..<rows {
-            let q = 0.10 + 0.86 * Float(row) / Float(rows - 1)
-            let count = q < 0.5 ? 7 : (q < 0.68 ? 6 : 5)
+            let q = 0.13 + 0.85 * Float(row) / Float(rows - 1)
+            let count = q < 0.25 ? 6 : (q < 0.62 ? 8 : 6)
+            // 頸部是又細又長的披針形羽毛。
+            let neck = max(0, min(1, (q - 0.45) / 0.25))
             for index in 0..<count {
-                let x = (Float(index) + (row % 2 == 0 ? 0.5 : 0.18)) / Float(count) * 2 - 1
-                let size = q < 0.5 ? 1 : max(0.55, 1 - (q - 0.5) * 0.95)
-                list.append(Spec(kind: .scale, along: q, offset: x * 0.94, length: 0.076 * size, width: 0.0215 * size, turn: x * 0.40,
-                                 shade: 0.92 + 0.16 * hash(row * 9 + index, 5) + 0.22 * q))
+                let x = (Float(index) + (row % 2 == 0 ? 0.62 : 0.38)) / Float(count) * 2 - 1
+                // 光由左上來：身體的右側與下緣沉進暗處，才有圓柱的體積。
+                let light = 1.02 - 0.30 * x - 0.42 * x * x + 0.10 * hash(row * 9 + index, 5) - 0.20 * max(0, 0.35 - q) * 2
+                list.append(Spec(kind: .scale, along: q, offset: x * 0.96, length: 0.066 + 0.006 * neck, width: 0.0165 - 0.0055 * neck, turn: x * (0.42 - 0.2 * neck),
+                                 shade: light))
             }
         }
     }

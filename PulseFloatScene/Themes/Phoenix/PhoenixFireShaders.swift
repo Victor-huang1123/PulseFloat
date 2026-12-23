@@ -182,7 +182,7 @@ enum PhoenixFireShaders {
         }
         if (light <= 0.004) return out;
         float unit = max(1.0, f.view.z / 155.0);                  // 1 pt 左右
-        float radius = max(0.9, size * unit) * 1.7;
+        float radius = max(0.8, size * unit * 0.85) * 1.5;
         float2 a = p * f.view.z, b = q * f.view.z, d = a - b;
         float len = length(d);
         d = len > 0.01 ? d / len : float2(1, 0);

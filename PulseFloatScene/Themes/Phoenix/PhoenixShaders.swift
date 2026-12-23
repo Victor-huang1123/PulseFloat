@@ -91,7 +91,7 @@ enum PhoenixShaders {
         return out;
     }
 
-    inline float phoenixProfile(int kind, float t, float across, float covered) {
+    inline float phoenixProfile(int kind, float t, float ratio, float across, float covered) {
         switch (kind) {
             case 0: { // 飛羽：外側的羽片較窄，羽尖收成圓弧
                 float open = 0.10 + 0.90 * smoothstep(0.02, 0.24, t);
@@ -99,13 +99,13 @@ enum PhoenixShaders {
                 return open * sqrt(max(tip, 0.0)) * (across * covered > 0 ? 0.66 : 1.0);
             }
             case 2: { // 長帶：細長的羽軸帶著鬆散的羽枝，末端是一隻眼
-                float x = (t - 0.905) / 0.060;
-                float eye = x < 0 ? exp(-x * x * 0.42) : sqrt(max(0.0, 1.0 - x * x * 0.42));
-                return max(0.20 * smoothstep(0.0, 0.1, t) * (1.0 - smoothstep(0.93, 1.0, t)), 0.98 * eye * step(t, 1.0));
+                float x = (t - 1.0) * ratio + 1.5;
+                float eye = x < 0 ? exp(-x * x * 0.36) : sqrt(max(0.0, 1.0 - x * x * 0.45));
+                return max(0.17 * smoothstep(0.0, 0.1, t) * step(x, 0.0), 0.96 * eye);
             }
             case 4: { // 冠羽：細柄、末端一滴
-                float x = (t - 0.80) / 0.20;
-                return max(0.20 * (1.0 - smoothstep(0.9, 1.0, t)), 0.95 * (x < 0 ? exp(-x * x * 1.1) : sqrt(max(0.0, 1.0 - x * x))));
+                float x = (t - 0.74) / 0.26;
+                return max(0.16 * step(x, 0.0), 0.95 * (x < 0 ? exp(-x * x * 1.6) : pow(max(0.0, 1.0 - x * x), 0.8)));
             }
             case 5: return pow(max(0.0, 1.0 - pow(abs(2.0 * t - 1.0), 2.2)), 0.6);
             case 6: return sqrt(max(0.0, 1.0 - pow(2.0 * t - 1.0, 2.0)));
@@ -143,7 +143,7 @@ enum PhoenixShaders {
             return float4(c * a, a);
         }
 
-        float w = phoenixProfile(kind, t, x, in.geo.z);
+        float w = phoenixProfile(kind, t, ratio, x, in.geo.z);
         float barb = t * ratio - ax * 1.05;                     // 羽枝斜向羽尖
         float cover = saturate((w - ax) * px + 0.5) * step(t, 1.0);
         bool hasVane = kind == 0 || kind == 1 || kind == 3 || kind == 7;
@@ -162,7 +162,7 @@ enum PhoenixShaders {
         // 羽色：根部深、羽身飽和、羽尖亮。
         float3 col = mix(f.deep.rgb, f.body.rgb, smoothstep(0.04, 0.62, t));
         col = mix(col, f.bright.rgb, smoothstep(0.52, 1.02, t) * (kind == 0 ? 0.80 : 0.62));
-        if (kind == 3 || kind == 5) col = mix(f.deep.rgb * 1.15, mix(f.body.rgb, f.bright.rgb, 0.62), smoothstep(0.10, 0.85, t));
+        if (kind == 3 || kind == 5) col = mix(f.deep.rgb * 1.1, mix(f.body.rgb, f.bright.rgb, saturate(in.look.z * 1.35 - 0.72)), smoothstep(0.12, 0.80, t));
         if (kind == 7) col = mix(f.deep.rgb * 0.8, f.body.rgb, smoothstep(0.2, 1.0, t));
         float exposed = -x * in.geo.z;                          // 正值是沒有被鄰羽蓋住的一側
         float shade = in.look.z * (0.80 + 0.26 * smoothstep(-0.8, 0.8, -exposed * 0.0 + exposed));
@@ -193,8 +193,7 @@ enum PhoenixShaders {
             col = mix(col, mix(f.gold.rgb, f.hot.rgb, saturate(glow)) * (0.62 + 0.38 * in.look.z), shaft * strength);
         }
         if (kind == 2 || kind == 4) {
-            float centre = kind == 2 ? 0.905 : 0.82;
-            float2 e = float2((t - centre) * ratio * (kind == 2 ? 0.80 : 0.75), x);
+            float2 e = kind == 2 ? float2((t - 1.0) * ratio * 0.72 + 1.02, x) : float2((t - 0.78) * ratio * 0.40, x);
             float r = length(e);
             float inside = smoothstep(1.15, 0.85, r);
             float3 eye = mix(f.gold.rgb * 0.95, f.body.rgb * 1.05, smoothstep(0.86, 0.66, r));
@@ -204,10 +203,10 @@ enum PhoenixShaders {
             if (px > 3.0) col = mix(col, eye, inside); else col = mix(col, f.gold.rgb * (0.8 + 0.4 * heat), inside);
             // 長帶兩側鬆散的羽枝。
             if (kind == 2 && detail > 0.5) {
-                float wisp = 0.62 * smoothstep(0.03, 0.25, t) * smoothstep(0.90, 0.70, t);
-                float s = t * ratio * 1.5 - ax * 2.6;
-                float line = smoothstep(0.30, 0.05, abs(fract(s) - 0.5)) * smoothstep(wisp, wisp * 0.5, ax) * (0.35 + 0.65 * hash21(float2(floor(s), seed * 13.0)));
-                float add = line * (1.0 - cover) * 0.72 * smoothstep(1.5, 4.0, px);
+                float s = t * ratio * 2.6 - ax * 3.4 - ax * ax * 1.2;
+                float wisp = (0.55 + 0.45 * hash21(float2(floor(s), seed * 13.0))) * smoothstep(0.02, 0.22, t);
+                float line = smoothstep(0.42, 0.10, abs(fract(s) - 0.5)) * smoothstep(wisp, wisp * 0.35, ax);
+                float add = line * (1.0 - cover) * 0.80 * smoothstep(1.5, 4.0, px);
                 col = mix(col, mix(f.body.rgb, f.bright.rgb, 0.35) * (0.8 + heat * 0.5), add / max(cover + add, 1e-3));
                 cover = saturate(cover + add);
             }
