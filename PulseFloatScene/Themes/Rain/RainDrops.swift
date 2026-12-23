@@ -2,29 +2,6 @@ import Foundation
 import PulseFloatCore
 import simd
 
-/// 一顆水滴的繪圖資料；與 MSL 的 `DropInstance` 相同。
-struct RainDropInstance: BitwiseCopyable {
-    /// x、y、橫向與縱向半徑。
-    var place: SIMD4<Float>
-    /// 亂數、尾巴長度 0...1、濺開的程度 0...1、保留。
-    var shape: SIMD4<Float>
-}
-
-/// 水滴擦出來的一小段痕跡（膠囊形）；與 MSL 的 `TrackInstance` 相同。
-struct RainTrackInstance: BitwiseCopyable {
-    var ends: SIMD4<Float>
-    /// 半徑、清楚的程度 0...1。
-    var shape: SIMD4<Float>
-}
-
-/// 飛濺的小水珠或雨點的閃光；與 MSL 的 `SparkInstance` 相同。
-struct RainSparkInstance: BitwiseCopyable {
-    /// x、y、半徑、亮度。
-    var place: SIMD4<Float>
-    /// 速度方向（拉長用）。
-    var motion: SIMD4<Float>
-}
-
 /// 玻璃上的水：凝結、卡住、滑動、合併、留下水珠與痕跡。座標以窗高為 1。
 /// 水的動作跟著 `flow`（音樂停時減速到 0），濺開與抖動用真正的時間走完，所以靜音後停得下來也不會停在一半。
 struct RainDrops {
@@ -39,7 +16,7 @@ struct RainDrops {
     private static let runnable: Float = 0.031
     private static let largest: Float = 0.082
 
-    private struct Drop {
+    struct Drop {
         var x: Float = 0, y: Float = 0
         /// 0 表示空格。
         var r: Float = 0
@@ -59,15 +36,16 @@ struct RainDrops {
         var moving: Bool { slip > 0 || hold > 0 }
     }
 
-    private struct Track { var a = SIMD2<Float>.zero, b = SIMD2<Float>.zero, r: Float = 0, age: Float = .infinity }
-    private struct Spark { var p = SIMD2<Float>.zero, v = SIMD2<Float>.zero, r: Float = 0, life: Float = 0, span: Float = 1, light: Float = 0 }
+    struct Track { var a = SIMD2<Float>.zero, b = SIMD2<Float>.zero, r: Float = 0, age: Float = .infinity }
+    struct Spark { var p = SIMD2<Float>.zero, v = SIMD2<Float>.zero, r: Float = 0, life: Float = 0, span: Float = 1, light: Float = 0 }
 
-    private var drops = [Drop](repeating: Drop(), count: capacity)
-    private var tracks = [Track](repeating: Track(), count: trackCapacity)
-    private var sparks = [Spark](repeating: Spark(), count: sparkCapacity)
+    private(set) var drops = [Drop](repeating: Drop(), count: capacity)
+    private(set) var tracks = [Track](repeating: Track(), count: trackCapacity)
+    private(set) var sparks = [Spark](repeating: Spark(), count: sparkCapacity)
     private var trackCursor = 0, sparkCursor = 0
     private var random = RainRandom(state: 0x9E37_79B9)
-    private var aspect: Float
+    /// 水平座標目前對應的寬高比。
+    private(set) var aspect: Float
     private var rain: Float = 0
     /// 洗過之後還要補回的水滴數，與下一顆的倒數。
     private var refill = 0
@@ -81,8 +59,8 @@ struct RainDrops {
 
     static func kickOrigin(seed: Float, aspect: Float) -> SIMD2<Float> { SIMD2(aspect * (0.5 + (seed - 0.5) * 0.34), 0.80) }
 
-    /// 視窗比例改變時，把水平位置一起縮放。
-    mutating func resize(aspect new: Float) {
+    /// 視窗比例改變時水平位置跟著縮放。只在水會流動時真的改寫；靜止時由 `fill` 換算，來回拖拉也不會累積誤差。
+    private mutating func adopt(aspect new: Float) {
         guard new != aspect else { return }
         let k = new / aspect
         aspect = new
@@ -279,8 +257,9 @@ struct RainDrops {
     // MARK: 每幀
 
     /// dt 是真正的秒數，flow 0...1 是水流動的快慢。
-    mutating func update(dt: Float, flow: Float, energy: Float, kicks: BeatPulses, amount: Float) {
+    mutating func update(aspect: Float, dt: Float, flow: Float, energy: Float, kicks: BeatPulses, amount: Float) {
         let step = dt * flow
+        if step > 0 { adopt(aspect: aspect) }
         shake(dt: dt, kicks: kicks, amount: amount)
         var i = 0
         while i < sparks.count {
@@ -414,72 +393,6 @@ struct RainDrops {
                 }
             }
             j += 1
-        }
-    }
-
-    // MARK: 繪圖資料
-
-    /// 小的先畫、滑動中的最後畫（蓋在上面）。
-    func fill(_ list: inout [RainDropInstance]) {
-        list.removeAll(keepingCapacity: true)
-        var layer = 0
-        while layer < 2 {
-            var i = 0
-            while i < drops.count {
-                let d = drops[i]
-                i += 1
-                guard d.r > 0, d.moving == (layer == 1) else { continue }
-                var wide = d.r, tall = d.r * 1.06
-                var spread: Float = 0
-                if d.age < 0.6, d.splash > 0 {
-                    // 落下：先攤成兩倍大的薄片，再收攏、回彈兩下。
-                    let open = exp(-d.age / 0.055) * d.splash
-                    let ring = exp(-d.age / 0.13) * sin(d.age * 46) * 0.16 * d.splash
-                    wide *= 1 + 1.15 * open + ring
-                    tall *= 1 + 1.15 * open - ring
-                    spread = min(1, open * 1.2)
-                }
-                var x = d.x, y = d.y
-                if d.wobbleAge < 1, d.wobble > 0 {
-                    let decay = exp(-d.wobbleAge / 0.16) * d.wobble * min(1, (1 - d.wobbleAge) * 5)
-                    let pitch = min(70, max(24, 0.9 / d.r))
-                    let swing = decay * cos(d.wobbleAge * pitch) * 0.26
-                    wide *= 1 + swing
-                    tall *= 1 - swing
-                    let kick = exp(-d.wobbleAge / 0.09) * d.wobble * min(0.016, 0.004 + d.r * 0.35)
-                    x += d.push.x * kick
-                    y += d.push.y * kick
-                }
-                let tail = min(1, d.v * 0.9) * (d.moving ? 1 : 0)
-                list.append(RainDropInstance(place: SIMD4(x, y, wide * (1 - 0.10 * tail), tall), shape: SIMD4(d.seed, tail, spread, 0)))
-            }
-            layer += 1
-        }
-    }
-
-    func fill(_ list: inout [RainTrackInstance]) {
-        list.removeAll(keepingCapacity: true)
-        var i = 0
-        while i < tracks.count {
-            let t = tracks[i]
-            if t.age < Self.fogAgain {
-                let k = min(1, max(0, (Self.fogAgain - t.age) / (Self.fogAgain - 1.5)))
-                list.append(RainTrackInstance(ends: SIMD4(t.a.x, t.a.y, t.b.x, t.b.y), shape: SIMD4(t.r, k * k * (3 - 2 * k), 0, 0)))
-            }
-            i += 1
-        }
-    }
-
-    func fill(_ list: inout [RainSparkInstance]) {
-        list.removeAll(keepingCapacity: true)
-        var i = 0
-        while i < sparks.count {
-            let s = sparks[i]
-            if s.life > 0 {
-                let k = s.life / s.span
-                list.append(RainSparkInstance(place: SIMD4(s.p.x, s.p.y, s.r * (0.6 + 0.4 * k), s.light * k), motion: SIMD4(s.v.x, s.v.y, 0, 0)))
-            }
-            i += 1
         }
     }
 }

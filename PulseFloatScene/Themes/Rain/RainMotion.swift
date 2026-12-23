@@ -27,28 +27,24 @@ struct RainMotion {
 
     private(set) var beat = BeatField()
     private(set) var drops: RainDrops
+    /// 目前視窗的寬高比。
+    private(set) var aspect: Float = 2.6
     private var levels = [Float](repeating: 0, count: RainStreet.columns)
     private var street = SIMD4<Float>(repeating: 0.4)
-    private var cars = SIMD4<Float>.zero
     private var flow: Float = 0
     private var haze: Float = 0
     private var wash: Float = -1
-    private var aspect: Float = 2.6
     private var isLampSettled = true
 
     init() {
         drops = RainDrops(aspect: 2.6)
         var i = 0
         while i < levels.count { levels[i] = Self.restLevel(i); i += 1 }
-        moveCars()
     }
 
     var isAtRest: Bool { beat.isAtRest && flow == 0 && haze == 0 && wash < 0 && isLampSettled && !drops.isSettling }
 
-    mutating func resize(aspect: Float) {
-        self.aspect = aspect
-        drops.resize(aspect: aspect)
-    }
+    mutating func resize(aspect: Float) { self.aspect = aspect }
 
     /// 靜止時的天際線：幾扇還亮著的窗，柔和起伏。
     private static func restLevel(_ i: Int) -> Float {
@@ -65,8 +61,6 @@ struct RainMotion {
         let dt = beat.dt
         flow = approach(flow, beat.activity > 0.02 ? 1 : 0, dt: dt, attack: 0.25, release: 0.45, snap: 0.01)
         haze = approach(haze, beat.tension, dt: dt, attack: 0.12, release: 0.10, snap: 0.004)
-        moveCars()
-
         let isLive = beat.activity > 0.02
         isLampSettled = true
         // 以平均為準拉開高低差：滿載的歌整排都亮時，仍看得出頻譜的輪廓。
@@ -79,7 +73,7 @@ struct RainMotion {
             // 很小聲時回到靜止的天際線，音樂淡出不會先整排熄掉再亮起來。
             let quiet = Self.restLevel(i) * max(0, 1 - beat.level * 2.5)
             let target = isLive ? max(quiet, Self.spread(BeatField.resample(frame.values, i, of: levels.count), mean)) : Self.restLevel(i)
-            levels[i] = approach(levels[i], target, dt: dt, attack: 0.030, release: isLive ? 0.16 : 0.5, snap: 2e-3)
+            levels[i] = approach(levels[i], target, dt: dt, attack: 0.030, release: isLive ? 0.16 : 0.4, snap: 2e-3)
             if levels[i] != target { isLampSettled = false }
             i += 1
         }
@@ -88,7 +82,7 @@ struct RainMotion {
             // 每盞街燈聽不同的低頻，一起被大鼓點亮。
             let low = BeatField.sample(frame.values, at: 0.01 + 0.05 * Float(i))
             let target = isLive ? 0.10 + 0.30 * low * low + 1.7 * amount * beat.kick * beat.kick : 0.42
-            street[i] = approach(street[i], target, dt: dt, attack: 0, release: isLive ? 0.09 : 0.5, snap: 2e-3)
+            street[i] = approach(street[i], target, dt: dt, attack: 0, release: isLive ? 0.09 : 0.4, snap: 2e-3)
             if street[i] != target { isLampSettled = false }
             i += 1
         }
@@ -100,7 +94,7 @@ struct RainMotion {
         if let hit = beat.kickHit { drops.kick(hit.strength) }
         if let hit = beat.snapHit, wash < 0 || wash > 0.4 { drops.snap(hit.strength, treble: beat.treble, amount: amount) }
         // 屏息時水也幾乎停住。
-        drops.update(dt: dt, flow: flow * (1 - 0.75 * haze), energy: beat.energy, kicks: beat.kicks, amount: amount)
+        drops.update(aspect: aspect, dt: dt, flow: flow * (1 - 0.75 * haze), energy: beat.energy, kicks: beat.kicks, amount: amount)
         if wash >= 0 {
             let edge = Self.edge(wash)
             if edge < 1.3 { drops.wash(above: edge) }
@@ -113,7 +107,8 @@ struct RainMotion {
     /// 水幕下緣的高度（MSL 有同樣的式子）；打下的那一幀已經進到畫面裡。
     static func edge(_ age: Float) -> Float { 0.13 + 1.35 * pow(age / 0.27, 1.25) }
 
-    private mutating func moveCars() {
+    private func cars() -> SIMD4<Float> {
+        var cars = SIMD4<Float>.zero
         var i = 0
         while i < RainStreet.cars {
             let isAway = i % 2 == 0
@@ -122,6 +117,7 @@ struct RainMotion {
             cars[i] = (isAway ? p : 1 - p) * (aspect + 0.7) - 0.35
             i += 1
         }
+        return cars
     }
 
     func uniforms(street scene: RainStreet) -> RainUniforms {
@@ -137,7 +133,7 @@ struct RainMotion {
         u.warm = SIMD4(scene.warm, 1)
         u.night = SIMD4(scene.night, 1)
         u.street = street
-        u.cars = cars
+        u.cars = cars()
         u.walker = SIMD4(0.52 + 0.27 * beat.wave(0.045, 0.4), beat.wave(4.2), 0, 0)
         func pack(_ i: Int) -> SIMD4<Float> { SIMD4(levels[i], levels[i + 1], levels[i + 2], levels[i + 3]) }
         u.levels = (pack(0), pack(4), pack(8), pack(12), pack(16), pack(20))

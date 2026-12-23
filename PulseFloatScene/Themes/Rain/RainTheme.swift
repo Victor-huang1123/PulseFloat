@@ -74,7 +74,7 @@ final class RainTheme: GPUTheme {
         return made
     }
 
-    /// 太扁或太高的視窗仍維持街道的比例範圍，水滴才不會變形。
+    /// 寬高比或配色改變時重新排燈。
     private func arrange(aspect: Float) {
         motion.resize(aspect: aspect)
         if let key = streetKey, key.aspect == aspect, key.palette == settings.palette { return }
@@ -140,8 +140,8 @@ final class RainTheme: GPUTheme {
     }
 
     private func drawWater(_ pass: GPUPass, _ t: Textures, _ uniforms: RainUniforms, _ audio: GPUAudio) {
-        motion.drops.fill(&dropList)
-        motion.drops.fill(&trackList)
+        motion.drops.fill(&dropList, aspect: motion.aspect)
+        motion.drops.fill(&trackList, aspect: motion.aspect)
         draw(pass, to: t.wipe, format: .r8Unorm, vertex: "rain_track_vertex", fragment: "rain_track", blend: .premultiplied,
              buffer: trackRing.upload(trackList), count: trackList.count, uniforms, audio)
         draw(pass, to: t.water, format: .rgba16Float, vertex: "rain_drop_vertex", fragment: "rain_drop", blend: .premultiplied,
@@ -159,7 +159,7 @@ final class RainTheme: GPUTheme {
             $0.setFragmentTexture(t.wipe, index: 3)
             $0.setFragmentTexture(t.mist, index: 4)
         }
-        motion.drops.fill(&sparkList)
+        motion.drops.fill(&sparkList, aspect: motion.aspect)
         guard !sparkList.isEmpty else { return }
         draw(pass, to: nil, format: .bgra8Unorm, vertex: "rain_spark_vertex", fragment: "rain_spark", blend: .premultiplied,
              buffer: sparkRing.upload(sparkList), count: sparkList.count, uniforms, audio)

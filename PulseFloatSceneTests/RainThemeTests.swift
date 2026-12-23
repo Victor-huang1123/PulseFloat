@@ -107,4 +107,21 @@ final class RainThemeTests: XCTestCase {
         XCTAssertEqual(still.pixels, try draw(renderer, silence(i), dt: 0.05).pixels)
         XCTAssertLessThan(sharpness(still), 0.8 * sharpness(clear), "靜止時霧已經回來")
     }
+
+    func testResizingInSilenceGivesTheSamePictureAsOpeningAtThatSize() throws {
+        let resized = try makeRenderer(), fresh = try makeRenderer()
+        var i = 0
+        while i < 240 {
+            let frame = i < 90 ? music(i, kick: i % 30 == 0 ? 1 : 0) : silence(90)
+            resized.advance(frame: frame, dt: dt)
+            fresh.advance(frame: frame, dt: dt)
+            i += 1
+        }
+        for (w, h) in [(402, 155), (640, 180), (300, 200), (517, 171), (402, 155)] {
+            _ = resized.renderOffscreen(frame: silence(90), dt: dt, width: w, height: h)
+        }
+        let direct = try draw(fresh, silence(90))
+        XCTAssertEqual(try draw(resized, silence(90)).pixels, direct.pixels)
+        XCTAssertTrue(resized.isAtRest)
+    }
 }
