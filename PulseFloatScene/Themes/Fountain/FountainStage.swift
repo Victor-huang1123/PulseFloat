@@ -39,7 +39,7 @@ struct FountainStage {
     private(set) var neutral: Bool
 
     init(_ id: PaletteID) {
-        let made = luminous(id, saturation: 0.62, boost: 0.4, light: 0.92)
+        let made = luminous(id, saturation: 0.72, boost: 0.4, light: 0.92)
         tones = [made.0, made.1, made.2]
         neutral = id == .mono || id == .graphite || id == .lab
     }
@@ -67,8 +67,8 @@ struct FountainStage {
             power *= max(0.03, FountainMotion.sink(x * 0.96, motion.tension))
             if i == jets.count / 2 || i == jets.count / 2 - 1 { power = max(power, 1.1 * motion.tension) }
             if beat.drop.strength > 0 {
-                let t = beat.drop.age - 0.2 * abs(x)
-                let lit: Float = t < 0 ? 0 : 1.6 * exp(-t / 0.22) + 1.15 * (1 - FountainMotion.smooth(1.25, 2.1, beat.drop.age))
+                let t = beat.drop.age + 0.03 - 0.19 * abs(x)
+                let lit: Float = t < 0 ? 0 : FountainMotion.smooth(0, 0.01 + 0.09 * abs(x), t) * (1.6 * exp(-t / 0.22) + 1.15 * (1 - FountainMotion.smooth(1.25, 2.1, beat.drop.age)))
                 power = power * FountainMotion.smooth(-0.02, 0.05, t) + lit * beat.drop.strength
             }
             // 低音的水柱粗而慢，高音的細。

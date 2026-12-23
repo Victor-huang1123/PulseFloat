@@ -17,7 +17,7 @@ enum FountainCurtainShaders {
         float q = p.x / (v.basin.x * 0.93), y = fountainFront(v, p.x) - p.y;
         float side = smoothstep(1.02, 0.95, abs(q));
         if (side <= 0 || y < 0) return 0;
-        float t = v.drop.y + 0.02 - fountainFuse(q), g = v.flow.x;
+        float t = v.drop.y + 0.034 - fountainFuse(q), g = v.flow.x;
         if (t <= 0) return 0;
         float f = clamp(q, -1.0, 1.0) * 0.5 + 0.5, cell = q * 9 * 0.5 + 0.5;
         float gun = (fract(cell) - 0.5) / 9 * 2 * v.basin.x * 0.93;   // 離最近一支水砲多遠
@@ -30,7 +30,7 @@ enum FountainCurtainShaders {
             if (rest <= 0) continue;
             float root = sqrt(rest), launch = sqrt(speed2);
             float pour = fountainPour * (0.82 + 0.3 * column);
-            float crowd = min(260 / (root + 46), 3.2);
+            float crowd = min(250 / (root + 52), 2.5);
             for (int branch = 0; branch < 2; branch++) {
                 float tau = (launch + (branch == 0 ? -root : root)) / g, emitted = t - tau;
                 if (emitted < 0 || emitted > pour) continue;
@@ -41,12 +41,12 @@ enum FountainCurtainShaders {
                 float threads = vnoise(float2(p.x * (branch == 0 ? 1.1 : 0.85) + seed, emitted * 34 + seed));
                 float beads = v.mood.x < 1 ? threads : vnoise(float2(p.x * 2.3 + seed * 3, emitted * 95 + 40));
                 float torn = smoothstep(0.30, 0.80, threads * 0.55 + beads * 0.45);
-                float amount = gate * plume * crowd * (branch == 0 ? 0.42 + 0.80 * torn : 0.16 + 1.25 * torn);
+                float amount = gate * plume * crowd * (branch == 0 ? 0.42 + 0.80 * torn : (0.16 + 1.25 * torn) * (1 + 0.9 * smoothstep(1.15, 1.4, v.drop.x)) * mix(1.0, 1.5, smoothstep(200.0, 500.0, root)));
                 if (branch == 0) {
                     // 水砲本身：一根又亮又密的水芯。
-                    float bore = 1.1 + 11 * tau, shaft = exp(-gun * gun / (bore * bore)) * gate * (0.7 + 0.8 * threads) * exp(-tau * 2.6);
-                    amount += shaft * 1.9;
-                    white += shaft * 0.9;
+                    float bore = 1.1 + 11 * tau, shaft = exp(-gun * gun / (bore * bore)) * gate * (0.35 + 1.1 * torn) * exp(-tau * 3.4);
+                    amount += shaft * 1.8;
+                    white += shaft * 0.7;
                 }
                 density += amount;
                 white += amount * exp(-root * root / 22000);
@@ -65,7 +65,7 @@ enum FountainCurtainShaders {
         float beamB = exp(-pow((p.x + (y - 40) * 0.35 + swing * reach) / (reach * 0.13), 2.0));
         int near = clamp(int(f * float(fountainJets)), 0, fountainJets - 1);
         float lamp = min(jets[near].lamp.w, 2.6);
-        float light = 0.34 + 0.30 * lamp * exp(-y / 60) + 0.85 * (beamA + beamB) * min(1.3, v.mood.y);
+        float light = 0.32 + (0.28 * lamp + 0.55 * v.drift.z * v.mood.y) * exp(-y / 50) + 0.85 * (beamA + beamB) * min(1.3, v.mood.y);
         color = mix(color, float3(1), saturate(white * 0.30));
         return float4(color * density * light * side * v.drop.z, 0);
     }
@@ -74,7 +74,7 @@ enum FountainCurtainShaders {
     vertex FountainDotOut fountain_burst_vertex(uint vid [[vertex_id]], uint instance [[instance_id]], constant FountainView &v [[buffer(0)]]) {
         float3 r = hash31(float(instance) * 1.73 + v.drop.w * 512), r2 = hash31(float(instance) * 3.19 + v.drop.w * 97 + 3);
         float q = r.x * 1.94 - 0.97, x = q * v.basin.x * 0.93, g = v.flow.x;
-        float tau = v.drop.y + 0.02 - fountainFuse(q) - fountainPour * r.y;
+        float tau = v.drop.y + 0.034 - fountainFuse(q) - fountainPour * r.y;
         if (tau <= 0) return fountainNone();
         float speed = sqrt(2 * g * fountainCrown(q, r.z) * (0.86 + 0.22 * r2.x)), land = 2 * speed / g, drift = (r2.y - 0.5) * 34;
         float3 color = mix(fountainTone(v, q * 0.5 + 0.5), float3(1), 0.5);

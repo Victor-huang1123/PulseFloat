@@ -68,7 +68,7 @@ final class FountainTheme: GPUTheme {
         let width = Float(pass.width), height = Float(pass.height)
         let unit = max(0.01, min(height / FountainStage.height, width / (FountainStage.height * 1.7)))
         let drop = beat.drop, angle = beat.angle(0.11), amount = settings.effects.amount
-        func pack(_ shot: FountainMotion.Shot) -> SIMD4<Float> { SIMD4(shot.x, shot.age, shot.strength, shot.seed) }
+        func pack(_ shot: FountainMotion.Shot) -> SIMD4<Float> { SIMD4(shot.x, shot.age, shot.strength, shot.dry ? -1 : shot.seed) }
         return FountainView(
             frame: SIMD4(width / unit, height / unit, (height / unit - FountainStage.height) / 2, unit),
             basin: SIMD4(width / unit * 0.472, 14, 133.5, 4.6),

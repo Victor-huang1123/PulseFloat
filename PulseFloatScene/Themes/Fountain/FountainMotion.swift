@@ -18,7 +18,11 @@ struct FountainMotion {
     /// 一發水砲、一道水弧從離開噴嘴到全部落回水面的時間。
     static let shotLife: Float = 1.05
 
-    struct Shot { var x: Float = 0, age: Float = 0, strength: Float = 0, seed: Float = 0 }
+    struct Shot {
+        var x: Float = 0, age: Float = 0, strength: Float = 0, seed: Float = 0
+        /// 只有燈光與池面的浪，沒有水柱（爆點的水幕還在空中時）。
+        var dry = false
+    }
 
     private(set) var levels = [Float](repeating: 0, count: jetCount)
     /// 水速（`topSpeed` 的倍數）：第 jet 支的第 slot 筆在 `jet * depth + slot`，最新的一筆是 `head`。
@@ -98,15 +102,15 @@ struct FountainMotion {
             }
             i += 1
         }
-        // 爆點那一下由整排水砲接手；水幕還在空中時，後面幾下只留小小的水花。
-        let room: Float = beat.drop.strength > 0 && beat.drop.age < 1.3 ? 0.4 : 1 - 0.8 * tension
+        // 爆點那一下由整排水砲接手；水幕還在空中時，後面幾下只亮燈、起浪。
+        let curtain = beat.drop.strength > 0 && beat.drop.age < 1.3, room = curtain ? 1 : 1 - 0.8 * tension
         if let hit = beat.kickHit, hit.strength > 0.12, beat.dropHit == nil {
             let order: [Float] = [0, -0.26, 0.26, -0.50, 0.50]
-            let shot = Shot(x: order[cannonCount % order.count], strength: hit.strength * room, seed: hit.seed)
+            let shot = Shot(x: order[cannonCount % order.count], strength: hit.strength * room, seed: hit.seed, dry: curtain)
             if Self.insert(shot, into: &cannons), hit.strength > 0.5 { cannonCount += 1 }
         }
         arcWait = max(0, arcWait - beat.dt)
-        if let hit = beat.snapHit, hit.strength > 0.45, arcWait == 0, room > 0.6, beat.dropHit == nil {
+        if let hit = beat.snapHit, hit.strength > 0.45, arcWait == 0, !curtain, tension < 0.5, beat.dropHit == nil {
             if Self.insert(Shot(strength: hit.strength, seed: hit.seed), into: &arcs) { arcWait = 0.2 }
         }
     }

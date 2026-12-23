@@ -27,10 +27,10 @@ enum FountainWaterShaders {
         float2 q = float2(float(vid & 1) * 2 - 1, float(vid >> 1));
         float x = jet.place.x / v.basin.x;
         FountainBeamOut out;
-        out.tall = 24 + 34 * exp(-x * x * 3.2);
+        out.tall = 24 + 34 * exp(-x * x * 3.2) * (1 - 0.5 * v.drop.z);
         out.p = float2(q.x * 9, q.y * out.tall * 2.6);
         out.position = fountainClip(v, float2(jet.place.x + out.p.x, fountainFront(v, jet.place.x) - out.p.y));
-        out.color = jet.lamp.rgb * min(jet.lamp.w, 1.7);
+        out.color = jet.lamp.rgb * min(jet.lamp.w, 1.5) * (1 - 0.35 * v.drop.z);
         return out;
     }
 
@@ -73,7 +73,7 @@ enum FountainWaterShaders {
         speed *= 1 - 0.045 * a * a - (strand == 0 ? 0.0 : 0.05 * hash11(seed + 0.7));
         float vy = speed - v.flow.x * tau, y = speed * tau - 0.5 * v.flow.x * tau * tau;
         float emitted = v.time.x - tau, ripe = tau * v.flow.x / max(speed, 40.0);
-        float wide = strand == 0 ? thick * 1.7 + 4.5 * tau * thick : thick * (0.7 + 3.2 * tau);
+        float wide = strand == 0 ? (thick * 1.7 + 4.5 * tau * thick) * (1 - 0.75 * smoothstep(0.55, 1.15, ripe)) : thick * (0.7 + 3.2 * tau);
         float across = fountainSway(v, x, emitted) * (back ? 0.7 : 1.0) + a * (3 + 13 * reach) * thick;
         // 水帶垂直於水流的方向展開：到頂端跟著翻過去，水冠才是圓的。
         float2 normal = strand == 0 ? float2(1, 0) : normalize(float2(vy, -across) + float2(1e-3, 0));
@@ -109,7 +109,7 @@ enum FountainWaterShaders {
         float density = mix(rising, veil, falling) + slow * edge * (0.12 + 0.42 * fine) * smoothstep(0.08, 0.2, tau);
 
         float light = fountainScatter(y) + 0.55 * slow;
-        float white = in.kind.y * saturate(0.75 * body * exp(-y / 22) + 0.55 * slow * fine + 0.35 * torn * torn * (1 - falling));
+        float white = in.kind.y * saturate(0.70 * body * exp(-y / 18) + 0.55 * slow * fine * fine + 0.22 * torn * torn * (1 - falling));
         float3 color = mix(in.color.rgb, float3(max(in.color.r, max(in.color.g, in.color.b))), white * 0.65);
         return float4(color * density * light * in.b.z, 0);
     }
@@ -126,6 +126,7 @@ enum FountainWaterShaders {
     vertex FountainWaterOut fountain_cannon_vertex(uint vid [[vertex_id]], uint instance [[instance_id]], constant FountainView &v [[buffer(0)]],
                                                    constant int2 &detail [[buffer(3)]]) {
         float4 shot = v.cannon[instance / 11];
+        if (shot.w < 0) shot.z = 0;
         float a = (float(instance % 11) - 5) / 5, side = float(vid & 1) * 2 - 1;
         // 打下去的那一幀水頭就已經離開水面。
         float age = shot.y + 0.022, tau = max(0.0, age - fountainSlug * float(vid / 2) / float(detail.x));
@@ -229,7 +230,7 @@ enum FountainWaterShaders {
                                                 constant int &count [[buffer(3)]]) {
         int slot = int(instance) / count, n = int(instance) % count;
         float4 shot = slot < 6 ? v.cannon[slot] : v.arc[slot - 6];
-        if (shot.z < 0.25) return fountainNone();
+        if (shot.z < 0.25 || shot.w < 0) return fountainNone();
         float3 r = hash31(float(n) * 1.31 + shot.w * 777), r2 = hash31(float(n) * 2.7 + shot.w * 333 + 5);
         float2 at, velocity;
         float3 color;
