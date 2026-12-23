@@ -27,6 +27,11 @@ public struct AudioFeatures: Sendable, Equatable {
     public var kick: Float = 0
     /// 這一幀打下的小鼓、拍手或 hi-hat（高頻突然上衝）的強度 0...1；只在該幀大於 0。可以與 `kick` 同時發生。
     public var snap: Float = 0
+    /// 這一幀是爆點：安靜的間奏或鋪陳之後，整個節奏回來的那一拍。強度 0...1，只在該幀大於 0；一首歌通常只有幾次。
+    /// 由 `DropDetector` 判定，一定和 `kick` 在同一幀。
+    public var drop: Float = 0
+    /// 爆點之前累積的張力 0...1：節奏抽掉越久、越往上推就越高；爆點那一幀起迅速歸零。平常是 0。
+    public var tension: Float = 0
     /// 立體聲寬度：0 單聲道 ... 1 左右完全不相關（更寬也夾在 1）。
     public var stereoWidth: Float = 0
     /// 左右平衡：−1 偏左 ... +1 偏右。

@@ -62,7 +62,7 @@ public struct SceneImage: Sendable {
 }
 
 /// 把 GPU 主題（SceneKit 主題經 `SCNRenderer`，Metal 主題直接編碼）畫進 CAMetalLayer（即時）或離屏貼圖（測試、截圖、預覽）。
-/// 即時畫面切換主題時由 `TransitionPass` 做轉場。
+/// 即時畫面切換主題時由 `TransitionPass` 做轉場；歌曲的爆點由 `MomentPass` 疊上全畫面的效果。
 /// 由 App 唯一的畫面時鐘在主執行緒驅動；主題回報靜止且沒有任何改變時不重繪（GPU 也不工作）。
 @MainActor
 public final class SceneRenderer {
@@ -108,6 +108,10 @@ public final class SceneRenderer {
     private var stageTexture: (any MTLTexture)?
     private var transitionCount = 0
     private var lastKick: Float = 0
+    /// 正在演的爆點效果；主題自己有大場面時不用。
+    private var moment = BeatPulse()
+    private var momentCount = 0
+    private lazy var momentPass = MomentPass(context: context)
     /// 最近一次輸出的像素尺寸；還沒畫過時為 nil（沒有舊畫面，不做轉場）。
     private var lastLiveSize: (width: Int, height: Int)?
 
@@ -267,7 +271,7 @@ public final class SceneRenderer {
     }
 
     /// 主題目前是否靜止（轉場進行中不算）。
-    public var isAtRest: Bool { transition == nil && (theme?.isAtRest ?? gpuTheme?.isAtRest ?? true) }
+    public var isAtRest: Bool { transition == nil && moment.strength == 0 && (theme?.isAtRest ?? gpuTheme?.isAtRest ?? true) }
 
     private func step(frame: SpectrumFrame, dt rawDT: Double) {
         let start = CACurrentMediaTime()
@@ -280,8 +284,20 @@ public final class SceneRenderer {
             active.elapsed += dt * transitionSpeed
             transition = active.elapsed < active.style.duration ? active : nil
         }
+        advanceMoment(drop: BeatField.unit(frame.features.drop), dt: Float(dt))
         timing.cpuUpdateMs = (CACurrentMediaTime() - start) * 1000
         if !wasAtRest || !isAtRest { renderedAtRest = false }
+    }
+
+    /// 爆點的全畫面效果：主題沒有自己的大場面、不在轉場中、也沒有要求減少動態效果時才演。
+    private func advanceMoment(drop: Float, dt: Float) {
+        if moment.strength > 0 {
+            moment.age += dt
+            if moment.age >= MomentPass.duration { moment = BeatPulse() }
+        }
+        guard drop > 0, transition == nil, !prefersReducedMotion, !(theme?.ownsDrop ?? gpuTheme?.ownsDrop ?? true) else { return }
+        momentCount &+= 1
+        moment = BeatPulse(strength: drop, seed: (Float(momentCount) * 0.618_034).truncatingRemainder(dividingBy: 1))
     }
 
     // MARK: - 轉場
@@ -294,6 +310,7 @@ public final class SceneRenderer {
             return
         }
         guard hasTheme, let size = lastLiveSize else { return }
+        moment = BeatPulse()
         guard let snapshot = context.texture(width: size.width, height: size.height, format: .bgra8Unorm, label: "transition from"),
               let commandBuffer = queue.makeCommandBuffer() else { return }
         encode(commandBuffer, target: snapshot)
@@ -308,21 +325,27 @@ public final class SceneRenderer {
 
     private static func clampDT(_ dt: Double) -> Double { dt.isFinite ? min(0.05, max(0, dt)) : 0 }
 
-    /// 目前的完整畫面：轉場中先畫進中繼貼圖再合成，否則直接畫到 target。
+    /// 目前的完整畫面：轉場或爆點效果進行中先畫進中繼貼圖再合成，否則直接畫到 target。
     private func encode(_ commandBuffer: any MTLCommandBuffer, target: any MTLTexture) {
-        guard let transition else {
+        guard transition != nil || moment.strength > 0 else {
             if stageTexture != nil {
                 stageTexture = nil
                 transitionPass.releaseTextures()
+                momentPass.releaseTextures()
             }
             encodeTheme(commandBuffer, target: target)
             return
         }
         if stageTexture?.width != target.width || stageTexture?.height != target.height {
-            stageTexture = context.texture(width: target.width, height: target.height, format: .bgra8Unorm, label: "transition to")
+            stageTexture = context.texture(width: target.width, height: target.height, format: .bgra8Unorm, label: "stage")
         }
         guard let stageTexture else { return encodeTheme(commandBuffer, target: target) }
         encodeTheme(commandBuffer, target: stageTexture)
+        guard let transition else {
+            momentPass.encode(commandBuffer, from: stageTexture, target: target, pulse: moment, scale: contentScale,
+                              amount: settings.effects.amount, accent: accent)
+            return
+        }
         transitionPass.encode(commandBuffer, from: transition.from, to: stageTexture, target: target, style: transition.style,
                               progress: Float(transition.elapsed / transition.style.duration), scale: contentScale, seed: transition.seed,
                               kick: lastKick, amount: settings.effects.amount, accent: accent)

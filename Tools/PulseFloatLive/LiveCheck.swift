@@ -8,6 +8,7 @@ import QuartzCore
 ///
 ///     PulseFloatLive "bars:4,fluid:4,silence:7,music:2,hide:2,show:2,occlude:2,reveal:2" [--palette glacier] [--style graphite] [--opacity 0.77] [--size 402x155] [--mono-icon] [--icon out.png] [--hold]
 ///
+/// drop 先累積 1.5 秒張力再放一次爆點。
 /// 選單預覽用 menu（真的打開選單）、hover-fluid（滑過某個主題）、leave（離開選單）、click（選下滑過的主題）檢查。
 ///
 /// 每一段結束印出：每秒更新次數、最長的更新間隔（掉幀）、每幀 CPU／GPU 時間、行程的 CPU 使用率與記憶體、主題是否已經靜止。
@@ -90,6 +91,7 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
             switch step.name {
             case "silence": source.audio.program = .silence
             case "music": source.audio.program = .music
+            case "drop": source.startDrop()
             case "hide": panel.hide()
             case "show": panel.show()
             case "occlude": occlude()
@@ -159,6 +161,10 @@ private final class DemoSource: SpectrumSource {
     let audio = DemoAudio(seed: 7)
     private(set) var ticks = 0, lateTicks = 0, longestGap = 0.0
     private var last: CFTimeInterval?
+    /// 距離排定的爆點還有幾秒；沒有排定時為 nil。
+    private var countdown: Double?
+
+    func startDrop() { countdown = 1.5 }
 
     func resetStatistics() { ticks = 0; lateTicks = 0; longestGap = 0 }
 
@@ -170,6 +176,13 @@ private final class DemoSource: SpectrumSource {
         }
         last = now
         ticks += 1
-        return audio.next(dt: dt)
+        var frame = audio.next(dt: dt)
+        if let left = countdown {
+            let now = left - dt
+            countdown = now > 0 ? now : nil
+            frame.features.tension = Float(max(0, 1 - now / 1.5))
+            if now <= 0 { (frame.features.tension, frame.features.drop, frame.features.kick) = (0, 1, 1) }
+        }
+        return frame
     }
 }

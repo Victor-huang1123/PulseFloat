@@ -13,7 +13,9 @@ import UniformTypeIdentifiers
 //   --strip            <theme>-strip.png：從一個重的大鼓開始、每 50 ms 一格的 12 格連續動作（看動畫最重要的一張）。
 //                      每格標出這段時間偵測到的打擊：K 大鼓、S 小鼓／hi-hat，後面是強度。--at <秒數> 從哪裡開始找大鼓。
 //   --rest             <theme>-rest.png：音樂停止到完全靜止、再重新開始的 12 格。
-//   --light            上面兩種影格改疊在淺色桌布上。
+//   --drop             <theme>-drop.png：在 --at 之後的大鼓上放一次爆點，12 格看完整個大場面（爆點前 1 秒與前 50 ms 各一格，之後到 2.3 秒）。
+//                      爆點前 3 秒張力由 0 升到 1；格子上的毫秒數以爆點為 0，標記 D。
+//   --light            上面三種影格改疊在淺色桌布上。
 //   --styles           <theme>-styles.png：所有材質色彩（雕塑類主題）或所有配色（其他主題）。
 //   --video <秒數>     <theme>.mp4：60 fps、含示範音樂。--reel <秒數> 把所有 --themes 接成 reel.mp4（含轉場與換封面）。
 //   --showcase "bars:5.6:glacier,mobius:6::amber"  showcase.mp4：1080p 桌布上的示範影片，每段是 主題:秒數[:配色[:材質]]。
@@ -34,7 +36,7 @@ if arguments.count == 3, arguments[1] == "--pipelines" {
     exit(0)
 }
 guard arguments.count >= 2, !arguments[1].hasPrefix("-") else {
-    print("usage: PulseFloatShots <outDir> [--themes a,b|all] [--strip] [--rest] [--light] [--styles] [--video s] [--reel s] [--showcase a:s,b:s] [--transition a,b] [--perf] [--no-sheet]")
+    print("usage: PulseFloatShots <outDir> [--themes a,b|all] [--strip] [--rest] [--drop] [--light] [--styles] [--video s] [--reel s] [--showcase a:s,b:s] [--transition a,b] [--perf] [--no-sheet]")
     print("       [--audio file] [--at s] [--palette id] [--style id] [--effects id] [--quality id] [--size WxH] [--artwork file|app] [--no-artwork]（說明見 main.swift 開頭）")
     print("       PulseFloatShots --pipelines <PipelineCatalog.swift>")
     exit(2)
@@ -185,19 +187,23 @@ func settings(_ theme: ThemeID, presentation: ScenePresentation = .compact, styl
                   aspect: Double(width) / Double(height), effects: effects)
 }
 
-/// 12 格連續動作，排成 3 欄 × 4 列。strides[i] 是第 i 格之前要前進幾幀（第一格是 1 就是下一幀）；before 在每格開始前呼叫。
+/// 12 格連續動作，排成 3 欄 × 4 列。strides[i] 是第 i 格之前要前進幾幀（第一格是 1 就是下一幀）；origin 是標成 0 ms 的那一格；
+/// before 在每格開始前呼叫，tune 可以改寫每一幀的音訊特徵。
 @MainActor
-func filmstrip(_ renderer: SceneRenderer, _ audio: DemoAudio, name: String, strides: [Int], before: (Int) -> Void = { _ in }) {
+func filmstrip(_ renderer: SceneRenderer, _ audio: DemoAudio, name: String, strides: [Int], origin: Int = 0,
+               before: (Int) -> Void = { _ in }, tune: (inout SpectrumFrame) -> Void = { _ in }) {
     let light = arguments.contains("--light")
     var cells: [[CGImage?]] = [], captions: [[String]] = []
-    var i = 0, elapsed = 0
+    var i = 0, elapsed = origin > 0 ? -strides[1...origin].reduce(0, +) : 0
     while i < 12 {
         if i % 3 == 0 { cells.append([]); captions.append([]) }
         before(i)
         var k = 0, hits = ""
         var image: SceneImage?
         while k < strides[i] {
-            let frame = audio.next(dt: dt)
+            var frame = audio.next(dt: dt)
+            tune(&frame)
+            if frame.features.drop > 0 { hits += String(format: "  D%.1f", frame.features.drop) }
             if frame.features.kick > 0 { hits += String(format: "  K%.1f", frame.features.kick) }
             if frame.features.snap > 0 { hits += String(format: "  S%.1f", frame.features.snap) }
             image = renderer.renderOffscreen(frame: frame, dt: dt, width: width, height: height)
@@ -288,25 +294,43 @@ for theme in themes {
     var cells: [[CGImage?]] = []
     var captions: [[String]] = []
     if arguments.contains("--reference") { referenceSheet(theme) }
-    if arguments.contains("--strip") || arguments.contains("--rest") {
+    if arguments.contains("--strip") || arguments.contains("--rest") || arguments.contains("--drop") {
         let start = kickFrame(after: option("--at").flatMap(Double.init) ?? (track.isEmpty ? 11.9 : Double(track.count / 2) / DemoAudio.sampleRate * 0.6))
-        func warmed() -> (SceneRenderer, DemoAudio)? {
+        func warmed(until start: Int, tune: (inout SpectrumFrame) -> Void = { _ in }) -> (SceneRenderer, DemoAudio)? {
             guard let renderer = SceneRenderer() else { return nil }
             renderer.setTheme(theme, settings: settings(theme))
             renderer.setNowPlaying(nowPlaying)
             let audio = makeAudio()
             var frame = 0
-            while frame < start { _ = renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: width, height: height); frame += 1 }
+            while frame < start {
+                var next = audio.next(dt: dt)
+                tune(&next)
+                _ = renderer.renderOffscreen(frame: next, dt: dt, width: width, height: height)
+                frame += 1
+            }
             return (renderer, audio)
         }
         let suffix = arguments.contains("--light") ? "-light" : ""
-        if arguments.contains("--strip"), let (renderer, audio) = warmed() {
+        if arguments.contains("--strip"), let (renderer, audio) = warmed(until: start) {
             filmstrip(renderer, audio, name: "\(theme.rawValue)-strip\(suffix).png", strides: [1] + [Int](repeating: 3, count: 11))
         }
-        if arguments.contains("--rest"), let (renderer, audio) = warmed() {
+        if arguments.contains("--rest"), let (renderer, audio) = warmed(until: start) {
             // 第 2 格開始靜音，第 10 格音樂回來。
             filmstrip(renderer, audio, name: "\(theme.rawValue)-rest\(suffix).png", strides: [1, 3, 6, 9, 12, 18, 24, 36, 90, 6, 12, 30]) {
                 if $0 == 1 { audio.program = .silence } else if $0 == 9 { audio.program = .music }
+            }
+        }
+        if arguments.contains("--drop") {
+            var index = 0
+            func tune(_ frame: inout SpectrumFrame) {
+                let left = start - index
+                frame.features.tension = left > 0 && left <= 180 ? Float(180 - left) / 180 : 0
+                frame.features.drop = left == 0 ? 1 : 0
+                if left == 0 { frame.features.kick = 1 }
+                index += 1
+            }
+            if let (renderer, audio) = warmed(until: max(0, start - 60), tune: tune) {
+                filmstrip(renderer, audio, name: "\(theme.rawValue)-drop\(suffix).png", strides: [1, 57, 3, 3, 3, 6, 9, 12, 15, 18, 24, 44], origin: 2, tune: tune)
             }
         }
     }

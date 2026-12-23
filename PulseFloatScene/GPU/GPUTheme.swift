@@ -26,10 +26,13 @@ public protocol GPUTheme: AnyObject {
     func encode(_ pass: GPUPass)
     /// 正在播放的封面或 App 圖示（nil 表示沒有）；不使用的主題忽略。
     func setArtwork(_ artwork: CenterArtwork?)
+    /// 爆點（`BeatField.drop`）時主題有自己的大場面；false 時由 `SceneRenderer` 疊上共用的全畫面效果（`MomentPass`）。
+    var ownsDrop: Bool { get }
 }
 
 extension GPUTheme {
     public func setArtwork(_ artwork: CenterArtwork?) {}
+    public var ownsDrop: Bool { false }
 }
 
 /// 依主題建立 Metal 主題；不是 Metal 主題時回傳 nil。
@@ -56,16 +59,24 @@ public enum GPUThemeFactory {
         case .cymatics: CymaticsTheme(context: context)
         case .vinyl: VinylTheme(context: context)
         case .tunnel: TunnelTheme(context: context)
+        case .scope: ScopeTheme(context: context)
+        case .storm: StormTheme(context: context)
+        case .rain: RainTheme(context: context)
+        case .snow: SnowTheme(context: context)
+        case .koi: KoiTheme(context: context)
+        case .jellyfish: JellyfishTheme(context: context)
+        case .rose: RoseTheme(context: context)
         case .analysis, .blackHole, .particleSphere, .terrain: nil
         }
     }
 
     /// 所有 Metal 主題與共用工具的 shader，給 `GPUContext.prewarm` 用。
     public static var shaders: [GPUShader] {
-        [Canvas2D.source, GlowPass.source, TransitionShaders.source, BarsShaders.source, RadialTheme.source, NeonTheme.source, LedTheme.source,
+        [Canvas2D.source, GlowPass.source, TransitionShaders.source, MomentShaders.source, BarsShaders.source, RadialTheme.source, NeonTheme.source, LedTheme.source,
          SpaceStage.source, OrbitShaders.source, ConstellationShaders.source, HUDShaders.source, MobiusShaders.source,
          FluidShaders.source, LiquidShader.source, CoverShaders.source, CityShaders.source, PrismShaders.source, ChipShaders.source,
-         InkShaders.source, FerroShaders.source, CymaticsShaders.source, VinylShaders.source, TunnelShaders.source]
+         InkShaders.source, FerroShaders.source, CymaticsShaders.source, VinylShaders.source, TunnelShaders.source,
+         ScopeShaders.source, StormShaders.source, RainShaders.source, SnowShaders.source, KoiShaders.source, JellyfishShaders.source, RoseShaders.source]
     }
 }
 

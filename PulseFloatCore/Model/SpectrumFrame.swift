@@ -7,15 +7,21 @@ public struct SpectrumFrame: Sendable, Equatable {
     public var peaks: [Float]
     /// 平滑後的低頻能量（0...1），供脈動效果使用。
     public var bass: Float
-    /// 同一幀的音訊特徵（3D 主題使用）；沒有即時音訊的來源為 `.silent`。
+    /// 同一幀的音訊特徵；沒有即時音訊的來源為 `.silent`。
     public var features: AudioFeatures
+    /// 最近的立體聲波形（x 左、y 右，舊到新，約 43 毫秒）；沒有聲音或來源不提供波形時是空陣列。給示波器這類直接畫聲音的主題。
+    public var wave: [SIMD2<Float>]
+
+    /// 有波形時 `wave` 的長度。
+    public static let waveLength = 2048
 
     /// 原樣建立頻譜，不檢查或修正輸入；有效資料應為等長陣列且數值在 0...1，可於任意執行緒呼叫。
-    public init(values: [Float], peaks: [Float], bass: Float, features: AudioFeatures = .silent) {
+    public init(values: [Float], peaks: [Float], bass: Float, features: AudioFeatures = .silent, wave: [SIMD2<Float>] = []) {
         self.values = values
         self.peaks = peaks
         self.bass = bass
         self.features = features
+        self.wave = wave
     }
 
     /// 頻帶數量（可為 0），以 values 的長度為準；有效資料的 peaks 應具有相同長度。

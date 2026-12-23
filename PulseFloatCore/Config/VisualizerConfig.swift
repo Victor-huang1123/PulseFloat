@@ -42,6 +42,20 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
     case vinyl
     /// 時空隧道：頻譜歷史捲成隧道，大鼓是迎面衝來的光環（Metal）。
     case tunnel
+    /// 示波器：電子束在磷光幕上畫出真正的聲音波形（Metal）。
+    case scope
+    /// 雷雲：浮在桌面上的積雨雲，大鼓是劈下來的閃電（Metal 體積雲）。
+    case storm
+    /// 雨窗：起霧的玻璃後面是失焦的街燈，水滴隨節拍滑落（Metal）。
+    case rain
+    /// 雪夜：掛滿燈串的雪地森林（Metal）。
+    case snow
+    /// 錦鯉池：俯視的水池，節拍是落在水面的漣漪（Metal）。
+    case koi
+    /// 深海水母：隨節拍收縮、發著冷光的水母群（Metal）。
+    case jellyfish
+    /// 彩繪花窗：哥德式玫瑰窗，頻段點亮一片片玻璃（Metal）。
+    case rose
     /// 黑洞：事件視界、光子環與吸積盤（SceneKit 3D）。
     case blackHole = "blackhole"
     /// 粒子球：數萬顆粒子組成、隨頻段起伏的球（SceneKit 3D）。
@@ -74,6 +88,13 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
         case .cymatics: "聲紋沙畫"
         case .vinyl: "黑膠唱機"
         case .tunnel: "時空隧道"
+        case .scope: "示波器"
+        case .storm: "雷雲"
+        case .rain: "雨窗"
+        case .snow: "雪夜"
+        case .koi: "錦鯉池"
+        case .jellyfish: "深海水母"
+        case .rose: "彩繪花窗"
         }
     }
 
@@ -85,10 +106,11 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
 
     /// 選單的分組與順序（「解析」與「無限」是同一個 Möbius，只留一個）。
     public static let groups: [Group] = [
-        Group(title: "頻譜", themes: [.bars, .radial, .neon, .led, .hud]),
+        Group(title: "頻譜", themes: [.bars, .radial, .neon, .led, .hud, .scope]),
         Group(title: "光與太空", themes: [.city, .prism, .tunnel, .orbit, .constellation, .blackHole]),
-        Group(title: "流動", themes: [.fluid, .liquid, .ferro, .ink, .cymatics]),
-        Group(title: "物件與立體", themes: [.vinyl, .cover, .chip, .mobius, .particleSphere, .terrain]),
+        Group(title: "自然", themes: [.storm, .rain, .snow, .koi, .jellyfish, .ink]),
+        Group(title: "流動", themes: [.fluid, .liquid, .ferro, .cymatics]),
+        Group(title: "物件與立體", themes: [.vinyl, .rose, .cover, .chip, .mobius, .particleSphere, .terrain]),
     ]
 
     /// 選單與快速切換列出的主題，順序與選單相同。

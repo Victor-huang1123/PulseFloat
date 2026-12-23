@@ -5,7 +5,7 @@ import Foundation
 /// 沒有聲音時就是沒有聲音：柱子自然落回最低點，不顯示任何模擬動畫。
 /// 0.25 秒沒有任何新樣本（tap 停止、裝置切換中）時改餵 −160 dB，避免畫面停在舊的有聲緩衝上。
 /// 權限被拒時 tap 只會送全 0 的 buffer，表現也是靜音；`mode` 只用來在選單上提示使用者。
-/// 只在主執行緒使用；`nextFrame` 每次只配置回傳 frame 的兩個陣列。
+/// 只在主執行緒使用；`nextFrame` 每次只配置回傳 frame 的三個陣列。
 @MainActor
 public final class LiveSpectrumSource: SpectrumSource {
     /// 目前輸入狀態（給選單顯示用，不影響畫面）。
@@ -35,6 +35,7 @@ public final class LiveSpectrumSource: SpectrumSource {
     private var sideScratch: [Float]
     private let features = AudioFeatureExtractor()
     private var drums: DrumDetector
+    private var drops: DropDetector
     private var fresh: [Float]
     private var readPosition = 0
     private let fftSize = 4096
@@ -49,6 +50,7 @@ public final class LiveSpectrumSource: SpectrumSource {
         pipeline = SpectrumPipeline(config: config)
         analyzer = SpectrumAnalyzer(fftSize: fftSize, sampleRate: sampleRate, layout: pipeline.bandLayout)
         drums = DrumDetector(sampleRate: sampleRate)
+        drops = DropDetector(sampleRate: sampleRate)
         fresh = [Float](repeating: 0, count: fftSize)
         scratch = [Float](repeating: 0, count: fftSize)
         sideScratch = [Float](repeating: 0, count: fftSize)
@@ -61,6 +63,7 @@ public final class LiveSpectrumSource: SpectrumSource {
         sampleRate = rate
         analyzer.update(sampleRate: rate, layout: pipeline.bandLayout)
         drums.setSampleRate(rate)
+        drops.setSampleRate(rate)
     }
 
     /// 套用新設定；頻帶改變時同步重建分析對應表。可能配置記憶體。
@@ -118,7 +121,7 @@ public final class LiveSpectrumSource: SpectrumSource {
             }
         }
         var frame = pipeline.process(dt: step)
-        let hits = detectDrums(stale: stale)
+        let (hits, arc) = listen(stale: stale)
         let analyzer = analyzer
         let features = features
         let centers = pipeline.bandLayout.center
@@ -133,16 +136,39 @@ public final class LiveSpectrumSource: SpectrumSource {
         if audible {
             frame.features.kick = hits.kick
             frame.features.snap = hits.snap
+            frame.features.drop = arc.drop
+            frame.features.tension = arc.tension
+            frame.wave = makeWave()
         }
         return frame
     }
 
-    /// 把上一幀之後的新樣本（每個剛好一次）交給鼓點偵測；音訊中斷後從頭聽起。
-    private func detectDrums(stale: Bool) -> DrumDetector.Hits {
+    /// 最近一段波形，左右聲道由 mid／side 還原。
+    private func makeWave() -> [SIMD2<Float>] {
+        let count = SpectrumFrame.waveLength, start = fftSize - count
+        return scratch.withUnsafeBufferPointer { mid in
+            sideScratch.withUnsafeBufferPointer { side in
+                [SIMD2<Float>](unsafeUninitializedCapacity: count) { buffer, filled in
+                    var i = 0
+                    while i < count {
+                        let m = mid[start + i], s = side[start + i]
+                        let pair = SIMD2(m + s, m - s)
+                        buffer.initializeElement(at: i, to: SIMD2(pair.x.isFinite ? pair.x : 0, pair.y.isFinite ? pair.y : 0))
+                        i += 1
+                    }
+                    filled = count
+                }
+            }
+        }
+    }
+
+    /// 把上一幀之後的新樣本（每個剛好一次）交給鼓點與爆點偵測；音訊中斷後從頭聽起。
+    private func listen(stale: Bool) -> (DrumDetector.Hits, DropDetector.Arc) {
         if stale {
             drums.reset()
+            drops.reset()
             readPosition = ring.totalWritten
-            return DrumDetector.Hits()
+            return (DrumDetector.Hits(), DropDetector.Arc())
         }
         let ring = ring
         let capacity = fresh.count
@@ -151,6 +177,10 @@ public final class LiveSpectrumSource: SpectrumSource {
             buffer.baseAddress.map { ring.copyNew(since: &position, into: $0, maxCount: capacity) } ?? 0
         }
         readPosition = position
-        return fresh.withUnsafeBufferPointer { drums.process(UnsafeBufferPointer(rebasing: $0[0..<count])) }
+        return fresh.withUnsafeBufferPointer { buffer in
+            let samples = UnsafeBufferPointer(rebasing: buffer[0..<count])
+            let hits = drums.process(samples)
+            return (hits, drops.process(samples, kick: hits.kick))
+        }
     }
 }

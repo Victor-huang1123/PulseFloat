@@ -68,7 +68,7 @@ public struct BeatPulses: Sendable, Equatable {
 
 /// 所有 Metal 主題共用的節拍狀態：清理過的音訊特徵、大鼓與高頻打擊的包絡和脈衝。
 /// 打擊由 `DrumDetector` 直接從聲音樣本偵測，貝斯持續時 hi-hat 不會被當成大鼓；主題不必再自己猜。
-/// 值型別；靜音後脈衝最長 1.6 秒就清空，之後 `isAtRest` 為 true 且內容不再改變。
+/// 值型別；靜音後脈衝最長 `dropLifetime` 秒就清空，之後 `isAtRest` 為 true 且內容不再改變。
 public struct BeatField: Sendable {
     public private(set) var time: Double = 0
     public private(set) var dt: Float = 0
@@ -99,7 +99,17 @@ public struct BeatField: Sendable {
     /// 大鼓累計次數（決定每一下的變化）。
     public private(set) var kickCount = 0
     private var snapCount = 0
+    private var dropCount = 0
     private var silent = true
+
+    /// 這一幀剛發生的爆點（見 `AudioFeatures.drop`）；沒有時為 nil。
+    public private(set) var dropHit: BeatPulse?
+    /// 最近一次爆點，`age` 走到 `dropLifetime` 秒為止；沒有時 strength 為 0。
+    public private(set) var drop = BeatPulse()
+    /// 爆點之前累積的張力 0...1；平常是 0。
+    public private(set) var tension: Float = 0
+    /// 爆點的大場面最多演多久（秒）。
+    public static let dropLifetime: Float = 2.4
 
     public init() {}
 
@@ -111,6 +121,7 @@ public struct BeatField: Sendable {
     /// 所有包絡都回到 0、沒有脈衝，而且沒有聲音。
     public var isAtRest: Bool {
         silent && kick == 0 && snap == 0 && kickHit == nil && snapHit == nil && kicks.isEmpty && snaps.isEmpty
+            && drop.strength == 0 && tension == 0
     }
 
     /// `time` 每六小時回到 0。
@@ -153,8 +164,19 @@ public struct BeatField: Sendable {
         snaps.advance(step)
         kickHit = nil
         snapHit = nil
+        dropHit = nil
+        tension = Self.unit(f.tension)
+        if drop.strength > 0 {
+            drop.age += step
+            if drop.age >= Self.dropLifetime { drop = BeatPulse() }
+        }
         guard activity > 0 else { return }
-        let low = Self.unit(f.kick), high = Self.unit(f.snap)
+        let low = Self.unit(f.kick), high = Self.unit(f.snap), big = Self.unit(f.drop)
+        if big > 0 {
+            dropCount &+= 1
+            drop = BeatPulse(strength: big, seed: Self.golden(dropCount))
+            dropHit = drop
+        }
         if low > 0 {
             kickCount &+= 1
             let pulse = BeatPulse(strength: low, seed: Self.golden(kickCount))
@@ -224,7 +246,8 @@ public struct BeatField: Sendable {
             view: SIMD4(Float(pass.width), Float(pass.height), pass.scale, Float(pass.width) / Float(max(1, pass.height))),
             color0: SIMD4(colors.0, 1), color1: SIMD4(colors.1, 1), color2: SIMD4(colors.2, 1),
             kick0: pack(kicks, 0), kick1: pack(kicks, 1), kick2: pack(kicks, 2), kick3: pack(kicks, 3), kick4: pack(kicks, 4), kick5: pack(kicks, 5),
-            snap0: pack(snaps, 0), snap1: pack(snaps, 1), snap2: pack(snaps, 2), snap3: pack(snaps, 3), snap4: pack(snaps, 4), snap5: pack(snaps, 5))
+            snap0: pack(snaps, 0), snap1: pack(snaps, 1), snap2: pack(snaps, 2), snap3: pack(snaps, 3), snap4: pack(snaps, 4), snap5: pack(snaps, 5),
+            drop: SIMD4(drop.age, drop.strength, tension, drop.seed))
     }
 }
 
@@ -234,6 +257,7 @@ public struct GPUAudio: BitwiseCopyable, Sendable {
     public var color0, color1, color2: SIMD4<Float>
     public var kick0, kick1, kick2, kick3, kick4, kick5: SIMD4<Float>
     public var snap0, snap1, snap2, snap3, snap4, snap5: SIMD4<Float>
+    public var drop: SIMD4<Float>
 }
 
 extension RGB {

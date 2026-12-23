@@ -24,6 +24,10 @@ public enum RendererFactory {
         case .cymatics: ConstellationRenderer()
         case .vinyl: RadialRenderer()
         case .tunnel: OrbitRenderer()
+        case .scope: HUDRenderer()
+        case .storm, .snow, .jellyfish: ConstellationRenderer()
+        case .rain, .koi: LedRenderer()
+        case .rose: RadialRenderer()
         // SceneKit 主題的 Core Graphics 備援（沒有 Metal 裝置、或 2D 縮圖時）；正式畫面由 PulseFloatScene 繪製。
         case .blackHole: RadialRenderer()
         case .particleSphere: ConstellationRenderer()

@@ -22,6 +22,7 @@ public enum GPUShaders {
         float4 color[3]; // 配色低／中／高（sRGB 編碼、直 alpha 1）
         float4 kicks[6]; // 最近的大鼓：x 經過秒數（最長 1.6）、y 強度（0 表示沒有）、w 亂數種子 0…1
         float4 snaps[6]; // 最近的小鼓、拍手、hi-hat（最長 0.8 秒）；欄位相同
+        float4 drop;     // 最近的爆點：x 經過秒數（最長 2.4）、y 強度（0 表示沒有）、w 亂數種子；z 是爆點之前累積的張力 0…1
     };
 
     struct FullscreenOut {

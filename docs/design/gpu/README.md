@@ -4,7 +4,8 @@ T07 把所有主題搬到 GPU，並加入十一個新主題、全主題共用的
 每個 Metal 主題是一個 `GPUTheme`（`PulseFloatScene/GPU/GPUTheme.swift`，**先讀它的規則**），由 `SceneRenderer` 畫進 `CAMetalLayer`；
 黑洞、粒子球、地形仍是 SceneKit 主題（`PulseFloatScene/Themes/*Theme.swift`，鼓點直接讀 `frame.features.kick`／`snap`），兩種由同一個 `SceneRenderer` 管理與轉場。
 
-第二批主題（城市煙火、稜鏡、晶片、水墨山水、磁流體、聲紋沙畫、黑膠唱機、時空隧道）的設計見 [new-themes.md](new-themes.md)。
+第二批主題（城市煙火、稜鏡、晶片、水墨山水、磁流體、聲紋沙畫、黑膠唱機、時空隧道）的設計見 [new-themes.md](new-themes.md)；
+第三批（示波器、雷雲、雨窗、雪夜、錦鯉池、深海水母、彩繪花窗）與全主題的爆點見 [more-themes.md](more-themes.md)。
 
 ## 可用的地基（`PulseFloatScene/GPU/`）
 
@@ -18,6 +19,7 @@ T07 把所有主題搬到 GPU，並加入十一個新主題、全主題共用的
 | `GlowColors.swift` | `luminous`／`saturated`／`brightened`：把淡色配色整理成適合發光、淺色桌布也看得出色相的版本 |
 | `SparkPool.swift` | 決定性亂數的火花（淡入、反彈次數） |
 | `ArtworkTexture.swift` | 封面貼圖與換圖淡入 |
+| `MomentPass.swift`、`MomentShaders.swift` | 爆點的全畫面效果，給沒有自己大場面的主題 |
 | `TransitionPass.swift`、`TransitionShaders.swift` | 切換主題的四種轉場（粒子、翻牌、水波、躍遷；`Style.entering` 依主題選）與短淡化 |
 
 `GPUContext.library` 失敗時訊息印在 stderr（`PulseFloat GPU: …`）；任何訊息都算沒完成。
@@ -46,6 +48,19 @@ T07 把所有主題搬到 GPU，並加入十一個新主題、全主題共用的
 - 真實音樂每秒約 3 下大鼓、最多 6 下；其中約一半是貝斯起音，強度多半在 0.5 以下，真正的大鼓大多是 1。**動作幅度一定要乘上 `strength`**，大動作（拋出水滴、整圈光環）可以只留給 0.5 以上。
 - 高頻打擊每秒可能有 8 下：小而快，不能搶過大鼓。
 
+## 爆點與張力
+
+`DropDetector`（Core）聽歌曲的大段落：節奏（低頻）抽掉一段時間之後，整個回來的那一拍就是爆點，一首歌通常只有幾次。
+
+- `beat.tension` 0...1：節奏抽掉越久越高，爆點那一幀起歸零；平常是 0。用來讓畫面收斂、屏息。
+- `beat.dropHit`：爆點的那一幀不是 nil（一定同時有 `kickHit`）。`beat.drop`：最近一次爆點，`age` 走到 `BeatField.dropLifetime`（2.4 秒）為止，沒有時 `strength` 為 0；shader 裡是 `audio.drop`（x 經過秒數、y 強度、z 張力、w 種子）。
+- 大場面在 2.4 秒內演完並接回平常的樣子；中途靜音也要能收斂、停得下來。
+- 主題有自己的大場面時實作 `ownsDrop` 回傳 true；否則 `SceneRenderer` 自動疊上 `MomentPass` 的全畫面效果。「減少動態效果」時共用效果不播。
+
+## 波形
+
+`frame.wave` 是最近 2048 個立體聲樣本（x 左、y 右，舊到新，約 43 毫秒）；沒有聲音時是空陣列。
+
 ## 畫面規則
 
 - `SceneSettings.effects.amount`（0.5／1／1.6）要乘在鼓點、火花、光暈的幅度上；柔和模式仍要好看，不能只是變暗。
@@ -68,6 +83,7 @@ $B <out> --themes <id> --strip --rest --light --no-sheet --audio <歌.wav> --siz
 
 - `<id>-strip.png`：從一個重的大鼓起每 50 ms 一格，是判斷動畫好不好的主要依據。每格標出偵測到的打擊（K 大鼓、S 高頻，後面是強度）。
 - `<id>-rest.png`：音樂停止、完全靜止、再重新開始。
+- `<id>-drop.png`（`--drop`）：在 `--at` 之後的大鼓上放一次爆點，從爆點前 1 秒看到後 2.3 秒；不必等音樂裡真的有爆點。
 - `<id>-sheet.png`：深色／淺色桌布 × 主歌、副歌拍點、靜音。
 - `--audio` 用真實音樂；合成的示範音樂太規律，**兩種都要看**。
 
@@ -88,6 +104,7 @@ build/DerivedData/Build/Products/Release/PulseFloatLive.app/Contents/MacOS/Pulse
 
 每一段印出每秒更新次數、最長間隔（掉幀）、每幀 CPU／GPU 時間、整個行程的 CPU 使用率與記憶體。
 `occlude` 用不透明視窗把浮動視窗完全蓋住（繪圖應停止，只剩選單列圖示每秒 30 次），`reveal` 拿開。
+`drop` 先累積 1.5 秒張力再放一次爆點。
 選單預覽：`"bars:2,menu:1,hover-fluid:2,leave:1,hover-orbit:1,click:2"` 打開真的選單、滑過、離開、選下。
 `--mono-icon` 用單色選單列圖示，`--icon out.png` 把圖示畫成 PNG，`--hold` 播完不結束。
 
