@@ -7,7 +7,7 @@
 /// 沒有使用 u_time 或任何時間：所有變化都來自 CPU 每幀設定的 uniform（音訊驅動）。
 enum ParticleSphereShader {
 
-    static let geometry = """
+    static let geometry = nova + """
     #pragma arguments
     float4x4 u_sh0;
     float4x4 u_sh1;
@@ -83,7 +83,10 @@ enum ParticleSphereShader {
     pulse = min(pulse, 1.2);
 
     float resp = attr.y;
+    // 爆點（見 ParticleSphereNova）：秒數、強度、收緊、種子，借用三個矩陣沒用到的 w
+    float4 u_nova = float4(u_lat0.w, u_lat1.w, u_lat2.w, u_key.w);
     float rr = r0 * (1.0 + u_motion.x * (0.55 + 0.45 * resp)) + r0 * resp * (0.45 * field + spec + u_motion.y * hf) + 0.07 * pulse * resp;
+    if (u_nova.z > 0.0) { rr *= 1.0 - (0.4 + 0.12 * smoothstep(0.9, 1.4, r0)) * u_nova.z; }
     float3 pos = d * rr;
     float hash = fract(sin(dot(base, float3(12.9898, 78.233, 37.719))) * 43758.5453);
     float glint = step(fract(hash * 91.7 + u_kick[3].w * 0.618034), 0.05) * u_kick[3].z * step(0.7, resp);
@@ -113,6 +116,14 @@ enum ParticleSphereShader {
             ringGlow += g;
             push += g * (0.16 + 0.22 * hash);
         }
+        // 張力把塵埃吸進來；超新星的殼層穿過時把它照亮、往外推
+        if (u_nova.z > 0.0) { rad *= 1.0 - 0.42 * u_nova.z; }
+        if (u_nova.y > 0.0) {
+            float x = (rad - 4.4 * ps_reach(u_nova.x)) / 0.55;
+            float g = u_nova.y * exp(-x * x) * smoothstep(1.3, 0.6, u_nova.x) + 0.35 * u_nova.y * smoothstep(0.1, 0.4, u_nova.x) * smoothstep(1.9, 0.9, u_nova.x);
+            ringGlow += g;
+            push += g * (0.1 + 0.3 * hash);
+        }
         float a = base.y + attr.y * u_kick[3].y;
         float rx = rad * (1.0 + 0.25 * u_motion.x) + push;
         float lift = base.z * (1.0 + 4.0 * ringGlow) + 0.10 * ringGlow * sin(2.0 * a + 1.0);
@@ -124,6 +135,31 @@ enum ParticleSphereShader {
         glint = step(fract(hash * 91.7 + u_kick[3].w * 0.618034), 0.035) * u_kick[3].z;
         energy = clamp(0.9 * ringGlow + glint, 0.0, 1.0);
         y = 1.0 - 2.0 * edge;
+    }
+
+    // 超新星：每顆粒子飛到橢球殼上最近的一條細絲，再沿旋臂被拉回來
+    float blown = 0.0;
+    if (u_nova.y > 0.0 && !isRing && (profile < 0.5 || (profile > 1.5 && profile < 2.5))) {
+        float t = u_nova.x;
+        float back = saturate((t - 1.0 - 0.42 * hash) / 0.78);
+        back = back * back * back * (back * (back * 6.0 - 15.0) + 10.0);
+        blown = ps_reach(t - 0.05 * fract(hash * 13.7)) * (1.0 - back);
+        float3 ce = (scn_node.modelViewTransform * float4(0.0, 0.0, 0.0, 1.0)).xyz;
+        float3 dv = normalize((scn_node.modelViewTransform * float4(d, 0.0)).xyz);
+        float hold = 0.1 + 1.25 * sqrt(fract(hash * 57.3));
+        for (int k = 0; k < 2; k++) {
+            float4 fil = ps_filament(dv, u_nova.w);
+            dv = normalize(dv - fil.xyz * (min(hold, 1.0) * fil.w / (dot(fil.xyz, fil.xyz) + 6.0)));
+        }
+        float turn = 1.7 * back + ps_twirl(t);
+        dv.xy = float2(dv.x * cos(turn) - dv.y * sin(turn), dv.x * sin(turn) + dv.y * cos(turn));
+        // 內層粒子留在殼裡面，外層略微超前：殼有厚度
+        float layer = resp < 0.7 ? 0.45 + 0.45 * fract(hash * 29.3) : (resp > 1.1 ? 0.97 + 0.1 * fract(hash * 29.3) : 0.985 + 0.02 * fract(hash * 29.3));
+        float3 shell = dv * ps_axes(-ce.z, scn_frame.projectionTransform, u_nova.y) * layer;
+        shell.xy *= 1.0 - shell.z / -ce.z;   // 抵消透視：投影後剛好落在氣體殼層的細絲上
+        float3 home = (scn_node.modelViewTransform * float4(pos, 1.0)).xyz;
+        pos = (scn_node.inverseModelViewTransform * float4(mix(home, ce + shell, blown), 1.0)).xyz;
+        energy = clamp(energy + blown * (0.3 + 0.5 * exp(-t * 3.0)), 0.0, 1.0);
     }
 
     // 深度（相對球心，+1 朝鏡頭）與每單位的像素數
@@ -141,8 +177,17 @@ enum ParticleSphereShader {
         if (isGlow) { size *= 1.0 + 0.35 * u_motion.w + u_motion.x + 0.9 * u_kick[3].x; }
         if (isHot) { size *= 1.0 + 0.5 * u_kick[3].x; pos *= 1.0 + 0.5 * u_kick[3].x; }
         size *= 1.0 + 0.9 * glint + 0.7 * thrown;
+        if (isGlow || isHot) { size *= 1.0 + 0.35 * u_nova.z; }
+        size *= 1.0 + 0.35 * blown;
         float minSize = 0.7 / pxPerUnit;
         if (size < minSize) { cover = (size * size) / (minSize * minSize); size = minSize; }
+        if (blown > 0.0) {
+            // 衝出去與被拉回來的時候沿著飛行方向拉長成光痕
+            float2 way = float2(dot(pos, right), dot(pos, up));
+            way = length(way) > 1.0e-4 ? normalize(way) : float2(1.0, 0.0);
+            float trail = 1.0 + (10.0 * exp(-5.2 * u_nova.x) + 0.7 + 3.0 * smoothstep(1.0, 1.7, u_nova.x)) * smoothstep(0.0, 0.3, blown);
+            corner = way * corner.x * trail + float2(-way.y, way.x) * corner.y * pow(trail, -0.25);
+        }
         pos += (right * corner.x + up * corner.y) * size;
     }
     _geometry.position = float4(pos, 1.0);
@@ -170,6 +215,11 @@ enum ParticleSphereShader {
         bright *= (0.6 + 0.3 * u_motion.w + 1.1 * ringGlow + 1.2 * glint) * (0.55 + 0.45 * facing);
         lit = 0.8;
     }
+    if (u_nova.z > 0.0) {
+        // 屏住呼吸：殼層暗下來，核心在自己的色相裡越來越亮
+        if (isHot || isGlow) { heat += u_nova.z; bright *= 1.0 + 0.9 * u_nova.z; } else { bright *= 1.0 - 0.42 * u_nova.z; }
+    }
+    if (isLine) { bright *= 1.0 - 0.9 * blown; }
     float3 glow = mix(g, u_hot.xyz, clamp(heat * u_hot.w, 0.0, 1.0));
     // 輪廓光（fresnel）：殼層在剪影邊緣稍亮，球的邊界清楚
     float3 nv = normalize((scn_node.modelViewTransform * float4(d, 0.0)).xyz);
@@ -184,7 +234,7 @@ enum ParticleSphereShader {
     // 遮蓋跟著光走：淺色桌布上亮起來的粒子仍有顏色，不會變成白點
     alpha = clamp(max(alpha, 0.92 * max(col.r, max(col.g, col.b))), 0.0, 1.0);
     out.v_col = float4(col, alpha);
-    out.v_uv = float3(corner, profile);
+    out.v_uv = float3(_geometry.texcoords[0], profile);
     """
 
     static let fragment = """

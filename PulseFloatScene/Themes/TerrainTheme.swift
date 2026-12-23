@@ -71,11 +71,15 @@ final class TerrainTheme: SceneTheme {
     private let root = SCNNode()
     private let surfaceNode = SCNNode()
     private let skirtNode = SCNNode()
+    private let spray = TerrainSpray()
     private(set) var history: TerrainHistory?
     private(set) var layout = TerrainLayout(SceneSettings())
     private var settings = SceneSettings()
     private var geometryKey = ""
     private var rest = true
+    private var beat = BeatField()
+    private var drop = TerrainDrop()
+    let ownsDrop = true
     /// 最近一次的音訊時鐘（雕塑模式的擺動是它的純函數）。
     private var lastTime: Double = 0
     private var swayTime: Double = -1
@@ -89,6 +93,7 @@ final class TerrainTheme: SceneTheme {
     init() {
         root.addChildNode(surfaceNode)
         root.addChildNode(skirtNode)
+        root.addChildNode(spray.node)
         stage.content.addChildNode(root)
     }
 
@@ -120,6 +125,10 @@ final class TerrainTheme: SceneTheme {
         let palette = TerrainPalette.make(style: settings.style, look: stage.look, surface: settings.terrainSurface)
         surfaceNode.geometry?.firstMaterial = surfaceMaterial(palette, layout: layout)
         skirtNode.geometry?.firstMaterial = skirtMaterial(palette, layout: layout)
+        spray.set("u_dims", SIMD4(layout.width, layout.depth, layout.height, layout.depth / 2))
+        spray.set("u_edge", SIMD4(0, 0, layout.flare, 0))
+        spray.set("u_beatCol", palette.beat)
+        spray.set("u_stage", drop.packed)
         // 不開 HDR bloom：實測 wantsHDR 時靜音的兩幀不是逐像素相同，而且細線本身已經夠亮。
         stage.camera.wantsHDR = false
         root.position = SCNVector3(0, CGFloat(layout.groundY), 0)
@@ -129,11 +138,16 @@ final class TerrainTheme: SceneTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         let f = frame.features
+        let playing = !drop.isSettled
+        beat.update(frame: frame, dt: dt)
+        drop.advance(beat, effects: settings.effects.amount)
+        history?.drop = drop
+        if playing || !drop.isSettled { spray.set("u_stage", drop.packed) }
         let changed = history?.advance(values: frame.values, features: f, dt: dt) ?? false
         if f.time.isFinite { lastTime = f.time }
         applySway(time: lastTime)
         stage.update(features: f)
-        rest = f.isSilent && !changed
+        rest = f.isSilent && !changed && !playing && drop.isSettled
     }
 
     /// 雕塑模式隨音訊時鐘輕微左右擺動（純函數：靜音時時鐘停止，擺動也停）；精簡模式固定。

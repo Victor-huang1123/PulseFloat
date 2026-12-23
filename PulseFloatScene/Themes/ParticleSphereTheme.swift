@@ -13,6 +13,11 @@ final class ParticleSphereTheme: SceneTheme {
     private let cloud = SCNNode()
     private let material = SCNMaterial()
     private let floor = ParticleSphereFloor()
+    /// 爆點（見 `ParticleSphereNova`）與它的氣體殼層。
+    private let shell = ParticleSphereShell()
+    private var beat = BeatField()
+    private(set) var nova = ParticleSphereNova()
+    let ownsDrop = true
     private static let floorY: Float = -1.62
     private(set) var dynamics = ParticleSphereDynamics()
     private(set) var recipe: ParticleSphereRecipe?
@@ -39,6 +44,7 @@ final class ParticleSphereTheme: SceneTheme {
         cloud.castsShadow = false
         cloud.renderingOrder = 10
         stage.content.addChildNode(cloud)
+        stage.content.addChildNode(shell.node)
         stage.content.addChildNode(floor.node)
         pushDynamics()
     }
@@ -65,7 +71,9 @@ final class ParticleSphereTheme: SceneTheme {
         palette = colors
         // 著色器輸出直接寫進 BGRA8（沒有 gamma 轉換），所以顏色用 sRGB 0...1
         func srgb(_ c: RGB, _ w: Float = 0) -> SIMD4<Float> { SIMD4(Float(c.red) / 255, Float(c.green) / 255, Float(c.blue) / 255, w) }
-        set("u_glow", srgb(colors.glow[0]), srgb(colors.glow[1]), srgb(colors.glow[2]), srgb(colors.hot, colors.hotMix))
+        let light = Self.matrix(srgb(colors.glow[0]), srgb(colors.glow[1]), srgb(colors.glow[2]), srgb(colors.hot, colors.hotMix))
+        material.setValue(NSValue(scnMatrix4: light), forKey: "u_glow")
+        shell.setColors(light)
         set("u_body", srgb(colors.body[0]), srgb(colors.body[1]), srgb(colors.body[2]),
             SIMD4(colors.bodyOpacity, colors.glowGain, colors.haloOpacity, 0))
         keyDirection = SIMD4(simd_normalize(-stage.keyLight.simdWorldFront), 0)
@@ -91,12 +99,14 @@ final class ParticleSphereTheme: SceneTheme {
     }
 
     func update(frame: SpectrumFrame, dt: Double) {
-        let wasSettled = dynamics.isSettled
+        let wasSettled = dynamics.isSettled && nova.isSettled
         dynamics.update(frame: frame, dt: dt)
+        beat.update(frame: frame, dt: dt)
+        nova.advance(beat, effects: dynamics.effects)
         // 已經靜止而且這一幀仍然靜止：uniform 都沒變，不必重設
-        if !(wasSettled && dynamics.isSettled) { pushDynamics() }
+        if !(wasSettled && dynamics.isSettled && nova.isSettled) { pushDynamics() }
         floor.update(intensity: floorIntensity)
-        atRest = dynamics.isSettled
+        atRest = dynamics.isSettled && nova.isSettled
         stage.update(features: frame.features)
     }
 
@@ -117,8 +127,12 @@ final class ParticleSphereTheme: SceneTheme {
         set("u_sh1", SIMD4(c[16], c[17], c[18], c[19]), SIMD4(c[20], c[21], c[22], c[23]),
             SIMD4(dynamics.expansion, dynamics.trebleAmplitude, dynamics.treblePhase, dynamics.coreGlow), amps)
         // 晶格自轉：傳 Lᵀ 的三行（= L 的三列），著色器算 p = L · base（L = latticeRotation；方向不影響畫面）
+        // 用不到的 w 放爆點的秒數、強度、收緊與種子
         let lattice = ParticleSphereDynamics.latticeRotation(dynamics.spin).transpose
-        set("u_lat", SIMD4(lattice.columns.0, 0), SIMD4(lattice.columns.1, 0), SIMD4(lattice.columns.2, 0), keyDirection)
+        let n = nova.packed
+        set("u_lat", SIMD4(lattice.columns.0, n.x), SIMD4(lattice.columns.1, n.y), SIMD4(lattice.columns.2, n.z),
+            SIMD4(keyDirection.x, keyDirection.y, keyDirection.z, n.w))
+        shell.update(nova, punch: dynamics.punch)
         // 世界 → 變形場座標（f = R · d）
         let field = ParticleSphereDynamics.fieldRotation(dynamics.fieldSpin).transpose
         set("u_fld", SIMD4(field.columns.0, 0), SIMD4(field.columns.1, 0), SIMD4(field.columns.2, 0), viewParams)
@@ -138,11 +152,14 @@ final class ParticleSphereTheme: SceneTheme {
     }
 
     private func set(_ key: String, _ r0: SIMD4<Float>, _ r1: SIMD4<Float>, _ r2: SIMD4<Float>, _ r3: SIMD4<Float>) {
+        material.setValue(NSValue(scnMatrix4: Self.matrix(r0, r1, r2, r3)), forKey: key)
+    }
+
+    private static func matrix(_ r0: SIMD4<Float>, _ r1: SIMD4<Float>, _ r2: SIMD4<Float>, _ r3: SIMD4<Float>) -> SCNMatrix4 {
         func g(_ v: Float) -> CGFloat { CGFloat(v) }
-        let m = SCNMatrix4(m11: g(r0.x), m12: g(r0.y), m13: g(r0.z), m14: g(r0.w),
+        return SCNMatrix4(m11: g(r0.x), m12: g(r0.y), m13: g(r0.z), m14: g(r0.w),
                            m21: g(r1.x), m22: g(r1.y), m23: g(r1.z), m24: g(r1.w),
                            m31: g(r2.x), m32: g(r2.y), m33: g(r2.z), m34: g(r2.w),
                            m41: g(r3.x), m42: g(r3.y), m43: g(r3.z), m44: g(r3.w))
-        material.setValue(NSValue(scnMatrix4: m), forKey: key)
     }
 }

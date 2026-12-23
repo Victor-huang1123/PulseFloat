@@ -297,4 +297,29 @@ final class BlackHoleArtworkTests: XCTestCase {
         let theme = try XCTUnwrap(renderer.theme as? BlackHoleTheme)
         XCTAssertTrue(theme.showsArtwork)
     }
+
+    /// 爆點：張力慢慢收緊、爆點那一幀交棒，2.4 秒時回到原位（不跳）；張力退掉而沒有爆點也回得去。
+    func testDropStateHandsOverTensionAndLandsWithoutAJump() {
+        var beat = BeatField(), drop = BlackHoleDropState()
+        var frame = SpectrumFrame.silent(bandCount: 64)
+        frame.features.activity = 1
+        func step() { beat.update(frame: frame, dt: 1.0 / 60); drop.advance(beat, effects: 1) }
+        frame.features.tension = 1
+        for _ in 0..<120 { step() }
+        XCTAssertGreaterThan(drop.squeeze, 0.9)
+        (frame.features.tension, frame.features.drop, frame.features.kick) = (0, 1, 1)
+        step()
+        XCTAssertGreaterThan(drop.squeeze, 0.6, "從收緊的樣子彈開，不是瞬間消失")
+        frame.features.drop = 0
+        var last = drop
+        while drop.strength > 0 { last = drop; step() }
+        XCTAssertEqual(last.squeeze, 0, accuracy: 0.01)
+        XCTAssertEqual(last.roll, 0, accuracy: 0.01)
+        XCTAssertTrue(drop.isSettled)
+        frame.features.tension = 0.5
+        for _ in 0..<60 { step() }
+        frame.features.tension = 0
+        for _ in 0..<360 { step() }
+        XCTAssertTrue(drop.isSettled)
+    }
 }

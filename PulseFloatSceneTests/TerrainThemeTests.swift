@@ -260,4 +260,28 @@ final class TerrainThemeTests: XCTestCase {
         XCTAssertTrue(renderer.isAtRest)
         XCTAssertGreaterThan(image.visibleRatio, 0.1, "沒有聲音時仍然看得到平靜的地形網格")
     }
+
+    /// 爆點：張力壓平大地，浪來之前維持壓平，演完之後參數全部歸零（平常的地形完全不受影響）。
+    func testDropKeepsTheLandFlatUntilTheWaveAndEndsCompletely() {
+        var beat = BeatField(), drop = TerrainDrop()
+        var frame = SpectrumFrame.silent(bandCount: 64)
+        frame.features.activity = 1
+        frame.features.tension = 1
+        func step() { beat.update(frame: frame, dt: 1.0 / 60); drop.advance(beat, effects: 1) }
+        for _ in 0..<120 { step() }
+        XCTAssertGreaterThan(drop.packed.z, 0.9)
+        (frame.features.tension, frame.features.drop, frame.features.kick) = (0, 1, 1)
+        step()
+        XCTAssertGreaterThan(drop.packed.y, 0.9)
+        XCTAssertGreaterThan(drop.packed.z, 0.9)
+        frame.features.drop = 0
+        // 演到一半又有新的張力：結束那一刻不能跳
+        frame.features.tension = 0.6
+        for _ in 0..<145 { step() }
+        XCTAssertEqual(drop.packed.y, 0)
+        XCTAssertLessThan(drop.packed.z, 0.2)
+        frame.features.tension = 0
+        for _ in 0..<360 { step() }
+        XCTAssertEqual(drop.packed, .zero)
+    }
 }

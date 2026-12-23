@@ -113,6 +113,24 @@ extension BlackHoleShaders {
         float2 ndc = abs(clip.xy / max(clip.w, 1e-3));
         return smoothstep(1.0, 0.93, ndc.x) * smoothstep(1.0, 0.86, ndc.y);
     }
+    // 爆點的大重力波（drop = u_dyn2[3]）：一串逐漸變弱的四極波，由陰影外緣掃到最外圈。
+    inline float3 bh_drop_wave(float r, float psi, float2 dir, float4 drop, thread float &glow) {
+        float x = (r - 0.35 - 2.3 * drop.x) / 0.36;
+        float g = min(drop.y, 1.4) * exp(-0.55 * drop.x) * smoothstep(1.7, 1.2, drop.x) * exp(-x * x * (x > 0.0 ? 1.3 : 0.14));
+        float w = g * sin(x * 3.9);
+        float q = 2.0 * psi + 1.1;
+        glow += 0.75 * g * (0.5 + 0.5 * cos(x * 3.9));
+        return float3(dir.x * w * 0.13 * cos(q), w * (0.10 * sin(q) + 0.05), dir.y * w * 0.13 * cos(q));
+    }
+    // 爆點時盤面由內往外重新點燃（s 是盤面徑向 0...1）：x 還沒點燃的比例、y 點火波前、z 波前後面的餘輝。
+    inline float3 bh_ignite(float s, float4 drop) {
+        if (drop.y <= 0.0) { return float3(1.0, 0.0, 0.0); }
+        float f = 1.35 * (1.0 - exp(-drop.x * 3.6)) - 0.05;
+        float ahead = smoothstep(f - 0.1, f + 0.05, s);
+        float b = (s - f) / 0.075;
+        float decay = min(drop.y, 1.4) * exp(-drop.x * 1.5) * smoothstep(2.35, 1.4, drop.x);
+        return float3(ahead * smoothstep(1.6, 0.8, drop.x), exp(-b * b) * decay, (1.0 - ahead) * decay);
+    }
     // 重力波紋：四極（cos 2ψ）的位移，波前一來一回；glow 累加波前經過的亮度。
     inline float3 bh_ripple(float3 p, float4x4 dyn, thread float &glow) {
         float r = length(p.xz);
@@ -130,6 +148,7 @@ extension BlackHoleShaders {
             o.y += w * (0.055 * sin(q) + 0.03 * sin(3.0 * psi + dyn[2][k]));
             glow += g;
         }
+        if (dyn[3].y > 0.0) { o += bh_drop_wave(r, psi, dir, dyn[3], glow); }
         return o;
     }
     // 鏡頭到 p 的視線是否穿過盤面（y = 0、rIn...rOut）：1 = p 被盤面擋在後面。用來把粒子與細環分成盤後、盤前兩趟。

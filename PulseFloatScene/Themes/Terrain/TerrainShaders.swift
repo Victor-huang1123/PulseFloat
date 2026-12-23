@@ -81,13 +81,16 @@ enum TerrainShaders {
     float hn = tr_heightOf(c0.r, s, D, u_shape.x, u_shape.w, u, u_edge.x);
     float2 wave = tr_wave(W0, W1, u, s, D, u_edge.x);
     float hy = tr_lifted(hn, wave.x, H, u_edge.w);
+    // 爆點與張力（平常全部是 0，這一段不執行）
+    float4 S = cols > 4 ? u_hist.read(uint2(4, uint(rows))) : float4(0.0);
+    bool staged = S.y > 0.0 || S.z > 0.0;
     // 遠處往兩側張開（精簡模式）
     float spread = 1.0 + u_edge.z * s / D;
 
     """
 
     /// 地形曲面：位移、由相鄰切片算平滑法線、把座標交給 fragment。
-    static let surfaceGeometry = helpers + """
+    static let surfaceGeometry = helpers + drop + """
     #pragma arguments
     texture2d<float> u_hist;
     float4 u_dims;
@@ -98,6 +101,7 @@ enum TerrainShaders {
     float4 tw;
     float4 tx;
     float4 tc;
+    float4 ts;
     #pragma body
 
     """ + vertexPrologue + """
@@ -117,10 +121,26 @@ enum TerrainShaders {
     hr = tr_lifted(hr, tr_wave(W0, W1, float(cr) * du, s, D, u_edge.x).x, H, u_edge.w);
     hf = tr_lifted(hf, tr_wave(W0, W1, u, sf, D, u_edge.x).x, H, u_edge.w);
     hb = tr_lifted(hb, tr_wave(W0, W1, u, sb, D, u_edge.x).x, H, u_edge.w);
+    float4 stage = float4(0.0);
+    if (staged) {
+        TerrainScene here = tr_scene(hy, u, s / D, S, H, u_edge.x);
+        hy = here.height;
+        hl = tr_scene(hl, float(cl) * du, s / D, S, H, u_edge.x).height;
+        hr = tr_scene(hr, float(cr) * du, s / D, S, H, u_edge.x).height;
+        hf = tr_scene(hf, u, sf / D, S, H, u_edge.x).height;
+        hb = tr_scene(hb, u, sb / D, S, H, u_edge.x).height;
+        hn = saturate(hy / H);
+        // 爆點那一幀：整片線條亮一下，由遠而近
+        if (S.y > 0.0) { wave.y += S.y * exp(-S.x * 10.0) * (0.35 + 0.75 * s / D); }
+        // w：爆點期間遠方的霧退開，看得到地平線上的浪與山
+        stage = float4(here.crest, here.dim, here.curl, S.y > 0.0 ? smoothstep(2.3, 1.3, S.x) : 0.0);
+    }
     float dx = max(float(cr - cl), 1.0) * W * spread / float(max(cols - 1, 1));
     float dz = max(sb - sf, D / float(max(rows - 2, 1)));
     _geometry.position = float4((u - 0.5) * W * spread, hy, zf - s, 1.0);
     _geometry.normal = normalize(float3(-(hr - hl) / dx, 1.0, (hb - hf) / dz));
+    _geometry.position.z += 0.16 * D * 0.3 * stage.z;
+    out.ts = stage;
     out.tv = float4(u, (P.z - float(k)) / max(u_shape.z, 1.0), s / D, hn);
     out.tw = float4(c0.g, float(k), P.w, min(wave.y, 1.5));
     out.tx = float4(u_hist.read(uint2(3, uint(rows))).xyz, 0.0);
@@ -173,8 +193,17 @@ enum TerrainShaders {
     a = saturate(a + 0.2 * wave);
     float4 color = float4(rgb * a + spec * (0.4 + 0.6 * a), a);
     float fog = mix(1.0, u_mode.x, smoothstep(0.18, 1.0, sd));
-    if (u_mode.x <= 0.0) { fog = (1.0 - smoothstep(0.35, 0.97, sd)) * tr_window(in.tc.xyw); }   // 精簡模式：遠端完全融進霧裡
+    if (u_mode.x <= 0.0) { fog = (1.0 - smoothstep(0.35 + 0.4 * in.ts.w, 0.97, sd)) * tr_window(in.tc.xyw); }   // 精簡模式：遠端完全融進霧裡
     if (u_edge.y > 0.0) { fog *= smoothstep(0.0, u_edge.y, in.tv.x) * smoothstep(1.0, 1.0 - u_edge.y, in.tv.x); }
+    // 浪頭：脈衝色的光往上漸亮，最高處近乎白
+    if (in.ts.x > 0.0) {
+        float shine = saturate(in.ts.x);
+        // 浪腹是深而飽和的脈衝色，光從頂上透下來
+        float belly = smoothstep(0.0, 0.12, in.ts.z);
+        color = mix(color, float4(u_beatCol.rgb * (0.16 + 0.3 * light * light), 1.0), 0.86 * belly);
+        float3 tip = mix(u_beatCol.rgb, float3(1.0), 0.8 * smoothstep(0.75, 1.05, in.ts.x));
+        color = mix(color, float4(tip, 1.0), smoothstep(0.0, 0.62, shine));
+    }
     color *= fog;
 
     // 線：fwidth 抗鋸齒；太密時（小視窗、遠處）只留每隔一條，再密才淡出
@@ -203,6 +232,16 @@ enum TerrainShaders {
     lc = mix(lc, u_beatCol.rgb, saturate(max(beat * (1.0 - u_mode.y), 1.3 * wave)));
     float la = max(max(rowLine * u_mode.w * (1.0 + beat * (1.0 - u_mode.y)), colLine * u_lineHot.a), max(front, contour * saturate(u_mode.z + wave)));
     la = saturate(la) * u_lineCol.a * fog;
+    // 沿著浪面往上爬的光絲
+    if (in.ts.x > 0.0) {
+        float vein = colLine * smoothstep(0.02, 0.2, in.ts.z) * (0.35 + 0.65 * saturate(in.ts.x)) * fog;
+        lc = mix(lc, mix(u_beatCol.rgb, float3(1.0), 0.55), saturate(in.ts.z * 3.0));
+        la = max(la, 0.75 * vein);
+    }
+    if (in.ts.y > 0.0) {
+        la *= 1.0 - 0.8 * in.ts.y;
+        color *= 1.0 - 0.45 * in.ts.y;
+    }
     color = color * (1.0 - la) + float4(lc * la, la);
     // 高頻打擊：高處的格點閃一下（每一下換一批），大小固定約 4 px
     if (in.tx.x > 0.0) {
@@ -217,7 +256,7 @@ enum TerrainShaders {
     """
 
     /// 雕塑模式的切面（四周裙邊）：底部頂點固定在台座底，頂部頂點跟著地形高度。
-    static let skirtGeometry = helpers + """
+    static let skirtGeometry = helpers + drop + """
     #pragma arguments
     texture2d<float> u_hist;
     float4 u_dims;
@@ -231,6 +270,12 @@ enum TerrainShaders {
     float top = _geometry.position.y;
 
     """ + vertexPrologue + """
+    if (staged) {
+        TerrainScene here = tr_scene(hy, u, s / D, S, H, u_edge.x);
+        hy = here.height;
+        hn = saturate(hy / H);
+        wave.y += here.crest;
+    }
     float y = top > 0.5 ? hy : -u_shape.y;
     _geometry.position = float4((u - 0.5) * W * spread, y, zf - s, 1.0);
     out.sv = float4(top, y, hn, s / D);

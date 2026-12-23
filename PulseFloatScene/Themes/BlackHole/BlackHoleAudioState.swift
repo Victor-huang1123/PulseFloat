@@ -77,8 +77,8 @@ struct BlackHoleAudioState: Equatable {
     /// 是否有脈衝還在傳播。
     var hasActivePulse: Bool { pulseStrength.max() > 0 }
 
-    /// 前進一幀。dt 已由 SceneRenderer 夾在 0...0.05。
-    mutating func advance(features raw: AudioFeatures, values: [Float], dt: Double) {
+    /// 前進一幀。dt 已由 SceneRenderer 夾在 0...0.05；haste 是張力讓一切轉得更快的倍率（平常是 1）。
+    mutating func advance(features raw: AudioFeatures, values: [Float], dt: Double, haste: Float = 1) {
         let f = Self.sanitized(raw)
         let step = dt.isFinite ? min(0.05, max(0, dt)) : 0
         let act = Double(f.activity)
@@ -107,7 +107,7 @@ struct BlackHoleAudioState: Equatable {
 
         // 相位：只隨音訊前進（activity 為 0 時完全不動）
         if act > 0 {
-            let d = step * act
+            let d = step * act * Double(haste)
             flowPhase = Self.wrap(flowPhase + d * Double(0.42 + 0.55 * f.energy + 0.45 * thickness), Self.flowWrap)
             spiralPhase = Self.wrap(spiralPhase + d * Double(0.25 + 2.4 * thickness), 2 * .pi)
             orbitPhase = Self.wrap(orbitPhase + d * Double(0.30 + 0.55 * f.energy + 0.25 * mid), BlackHoleMeshes.orbitWrap)
