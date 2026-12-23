@@ -10,6 +10,8 @@ struct ScopeSignal {
     static let window = 1200
     /// 比對波形時每隔幾個樣本取一點。
     private static let stride = 8
+    /// 最前面的樣本受濾波器起步影響，不當觸發點。
+    private static let settling = 128
     private static let shapeCount = window / stride
     /// XY 圖形用到第幾個諧波。
     static let harmonicCount = 5
@@ -31,6 +33,7 @@ struct ScopeSignal {
     private var peak: Float = 0
     private var recent: Float = 0
     private var period: Float = 480
+    private var offsetDC: Float = 0
     private var raw = [SIMD4<Float>](repeating: .zero, count: harmonicCount)
     /// 上一次畫出來的低通波形，下一幀的觸發點要和它最像。
     private var shape = [Float](repeating: 0, count: shapeCount)
@@ -46,7 +49,7 @@ struct ScopeSignal {
             if level == 0 { hasShape = false }
             return
         }
-        load(wave)
+        load(wave, dt: dt, isStarting: isStarting)
         let loud = loudest()
         // 增益慢慢放大、快快縮小：安靜與大聲的母帶都在同樣的高度，拍子之間的起伏仍然保留。
         peak = isStarting ? loud : approach(peak, loud, dt: dt, attack: 0.10, release: 4, snap: 0)
@@ -58,7 +61,7 @@ struct ScopeSignal {
         analyze(dt: dt, isStarting: isStarting)
     }
 
-    private mutating func load(_ wave: [SIMD2<Float>]) {
+    private mutating func load(_ wave: [SIMD2<Float>], dt: Float, isStarting: Bool) {
         let missing = max(0, Self.length - wave.count), first = wave.count - (Self.length - missing)
         var i = 0, mean: Float = 0
         while i < Self.length {
@@ -69,7 +72,9 @@ struct ScopeSignal {
             mean += mid
             i += 1
         }
-        mean /= Float(Self.length)
+        // 43 毫秒的平均會跟著低音的相位晃動，直流要慢慢估，整條線才不會上下抖。
+        offsetDC = isStarting ? mean / Float(Self.length) : approach(offsetDC, mean / Float(Self.length), dt: dt, attack: 0.6, release: 0.6, snap: 0)
+        mean = offsetDC
         // 往前、往後各濾一次：相位不變，低通波形與原波形的過零點對得上（低頻約 150 Hz）。
         // 光束像示波器的頻寬限制：滿滿的鈸聲只留下細毛，線才不會糊成一塊。
         let k = SIMD4<Float>(0.25, 0, 0.019, 0)
@@ -150,7 +155,7 @@ struct ScopeSignal {
                 if crossings == 0 { firstCrossing = i }
                 lastCrossing = i
                 crossings += 1
-                if i <= last {
+                if i >= Self.settling, i <= last {
                     let value = score(i)
                     if value > bestScore { bestScore = value; best = i }
                 }
@@ -159,14 +164,16 @@ struct ScopeSignal {
         }
         if bestScore == -Float.infinity {
             // 很低的音在可移動的範圍內可能沒有過零點：改成逐格比對。
-            i = 0
+            i = Self.settling
             while i <= last {
                 let value = score(i)
                 if value > bestScore { bestScore = value; best = i }
                 i += 16
             }
         }
-        offset = Float(best)
+        // 過零點落在兩個樣本之間：帶上小數，線才不會左右抖一個樣本。
+        let before = best > 0 ? samples[best - 1].z : 0, at = samples[best].z
+        offset = Float(best) - (before < 0 && at >= 0 ? at / max(1e-9, at - before) : 0)
         i = 0
         while i < Self.shapeCount {
             let value = samples[best + i * Self.stride].z

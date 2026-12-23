@@ -75,8 +75,9 @@ final class ScopeTheme: GPUTheme {
             if next != 0 { quiet = false }
             index += 1
         }
-        let settled = quiet && beat.isAtRest && signal.isSettled && motion.isSettled
-        ember = settled ? approach(ember, 0, dt: beat.dt, attack: 0, release: 0.10, snap: 0.02) : 1
+        // 餘暉（時間常數 0.24 秒）看不見之後才算靜止；節拍狀態另外由 `isAtRest` 檢查。
+        let settled = quiet && signal.isSettled && motion.isSettled
+        ember = settled ? approach(ember, 0, dt: beat.dt, attack: 0, release: 0.20, snap: 0.02) : 1
         elapsed = min(1, elapsed + beat.dt)
     }
 
@@ -174,9 +175,8 @@ final class ScopeTheme: GPUTheme {
         let width = Float(pass.width), height = Float(pass.height), scale = pass.scale
         let unit = height * 0.5, amount = settings.effects.amount
         let tension = motion.tension, coil = motion.coil
-        let ember = min(1, amount)
         let swell = 1 + 0.42 * amount * beat.kick * beat.kick
-        let drive = 1 + 0.85 * amount * beat.kick
+        let drive = 1 + 0.85 * amount * beat.kick * (1 - 0.7 * tension)
         let halfWidth = max(1, width * 0.5 - min(9 * scale, width * 0.05))
         let spot = max(0.62, scale * 0.52 * min(1.8, max(0.75, height / scale / 155)))
         let reach = min(halfWidth / unit * 0.71, 2.1), centre = SIMD2(width * (0.775 + (0.5 - 0.775) * tension), unit)
@@ -190,11 +190,11 @@ final class ScopeTheme: GPUTheme {
             view: SIMD4(width, height, scale, unit),
             trace: SIMD4(halfWidth, signal.gain * signal.level * unit * 0.66 * swell, 1.45 * (drive + (1.1 - drive) * coil.presence), spot),
             sweep: SIMD4(signal.offset, Float(ScopeSignal.window), phase, tension),
-            knot: SIMD4(centre.x, centre.y, 0.56 * (0.62 + 0.38 * signal.loudness) * (1 - 0.92 * tension) * (1 + 0.16 * amount * beat.kick),
-                        0.95 * (1 - coil.presence) * (1 - tension * tension) * (0.55 + 0.45 * signal.level) * (1 + 0.5 * amount * beat.kick)),
-            embed: SIMD4(signal.level, Float(beat.angle(0.35)), 0, 0),
+            knot: SIMD4(centre.x, centre.y, 0.76 * (0.70 + 0.30 * signal.loudness) * (1 - 0.92 * tension) * (1 + 0.16 * amount * beat.kick),
+                        1.25 * (1 - coil.presence) * (1 - tension * tension) * (0.45 + 0.55 * signal.level) * (1 + 0.5 * amount * beat.kick)),
+            embed: SIMD4(signal.level, 0.8 * beat.wave(0.45), 0, 0),
             coil: SIMD4(coil.bend, coil.girth, coil.reach, coil.presence),
-            turn: SIMD4(coil.spin, coil.tilt, coil.roll, coil.flare * ember),
+            turn: SIMD4(coil.spin, coil.tilt, coil.roll, coil.flare * min(1, amount)),
             ring: SIMD4(reach, 0.34 * (0.85 + 0.15 * amount), detail == 0 ? 31 : (detail == 1 ? 45 : 61), 2),
             bundle: SIMD4(Float(strands), split * unit * 0.20, bundlePhase, unit * 0.80),
             ripple0: ripple(ripples.0), ripple1: ripple(ripples.1),

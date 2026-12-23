@@ -83,10 +83,10 @@ enum ScopeScreenShaders {
         float a = max(u.glass.a, max(c.r, max(c.g, c.b)));
         float2 r = float2(px.x - size.x * 0.20, px.y + size.y * 0.02) / U;
         r = turned(-0.10) * r;
-        float window = smoothstep(0.16, -0.16, sdBox(r, float2(0.95, 0.34), 0.2)) * smoothstep(0.45, -0.25, r.y);
+        float window = smoothstep(0.55, -0.45, sdBox(r, float2(1.0, 0.45), 0.4)) * smoothstep(0.55, -0.15, r.y);
         float facing = saturate(0.5 - 0.5 * v.y);
         float rim = exp(-(d + 0.9 * pt) * (d + 0.9 * pt) / (0.55 * pt * pt)) * (0.05 + 0.20 * facing * facing);
-        float sheen = window * 0.075 + rim;
+        float sheen = window * 0.085 + rim;
         c += sheen * (1 - c) * mix(float3(1), u.slowA.rgb, 0.25);
         a = max(a, max(c.r, max(c.g, c.b)));
         return dither(float4(c, a) * shape, px);

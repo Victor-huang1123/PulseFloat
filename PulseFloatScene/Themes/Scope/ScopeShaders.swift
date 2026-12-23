@@ -63,9 +63,9 @@ enum ScopeShaders {
             float3 sound = soundAt(wave, u.sweep.x + s * u.sweep.y);
             float tension = u.sweep.w;
             // 波形：掃過整個寬度，經過 XY 圖形時收小，讓圖形站在線上。
-            float x = (s * 2 - 1) * u.trace.x * (1 - 0.70 * tension * (2 - tension));
+            float x = (s * 2 - 1) * u.trace.x * (1 - 0.60 * tension * (2 - tension));
             float gap = (x + u.view.x * 0.5 - u.knot.x) / (0.62 * U);
-            float swing = sound.x * u.trace.y * (1 - 0.90 * tension) * (1 - 0.74 * exp(-gap * gap * gap * gap) * (1 - tension) * saturate(u.knot.w));
+            float swing = sound.x * u.trace.y * (1 - 0.84 * tension) * (1 - 0.74 * exp(-gap * gap * gap * gap) * (1 - tension) * saturate(u.knot.w));
             float y = u.bundle.w * tanh(swing / u.bundle.w);
             y += tension * tension * U * 0.022 * sin(s * 61 + u.sweep.z) * sin(s * 23 - u.sweep.z * 1.7);
             p = float2(x, y);
@@ -97,7 +97,7 @@ enum ScopeShaders {
                 q.yz = turned(u.turn.y) * q.yz;
                 q.xy = turned(u.turn.z) * q.xy;
                 float lens = 7.5 / (7.5 + q.z);
-                float2 solid = (q.xy * lens - float2(0, 0.68 * u.turn.y)) * U;
+                float2 solid = (q.xy * lens - float2(0, 0.52 * u.turn.y)) * U;
                 float depth = saturate(0.5 - q.z / (2 * (u.ring.x + u.ring.y)));
                 p = mix(p, solid, u.coil.w);
                 float shade = mix(0.30, 0.98, depth * depth) + 1.1 * u.turn.w;
@@ -115,7 +115,8 @@ enum ScopeShaders {
                 q += float3(wide.x * cos(at) - wide.y * sin(at), tone.x * cos(at + quarter) - tone.y * sin(at + quarter),
                             0.7 * (tone.x * cos(at + 2 * quarter) - tone.y * sin(at + 2 * quarter)) + 0.5 * tone.z * sin(at));
             }
-            q *= u.knot.z * u.embed.x;
+            // 尖的波形也留在刻度內。
+            q *= u.knot.z * u.embed.x / (1 + 0.16 * dot(q, q));
             q.xz = turned(u.embed.y) * q.xz;
             q.yz = turned(0.35) * q.yz;
             // 沒有聲音時停在一個 3:2 的李沙育圖形。
