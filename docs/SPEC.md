@@ -3,6 +3,9 @@
 > 版本 0.1 · 2026-10-11 · 設計負責人：Claude · 實作：Codex
 > 視覺與手感基準：[`docs/design/prototype.html`](design/prototype.html)（瀏覽器打開即可試玩、調參數）。
 > 這份文件和原型衝突時，**以這份文件為準**；文件沒寫到的細節，**以原型為準**。
+>
+> **這是 v1（T01–T05）的規格。** 之後新增或改寫的部分以這些文件為準：3D 主題見 [`docs/design/3d/`](design/3d/)，
+> 所有主題的 GPU 繪製、鼓點系統、轉場與省電規則（T07）見 [`docs/design/gpu/README.md`](design/gpu/README.md)。
 
 ---
 

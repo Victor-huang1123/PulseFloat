@@ -40,11 +40,11 @@ final class TextAtlas {
     /// 圖集滿了：下一幀開始前清空重來。
     private(set) var isFull = false
 
-    init(device: any MTLDevice) {
+    init(context: GPUContext) {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm, width: Self.side, height: Self.side, mipmapped: false)
         descriptor.usage = .shaderRead
-        descriptor.storageMode = .shared
-        texture = device.makeTexture(descriptor: descriptor)
+        descriptor.storageMode = context.uploadStorageMode
+        texture = context.device.makeTexture(descriptor: descriptor)
         texture?.label = "text atlas"
     }
 

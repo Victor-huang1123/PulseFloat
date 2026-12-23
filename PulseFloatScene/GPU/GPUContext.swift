@@ -180,6 +180,9 @@ public final class GPUContext {
         return made
     }
 
+    /// 由 CPU 寫入內容的貼圖（文字、封面）用的儲存模式；獨立顯卡的 Mac 不支援共用記憶體的貼圖。
+    public var uploadStorageMode: MTLStorageMode { device.hasUnifiedMemory ? .shared : .managed }
+
     /// 記錄一個繪圖錯誤（主題自己建立 pipeline 或貼圖失敗時也用這個，測試與截圖工具才看得到）。
     public func report(_ message: String) {
         lastError = message

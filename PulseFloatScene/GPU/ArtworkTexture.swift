@@ -52,7 +52,7 @@ public final class ArtworkTexture {
         guard width > 0, height > 0 else { return nil }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: true)
         descriptor.usage = .shaderRead
-        descriptor.storageMode = .shared
+        descriptor.storageMode = context.uploadStorageMode
         guard let texture = context.device.makeTexture(descriptor: descriptor) else { return nil }
         texture.label = "artwork"
         var source = image, level = 0

@@ -68,7 +68,7 @@ public final class Canvas2D {
 
     public init(context: GPUContext) {
         self.context = context
-        atlas = TextAtlas(device: context.device)
+        atlas = TextAtlas(context: context)
         glow = GlowPass(context: context)
         itemRing = GPURing(device: context.device, label: "canvas items")
         meshRing = GPURing(device: context.device, label: "canvas mesh")
