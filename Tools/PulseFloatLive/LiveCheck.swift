@@ -8,6 +8,8 @@ import QuartzCore
 ///
 ///     PulseFloatLive "bars:4,fluid:4,silence:7,music:2,hide:2,show:2,occlude:2,reveal:2" [--palette glacier] [--style graphite] [--opacity 0.77] [--size 402x155] [--mono-icon] [--icon out.png] [--hold]
 ///
+/// 選單預覽用 menu（真的打開選單）、hover-fluid（滑過某個主題）、leave（離開選單）、click（選下滑過的主題）檢查。
+///
 /// 每一段結束印出：每秒更新次數、最長的更新間隔（掉幀）、每幀 CPU／GPU 時間、行程的 CPU 使用率與記憶體、主題是否已經靜止。
 @main
 @MainActor
@@ -19,6 +21,7 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
     private var steps: [(name: String, seconds: Double)] = []
     private var iconPath: String?
     private var curtain: NSWindow?
+    private var hovered: NSMenuItem?
 
     static func main() {
         let app = NSApplication.shared
@@ -91,6 +94,15 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
             case "show": panel.show()
             case "occlude": occlude()
             case "reveal": curtain?.orderOut(nil); curtain = nil
+            // 由計時器打開：在 main queue 的工作裡打開會卡住其他工作，和真的點擊不一樣。
+            case "menu": statusItem?.statusItem.button?.perform(#selector(NSButton.performClick(_:)), with: nil, afterDelay: 0)
+            case "leave": leaveMenu()
+            case "click":
+                leaveMenu()
+                if let item = hovered, let action = item.action { NSApp.sendAction(action, to: item.target, from: item) }
+            case let name where name.hasPrefix("hover-"):
+                hovered = statusItem?.themeItems.first { $0.representedObject as? String == String(name.dropFirst(6)) }
+                if let menu = hovered?.menu { statusItem?.menu(menu, willHighlight: hovered) }
             default: ThemeID(rawValue: step.name).map { panel.setTheme($0) }
             }
             source.resetStatistics()
@@ -99,11 +111,16 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
             let elapsed = CACurrentMediaTime() - start
             let timing = panel.visualizerView.sceneTiming
             print(String(format: "%@  %5.1f fps  最長間隔 %5.1f ms  >25 ms %d 次  CPU %.2f ms  GPU %.2f ms  行程 CPU %.1f%%  記憶體 %.0f MB%@",
-                         step.name.padding(toLength: 14, withPad: " ", startingAt: 0), Double(source.ticks) / elapsed, source.longestGap * 1000, source.lateTicks,
+                         (step.name + " → " + panel.visualizerView.look.theme.rawValue).padding(toLength: 26, withPad: " ", startingAt: 0), Double(source.ticks) / elapsed, source.longestGap * 1000, source.lateTicks,
                          timing?.cpuMs ?? 0, timing?.gpuMs ?? 0, (Self.cpuSeconds() - cpu) / elapsed * 100, Self.megabytes(),
                          panel.visualizerView.canReduceRefreshRate ? "  （已靜止）" : ""))
         }
         if !hold { NSApp.terminate(nil) }
+    }
+
+    private func leaveMenu() {
+        if let menu = hovered?.menu { statusItem?.menuDidClose(menu) }
+        statusItem?.statusItem.menu?.cancelTracking()
     }
 
     /// 用一個不透明的視窗把浮動視窗完全蓋住，看繪圖有沒有停下來。

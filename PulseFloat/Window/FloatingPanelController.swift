@@ -68,7 +68,16 @@ final class FloatingPanelController {
     /// 設定改變時通知 App 層（用來存檔）；只在主執行緒呼叫。
     var onConfigChange: ((VisualizerConfig) -> Void)?
 
+    /// 暫時用另一組外觀畫（選單滑過時的預覽），不改設定也不存檔；nil 換回目前的設定。
+    func preview(_ look: VisualizerConfig.Look?) {
+        var shown = config
+        if let look { shown.look = look }
+        visualizerView.isPreviewing = look != nil
+        visualizerView.update(config: shown)
+    }
+
     func setTheme(_ theme: ThemeID) {
+        visualizerView.isPreviewing = false
         config.look.theme = theme
         config = config.clamped()
         visualizerView.update(config: config)

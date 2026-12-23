@@ -3,7 +3,7 @@ import PulseFloatCore
 
 @MainActor
 final class StatusItemController: NSObject, NSMenuDelegate {
-    private let statusItem: NSStatusItem
+    let statusItem: NSStatusItem
     private let panelController: FloatingPanelController
     private let renderer = MenuBarRenderer()
     private struct IdleIcon: Equatable {
@@ -17,7 +17,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private var accumulatedTime: TimeInterval = 0
     private var visibilityItem: NSMenuItem?
     private var lockItem: NSMenuItem?
-    private var themeItems: [NSMenuItem] = []
+    private(set) var themeItems: [NSMenuItem] = []
     private var windowModeItems: [NSMenuItem] = []
     private var paletteItems: [NSMenuItem] = []
     private var coloredIconItem: NSMenuItem?
@@ -36,6 +36,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let sceneTimingItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private var thumbnailLook: VisualizerConfig.Look?
     private var thumbnailTask: Task<Void, Never>?
+    private var previewTask: Task<Void, Never>?
+    private var isPreviewing = false
     private let opacitySlider = NSSlider(value: 1, minValue: 0.3, maxValue: 1, target: nil, action: nil)
     private let opacityLabel = NSTextField(labelWithString: "透明度")
     private let audioStatus: () -> String
@@ -96,6 +98,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             }
         }
         let themeItem = NSMenuItem(title: "主題", action: nil, keyEquivalent: "")
+        themes.delegate = self
         themeItem.submenu = themes
         menu.addItem(themeItem)
 
@@ -115,6 +118,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             paletteItems.append(item)
         }
         let paletteItem = NSMenuItem(title: "配色", action: nil, keyEquivalent: "")
+        palettes.delegate = self
         paletteItem.submenu = palettes
         paletteMenuItem = paletteItem
         menu.addItem(paletteItem)
@@ -129,13 +133,14 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             styleItems.append(item)
         }
         let styleItem = NSMenuItem(title: "材質色彩", action: nil, keyEquivalent: "")
+        styles.delegate = self
         styleItem.submenu = styles
         styleMenuItem = styleItem
         menu.addItem(styleItem)
 
-        _ = makeChoiceMenu(title: "動態強度", choices: [
+        makeChoiceMenu(title: "動態強度", choices: [
             (EffectLevel.calm.rawValue, "柔和"), (EffectLevel.standard.rawValue, "標準"), (EffectLevel.vivid.rawValue, "強烈"),
-        ], action: #selector(selectEffects(_:)), into: &effectItems, in: menu)
+        ], action: #selector(selectEffects(_:)), into: &effectItems, in: menu).submenu?.delegate = self
         cameraMenuItem = makeChoiceMenu(title: "鏡頭", choices: [
             (ScenePresentation.compact.rawValue, "填滿視窗"),
             (ScenePresentation.sculpture.rawValue, "立體展示（⌥ 拖曳旋轉）"),
@@ -208,7 +213,47 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         updateImage(frame: frame, isSilent: isSilent)
     }
 
+    // MARK: - 滑過就預覽
+
+    /// 主題、配色、材質、動態強度：滑過選項就在浮動視窗裡用目前的音樂預覽，沒有選就換回來。
+    func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
+        guard menu !== statusItem.menu else { return }
+        var look = panelController.config.look
+        guard let item, let raw = item.representedObject as? String else { return schedulePreview(nil, after: .milliseconds(250)) }
+        if themeItems.contains(item), let theme = ThemeID(rawValue: raw) {
+            look.theme = theme
+        } else if paletteItems.contains(item), let palette = PaletteID(rawValue: raw) {
+            look.palette = palette
+        } else if styleItems.contains(item), let style = SculptureStyle(rawValue: raw) {
+            look.sculptureStyle = style
+        } else if effectItems.contains(item), let effects = EffectLevel(rawValue: raw) {
+            look.effects = effects
+        } else {
+            return
+        }
+        // 快速滑過整份選單時不必每一個都建立。
+        schedulePreview(look, after: .milliseconds(160))
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        guard menu !== statusItem.menu else { return }
+        // 選了項目時，動作在選單關閉之後才送出；稍等一下，選到的主題才不會先閃回舊的再重來。
+        schedulePreview(nil, after: .milliseconds(150))
+    }
+
+    private func schedulePreview(_ look: VisualizerConfig.Look?, after delay: Duration) {
+        previewTask?.cancel()
+        guard look != nil || isPreviewing else { return }
+        previewTask = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard let self, !Task.isCancelled else { return }
+            isPreviewing = look != nil
+            panelController.preview(look)
+        }
+    }
+
     func menuNeedsUpdate(_ menu: NSMenu) {
+        guard menu === statusItem.menu else { return }
         audioStatusItem.title = audioStatus()
         dockIconItem?.state = isDockIconVisible() ? .on : .off
         let artworkEnabled = isNowPlayingArtworkEnabled()
