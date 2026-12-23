@@ -179,8 +179,11 @@ enum JellyfishWhaleShader {
         if (draw.x == 0 && n.z < 0) discard_fragment();
         float groove = draw.x == 0 ? whale_groove(in.uv.x, in.uv.y) : 0.0;
         float light = whale_light(n) * (1.0 + 1.3 * groove);
-        float a = saturate(0.17 + 0.44 * pow(1.0 - abs(n.z), 1.6) + 0.16 * groove) * saturate(in.look.x) * in.look.y;
-        float3 body = mix(f.deep.rgb * 1.2, palette3(f.tint, 0.35 + 0.35 * n.y), saturate(light * 0.70));
+        float rim = pow(1.0 - abs(n.z), 1.9);
+        float a = saturate(0.17 + 0.60 * rim + 0.18 * groove) * saturate(in.look.x) * in.look.y;
+        float3 body = mix(f.deep.rgb * 1.2, palette3(f.tint, 0.35 + 0.35 * n.y), saturate(light * 0.55));
+        // 輪廓用飽和的深水色：淺色桌布上才有清楚的邊。
+        body = mix(body, f.deep.rgb * 1.6, 0.65 * rim);
         o.color = jelly_solid(body * (0.78 + 0.35 * light) * a, a);
         return o;
     }

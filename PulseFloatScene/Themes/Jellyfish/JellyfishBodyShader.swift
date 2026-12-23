@@ -39,7 +39,7 @@ enum JellyfishBodyShader {
     inline float3 jelly_bell(Jelly j, float u, float phi) {
         float c = mix(j.squeeze, j.margin, smoothstep(0.25, 1.0, u));
         float a = u * (1.60 + 0.46 * c);
-        float r = pow(max(sin(a), 0.0), 0.88) * (1.06 - 0.44 * c);
+        float r = pow(max(sin(a), 0.0), 0.88) * (1.07 - 0.47 * c);
         float h = (0.60 + 0.46 * c) * cos(a) - 0.18;
         float skirt = smoothstep(0.72, 1.0, u);
         r += (0.055 * (1.0 - c) + 0.022 * jelly_wave(j, 1, phi * 3.0 + j.seed * 9.0) + 0.016 * sin(phi * 8.0)) * skirt;
@@ -187,9 +187,11 @@ enum JellyfishBodyShader {
         float halo = exp(-dot(in.p, in.p) * 4.2) * 0.30 * smoothstep(1.0, 0.7, r);
         float3 high = jelly_depth(f, jelly_accent(f, j, 0.42), j.depth), main = jelly_depth(f, jelly_tone(f, j, 0.05), j.depth);
         float power = (0.62 + 0.25 * j.level + 0.95 * in.flow) * j.dim * (1.0 - 0.4 * j.depth);
+        // 張力：全身的光收進中央一點。
+        float heart = exp(-dot(in.p, in.p) * mix(30.0, 90.0, f.drop.z)) * f.drop.z * f.drop.z * 1.5;
         float a = saturate(shape * 0.80 + fill * 0.55 + halo * 0.45);
-        float3 c = high * (shape * power + fill * 0.55 * power) + main * halo * power;
-        return jelly_out(j, c, a * 0.9, high * (shape + 0.4 * fill) * power * 0.55, a * 0.9);
+        float3 c = high * (shape * power + fill * 0.55 * power) + main * halo * power + mix(high, float3(1), 0.4) * heart;
+        return jelly_out(j, c, a * 0.9, high * ((shape + 0.4 * fill) * power * 0.55 + heart * 1.6), a * 0.9);
     }
 
     // MARK: 觸手

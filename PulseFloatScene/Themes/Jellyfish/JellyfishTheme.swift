@@ -62,7 +62,8 @@ final class JellyfishTheme: GPUTheme {
         self.settings = settings
         tint = luminous(settings.palette, saturation: 0.62, boost: 0.35, light: 0.80)
         // 深水：配色低端的暗部，保留色相。
-        deep = saturated((tint.0 * 0.6 + tint.1 * 0.4), floor: 0.80) * 0.60
+        let neutral = settings.palette == .mono || settings.palette == .graphite || settings.palette == .lab
+        deep = saturated(tint.0 * 0.6 + tint.1 * 0.4, floor: neutral ? 0 : 0.80) * 0.60
     }
 
     func update(frame: SpectrumFrame, dt: Double) {

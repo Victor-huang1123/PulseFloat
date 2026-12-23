@@ -171,7 +171,7 @@ struct JellyfishSwarm {
                 if blast > 0 { bodies[i].velocity += (animal.home - bodies[i].position) * 2.2 * blast }
                 i += 1
             }
-            if power > 0.45 {
+            if power > 0.55 {
                 launch(Self.hero, power: power, seed: kick.seed)
                 if kick.seed > 0.5 { launch(1, power: power * 0.8, seed: kick.seed) }
             }
@@ -219,9 +219,9 @@ struct JellyfishSwarm {
 
             let wave = max(0, beat.wave(1.15 + 0.35 * Double(animal.seed), phase))
             let idle = 0.30 * wave * wave * calm + 0.25 * tension
-            body.drive *= exp(-dt / 0.085)
+            body.drive *= exp(-dt / 0.12)
             let target = max(body.drive, idle)
-            body.squeeze += (target - body.squeeze) * (1 - exp(-dt / (target > body.squeeze ? 0.030 : 0.17)))
+            body.squeeze += (target - body.squeeze) * (1 - exp(-dt / (target > body.squeeze ? 0.026 : 0.18)))
             body.margin += (body.squeeze - body.margin) * (1 - exp(-dt / 0.07))
             if body.spark.strength > 0 {
                 body.spark.age += dt

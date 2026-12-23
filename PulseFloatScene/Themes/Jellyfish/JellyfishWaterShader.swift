@@ -58,7 +58,7 @@ enum JellyfishWaterShader {
         } else if (bloom) { base = 0; }
         light *= live;
         float power = base * fade + light;
-        float grow = 1.0 + 0.9 * saturate(light);
+        float grow = 1.0 + 1.4 * saturate(light);
         float radius = max(size * grow, 0.55);
         float wide = soft > 0 ? 1.0 : 2.2;
         float2 q = float2(vid & 1, vid >> 1) * 2.0 - 1.0;
@@ -91,7 +91,7 @@ enum JellyfishWaterShader {
         float radius = 0.72 + 0.85 * open;
         // 往後走的同時起了波紋，最後鬆開。
         radius *= 1.0 + 0.022 * sin(phi * 4.0 + b.w * 30.0 - age * 2.0) * open;
-        float tube = 0.085 + 0.20 * open;
+        float tube = 0.12 + 0.34 * open;
         float back = 0.50 + 2.1 * (1.0 - exp(-age * 1.9));
         float3 p = (U * cos(phi) + V * sin(phi)) * (radius + v * tube) - A * back;
         RingOut o;
@@ -103,7 +103,12 @@ enum JellyfishWaterShader {
     fragment JellyOut jelly_ring_fragment(RingOut in [[stage_in]], constant JellyFrame &f [[buffer(1)]]) {
         float v = in.at.y;
         float roll = 0.5 + 0.5 * sin(in.at.x * 3.0 + v * 5.0 - in.at.z * 9.0);
-        float shape = (exp(-v * v * 5.0) * 0.40 + exp(-pow((v - 0.25 * (roll - 0.5)) / 0.13, 2.0)) * 0.55) * smoothstep(1.0, 0.7, abs(v));
+        // 捲動的薄霧加一圈細碎的光點，不是一條鐵絲。
+        float mist = vnoise(float2(in.at.x * 5.0 / TAU * 6.0, v * 2.2 - in.at.z * 3.0));
+        float2 grid = float2(in.at.x * 150.0 / TAU, v * 5.0 + 9.0), cell = floor(grid);
+        float2 dot2 = fract(grid) - 0.3 - 0.4 * hash22(cell + 3.0);
+        float speck = exp(-dot(dot2, dot2) * 26.0) * step(0.45, hash21(cell)) * hash21(cell + 9.0);
+        float shape = (exp(-v * v * 4.0) * (0.12 + 0.42 * mist) + exp(-pow((v - 0.3 * (roll - 0.5)) / 0.30, 2.0)) * 0.16 + speck * 0.9 * exp(-v * v * 3.0)) * smoothstep(1.0, 0.7, abs(v));
         float3 c = mix(mix(f.tint[0].rgb, f.tint[1].rgb, roll), float3(1), 0.15) * shape * in.power * 1.15;
         JellyOut o;
         o.color = jelly_solid(c, 0);
