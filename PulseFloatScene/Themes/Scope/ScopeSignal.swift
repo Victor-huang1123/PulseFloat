@@ -2,7 +2,7 @@ import Foundation
 import PulseFloatCore
 import simd
 
-/// 把最近的聲音樣本整理成示波器要畫的訊號：去直流、低通、觸發點、自動增益與 XY 圖形的延遲。
+/// 把最近的聲音樣本整理成示波器要畫的訊號：去直流、低通、觸發點、自動增益與 XY 圖形的諧波。
 /// 陣列在建立時配置好，之後每幀重複使用。
 struct ScopeSignal {
     static let length = SpectrumFrame.waveLength
@@ -11,8 +11,10 @@ struct ScopeSignal {
     /// 比對波形時每隔幾個樣本取一點。
     private static let stride = 8
     private static let shapeCount = window / stride
+    /// XY 圖形用到第幾個諧波。
+    static let harmonicCount = 5
 
-    /// x 光束畫的中央聲道（2 kHz 以上收到三成）、y 低通後的左右差、z 低通後的中央聲道（觸發與 XY 圖形用）、w 未處理的中央聲道。
+    /// x 光束畫的中央聲道（2 kHz 以上收到三成）、y 左右差、z 低通後的中央聲道（觸發用）、w 未處理的中央聲道。
     private(set) var samples = [SIMD4<Float>](repeating: .zero, count: length)
     /// 掃描從第幾個樣本開始。
     private(set) var offset: Float = 0
@@ -20,12 +22,16 @@ struct ScopeSignal {
     private(set) var level: Float = 0
     /// 讓波峰落在約六成高度的倍率。
     private(set) var gain: Float = 1
-    /// XY 圖形的倍率與延遲（樣本數，約四分之一個主要週期）。
-    private(set) var knotGain: Float = 1
-    private(set) var delay: Float = 90
+    /// 主要週期的各次諧波（x、y 中央聲道的複數振幅，z、w 左右差的），相位以基頻為準、總長度為 1。
+    /// XY 圖形由它們畫成封閉曲線：持續的音站住不動，沒有低音的段落也不會變成亂線。
+    private(set) var harmonics = [SIMD4<Float>](repeating: .zero, count: harmonicCount)
+    /// 這一刻的音量相對於最近幾秒最大的比例 0...1。
+    private(set) var loudness: Float = 0
 
     private var peak: Float = 0
-    private var spread: Float = 0
+    private var recent: Float = 0
+    private var period: Float = 480
+    private var raw = [SIMD4<Float>](repeating: .zero, count: harmonicCount)
     /// 上一次畫出來的低通波形，下一幀的觸發點要和它最像。
     private var shape = [Float](repeating: 0, count: shapeCount)
     private var hasShape = false
@@ -41,13 +47,15 @@ struct ScopeSignal {
             return
         }
         load(wave)
-        let loud = measure()
+        let loud = loudest()
         // 增益慢慢放大、快快縮小：安靜與大聲的母帶都在同樣的高度，拍子之間的起伏仍然保留。
-        peak = isStarting ? loud.peak : approach(peak, loud.peak, dt: dt, attack: 0.10, release: 4, snap: 0)
-        spread = isStarting ? loud.spread : approach(spread, loud.spread, dt: dt, attack: 0.12, release: 0.8, snap: 0)
-        gain = 1 / max(0.02, peak)
-        knotGain = 1 / max(0.008, spread)
+        peak = isStarting ? loud : approach(peak, loud, dt: dt, attack: 0.10, release: 4, snap: 0)
+        recent = isStarting ? loud : approach(recent, loud, dt: dt, attack: 0.05, release: 0.25, snap: 0)
+        loudness = min(1, recent / max(1e-4, peak))
+        // 拍子之間的小聲段落稍微拉高（起伏剩七成），線才不會貼在中央。
+        gain = 1 / max(0.02, peak * pow(max(0.1, loudness), 0.3))
         trigger(dt: dt, isStarting: isStarting)
+        analyze(dt: dt, isStarting: isStarting)
     }
 
     private mutating func load(_ wave: [SIMD2<Float>]) {
@@ -64,14 +72,14 @@ struct ScopeSignal {
         mean /= Float(Self.length)
         // 往前、往後各濾一次：相位不變，低通波形與原波形的過零點對得上（低頻約 150 Hz）。
         // 光束像示波器的頻寬限制：滿滿的鈸聲只留下細毛，線才不會糊成一塊。
-        let k = SIMD4<Float>(0.25, 0.05, 0.019, 0)
-        var a = SIMD4(samples[0].w - mean, samples[0].y, samples[0].w - mean, 0), b = a
+        let k = SIMD4<Float>(0.25, 0, 0.019, 0)
+        var a = SIMD4(samples[0].w - mean, 0, samples[0].w - mean, 0), b = a
         i = 0
         while i < Self.length {
             let mid = samples[i].w - mean
-            a += (SIMD4(mid, samples[i].y, mid, 0) - a) * k
+            a += (SIMD4(mid, 0, mid, 0) - a) * k
             b += (a - b) * k
-            samples[i] = SIMD4(a.x, b.y, b.z, mid)
+            samples[i] = SIMD4(a.x, samples[i].y, b.z, mid)
             i += 1
         }
         a = samples[Self.length - 1]
@@ -79,19 +87,57 @@ struct ScopeSignal {
         while i >= 0 {
             let raw = samples[i].w
             a += (samples[i] - a) * k
-            samples[i] = SIMD4(a.x + (raw - a.x) * 0.28, a.y, a.z, raw)
+            samples[i] = SIMD4(a.x + (raw - a.x) * 0.28, samples[i].y, a.z, raw)
             i -= 1
         }
     }
 
-    private func measure() -> (peak: Float, spread: Float) {
-        var i = 0, peak: Float = 0, square: Float = 0
+    private func loudest() -> Float {
+        var i = 0, peak: Float = 0
         while i < Self.length {
             peak = max(peak, abs(samples[i].x))
-            square += samples[i].z * samples[i].z
             i += 1
         }
-        return (peak, (square / Float(Self.length)).squareRoot())
+        return peak
+    }
+
+    /// 以主要週期的 1...5 倍頻率投影（Hann 窗），相位轉到以基頻為零，再慢慢跟上。
+    private mutating func analyze(dt: Float, isStarting: Bool) {
+        let step = 2, turn = 2 * Float.pi * Float(step) / period, hann = 2 * Float.pi * Float(step) / Float(Self.length)
+        var h = 0
+        while h < Self.harmonicCount {
+            let angle = turn * Float(h + 1), spin = SIMD2(cos(angle), sin(angle)), open = SIMD2(cos(hann), sin(hann))
+            var phasor = SIMD2<Float>(1, 0), window = SIMD2<Float>(1, 0), sum = SIMD4<Float>.zero, i = 0
+            while i < Self.length {
+                let weight = 1 - window.x
+                sum += SIMD4(phasor.x * samples[i].w, -phasor.y * samples[i].w, phasor.x * samples[i].y, -phasor.y * samples[i].y) * weight
+                phasor = Self.multiply(phasor, spin)
+                window = Self.multiply(window, open)
+                i += step
+            }
+            raw[h] = sum
+            h += 1
+        }
+        let base = SIMD2(raw[0].x, -raw[0].y), size = max(1e-6, simd_length(base)), back = base / size
+        var turnBack = back, total: Float = 0
+        h = 0
+        while h < Self.harmonicCount {
+            let mid = Self.multiply(SIMD2(raw[h].x, raw[h].y), turnBack), side = Self.multiply(SIMD2(raw[h].z, raw[h].w), turnBack)
+            raw[h] = SIMD4(mid.x, mid.y, side.x, side.y)
+            total += simd_length_squared(raw[h])
+            turnBack = Self.multiply(turnBack, back)
+            h += 1
+        }
+        let scale = 1 / max(1e-5, total.squareRoot()), follow = isStarting ? 1 : 1 - exp(-dt / 0.07)
+        h = 0
+        while h < Self.harmonicCount {
+            harmonics[h] += (raw[h] * scale - harmonics[h]) * follow
+            h += 1
+        }
+    }
+
+    private static func multiply(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> SIMD2<Float> {
+        SIMD2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x)
     }
 
     /// 在低通波形上升過零的位置中，選和上一次畫面最像的一個：持續的音會站住不動。
@@ -129,8 +175,8 @@ struct ScopeSignal {
         }
         hasShape = true
         if crossings > 1 {
-            let quarter = min(230, max(30, Float(lastCrossing - firstCrossing) / Float(crossings - 1) * 0.25))
-            delay = isStarting ? quarter : approach(delay, quarter, dt: dt, attack: 0.5, release: 0.5, snap: 0)
+            let found = min(1000, max(120, Float(lastCrossing - firstCrossing) / Float(crossings - 1)))
+            period = isStarting ? found : approach(period, found, dt: dt, attack: 0.12, release: 0.12, snap: 0)
         }
     }
 

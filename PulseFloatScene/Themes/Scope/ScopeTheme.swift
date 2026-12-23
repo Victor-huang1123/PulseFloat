@@ -10,7 +10,8 @@ final class ScopeTheme: GPUTheme {
     private struct Uniforms: BitwiseCopyable {
         var view, trace, sweep, knot, embed, coil, turn, ring, bundle: SIMD4<Float>
         var ripple0, ripple1, count, decay: SIMD4<Float>
-        var fastA, slowA, fastB, slowB, glass: SIMD4<Float>
+        var fastA, slowA, fastB, slowB: SIMD4<Float>
+        var harmonic0, harmonic1, harmonic2, harmonic3, harmonic4, glass: SIMD4<Float>
     }
 
     private static let bandCount = 48
@@ -189,17 +190,19 @@ final class ScopeTheme: GPUTheme {
             view: SIMD4(width, height, scale, unit),
             trace: SIMD4(halfWidth, signal.gain * signal.level * unit * 0.66 * swell, 1.45 * (drive + (1.1 - drive) * coil.presence), spot),
             sweep: SIMD4(signal.offset, Float(ScopeSignal.window), phase, tension),
-            knot: SIMD4(centre.x, centre.y, signal.knotGain * 0.52 * (1 - 0.92 * tension) * (1 + 0.12 * amount * beat.kick),
+            knot: SIMD4(centre.x, centre.y, 0.56 * (0.62 + 0.38 * signal.loudness) * (1 - 0.92 * tension) * (1 + 0.16 * amount * beat.kick),
                         0.95 * (1 - coil.presence) * (1 - tension * tension) * (0.55 + 0.45 * signal.level) * (1 + 0.5 * amount * beat.kick)),
-            embed: SIMD4(signal.delay, Float(beat.angle(0.35)), signal.level, unit * 0.36 * (1 - tension)),
+            embed: SIMD4(signal.level, Float(beat.angle(0.35)), 0, 0),
             coil: SIMD4(coil.bend, coil.girth, coil.reach, coil.presence),
             turn: SIMD4(coil.spin, coil.tilt, coil.roll, coil.flare * ember),
-            ring: SIMD4(reach, 0.36 * (0.85 + 0.15 * amount), detail == 0 ? 31 : (detail == 1 ? 45 : 61), 2),
+            ring: SIMD4(reach, 0.34 * (0.85 + 0.15 * amount), detail == 0 ? 31 : (detail == 1 ? 45 : 61), 2),
             bundle: SIMD4(Float(strands), split * unit * 0.20, bundlePhase, unit * 0.80),
             ripple0: ripple(ripples.0), ripple1: ripple(ripples.1),
             count: SIMD4(Float(sizes.trace), Float(sizes.knot), detail == 0 ? 24 : Float(Self.bandCount), Float(detail)),
             decay: SIMD4(exp(-elapsed / 0.016), exp(-elapsed / 0.24), 1.1, isStill ? 1 : 0),
             fastA: SIMD4(tones.trace, 1), slowA: SIMD4(tones.afterglow, 1), fastB: SIMD4(tones.figure, 1), slowB: SIMD4(tones.figureGlow, 1),
+            harmonic0: signal.harmonics[0], harmonic1: signal.harmonics[1], harmonic2: signal.harmonics[2],
+            harmonic3: signal.harmonics[3], harmonic4: signal.harmonics[4],
             glass: SIMD4(tones.glass, 0.92))
     }
 }

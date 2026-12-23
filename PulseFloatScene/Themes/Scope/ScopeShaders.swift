@@ -8,8 +8,8 @@ enum ScopeShaders {
         float4 view;      // 寬、高、每 pt 像素數、U（半個高度，線框與磁場的長度單位）
         float4 trace;     // 半寬、每單位聲音的高度、亮度、光點半徑
         float4 sweep;     // 起點樣本、樣本數、顫抖的相位、張力
-        float4 knot;      // XY 圖形中心 x、y、每單位聲音的大小、亮度
-        float4 embed;     // 延遲（樣本）、轉角、有波形的程度、靜止時的半徑
+        float4 knot;      // XY 圖形中心 x、y、大小（U）、亮度
+        float4 embed;     // 有波形的程度、轉角
         float4 coil;      // 彎曲、粗細、張開進度、取代波形的程度
         float4 turn;      // 自轉、傾斜、側傾、過曝
         float4 ring;      // 環的半徑（U）、線圈半徑（U）、繞幾匝、環繞幾圈
@@ -18,6 +18,7 @@ enum ScopeShaders {
         float4 count;     // 波形點數、圖形點數、頻段標記數、細節（0 縮圖、1 低、2 中、3 高）
         float4 decay;     // 快、慢磷光這一幀剩下的比例、慢磷光的亮度、1 表示靜止
         float4 fastA, slowA, fastB, slowB; // 波形與 XY 圖形的兩種磷光
+        float4 harmonic[5]; // 聲音的諧波：中央聲道、左右差的複數振幅
         float4 glass;     // 玻璃底色、不透明度
     };
 
@@ -96,28 +97,32 @@ enum ScopeShaders {
                 q.yz = turned(u.turn.y) * q.yz;
                 q.xy = turned(u.turn.z) * q.xy;
                 float lens = 7.5 / (7.5 + q.z);
-                float2 solid = (q.xy * lens - float2(0, 0.09)) * U;
+                float2 solid = (q.xy * lens - float2(0, 0.68 * u.turn.y)) * U;
                 float depth = saturate(0.5 - q.z / (2 * (u.ring.x + u.ring.y)));
                 p = mix(p, solid, u.coil.w);
-                float shade = mix(0.30, 1.05, depth * depth) + 1.1 * u.turn.w;
+                float shade = mix(0.30, 0.98, depth * depth) + 1.1 * u.turn.w;
                 bright = mix(bright * (1 + 1.5 * u.turn.w), shade, u.coil.w);
                 hue = mix(hue, 1 - smoothstep(0.15, 0.80, depth), u.coil.w);
             }
         } else {
-            // XY 圖形：中央聲道的三個延遲當作三維座標，左右差推開水平方向；慢慢轉動，看得出是一個立體的結。
-            float s = float(id - count) / float(uint(u.count.y) - 1);
-            float t = s * (2046 - 2 * u.embed.x);
-            float3 a = soundAt(wave, t), b = soundAt(wave, t + u.embed.x), c = soundAt(wave, t + 2 * u.embed.x);
-            float3 q = float3(a.z + a.y * 0.7, b.z, (c.z + a.z) * 0.5) * u.knot.z;
-            q *= u.embed.z / (1 + 0.45 * length(q));
+            // XY 圖形：x 是聲音、y 是四分之一個週期之後、z 是半個週期之後，左右差推開水平方向；慢慢轉動，看得出是立體的結。
+            float s = float(id - count) / float(uint(u.count.y) - 1), angle = s * TAU;
+            float3 q = 0;
+            for (int h = 0; h < 5; h++) {
+                float4 tone = u.harmonic[h];
+                float at = angle * float(h + 1), quarter = 0.5 * PI * float(h + 1);
+                float2 wide = tone.xy + tone.zw * 0.8;
+                q += float3(wide.x * cos(at) - wide.y * sin(at), tone.x * cos(at + quarter) - tone.y * sin(at + quarter),
+                            0.7 * (tone.x * cos(at + 2 * quarter) - tone.y * sin(at + 2 * quarter)) + 0.5 * tone.z * sin(at));
+            }
+            q *= u.knot.z * u.embed.x;
             q.xz = turned(u.embed.y) * q.xz;
             q.yz = turned(0.35) * q.yz;
-            float calm = 1 - u.embed.z, angle = s * TAU;
             // 沒有聲音時停在一個 3:2 的李沙育圖形。
-            q = q + float3(1.25 * sin(angle * 2), sin(angle * 3), 0.5 * cos(angle)) * u.embed.w / U * calm;
+            q += float3(1.25 * sin(angle * 2), sin(angle * 3), 0.5 * cos(angle)) * 0.36 * (1 - u.sweep.w) * (1 - u.embed.x);
             float lens = 4.0 / (4.0 + q.z);
             p = q.xy * lens * U + u.knot.xy - u.view.xy * 0.5;
-            bright = mix(smoothstep(0.0, 0.16, s) * (1 - smoothstep(0.84, 1.0, s)), 1.0, calm * calm) * (0.95 - 0.55 * clamp(q.z, -0.9, 0.9));
+            bright = 0.95 - 0.55 * clamp(q.z, -0.9, 0.9);
         }
         p = bulge(p, U) + u.view.xy * 0.5;
         out[id] = float4(p + magnet(p, u), bright, hue);
