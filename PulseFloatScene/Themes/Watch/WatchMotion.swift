@@ -38,21 +38,24 @@ struct WatchMotion {
         return true
     }
 
-    /// 一下大鼓放開的齒數：重的一整齒，輕的半齒（擒縱叉只換一邊）。
-    static func stride(_ strength: Float) -> Double { strength > 0.55 ? 1 : 0.5 }
+    /// 反光由發條盒跑到擺輪的時間。
+    static let glintTime: Float = 0.36
 
-    /// 放開之後還沒走完的比例：約 25 ms 到位、衝過頭四分之一、120 ms 內停穩。
+    /// 一下大鼓放開的齒數：重的兩齒、中等的一齒，輕的半齒（擒縱叉只換一邊）；大輪才跳得夠遠，看得出來。
+    static func stride(_ strength: Float) -> Double { strength > 0.7 ? 2 : (strength > 0.42 ? 1 : 0.5) }
+
+    /// 放開之後還沒走完的比例：約 30 ms 到位、衝過頭四分之一、130 ms 內停穩。
     static func recoil(_ age: Float) -> Float {
         let a = age + 0.012
-        return a > 0.6 ? 0 : exp(-a / 0.038) * cos(55 * a)
+        return a > 0.6 ? 0 : exp(-a / 0.042) * cos(48 * a)
     }
 
     mutating func update(frame: SpectrumFrame, beat: BeatField, amount: Float) {
-        let dt = beat.dt, playing = beat.activity > 0.001
-        tight = approach(tight, beat.tension, dt: dt, attack: 0.10, release: 0.09)
-        focus = approach(focus, beat.tension, dt: dt, attack: 0.10, release: 0.05)
+        let dt = beat.dt, playing = beat.activity > 0.001, tension = beat.tension > 0.002 ? beat.tension : 0
+        tight = approach(tight, tension, dt: dt, attack: 0.10, release: 0.09)
+        focus = approach(focus, tension, dt: dt, attack: 0.10, release: 0.05)
         swing = approach(swing, playing ? 1 : 0, dt: dt, attack: 0.25, release: 0.30, snap: 2e-3)
-        wound += Double(max(0, beat.tension) * dt) * 2.6
+        wound += Double(tension * dt) * 2.6
         if let hit = beat.kickHit { steps += Self.stride(hit.strength) }
         if playing {
             steps += Double(dt * 0.05 * beat.activity * (1 - 0.9 * tight))
@@ -62,13 +65,14 @@ struct WatchMotion {
             steps += (goal - steps) * Double(1 - exp(-dt / 0.22))
             if abs(goal - steps) < 5e-4 { steps = goal }
         }
-        let count = levels.count
+        let count = levels.count, aside = beat.drop.strength > 0 ? min(1, WatchDrop.gap(beat.drop.age, seat: 1.9)) : 0
         var i = 0
         while i < count {
-            let target = BeatField.resample(frame.values, i, of: count)
+            let raw = BeatField.resample(frame.values, i, of: count), target = raw > 1e-4 ? raw : 0
             levels[i] = approach(levels[i], target, dt: dt, attack: 0.012, release: 0.11, snap: 2e-3)
             let u = Float(i) / Float(count - 1)
-            bends[i] = 0.05 + 1.36 * pow(levels[i], 0.85) + pluck(u, beat) * amount
+            // 爆炸圖展開時音梳壓低一些，讓出後面的零件。
+            bends[i] = 0.05 + 1.36 * pow(levels[i], 1.2) * (1 - 0.45 * aside) + pluck(u, beat) * amount
             i += 1
         }
     }
@@ -80,7 +84,7 @@ struct WatchMotion {
             let hit = beat.kicks.slots[i]
             if hit.strength > 0, hit.age < 0.8 {
                 let near = u / 0.30
-                sum += 0.20 * hit.strength * exp(-near * near - hit.age / 0.13) * cos(94 * hit.age + u * 9)
+                sum += 0.30 * hit.strength * exp(-near * near - hit.age / 0.13) * cos(94 * hit.age + u * 9)
             }
             i += 1
         }
@@ -122,6 +126,7 @@ struct WatchMotion {
         let balance = Double(swing * 2.1 * beat.wave(2 * .pi * 1.25))
         Kinematics.solve(steps: shownSteps(beat, amount: amount), winding: wound, balance: balance, into: &angles)
         let bursting = beat.drop.strength > 0, age = beat.drop.age, reach = 0.80 + 0.20 * min(1.4, amount)
+        let lifts = bursting ? WatchDrop.lifts(age, reach: reach) : []
         let list = parts.parts
         var i = 0
         while i < list.count {
@@ -150,19 +155,18 @@ struct WatchMotion {
                 made.pose = SIMD4(0, 0, 1, levels[index])
                 made.extra = SIMD4(bends[index], 3.25 - 0.75 * u, 0.30 - 0.05 * u, 0.080 - 0.035 * u)
             }
-            if bursting { explode(&made, part, seed: seed, age: age, reach: reach, last: i == parts.lastScrew) }
+            if bursting { explode(&made, part, seed: seed, age: age, lift: lifts[part.layer], last: i == parts.lastScrew) }
             out[i] = made
             i += 1
         }
     }
 
-    private func explode(_ made: inout WatchInstance, _ part: WatchParts.Part, seed: Float, age: Float, reach: Float, last: Bool) {
+    private func explode(_ made: inout WatchInstance, _ part: WatchParts.Part, seed: Float, age: Float, lift: Float, last: Bool) {
         let seat = last ? WatchDrop.screwSeat : WatchDrop.seat(part.layer)
-        var gap = WatchDrop.gap(age, seat: seat) * reach
-        // 最後一顆螺絲先靠近，再慢慢旋進去。
-        if last { gap *= 1 - 0.72 * WatchDrop.smooth(1.45, 1.80, age) }
-        let lift = WatchDrop.lift(part.layer)
-        made.place.z += lift * gap
+        let gap = WatchDrop.gap(age, seat: seat)
+        made.place.z += lift
+        // 最後一顆螺絲多等一會，自己慢慢旋進去。
+        if last { made.place.z += 1.7 * gap }
         made.place.x *= 1 + 0.05 * gap
         made.place.y *= 1 + 0.07 * gap
         switch part.role {

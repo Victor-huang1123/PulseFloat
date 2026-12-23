@@ -189,9 +189,9 @@ final class WatchTheme: GPUTheme {
         let yaw = shot.yaw + motion.swing * 0.030 * beat.wave(0.31), pitch = 0.245 + shot.pitch + motion.swing * 0.020 * beat.wave(0.23, 1.1)
         let right = SIMD3(cos(yaw), 0, sin(yaw)), up = SIMD3(-sin(yaw) * sin(pitch), cos(pitch), cos(yaw) * sin(pitch))
         let back = SIMD3(-sin(yaw) * cos(pitch), -sin(pitch), cos(yaw) * cos(pitch))
-        let distance = 58 - 27 * shot.close, middle: Float = 0.02
+        let distance = 58 - 21 * shot.close, middle = 0.02 + 0.55 * shot.close
         var unit = min(width / 25.2, height / (small ? 9.4 : 9.75)) * shot.zoom
-        unit *= 1 + 0.010 * amount * beat.kick
+        unit *= 1 + 0.016 * amount * beat.kick
         let eye = back * distance + up * middle
 
         let burst = drop ? WatchDrop.gap(age, seat: 1.95) : 0
@@ -200,7 +200,7 @@ final class WatchTheme: GPUTheme {
 
         var glintX = SIMD4<Float>(repeating: 0), glintS = SIMD4<Float>(repeating: 0), slot = 0, i = 0
         while i < beat.kicks.slots.count && slot < 3 {
-            let hit = beat.kicks.slots[i], u = hit.age / 0.36
+            let hit = beat.kicks.slots[i], u = hit.age / WatchMotion.glintTime
             if hit.strength > 0, u < 1 {
                 glintX[slot] = -10.6 + 25 * u
                 glintS[slot] = hit.strength * hit.strength * min(1.5, amount) * (1 - u * u * 0.6)

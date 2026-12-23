@@ -81,7 +81,7 @@ enum WatchMetalShaders {
         float seed = in.pose.x, detail = u.fine.z;
         float2 rel = p.xy - in.center.xy, radial = normalize(rel + 1e-5);
         float3 f0 = float3(0.60, 0.61, 0.63), across = float3(radial, 0), emit = 0;
-        float rough = 0.10, spread = 0, gain = 1, gleam = facet == 1 ? 1.0 : (facet == 2 ? 0.55 : 0.16);
+        float rough = 0.10, spread = 0, gain = 1, gleam = facet == 1 ? 1.0 : (facet == 2 ? 0.9 : 0.42);
         float amount = audio.clock.w, grain = detail * smoothstep(40.0, 72.0, u.fine.y);
 
         if (mat == MAT_BRIDGE || mat == MAT_COMB) {
@@ -105,10 +105,10 @@ enum WatchMetalShaders {
                 // 齒尖回火的漸層，接著是配色的光。
                 float hot = smoothstep(0.62, 1.0, in.t), x = saturate((p.x + 11.05) / 22.2);
                 float3 tone = toLinear(palette3(audio.color, x));
-                gain = mix(1.0, 0.72, in.t) * (0.55 + 0.45 * smoothstep(0.0, 0.25, in.t));
+                gain = mix(0.85, 0.55, in.t) * (0.45 + 0.55 * smoothstep(0.0, 0.3, in.t));
                 f0 = mix(f0, float3(0.55, 0.57, 0.70), in.t * 0.6);
                 float glow = pow(level, 1.25) * (0.75 + 0.25 * amount);
-                emit = tone * glow * (0.10 + 2.6 * hot * hot + 0.55 * smoothstep(0.1, 1.0, in.t));
+                emit = tone * glow * (0.05 + 2.6 * hot * hot + 0.30 * smoothstep(0.2, 1.0, in.t));
                 gleam = 0.3;
             }
         } else if (mat == MAT_PLATE) {
@@ -126,13 +126,13 @@ enum WatchMetalShaders {
                     if (d < radius && rank > order) { order = rank; best = in.local.xy - c; edge = d / radius; }
                 }
                 across = float3(normalize(best + 1e-5), 0);
-                spread = 0.42 * detail; rough = 0.20;
+                spread = 0.32 * detail; rough = 0.20;
                 gain = 1 - 0.22 * detail * smoothstep(0.80, 1.0, edge);
             } else if (facet == 1) { rough = 0.04; f0 = float3(0.55, 0.56, 0.59); }
             else { rough = 0.30; gain = 0.55; }
         } else if (mat == MAT_GILT || mat == MAT_DRUM) {
-            f0 = mat == MAT_GILT ? float3(1.0, 0.585, 0.33) : float3(0.34, 0.25, 0.19);
-            if (facet == 0) { spread = mat == MAT_GILT ? 0.34 : 0.30; rough = 0.12; gain = (mat == MAT_GILT ? 1.05 : 0.8) * (1 + 0.22 * grain * (vnoise(float2(length(rel) * 46, seed * 9)) - 0.5)); }
+            f0 = mat == MAT_GILT ? float3(1.0, 0.53, 0.27) : float3(0.34, 0.25, 0.19);
+            if (facet == 0) { spread = mat == MAT_GILT ? 0.24 : 0.30; rough = 0.08; gain = (mat == MAT_GILT ? 1.05 : 0.8) * (1 + 0.22 * grain * (vnoise(float2(length(rel) * 46, seed * 9)) - 0.5)); }
             else if (facet == 2) { rough = 0.20; gain = 0.60; }
             else { rough = 0.035; f0 = float3(1.0, 0.70, 0.46); gain = 1.25; }
         } else if (mat == MAT_STEEL) {
@@ -157,6 +157,12 @@ enum WatchMetalShaders {
             if (facet == 0) { spread = 0.26; rough = 0.10; } else if (facet == 2) { rough = 0.16; gain = 0.7; } else { rough = 0.04; }
         } else if (mat == MAT_SPRING) {
             f0 = float3(0.36, 0.46, 0.74); rough = 0.08; gain = 1.1; gleam = 0.5;
+        }
+
+        // 圓刷紋的扇形高光：刮痕垂直於主燈的那兩道扇面亮，其餘沉下去。
+        if (facet == 0 && (mat == MAT_GILT || mat == MAT_STEEL || mat == MAT_GOLD || mat == MAT_DRUM)) {
+            float fan = abs(dot(radial, float2(-0.60, 0.80)));
+            gain *= 0.62 + 1.25 * pow(fan, 5.0) + 0.35 * pow(1 - fan, 4.0);
         }
 
         Studio s = spread > 0 ? watch_brushed(p, v, n, across, spread, rough, u) : watch_studio(p, reflect(-v, n), rough, u);
@@ -188,9 +194,9 @@ enum WatchMetalShaders {
 
         // 沿輪系奔跑的反光：像有人提著一盞窄燈走過。
         float run = 0;
-        for (int k = 0; k < 4; k++) { float d = (p.x - u.glintX[k] + 0.12 * p.y) / 0.95; run += u.glintS[k] * exp(-d * d); }
+        for (int k = 0; k < 4; k++) { float d = p.x - u.glintX[k] + 0.12 * p.y; run += u.glintS[k] * (exp(-d * d * 2.4) + 0.45 * exp(-abs(d) * (d < 0 ? 0.55 : 3.0))); }
         float3 gleamTone = mix(float3(1.0), u.tint[2].rgb, 0.35);
-        c += gleamTone * fresnel * run * gleam * 2.4 * mix(0.4, 1.0, open);
+        c += gleamTone * fresnel * run * gleam * 3.2 * mix(0.4, 1.0, open);
         // hi-hat：齒尖與倒角上零星的一點光。
         if (facet == 1 && detail > 0) {
             for (int k = 0; k < 6; k++) {

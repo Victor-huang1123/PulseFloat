@@ -26,9 +26,20 @@ enum WatchStreaks {
             }
             i += 1
         }
+        meshes(beat, amount: amount, tone: tones.1, into: &out)
         guard beat.drop.strength > 0 else { return }
         let age = beat.drop.age, parts = WatchParts.shared
         axes(parts, age: age, tone: tones.1, into: &out)
+        if age < 0.55 {
+            // 爆開的那一刻，每根軸都迸出一圈光屑。
+            i = 0
+            while i < parts.axes.count {
+                let hue = i % 3 == 0 ? tones.0 : (i % 3 == 1 ? tones.1 : tones.2)
+                spray(from: SIMD3(parts.axes[i], 1.9), age: age, life: 0.55, speed: 17, count: low ? 8 : 20, seed: WatchMotion.hash(i + 40), up: 0,
+                      tone: simd_mix(hue, SIMD3(1.0, 0.82, 0.58), SIMD3(repeating: 0.45)) * 2.2 * min(1.3, 0.4 + 0.6 * amount), width: 0.045, into: &out)
+                i += 1
+            }
+        }
         // 每一層扣回去時，從那一層的零件邊緣迸出火花。
         i = 0
         while i <= WatchParts.layerCount {
@@ -46,6 +57,32 @@ enum WatchStreaks {
             }
             i += 1
         }
+    }
+
+    /// 大鼓的反光經過每一個嚙合點時，兩排齒咬合處迸出一點光：一、二、三、四，由發條盒傳到擒縱輪。
+    private static func meshes(_ beat: BeatField, amount: Float, tone: SIMD3<Float>, into out: inout [WatchStreak]) {
+        var i = 0
+        while i < beat.kicks.slots.count {
+            let hit = beat.kicks.slots[i]
+            if hit.strength > 0.3, hit.age < 0.55 {
+                var k = 0
+                while k < contacts.count {
+                    let since = hit.age - max(0, contacts[k].x + 10.6) / 25 * WatchMotion.glintTime
+                    if since >= 0, since < 0.26 {
+                        spray(from: contacts[k], age: since, life: 0.24, speed: 4 + 5 * hit.strength, count: 9, seed: hit.seed + Float(k) * 0.13, up: 0,
+                              tone: simd_mix(tone, SIMD3(1.0, 0.80, 0.52), SIMD3(repeating: 0.6)) * (1.9 * hit.strength * amount), width: 0.032, into: &out)
+                    }
+                    k += 1
+                }
+            }
+            i += 1
+        }
+    }
+
+    /// 走時輪系的四個嚙合點（節圓相切處）。
+    private static let contacts: [SIMD3<Float>] = WatchKinematics.train.map { mesh in
+        let p = WatchKinematics.center(mesh.from) + SIMD2(cos(mesh.direction), sin(mesh.direction)) * mesh.driver.pitchRadius
+        return SIMD3(Float(p.x), Float(p.y), 1.1)
     }
 
     private static func seatPoint(_ parts: WatchParts, layer: Int, _ k: Int) -> SIMD3<Float> {
@@ -76,11 +113,11 @@ enum WatchStreaks {
     private static func axes(_ parts: WatchParts, age: Float, tone: SIMD3<Float>, into out: inout [WatchStreak]) {
         let show = WatchDrop.smooth(0.02, 0.30, age) * (1 - WatchDrop.smooth(1.35, 1.95, age))
         guard show > 0 else { return }
-        let reach = WatchDrop.burst(age)
+        let reach = WatchDrop.gap(age, seat: 1.9), lifts = WatchDrop.lifts(age, reach: 1)
         for p in parts.axes {
             let at = p * SIMD2(1 + 0.05 * reach, 1 + 0.07 * reach)
-            out.append(WatchStreak(a: SIMD4(at.x, at.y, WatchDrop.lift(0) * reach - 1.2, 0.020), b: SIMD4(at.x, at.y, WatchDrop.lift(8) * reach + 1.8, 1),
-                                   color: SIMD4(tone * 0.55 * show, 1)))
+            out.append(WatchStreak(a: SIMD4(at.x, at.y, lifts[0] - 1.0, 0.030), b: SIMD4(at.x, at.y, lifts[8] + 2.6, 1),
+                                   color: SIMD4(tone * 0.85 * show, 1)))
         }
     }
 }

@@ -8,7 +8,7 @@ enum WatchDrop {
     /// 最後一顆藍螺絲鎖緊的時間。
     static let screwSeat: Float = 2.10
 
-    /// 第 layer 層扣回去的時間；由下往上一層一層。
+    /// 第 layer 層扣回去的時間；由下往上一層一層（主夾板是第 0 層，不動）。
     static func seat(_ layer: Int) -> Float { 1.20 + Float(layer) * 0.088 }
 
     static func smooth(_ a: Float, _ b: Float, _ x: Float) -> Float {
@@ -36,14 +36,27 @@ enum WatchDrop {
         return 1 - (1 - u) * (1 - u) * (1 - 0.35 * u)
     }
 
-    /// 每一層在軸線上的位置（完全展開時的 z 位移）。
-    static func lift(_ layer: Int) -> Float { (Float(layer) - 3.4) * 1.62 }
+    /// 相鄰兩層完全拉開時的距離。
+    static let spacing: Float = 2.05
+
+    /// 每一層在軸線上的 z 位移：第 k 層落座時，上面整疊跟著下降，層與層永遠不會穿過彼此。
+    static func lifts(_ age: Float, reach: Float) -> [Float] {
+        var out = [Float](repeating: 0, count: WatchParts.layerCount), sum: Float = 0, k = 1
+        while k < out.count {
+            sum += gap(age, seat: seat(k)) * spacing * reach
+            out[k] = sum
+            k += 1
+        }
+        k = 0
+        while k < out.count { out[k] -= sum * 0.45; k += 1 }
+        return out
+    }
 
     /// 鏡頭：yaw、pitch 的增加量、縮放與靠近的程度（透視變強，前後的層次才拉得開）。
     static func camera(_ age: Float) -> (yaw: Float, pitch: Float, zoom: Float, close: Float) {
         let swing = smooth(-0.05, 0.62, age) * (1 - smooth(1.18, 2.16, age))
         let orbit = 0.62 + 0.20 * smooth(0.3, 1.5, age)
-        return (swing * orbit, swing * 0.10, 1 - 0.23 * swing, swing)
+        return (swing * orbit, swing * 0.06, 1 - 0.25 * swing, swing)
     }
 
     /// 結尾掃過整只機芯的反光（x 位置, 強度）；還沒開始時強度為 0。
