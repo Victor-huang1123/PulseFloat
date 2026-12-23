@@ -42,6 +42,10 @@ struct VinylMotion: Sendable {
     static let fullSpeed: Float = 2 * .pi * 100 / 180
 
     private(set) var angle: Float = 0
+    /// 張力與爆點。
+    private(set) var drop = VinylDrop()
+    /// 圓標的轉動殘影（弧度）。
+    private(set) var smear: Float = 0
     private(set) var speed: Float = 0
     private(set) var left = VinylNeedle()
     private(set) var right = VinylNeedle()
@@ -62,7 +66,7 @@ struct VinylMotion: Sendable {
     private var fall: Float = 0
 
     var isSettled: Bool {
-        phase == .playing && speed == 0 && left.isSettled && right.isSettled && warmth == 0 && plasma == 0 && strobe == 0
+        drop.isAtRest && phase == .playing && speed == 0 && left.isSettled && right.isSettled && warmth == 0 && plasma == 0 && strobe == 0
             && armLift == 0 && armOut == 0 && height == 0
     }
 
@@ -75,23 +79,35 @@ struct VinylMotion: Sendable {
     /// 前進一幀；回傳 true 表示舊唱片剛離開畫面，該換上新的圓標。
     mutating func update(beat: BeatField, amount: Float) -> Bool {
         let dt = beat.dt, playing = beat.activity > 0.45
+        drop.update(beat: beat)
+        let ease = 1 - drop.hold
         // 起轉像皮帶驅動：先快後慢地追上；停止時軸承摩擦讓速度等速下降。
         if playing { speed = approach(speed, Self.fullSpeed, dt: dt, attack: 0.42, release: 0.42, snap: 1e-3) }
         else { speed = max(0, speed - Self.fullSpeed / 1.5 * dt) }
-        angle = (angle + speed * dt).truncatingRemainder(dividingBy: 2 * .pi)
+        // 放手的那一幀就是全速，再加上暴衝。
+        if beat.dropHit != nil { speed = Self.fullSpeed }
+        let platter = drop.hold > 0 ? drop.grip(speed, beat: beat) : speed + drop.extra(speed)
+        smear = drop.extra(speed) * dt
+        angle = (angle + platter * dt).truncatingRemainder(dividingBy: 2 * .pi)
         played += dt * beat.activity
 
         let lively = beat.activity
         let low = min(1, max(0, 0.80 * beat.bass + 0.20 * beat.level - 0.10 * max(0, beat.balance)))
         let high = min(1, max(0, 0.45 * beat.mid + 0.62 * beat.treble + 0.12 * beat.level + 0.10 * min(0, beat.balance)))
-        left.update(target: lively * low * low * 0.52, push: beat.kickNow * beat.kickNow * 13 * min(1.3, amount), dt: dt)
-        right.update(target: lively * high * high * 0.60, push: beat.snapNow * beat.snapNow * 7.5 * min(1.3, amount), dt: dt)
+        // 爆點把兩根指針打到底，停在擋點上再落回。
+        let slam: Float = beat.dropHit != nil ? 30 : 0, pin = drop.pin * lively
+        left.update(target: max(lively * low * low * 0.52 * (1 - 0.8 * drop.hold), pin), push: slam + ease * beat.kickNow * beat.kickNow * 13 * min(1.3, amount), dt: dt)
+        right.update(target: max(lively * high * high * 0.60 * (1 - 0.8 * drop.hold), pin), push: slam + ease * beat.snapNow * beat.snapNow * 7.5 * min(1.3, amount), dt: dt)
 
         warmth = approach(warmth, playing ? 1 : 0, dt: dt, attack: 0.5, release: 0.30, snap: 2e-3)
         let glow = lively * (0.02 + 0.13 * beat.level * beat.energy)
-        let hit = beat.kickNow * (0.35 + 0.65 * beat.kickNow)
+        let hit = beat.kickNow * (0.35 + 0.65 * beat.kickNow) * (1 - 0.6 * drop.hold)
         plasma = max(approach(plasma, glow, dt: dt, attack: 0.10, release: 0.15, snap: 2e-3), hit * (0.62 + 0.58 * amount))
         strobe = max(approach(strobe, lively * 0.03, dt: dt, attack: 0.10, release: 0.13, snap: 2e-3), hit * (0.5 + 0.5 * amount))
+        if drop.rush > 0 {
+            plasma = max(plasma, lively * drop.rush * (0.75 + 0.75 * amount))
+            strobe = max(strobe, lively * drop.rush * (0.45 + 0.55 * amount))
+        }
         return advanceRecord(dt: dt)
     }
 

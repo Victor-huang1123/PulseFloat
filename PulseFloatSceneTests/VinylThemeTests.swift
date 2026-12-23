@@ -1,5 +1,5 @@
 import PulseFloatCore
-import PulseFloatScene
+@testable import PulseFloatScene
 import XCTest
 
 /// 黑膠唱機：大鼓在同一幀就看得見、換唱片在靜音時也會播完並精確落定、停止後唱片真的慢慢停下。
@@ -106,5 +106,29 @@ final class VinylThemeTests: XCTestCase {
         XCTAssertGreaterThan(moves[1], 0, "靠慣性繼續轉")
         XCTAssertEqual(moves[moves.count - 1], 0, "三秒內完全停下")
         XCTAssertTrue(renderer.isAtRest)
+    }
+
+    /// 爆點：手按著時轉盤會停下、往回帶；放手後暴衝，再準時回到平常的轉速。轉角每一幀都連續。
+    func testDropReleasesThePlatterAndSettlesAtNormalSpeed() {
+        var beat = BeatField(), motion = VinylMotion()
+        let drop = 240, normal = VinylMotion.fullSpeed * Float(dt)
+        var index = 0, slowest = Float.infinity, fastest: Float = 0, last: Float = 0, step: Float = 0
+        while index <= drop + 146 {
+            var frame = music(index, kick: index == drop ? 1 : 0)
+            frame.features.tension = index < drop ? min(1, Float(index) / 180) : 0
+            frame.features.drop = index == drop ? 1 : 0
+            beat.update(frame: frame, dt: dt)
+            _ = motion.update(beat: beat, amount: 1)
+            step = remainder(motion.angle - last, 2 * .pi)
+            last = motion.angle
+            if index > 60, index < drop { slowest = min(slowest, step) }
+            fastest = max(fastest, step)
+            if index == drop + 12 { XCTAssertGreaterThan(motion.left.value, 0.95, "指針打到底") }
+            index += 1
+        }
+        XCTAssertLessThan(slowest, 0, "張力最大時往回搓")
+        XCTAssertGreaterThan(fastest, normal * 5, "放手後暴衝")
+        XCTAssertLessThan(fastest, normal * 7.5, "轉角不能跳")
+        XCTAssertEqual(step, normal, accuracy: normal * 0.02, "2.4 秒內回到平常的轉速")
     }
 }

@@ -80,7 +80,7 @@ extension VinylShaders {
         texture2d<float> beauty, tubes, ring, art, print;
     };
 
-    float4 v_scene(float2 at, float foot, constant VUniforms &u, constant GPUAudio &audio, thread const VInput &in) {
+    template <bool DROP> float4 v_scene(float2 at, float foot, constant VUniforms &u, constant GPUAudio &audio, thread const VInput &in) {
         VRay ray = v_ray(at, u.view);
         float2 uv = at / u.view.xy;
         float detail = u.stylus.w;
@@ -92,6 +92,7 @@ extension VinylShaders {
 
         // 木座與轉盤上的唱臂影子。
         float3 deck = ray.o + ray.d * ((ray.o.y - 0.0) / -ray.d.y);
+        if (DROP) col = col * v_house(u) + mix(col, float3(luma(col)), 0.65) * v_wash(length(deck.xz - V_DISC.xz), 9.0, u, audio) * 2.4;
         bool onDeck = deck.x < 34.0 && abs(deck.z) < 98.0;
         if (onDeck && detail > 0.5) col *= v_arm_shadow(deck, arm);
         col += tubes.rgb * lampTone * 3.2 + ring.rgb * u.strobe.rgb * u.lamps.w * 3.0 + ring.rgb * u.meter.rgb * u.lamps.x * 0.5 * step(20.0, deck.x);
@@ -106,6 +107,7 @@ extension VinylShaders {
                 // 閃光燈下看到的轉速：每圈只前進幾點，兩列的速度不同；整數點數讓轉角歸零時不會跳。
                 float turn = (atan2(p.z, p.x - V_DISC.x) * count - u.disc.w * (row > 0.5 ? 8.0 : 5.0)) / TAU;
                 float2 cell = float2((fract(turn) - 0.5) * TAU * V_PLATTER_R / count, p.y - (row > 0.5 ? 6.0 : 2.8));
+                if (DROP) cell.x = max(0.0, abs(cell.x) - 0.46 * u.drop.z * TAU * V_PLATTER_R / count);   // 轉得太快，點連成線
                 float w = foot * 0.75, bead = smoothstep(1.15 + w, 1.15 - w, length(cell));
                 // 閃光燈在左前方，光往右漸弱。
                 float lamp = 0.35 + 0.65 * smoothstep(60.0, -70.0, p.x - V_DISC.x);
@@ -133,7 +135,7 @@ extension VinylShaders {
                 if (cover <= 0) continue;
                 float3 c = float3(0.010, 0.0098, 0.0105) * (1.0 + 2.0 * smoothstep(-0.2, -1.0, q.x / V_DISC_R));
                 if (side == 1) {
-                    c = v_record(q, r, wide, p, -ray.d, u, audio, in.art);
+                    c = v_record<DROP>(q, r, wide, p, -ray.d, u, audio, in.art);
                     c *= detail > 0.5 || r < 90.0 ? v_arm_shadow(p, arm) : 1.0;
                 }
                 col = mix(col, c, cover);
@@ -189,6 +191,12 @@ extension VinylShaders {
                 alpha += (1.0 - alpha) * cover;
             }
         }
+        if (DROP) {
+            // 張力：燈光收成唱片中央的一池，四周沉進暗處。
+            float2 o = deck.xz - V_DISC.xz;
+            float pool = exp(-dot(o, o) / 7200.0);
+            col *= mix(1.0, 0.17 + 0.80 * pool, u.drop.x);
+        }
         return float4(col, alpha);
     }
 
@@ -233,11 +241,13 @@ extension VinylShaders {
         return c;
     }
 
-    fragment float4 vinyl_scene(FullscreenOut in [[stage_in]], constant VUniforms &u [[buffer(0)]], constant GPUAudio &audio [[buffer(1)]],
-                                texture2d<float> beauty [[texture(0)]], texture2d<float> tubes [[texture(1)]], texture2d<float> ring [[texture(2)]],
-                                texture2d<float> art [[texture(3)]], texture2d<float> print [[texture(4)]]) {
-        VInput input = { beauty, tubes, ring, art, print };
-        float2 at = in.position.xy / u.view.z;
+    template <bool DROP> float4 v_compose(float2 pixel, constant VUniforms &u, constant GPUAudio &audio, thread const VInput &input) {
+        float2 at = pixel / u.view.z;
+        if (DROP && audio.drop.y > 0) {
+            // 爆點把整座唱機往前震一下。
+            float punch = 0.020 * audio.drop.y * min(1.2, audio.clock.w) * exp(-audio.drop.x * 8.0) * cos(audio.drop.x * 26.0);
+            at = u.view.xy * 0.5 + (at - u.view.xy * 0.5) / (1.0 + punch);
+        }
         float foot = u.view.w / u.view.z;
         float4 c;
         if (u.stylus.w > 0.5) {
@@ -247,11 +257,11 @@ extension VinylShaders {
             c = 0;
             for (int i = 0; i < count; i++) {
                 float2 e = count == 4 ? float2(float(i) - 1.5, float((i * 2 + 1) % 5) - 1.5) * 0.25 : float2(float(i) - 0.5) * 0.5;
-                c += v_scene(at + e / u.view.z, near, u, audio, input);
+                c += v_scene<DROP>(at + e / u.view.z, near, u, audio, input);
             }
             c /= float(count);
         } else {
-            c = v_scene(at, foot, u, audio, input);
+            c = v_scene<DROP>(at, foot, u, audio, input);
         }
         float a = saturate(c.a);
         float3 col = softClip(toSRGB(c.rgb / max(a, 1e-3))) * a;
@@ -259,11 +269,27 @@ extension VinylShaders {
         float unit = u.view.y / 155.0;
         float mask = edge_mask(at, u.view.xy, unit * mix(2.5, 16.0, saturate(u.disc.x / 30.0 + u.disc.y / 20.0)));
         float3 air = v_air(at, u, audio) * edge_mask(at, u.view.xy, 12);
+        if (DROP && audio.drop.y > 0) {
+            float side = min(at.x, u.view.x - at.x) * 155.0 / u.view.y;
+            air += v_halos(at, u, audio) * edge_mask(at, u.view.xy, 20) * smoothstep(0.0, 36.0, side);
+        }
         air = 1.0 - exp(-air * 1.1);
         float glow = max(air.r, max(air.g, air.b));
         col = col + air * (1.0 - col * 0.8);
         a = 1.0 - (1.0 - a) * (1.0 - glow);
-        return dither(float4(min(col, a), a) * mask, in.position.xy);
+        return dither(float4(min(col, a), a) * mask, pixel);
+    }
+    fragment float4 vinyl_scene(FullscreenOut in [[stage_in]], constant VUniforms &u [[buffer(0)]], constant GPUAudio &audio [[buffer(1)]],
+                                texture2d<float> beauty [[texture(0)]], texture2d<float> tubes [[texture(1)]], texture2d<float> ring [[texture(2)]],
+                                texture2d<float> art [[texture(3)]], texture2d<float> print [[texture(4)]]) {
+        VInput input = { beauty, tubes, ring, art, print };
+        return v_compose<false>(in.position.xy, u, audio, input);
+    }
+    fragment float4 vinyl_scene_drop(FullscreenOut in [[stage_in]], constant VUniforms &u [[buffer(0)]], constant GPUAudio &audio [[buffer(1)]],
+                                texture2d<float> beauty [[texture(0)]], texture2d<float> tubes [[texture(1)]], texture2d<float> ring [[texture(2)]],
+                                texture2d<float> art [[texture(3)]], texture2d<float> print [[texture(4)]]) {
+        VInput input = { beauty, tubes, ring, art, print };
+        return v_compose<true>(in.position.xy, u, audio, input);
     }
     """
 }
