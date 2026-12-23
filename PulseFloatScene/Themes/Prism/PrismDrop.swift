@@ -11,6 +11,8 @@ struct PrismDrop {
     private(set) var pulse = BeatPulse()
     /// 旋轉的方向：每次爆點輪流；張力時往反方向上緊。
     private var turn: Float = 1
+    /// 目前的方向已經用在一次爆點上。
+    private var spent = false
 
     var isActive: Bool { pulse.strength > 0 }
     /// 要用會旋轉、會合攏的那一組著色器（`…_staged`）；平常的畫面與成本完全不變。
@@ -21,14 +23,15 @@ struct PrismDrop {
             held = hush
             hush = 0
         }
-        hush = approach(hush, beat.tension, dt: beat.dt, attack: 0.30, release: 0.55, snap: 2e-3)
+        hush = approach(hush, beat.tension, dt: beat.dt, attack: 0.30, release: 0.50, snap: 4e-3)
         pulse = beat.drop
-        guard isActive else {
-            held = 0
+        if isActive {
+            spent = true
             return
         }
-        // 平靜下來之後才換方向，下一次的張力往另一邊上緊。
-        turn = pulse.seed < 0.5 ? 1 : -1
+        held = 0
+        // 平靜下來之後才換方向，下一次的張力往另一邊上緊、爆點也往那一邊放開。
+        if spent && hush == 0 { (turn, spent) = (-turn, false) }
     }
 
     /// 合攏的程度：爆點之後 0.12 秒內彈開。
