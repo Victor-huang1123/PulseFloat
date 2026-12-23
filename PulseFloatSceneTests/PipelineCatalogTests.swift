@@ -15,7 +15,7 @@ final class PipelineCatalogTests: XCTestCase {
         XCTAssertTrue(missing.isEmpty, "PipelineCatalog 少了 \(missing.sorted())。\(Self.hint)")
 
         let prewarmed = Set(GPUThemeFactory.shaders.flatMap { context.library($0)?.functionNames ?? [] })
-        let unreachable = Set(render.map(\.fragment)).union(compute).subtracting(prewarmed)
+        let unreachable = Set(render.map(\.signature)).union(compute).subtracting(prewarmed)
         XCTAssertTrue(unreachable.isEmpty, "這些函式的 shader 沒有放進 GPUThemeFactory.shaders，不會預先編譯：\(unreachable.sorted())")
     }
 

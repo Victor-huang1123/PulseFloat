@@ -3,7 +3,7 @@
 
 /// 所有 Metal 主題與轉場會用到的 pipeline，給 `GPUContext.prewarm` 在背景先編譯。
 enum PipelineCatalog {
-    /// vertex、fragment、`MTLPixelFormat` 的 rawValue（80 是 bgra8Unorm、115 是 rgba16Float）。
+    /// vertex、fragment（空字串：只寫深度）、`MTLPixelFormat` 的 rawValue（80 是 bgra8Unorm、115 是 rgba16Float、252 是 depth32Float）。
     static let render: [GPUContext.RenderVariant] = [
         .init("canvas_vertex", "canvas_fragment", 115, blend: .premultiplied),
         .init("canvas_vertex", "canvas_fragment", 80, blend: .premultiplied),
@@ -35,12 +35,18 @@ enum PipelineCatalog {
         .init("cover_vertex", "cover_glow_fragment", 115, blend: .premultiplied),
         .init("cymatics_grain_vertex", "cymatics_grain_fragment", 80, blend: .premultiplied),
         .init("cymatics_heap_vertex", "cymatics_heap_fragment", 65, blend: .additive),
+        .init("fin_depth_vertex", "", 0, depth: 252),
         .init("fin_ground_vertex", "fin_ground_fragment", 115, blend: .additive),
+        .init("fin_vertex", "fin_fragment", 80, samples: 4, depth: 252),
+        .init("fin_vertex", "fin_glow_fragment", 115, depth: 252),
         .init("fullscreen_vertex", "bars_halo", 115),
         .init("fullscreen_vertex", "bars_light", 115),
         .init("fullscreen_vertex", "bars_main_high", 80),
         .init("fullscreen_vertex", "bars_main_low", 80),
         .init("fullscreen_vertex", "bars_main_medium", 80),
+        .init("fullscreen_vertex", "chip_fade", 80, blend: .mask),
+        .init("fullscreen_vertex", "chip_fade", 80, blend: .mask, samples: 2),
+        .init("fullscreen_vertex", "chip_fade", 80, blend: .mask, samples: 4),
         .init("fullscreen_vertex", "city_composite", 80),
         .init("fullscreen_vertex", "city_lights", 115),
         .init("fullscreen_vertex", "cover_bloom", 80, blend: .premultiplied),
@@ -83,10 +89,13 @@ enum PipelineCatalog {
         .init("fullscreen_vertex", "transition_ripple", 80),
         .init("fullscreen_vertex", "transition_tiles", 80),
         .init("fullscreen_vertex", "transition_warp", 80),
+        .init("ground_vertex", "ground_fragment", 80, blend: .premultiplied, samples: 4, depth: 252),
         .init("ink_sprite_vertex", "ink_sprite_fragment", 80, blend: .premultiplied),
         .init("link_vertex", "link_fragment", 115, blend: .premultiplied),
         .init("mote_vertex", "mote_light", 115, blend: .additive),
         .init("mote_vertex", "mote_main", 80, blend: .premultiplied),
+        .init("rail_vertex", "rail_fragment", 80, samples: 4, depth: 252),
+        .init("rail_vertex", "rail_glow_fragment", 115, depth: 252),
         .init("star_vertex", "star_fragment", 115, blend: .premultiplied),
         .init("transition_particle_vertex", "transition_particle_fragment", 115, blend: .premultiplied),
         .init("transition_particle_vertex", "transition_particle_fragment", 80, blend: .premultiplied),

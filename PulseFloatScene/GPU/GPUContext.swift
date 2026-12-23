@@ -43,16 +43,32 @@ public final class GPUContext {
         case premultiplied
         /// 純加法（光暈鏈、粒子累加）。
         case additive
+        /// 只用來源的 alpha 當遮罩：out = dst × src.a（把畫好的內容在邊緣淡掉）。
+        case mask
+
+        fileprivate var factors: (source: MTLBlendFactor, destination: MTLBlendFactor) {
+            switch self {
+            case .none: (.one, .zero)
+            case .premultiplied: (.one, .oneMinusSourceAlpha)
+            case .additive: (.one, .one)
+            case .mask: (.zero, .sourceAlpha)
+            }
+        }
     }
 
     /// 一個繪圖 pipeline 的描述，不含 shader 來源：fragment 名稱在所有來源之間不重複，`PipelineCatalog` 用名稱就能找到。
     struct RenderVariant: Hashable, Sendable {
         let vertex: String
+        /// 空字串表示只寫深度（沒有 fragment 與顏色目標）。
         let fragment: String
         let format: MTLPixelFormat
         let extraFormats: [MTLPixelFormat]
         let blend: Blend
         let samples: Int
+        /// 深度緩衝的格式；`.invalid` 表示不用深度。
+        let depth: MTLPixelFormat
+        /// 用來找出它屬於哪一份 shader 的函式名稱。
+        var signature: String { fragment.isEmpty ? vertex : fragment }
     }
 
     private struct RenderKey: Hashable {
@@ -111,7 +127,8 @@ public final class GPUContext {
         }
         guard let library = libraries[id]?.library else { return }
         let names = Set(library.functionNames)
-        for variant in PipelineCatalog.render where names.contains(variant.fragment) && renderPipelines[RenderKey(shader: id, variant: variant)] == nil {
+        for variant in PipelineCatalog.render where names.contains(variant.signature)
+            && renderPipelines[RenderKey(shader: id, variant: variant)] == nil {
             await Self.compile(variant, from: library)
         }
         for name in PipelineCatalog.compute where names.contains(name) && computePipelines[ComputeKey(shader: id, name: name)] == nil {
@@ -136,22 +153,24 @@ public final class GPUContext {
 
     /// 函式不存在時回傳 nil。
     private nonisolated static func descriptor(_ variant: RenderVariant, from library: any MTLLibrary) -> MTLRenderPipelineDescriptor? {
-        guard let vertexFunction = library.makeFunction(name: variant.vertex),
-              let fragmentFunction = library.makeFunction(name: variant.fragment) else { return nil }
+        guard let vertexFunction = library.makeFunction(name: variant.vertex) else { return nil }
         let descriptor = MTLRenderPipelineDescriptor()
         descriptor.label = "\(variant.vertex)+\(variant.fragment)"
         descriptor.vertexFunction = vertexFunction
-        descriptor.fragmentFunction = fragmentFunction
         descriptor.rasterSampleCount = variant.samples
+        descriptor.depthAttachmentPixelFormat = variant.depth
+        if variant.fragment.isEmpty { return descriptor }
+        guard let fragmentFunction = library.makeFunction(name: variant.fragment) else { return nil }
+        descriptor.fragmentFunction = fragmentFunction
         for (index, format) in ([variant.format] + variant.extraFormats).enumerated() {
             guard let attachment = descriptor.colorAttachments[index] else { break }
             attachment.pixelFormat = format
             if variant.blend != .none {
                 attachment.isBlendingEnabled = true
-                attachment.sourceRGBBlendFactor = .one
-                attachment.sourceAlphaBlendFactor = .one
-                attachment.destinationRGBBlendFactor = variant.blend == .additive ? .one : .oneMinusSourceAlpha
-                attachment.destinationAlphaBlendFactor = variant.blend == .additive ? .one : .oneMinusSourceAlpha
+                attachment.sourceRGBBlendFactor = variant.blend.factors.source
+                attachment.sourceAlphaBlendFactor = variant.blend.factors.source
+                attachment.destinationRGBBlendFactor = variant.blend.factors.destination
+                attachment.destinationAlphaBlendFactor = variant.blend.factors.destination
             }
         }
         return descriptor
@@ -166,17 +185,18 @@ public final class GPUContext {
         return options
     }
 
-    /// 繪圖 pipeline；參數相同時取回快取。vertex 用 "fullscreen_vertex" 即為全畫面三角形。
+    /// 繪圖 pipeline；參數相同時取回快取。vertex 用 "fullscreen_vertex" 即為全畫面三角形；fragment 為 nil 時只寫深度（陰影貼圖）。
     /// 失敗回傳 nil 並記錄 `lastError`（呼叫端略過那一層，不當機）。
-    public func renderPipeline(_ shader: GPUShader, vertex: String = "fullscreen_vertex", fragment: String,
+    public func renderPipeline(_ shader: GPUShader, vertex: String = "fullscreen_vertex", fragment: String?,
                                format: MTLPixelFormat = .bgra8Unorm, extraFormats: [MTLPixelFormat] = [],
-                               blend: Blend = .none, samples: Int = 1) -> (any MTLRenderPipelineState)? {
-        let key = RenderKey(shader: ObjectIdentifier(shader), variant: RenderVariant(vertex: vertex, fragment: fragment, format: format,
-                                                                                     extraFormats: extraFormats, blend: blend, samples: samples))
+                               blend: Blend = .none, samples: Int = 1, depth: MTLPixelFormat = .invalid) -> (any MTLRenderPipelineState)? {
+        let variant = RenderVariant(vertex: vertex, fragment: fragment ?? "", format: fragment == nil ? .invalid : format,
+                                    extraFormats: extraFormats, blend: blend, samples: samples, depth: depth)
+        let key = RenderKey(shader: ObjectIdentifier(shader), variant: variant)
         if let hit = renderPipelines[key] { return hit }
         guard let library = library(shader) else { return nil }
         guard let descriptor = Self.descriptor(key.variant, from: library) else {
-            report("找不到 shader 函式：\(vertex) / \(fragment)")
+            report("找不到 shader 函式：\(vertex) / \(variant.fragment)")
             return nil
         }
         do {
@@ -184,7 +204,7 @@ public final class GPUContext {
             renderPipelines[key] = made
             return made
         } catch {
-            report("pipeline 建立失敗（\(vertex)+\(fragment)）：\(error.localizedDescription)")
+            report("pipeline 建立失敗（\(vertex)+\(variant.fragment)）：\(error.localizedDescription)")
             return nil
         }
     }

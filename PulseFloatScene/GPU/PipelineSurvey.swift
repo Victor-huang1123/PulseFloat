@@ -44,7 +44,8 @@ public enum PipelineSurvey {
         let render = context.renderVariants.map { variant in
             let formats = ([variant.format] + variant.extraFormats).map { String($0.rawValue) }.joined(separator: ", ")
             return "        .init(\"\(variant.vertex)\", \"\(variant.fragment)\", \(formats)"
-                + (variant.blend == .none ? "" : ", blend: .\(variant.blend)") + (variant.samples == 1 ? "" : ", samples: \(variant.samples)") + "),"
+                + (variant.blend == .none ? "" : ", blend: .\(variant.blend)") + (variant.samples == 1 ? "" : ", samples: \(variant.samples)")
+                + (variant.depth == .invalid ? "" : ", depth: \(variant.depth.rawValue)") + "),"
         }
         let compute = context.computeNames.map { "        \"\($0)\"," }
         return """
@@ -53,7 +54,7 @@ public enum PipelineSurvey {
 
         /// 所有 Metal 主題與轉場會用到的 pipeline，給 `GPUContext.prewarm` 在背景先編譯。
         enum PipelineCatalog {
-            /// vertex、fragment、`MTLPixelFormat` 的 rawValue（80 是 bgra8Unorm、115 是 rgba16Float）。
+            /// vertex、fragment（空字串：只寫深度）、`MTLPixelFormat` 的 rawValue（80 是 bgra8Unorm、115 是 rgba16Float、252 是 depth32Float）。
             static let render: [GPUContext.RenderVariant] = [
         \(render.sorted().joined(separator: "\n"))
             ]
@@ -69,9 +70,9 @@ public enum PipelineSurvey {
 
 extension GPUContext.RenderVariant {
     /// `PipelineCatalog` 的簡短寫法。
-    init(_ vertex: String, _ fragment: String, _ formats: UInt..., blend: GPUContext.Blend = .none, samples: Int = 1) {
+    init(_ vertex: String, _ fragment: String, _ formats: UInt..., blend: GPUContext.Blend = .none, samples: Int = 1, depth: UInt = 0) {
         let formats = formats.map { MTLPixelFormat(rawValue: $0) ?? .invalid }
         self.init(vertex: vertex, fragment: fragment, format: formats.first ?? .invalid, extraFormats: Array(formats.dropFirst()),
-                  blend: blend, samples: samples)
+                  blend: blend, samples: samples, depth: MTLPixelFormat(rawValue: depth) ?? .invalid)
     }
 }

@@ -1,7 +1,7 @@
 import Foundation
 import Metal
 
-/// 無限雕塑需要深度緩衝的 pipeline（`GPUContext.renderPipeline` 沒有深度格式，所以自己建）。
+/// 無限雕塑的 pipeline（都帶深度緩衝）、深度狀態與固定的網格。
 /// 每個 `GPUContext` 只建立一次；縮圖與主視窗共用。
 @MainActor
 final class MobiusPipelines {
@@ -27,31 +27,10 @@ final class MobiusPipelines {
     }
 
     private init?(_ context: GPUContext) {
-        guard let library = context.library(MobiusShaders.source) else { return nil }
         let device = context.device
-        func make(_ vertex: String, _ fragment: String?, format: MTLPixelFormat, samples: Int, blended: Bool = false) -> (any MTLRenderPipelineState)? {
-            let descriptor = MTLRenderPipelineDescriptor()
-            descriptor.label = vertex
-            descriptor.vertexFunction = library.makeFunction(name: vertex)
-            descriptor.fragmentFunction = fragment.flatMap { library.makeFunction(name: $0) }
-            descriptor.rasterSampleCount = samples
-            descriptor.depthAttachmentPixelFormat = Self.depthFormat
-            if fragment != nil, let color = descriptor.colorAttachments[0] {
-                color.pixelFormat = format
-                if blended {
-                    color.isBlendingEnabled = true
-                    color.sourceRGBBlendFactor = .one
-                    color.sourceAlphaBlendFactor = .one
-                    color.destinationRGBBlendFactor = .oneMinusSourceAlpha
-                    color.destinationAlphaBlendFactor = .oneMinusSourceAlpha
-                }
-            }
-            do {
-                return try device.makeRenderPipelineState(descriptor: descriptor)
-            } catch {
-                context.report("pipeline 建立失敗（\(vertex)）：\(error.localizedDescription)")
-                return nil
-            }
+        func make(_ vertex: String, _ fragment: String?, format: MTLPixelFormat = .bgra8Unorm, samples: Int = 1,
+                  blend: GPUContext.Blend = .none) -> (any MTLRenderPipelineState)? {
+            context.renderPipeline(MobiusShaders.source, vertex: vertex, fragment: fragment, format: format, blend: blend, samples: samples, depth: Self.depthFormat)
         }
         func depthState(_ compare: MTLCompareFunction, write: Bool) -> (any MTLDepthStencilState)? {
             let descriptor = MTLDepthStencilDescriptor()
@@ -60,12 +39,12 @@ final class MobiusPipelines {
             return device.makeDepthStencilState(descriptor: descriptor)
         }
         let mesh = MobiusGeometry.finMesh(), made = MobiusGeometry.frames()
-        guard let fins = make("fin_vertex", "fin_fragment", format: .bgra8Unorm, samples: Self.samples),
-              let rail = make("rail_vertex", "rail_fragment", format: .bgra8Unorm, samples: Self.samples),
-              let ground = make("ground_vertex", "ground_fragment", format: .bgra8Unorm, samples: Self.samples, blended: true),
-              let finGlow = make("fin_vertex", "fin_glow_fragment", format: .rgba16Float, samples: 1),
-              let railGlow = make("rail_vertex", "rail_glow_fragment", format: .rgba16Float, samples: 1),
-              let shadow = make("fin_depth_vertex", nil, format: .invalid, samples: 1),
+        guard let fins = make("fin_vertex", "fin_fragment", samples: Self.samples),
+              let rail = make("rail_vertex", "rail_fragment", samples: Self.samples),
+              let ground = make("ground_vertex", "ground_fragment", samples: Self.samples, blend: .premultiplied),
+              let finGlow = make("fin_vertex", "fin_glow_fragment", format: .rgba16Float),
+              let railGlow = make("rail_vertex", "rail_glow_fragment", format: .rgba16Float),
+              let shadow = make("fin_depth_vertex", nil),
               let nearest = depthState(.less, write: true), let ignore = depthState(.always, write: false),
               let vertices = mesh.vertices.withUnsafeBytes({ raw in raw.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: raw.count) } }),
               let indices = mesh.indices.withUnsafeBytes({ raw in raw.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: raw.count) } }),

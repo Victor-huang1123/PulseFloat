@@ -20,7 +20,6 @@ final class ChipTheme: GPUTheme {
     private var waves: [Wave] = []
     private var msaa: (any MTLTexture)?
     private var glowSource: (any MTLTexture)?
-    private var fadePipeline: [Int: any MTLRenderPipelineState] = [:]
 
     /// 與 MSL 的 Wave 相同。
     private struct Wave: BitwiseCopyable { var rect, info: SIMD4<Float> }
@@ -72,7 +71,7 @@ final class ChipTheme: GPUTheme {
         guard let encoder = pass.commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else { return }
         encoder.label = "chip"
         draw(encoder, scene, suffix: "fragment", format: .bgra8Unorm, samples: samples, shadows: settings.quality != .low && !pass.isThumbnail)
-        if let fade = fade(samples) {
+        if let fade = context.renderPipeline(ChipShaders.source, fragment: "chip_fade", blend: .mask, samples: samples) {
             encoder.setRenderPipelineState(fade)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         }
@@ -209,32 +208,5 @@ final class ChipTheme: GPUTheme {
         let w = max(1, pass.width / 2), h = max(1, pass.height / 2)
         if glowSource?.width != w || glowSource?.height != h { glowSource = context.texture(width: w, height: h, label: "chip glow") }
         return glowSource != nil && (samples == 1 || msaa != nil)
-    }
-
-    /// 邊緣淡出的混合方式是「目的色 × 來源 alpha」，`GPUContext` 沒有這種，自己建立一次。
-    private func fade(_ samples: Int) -> (any MTLRenderPipelineState)? {
-        if let hit = fadePipeline[samples] { return hit }
-        guard let library = context.library(ChipShaders.source) else { return nil }
-        let descriptor = MTLRenderPipelineDescriptor()
-        descriptor.label = "chip fade"
-        descriptor.vertexFunction = library.makeFunction(name: "fullscreen_vertex")
-        descriptor.fragmentFunction = library.makeFunction(name: "chip_fade")
-        descriptor.rasterSampleCount = samples
-        if let color = descriptor.colorAttachments[0] {
-            color.pixelFormat = .bgra8Unorm
-            color.isBlendingEnabled = true
-            color.sourceRGBBlendFactor = .zero
-            color.sourceAlphaBlendFactor = .zero
-            color.destinationRGBBlendFactor = .sourceAlpha
-            color.destinationAlphaBlendFactor = .sourceAlpha
-        }
-        do {
-            let made = try context.device.makeRenderPipelineState(descriptor: descriptor)
-            fadePipeline[samples] = made
-            return made
-        } catch {
-            context.report("chip fade：\(error.localizedDescription)")
-            return nil
-        }
     }
 }

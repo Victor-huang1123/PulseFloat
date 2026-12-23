@@ -113,7 +113,7 @@ func exportVideo(to url: URL, themes: [ThemeID], secondsEach: Double) async -> B
     while frame < total {
         let theme = themes[frame / framesEach]
         if theme != renderer.themeID { renderer.setTheme(theme, settings: settings(theme)) }
-        if theme == .cover, frame % framesEach == framesEach / 2 { renderer.setNowPlaying(DemoArtwork.artwork(1 + frame / framesEach % 2)) }
+        if theme == .cover || theme == .vinyl, frame % framesEach == framesEach / 2 { renderer.setNowPlaying(DemoArtwork.artwork(1 + frame / framesEach % 2)) }
         guard let image = renderer.renderOffscreen(frame: frames[frame], dt: dt, width: evenWidth, height: evenHeight),
               let composited = image.composited(top: darkTop, bottom: darkBottom) else { return false }
         let ok = await film.append { buffer, rowBytes in
