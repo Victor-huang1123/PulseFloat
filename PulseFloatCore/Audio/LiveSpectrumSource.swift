@@ -36,6 +36,7 @@ public final class LiveSpectrumSource: SpectrumSource {
     private let features = AudioFeatureExtractor()
     private var drums: DrumDetector
     private var drops: DropDetector
+    private var bank: NoteBank
     private var fresh: [Float]
     private var readPosition = 0
     private let fftSize = 4096
@@ -51,6 +52,7 @@ public final class LiveSpectrumSource: SpectrumSource {
         analyzer = SpectrumAnalyzer(fftSize: fftSize, sampleRate: sampleRate, layout: pipeline.bandLayout)
         drums = DrumDetector(sampleRate: sampleRate)
         drops = DropDetector(sampleRate: sampleRate)
+        bank = NoteBank(sampleRate: sampleRate)
         fresh = [Float](repeating: 0, count: fftSize)
         scratch = [Float](repeating: 0, count: fftSize)
         sideScratch = [Float](repeating: 0, count: fftSize)
@@ -64,6 +66,7 @@ public final class LiveSpectrumSource: SpectrumSource {
         analyzer.update(sampleRate: rate, layout: pipeline.bandLayout)
         drums.setSampleRate(rate)
         drops.setSampleRate(rate)
+        bank.setSampleRate(rate)
     }
 
     /// 套用新設定；頻帶改變時同步重建分析對應表。可能配置記憶體。
@@ -139,6 +142,7 @@ public final class LiveSpectrumSource: SpectrumSource {
             frame.features.drop = arc.drop
             frame.features.tension = arc.tension
             frame.wave = makeWave()
+            frame.notes = bank.notes
         }
         return frame
     }
@@ -162,11 +166,12 @@ public final class LiveSpectrumSource: SpectrumSource {
         }
     }
 
-    /// 把上一幀之後的新樣本（每個剛好一次）交給鼓點與爆點偵測；音訊中斷後從頭聽起。
+    /// 把上一幀之後的新樣本（每個剛好一次）交給鼓點、爆點與音高偵測；音訊中斷後從頭聽起。
     private func listen(stale: Bool) -> (DrumDetector.Hits, DropDetector.Arc) {
         if stale {
             drums.reset()
             drops.reset()
+            bank.reset()
             readPosition = ring.totalWritten
             return (DrumDetector.Hits(), DropDetector.Arc())
         }
@@ -180,6 +185,7 @@ public final class LiveSpectrumSource: SpectrumSource {
         return fresh.withUnsafeBufferPointer { buffer in
             let samples = UnsafeBufferPointer(rebasing: buffer[0..<count])
             let hits = drums.process(samples)
+            bank.process(samples)
             return (hits, drops.process(samples, kick: hits.kick))
         }
     }
