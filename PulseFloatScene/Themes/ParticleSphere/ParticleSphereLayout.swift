@@ -9,6 +9,7 @@ enum ParticleProfile: Float {
     case glow = 1
     case line = 2
     case hot = 3
+    case ring = 4
 }
 
 /// 一個密度層：費氏球面（或體積分佈）上的粒子，位置完全決定性（同一組參數永遠同一個結構）。
@@ -48,18 +49,21 @@ struct ParticleSphereRecipe: Equatable {
     var halo: ParticleLayer
     /// 節點之間保留的連線比例。
     var linkKeep: Float
+    /// 繞著球的塵埃環：粒子數與粒子半徑上限。
+    var ring: Int
+    var ringSize: Float
 
     static func make(quality: RenderQuality, presentation: ScenePresentation) -> ParticleSphereRecipe {
         let compact = presentation == .compact
-        // [core, inner, second, main, nodes, outer, halo]
+        // [core, inner, second, main, nodes, outer, halo, ring]
         let counts: [Int]
         switch (quality, compact) {
-        case (.low, true): counts = [160, 320, 0, 1_150, 80, 220, 60]
-        case (.low, false): counts = [220, 460, 0, 1_750, 110, 320, 120]
-        case (.medium, true): counts = [380, 820, 1_100, 3_700, 160, 600, 220]
-        case (.medium, false): counts = [600, 1_400, 2_000, 6_300, 240, 1_000, 420]
-        case (.high, true): counts = [900, 2_000, 3_400, 9_200, 300, 1_500, 600]
-        case (.high, false): counts = [1_600, 3_600, 6_400, 17_600, 460, 2_800, 1_200]
+        case (.low, true): counts = [160, 300, 0, 1_700, 80, 220, 60, 420]
+        case (.low, false): counts = [220, 400, 0, 1_650, 110, 320, 120, 500]
+        case (.medium, true): counts = [380, 700, 800, 3_400, 160, 700, 220, 1_500]
+        case (.medium, false): counts = [600, 1_200, 1_500, 5_900, 240, 1_100, 420, 1_900]
+        case (.high, true): counts = [800, 1_400, 1_900, 8_000, 300, 1_700, 400, 3_600]
+        case (.high, false): counts = [1_500, 2_600, 4_200, 15_600, 460, 3_000, 1_000, 4_600]
         }
         let maxDot: Float = quality == .low ? 0.02 : (quality == .medium ? 0.0165 : 0.0145)
         return ParticleSphereRecipe(
@@ -77,11 +81,12 @@ struct ParticleSphereRecipe: Equatable {
                                  maxSize: maxDot * 0.6, response: 1.2, brightness: 0.34, seed: 61),
             halo: ParticleLayer(count: counts[6], radius: 1.1, jitter: 0, sizeFactor: 0, maxSize: maxDot * 0.55,
                                 response: 1.3, brightness: 0.3, spread: 0.65, falloff: 1.6, seed: 67),
-            linkKeep: quality == .low ? 0.55 : 0.7)
+            linkKeep: quality == .low ? 0.55 : 0.7,
+            ring: counts[7], ringSize: quality == .low ? 0.024 : (quality == .medium ? 0.018 : 0.0155))
     }
 
     /// 粒子總數（不含連線端點）。
-    var particleCount: Int { 1 + core.count + inner.count + second.count + main.count + nodes.count + outer.count + halo.count }
+    var particleCount: Int { 1 + core.count + inner.count + second.count + main.count + nodes.count + outer.count + halo.count + ring }
 }
 
 /// 建好的幾何與數量（測試用）。
@@ -106,6 +111,7 @@ enum ParticleSphereLayout {
         let nodeDirections = addShell(recipe.nodes, into: &builder, nodeSize: true)
         addShell(recipe.outer, into: &builder)
         addVolume(recipe.halo, into: &builder)
+        addRing(recipe.ring, size: recipe.ringSize, into: &builder)
         let links = makeLinks(nodeDirections, radius: recipe.nodes.radius, keep: recipe.linkKeep, seed: recipe.nodes.seed)
         let lineBase = builder.vertexCount
         var i = 0
@@ -170,6 +176,30 @@ enum ParticleSphereLayout {
             let fade = 1 - 0.8 * depth
             builder.addQuad(d * r, size: layer.maxSize * (0.7 + 0.3 * fade), response: layer.response,
                             brightness: layer.brightness * fade, profile: layer.profile)
+            i += 1
+        }
+    }
+
+    /// 塵埃環的內外半徑（球的半徑為 1）。
+    static let ringInner: Float = 1.55
+    static let ringOuter: Float = 4.3
+
+    /// 塵埃環：position 存 (半徑, 起始角, 高度)，response 存角速度（1/8 的整數倍，公轉相位才能無縫折回）。
+    /// 三條密度帶、中間有縫，粒子大小與亮度有層次。
+    private static func addRing(_ count: Int, size: Float, into builder: inout Builder) {
+        var i = 0
+        while i < count {
+            let k = UInt32(i)
+            let a = hash(k, 71), b = hash(k, 73), c = hash(k, 79), d = hash(k, 83)
+            // 帶：內側亮而窄、中間最寬、外側稀疏；15% 散在整片環上
+            let (low, high, light): (Float, Float, Float) = a < 0.27 ? (1.55, 1.95, 1) : a < 0.7 ? (2.15, 3.1, 0.8)
+                : a < 0.85 ? (3.35, 3.8, 0.6) : (ringInner, ringOuter, 0.45)
+            let r = low + (high - low) * b
+            let speck: Float = d > 0.94 ? 1.7 : 0.55 + 0.55 * d
+            let height = (hash(k, 89) + hash(k, 97) - 1) * (0.035 + 0.02 * r) * (a >= 0.85 ? 2.4 : 1)
+            let speed = max(1, (8 * 1.5 * powf(r / ringInner, -1.5) + hash(k, 101) - 0.5).rounded()) / 8
+            builder.addQuad(SIMD3(r, c * 2 * .pi, height), size: size * (0.55 + 0.45 * min(1.5, speck)), response: speed,
+                            brightness: light * speck, profile: .ring)
             i += 1
         }
     }
@@ -280,7 +310,7 @@ enum ParticleSphereLayout {
             }
             let geometry = SCNGeometry(sources: [vertex, texcoord, color], elements: elements)
             // 變形在頂點階段發生，CPU 端的包圍盒要涵蓋最大變形，避免被視錐剔除
-            geometry.boundingBox = (min: SCNVector3(-2.4, -2.4, -2.4), max: SCNVector3(2.4, 2.4, 2.4))
+            geometry.boundingBox = (min: SCNVector3(-4.9, -2.6, -4.9), max: SCNVector3(4.9, 2.6, 4.9))
             return geometry
         }
     }

@@ -2,14 +2,14 @@ import PulseFloatCore
 @testable import PulseFloatScene
 import XCTest
 
-/// 黑洞主題自己的檢查：音訊對應（低頻／起音／高頻／中頻／立體聲各自驅動對的東西）、靜音凍結、
+/// 黑洞主題自己的檢查：音訊對應（低頻／大鼓／高頻／中頻／立體聲各自驅動對的東西）、靜音凍結、
 /// 畫質改變粒子數、事件視界在任何桌布上都是不透明的黑色。
 @MainActor
 final class BlackHoleThemeTests: XCTestCase {
     private let dt = 1.0 / 60
 
     private func features(activity: Float = 1, bass: Float = 0, mid: Float = 0, treble: Float = 0, energy: Float = 0,
-                          level: Float = 0, onset: Bool = false, envelope: Float = 0, balance: Float = 0,
+                          level: Float = 0, kick: Float = 0, snap: Float = 0, balance: Float = 0,
                           time: Double = 0) -> AudioFeatures {
         var f = AudioFeatures()
         f.activity = activity
@@ -18,8 +18,8 @@ final class BlackHoleThemeTests: XCTestCase {
         f.treble = treble
         f.energy = energy
         f.level = level
-        f.onset = onset
-        f.onsetEnvelope = envelope
+        f.kick = kick
+        f.snap = snap
         f.balance = balance
         f.time = time
         return f
@@ -54,11 +54,13 @@ final class BlackHoleThemeTests: XCTestCase {
         XCTAssertGreaterThan(b.spiralPhase, a.spiralPhase * 2)
     }
 
-    func testOnsetLaunchesOutwardPulseThatFadesCompletely() {
+    func testKickLaunchesOutwardWaveThatFadesCompletely() {
         var state = BlackHoleAudioState()
         let layout = BlackHoleLayout()
-        state.advance(features: features(bass: 0.8, onset: true, envelope: 1), values: [], dt: dt)
+        state.advance(features: features(bass: 0.8, kick: 1), values: [], dt: dt)
         XCTAssertTrue(state.hasActivePulse)
+        XCTAssertEqual(state.punch, 1, "打下的那一幀就到頂")
+        XCTAssertGreaterThan(state.ripple(0).amplitude, 0.9, "重力波紋同一幀出發")
         run(&state, features(bass: 0.8), seconds: 0.1)
         let early = state.pulse(0, inner: layout.inner, outer: layout.outer)
         run(&state, features(bass: 0.8), seconds: 0.4)
@@ -68,14 +70,33 @@ final class BlackHoleThemeTests: XCTestCase {
         XCTAssertLessThan(later.amplitude, early.amplitude, "脈衝一邊傳一邊變淡")
         run(&state, features(bass: 0.8), seconds: Double(BlackHoleAudioState.pulseLife))
         XCTAssertFalse(state.hasActivePulse, "壽命結束後完全歸零")
+        XCTAssertEqual(state.punch, 0)
         XCTAssertEqual(state.pulse(0, inner: layout.inner, outer: layout.outer).amplitude, 0)
+    }
+
+    func testWeakKicksStaySmallAndDoNotEvictStrongOnes() {
+        var weak = BlackHoleAudioState(), strong = BlackHoleAudioState(), calm = BlackHoleAudioState()
+        weak.advance(features: features(kick: 0.3), values: [], dt: dt)
+        strong.advance(features: features(kick: 1), values: [], dt: dt)
+        calm.effects = 0.5
+        calm.advance(features: features(kick: 1), values: [], dt: dt)
+        XCTAssertLessThan(weak.punch, strong.punch * 0.25, "貝斯起音只留下淡淡的一圈")
+        XCTAssertEqual(calm.punch, 0.5, accuracy: 0.01, "動作幅度跟著動態強度")
+        // 一下重拍之後連續六下輕拍：重拍的波還在
+        var i = 0
+        while i < 6 {
+            strong.advance(features: features(kick: 0.2), values: [], dt: dt)
+            i += 1
+        }
+        XCTAssertGreaterThan(strong.pulseStrength.max(), 0.99)
     }
 
     func testTrebleTransientsTriggerBriefSparksAndLightUpDust() {
         var state = BlackHoleAudioState()
         run(&state, features(treble: 0), seconds: 0.5)
+        state.advance(features: features(treble: 0.8, snap: 0.8), values: [], dt: dt)
+        XCTAssertGreaterThan(state.spark, 0.5, "高頻打擊的那一幀就有火花")
         run(&state, features(treble: 0.8), seconds: 0.08)
-        XCTAssertGreaterThan(state.spark, 0.5, "高頻瞬變觸發火花")
         XCTAssertGreaterThan(state.trebleGlow, 0.4, "高頻提高細塵亮度")
         run(&state, features(treble: 0.8), seconds: 2)
         XCTAssertLessThan(state.spark, 0.05, "持續的高頻不會一直有火花（火花很短暫）")

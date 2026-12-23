@@ -38,15 +38,16 @@ struct TerrainPalette {
         let ink = colors.ink.0
         let isSurface = surface == .surface
         if look.isLight {
-            let low = SculptureStyleColors.mix(look.baseColor(at: 0.1), white, 0.3)
-            let high = look.baseColor(at: 0.9)
+            // 谷底帶一點墨色、峰頂接近白：山才有體積，不會像一張紙
+            let low = SculptureStyleColors.mix(look.baseColor(at: 0.1), ink, isSurface ? 0.24 : 0.36)
+            let high = SculptureStyleColors.mix(look.baseColor(at: 0.9), white, 0.15)
             p.fillLow = v4(low, isSurface ? 0.9 : 0.94)
             p.fillHigh = v4(high, isSurface ? 0.7 : 0.72)
             p.fillHot = v4(SculptureStyleColors.mix(high, colors.accent, 0.55), isSurface ? 0.55 : 0.35)
             p.line = v4(ink, 0.92)
             p.lineHot = v4(SculptureStyleColors.mix(ink, colors.accent, 0.75), 0.26)
             p.beat = v4(colors.accent, isSurface ? 0.55 : 1)
-            p.lighting = SIMD4(0.4, 0.58, 0.12, isSurface ? 0.14 : 0.06)
+            p.lighting = SIMD4(0.24, 0.8, 0.12, isSurface ? 0.16 : 0.08)
             p.shininess = isSurface ? 90 : 30
             p.fresnel = isSurface ? 0.4 : 0.25
             p.face = v3(SculptureStyleColors.mix(look.baseColor(at: 0.5), white, 0.15))

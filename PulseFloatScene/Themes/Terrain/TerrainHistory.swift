@@ -74,12 +74,13 @@ struct TerrainKernel {
 
 /// 地形的歷史緩衝：rows 個頻譜切片的環狀緩衝，存在一張 columns × (rows + 1) 的 rgba32Float 貼圖。
 ///
-/// - 每個 texel：r = 高度 0...1（空間平滑後），g = 這個切片的起音標記 0...1，a = 1。
-/// - 最後一列第 0 個 texel 是參數：(head, frac, 線條相位, 前緣起音光)。
+/// - 每個 texel：r = 高度 0...1（空間平滑後），g = 這個切片的大鼓標記 0...1，a = 1。
+/// - 最後一列前四個 texel 是參數：(head, frac, 線條相位, 大鼓包絡)、四道衝擊波的位置（0 前緣...1 地平線）、
+///   四道衝擊波的強度、(高頻打擊包絡, 閃點編號, 線條編號的起點, 0)。
 /// - 「即時列」是下一個要寫入的槽（head + 1）：每幀覆寫；音訊時鐘每前進 1/rowsPerSecond 秒就提交一次（head + 1），
 ///   整片地形往後退一格，最舊的切片被即時列重用。網格用 frac 平滑地捲動，所以不會一格一格跳。
-/// - 靜音（`features.isSilent`）時完全不動：不提交、不捲動、不上傳，畫面逐像素不變。
-/// - 每幀只上傳一列（columns × 16 bytes）加一個參數 texel；不配置記憶體。
+/// - 靜音（`features.isSilent`）時地景不提交、不捲動；還在跑的衝擊波與閃點走完（最多一秒多）之後不再上傳，畫面逐像素不變。
+/// - 每幀只上傳一列（columns × 16 bytes）加四個參數 texel；不配置記憶體。
 @MainActor
 final class TerrainHistory {
     let columns: Int
@@ -100,7 +101,7 @@ final class TerrainHistory {
     private(set) var frac: Float = 0
     /// 即時列（下一個切片）目前的高度。
     private(set) var live: [Float]
-    /// 即時列的起音標記。
+    /// 即時列的大鼓標記。
     private(set) var liveBeat: Float = 0
     /// 快速追隨（鼓點的起伏）與慢速追隨（持續的音色＝山脈）。即時列 = 兩者混合。
     private var fast: [Float]
@@ -110,7 +111,17 @@ final class TerrainHistory {
 
     private var accumulator: Double = 0
     private var lastTime: Double?
-    private var frontGlow: Float = 0
+    /// 衝擊波從前緣走到地平線的時間（秒）。
+    static let waveLife: Float = 1.0
+    /// 大鼓包絡（前緣發亮）與高頻打擊包絡（峰頂閃點）：打下那一幀就跳起。
+    private(set) var punch: Float = 0
+    private(set) var glint: Float = 0
+    private var glintSeed: Float = 0
+    /// 四下大鼓的衝擊波：經過的秒數與強度；強度 0 是空格。
+    private(set) var waveAge = SIMD4<Float>(repeating: 0)
+    private(set) var waveStrength = SIMD4<Float>(repeating: 0)
+    /// 動態強度（`EffectLevel.amount`）。
+    var effects: Float = 1
     private var target: [Float]
     private var mirror: [Float]
     private var kernel: TerrainKernel
@@ -188,17 +199,56 @@ final class TerrainHistory {
         return mirror[(slot * columns + min(columns - 1, max(0, j))) * 4]
     }
 
-    /// 網格第 k 列的起音標記（測試用）。
+    /// 網格第 k 列的大鼓標記（測試用）。
     func beat(k: Int) -> Float {
         let slot = Self.slot(head: head, k: min(rows - 1, max(0, k)), rows: rows)
         return mirror[slot * columns * 4 + 1]
     }
 
-    /// 前進一幀；回傳畫面是否可能改變。靜音時什麼都不做（凍結）。
+    /// 還有衝擊波、前緣光或閃點沒有走完。
+    var hasReaction: Bool { punch > 0 || glint > 0 || waveStrength.max() > 0 }
+
+    /// 大鼓的衝擊波與高頻打擊的閃點：以實際時間前進，靜音後也會走完。
+    private func react(_ f: AudioFeatures, dt: Double) {
+        let step = dt.isFinite ? Float(min(0.05, max(0, dt))) : 0
+        punch = approach(punch, 0, dt: step, attack: 0, release: 0.13, snap: 2e-3)
+        glint = approach(glint, 0, dt: step, attack: 0, release: 0.07, snap: 2e-3)
+        var weakest = 0, least = Float.infinity, k = 0
+        while k < 4 {
+            if waveStrength[k] > 0 {
+                waveAge[k] += step
+                if waveAge[k] >= Self.waveLife {
+                    waveAge[k] = 0
+                    waveStrength[k] = 0
+                }
+            }
+            let weight = waveStrength[k] * (1 - waveAge[k] / Self.waveLife)
+            if weight < least { least = weight; weakest = k }
+            k += 1
+        }
+        guard !f.isSilent, f.activity > 0 else { return }
+        let kick = BeatField.unit(f.kick), snap = BeatField.unit(f.snap)
+        if kick > 0 {
+            // 1.5 次方：貝斯起音（多半在 0.5 以下）只是一道淺淺的漣漪
+            let amount = min(1.5, pow(kick, 1.5) * effects)
+            punch = max(punch, amount)
+            waveAge[weakest] = 0
+            waveStrength[weakest] = amount
+        }
+        if snap > 0 {
+            glint = max(glint, min(1.3, snap * (0.4 + 0.6 * effects)))
+            glintSeed = Float((Int(glintSeed) + 1) % 997)
+        }
+    }
+
+    /// 前進一幀；回傳畫面是否可能改變。靜音時地景凍結，只有還在跑的衝擊波會走完。
     func advance(values: [Float], features f: AudioFeatures, dt: Double) -> Bool {
+        let wasReacting = hasReaction
+        react(f, dt: dt)
         guard !f.isSilent else {
             lastTime = f.time
-            return false
+            if wasReacting { writeParams() }
+            return wasReacting
         }
         var delta = 0.0
         if let lastTime { delta = f.time - lastTime }
@@ -240,9 +290,7 @@ final class TerrainHistory {
             live[j] = w * fast[j] + (1 - w) * slow[j]
             j += 1
         }
-        let envelope = f.onsetEnvelope.isFinite ? min(1, max(0, f.onsetEnvelope)) : 0
-        liveBeat = envelope * envelope
-        frontGlow = envelope
+        liveBeat = min(1, punch * punch)
         writeLiveRow()
         writeParams()
         return true
@@ -295,15 +343,27 @@ final class TerrainHistory {
         upload(row: slot, x: 0, width: columns)
     }
 
-    /// 參數 texel：(head, frac, 線條相位, 前緣起音光)。
+    /// 參數 texel（內容見型別說明）。
     func writeParams() {
         let base = rows * columns * 4
         mirror[base] = Float(head)
         mirror[base + 1] = frac
         // 以 2 × lineStep 取餘數：「每隔一條」的線條層級也固定黏在同一批切片上，不會閃爍。
         mirror[base + 2] = Float((sliceCount &+ 1) % (2 * lineStep))
-        mirror[base + 3] = frontGlow
-        upload(row: rows, x: 0, width: 1)
+        mirror[base + 3] = punch
+        var k = 0
+        while k < 4 {
+            let t = waveAge[k] / Self.waveLife
+            mirror[base + 4 + k] = 1.15 * t
+            mirror[base + 8 + k] = waveStrength[k] * (1 - t * t)
+            k += 1
+        }
+        mirror[base + 12] = glint
+        mirror[base + 13] = glintSeed
+        // 線條相位折回時補上偏移，同一個格點的編號才不會中途換掉
+        mirror[base + 14] = Float(((sliceCount &+ 1) / (2 * lineStep) * 2) % 1024)
+        mirror[base + 15] = 0
+        upload(row: rows, x: 0, width: 4)
     }
 
     private func upload(row: Int, x: Int, width: Int) {

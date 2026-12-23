@@ -3,21 +3,21 @@ import PulseFloatCore
 import XCTest
 
 /// 音訊地形專屬的測試：空間核（低頻寬、高頻窄）、歷史緩衝隨音訊時鐘捲動並在靜音時凍結、
-/// 新切片從前面出現往後退、起音標記、畫質改變解析度且保留地景、兩種外觀都畫得出來。
+/// 新切片從前面出現往後退、大鼓標記與衝擊波、畫質改變解析度且保留地景、兩種外觀都畫得出來。
 @MainActor
 final class TerrainThemeTests: XCTestCase {
     private let dt = 1.0 / 60
 
-    private func features(time: Double, activity: Float = 1, onset: Float = 0) -> AudioFeatures {
+    private func features(time: Double, activity: Float = 1, kick: Float = 0) -> AudioFeatures {
         var f = AudioFeatures()
         f.activity = activity
         f.time = time
-        f.onsetEnvelope = onset
+        f.kick = kick
         return f
     }
 
-    private func frame(_ values: [Float], time: Double, activity: Float = 1, onset: Float = 0) -> SpectrumFrame {
-        SpectrumFrame(values: values, peaks: values, bass: 0, features: features(time: time, activity: activity, onset: onset))
+    private func frame(_ values: [Float], time: Double, activity: Float = 1, kick: Float = 0) -> SpectrumFrame {
+        SpectrumFrame(values: values, peaks: values, bass: 0, features: features(time: time, activity: activity, kick: kick))
     }
 
     /// 單一頻段的脈衝。
@@ -104,15 +104,31 @@ final class TerrainThemeTests: XCTestCase {
         XCTAssertEqual(history.value(k: 10, column: 20), frozen.4)
     }
 
+    func testKickWaveCrossesTheLandscapeAndFinishesAfterTheMusicStops() {
+        let history = TerrainHistory(columns: 64, rows: 48, rowsPerSecond: 30, lineStep: 2, device: nil)
+        let values = [Float](repeating: 0.5, count: 64)
+        _ = history.advance(values: values, features: features(time: 0), dt: dt)
+        _ = history.advance(values: values, features: features(time: dt, kick: 1), dt: dt)
+        XCTAssertEqual(history.waveStrength.max(), 1, "打下的那一幀衝擊波就出發")
+        XCTAssertEqual(history.punch, 1)
+        // 音樂馬上停：地景凍結，但衝擊波走完才靜止
+        let slices = history.sliceCount
+        var seconds = 0.0
+        while history.advance(values: values, features: features(time: dt, activity: 0), dt: dt), seconds < 5 { seconds += dt }
+        XCTAssertEqual(seconds, Double(TerrainHistory.waveLife), accuracy: 0.2)
+        XCTAssertFalse(history.hasReaction)
+        XCTAssertEqual(history.sliceCount, slices)
+    }
+
     func testNewSlicesAppearAtTheFrontAndRecedeIntoTheDepth() {
         let history = TerrainHistory(columns: 64, rows: 96, rowsPerSecond: 30, lineStep: 3, device: nil)
         var time = 0.0
-        func play(_ values: [Float], seconds: Double, onset: Float = 0) {
+        func play(_ values: [Float], seconds: Double, kick: Float = 0) {
             var elapsed = 0.0
             while elapsed < seconds - 1e-9 {
                 time += dt
                 elapsed += dt
-                _ = history.advance(values: values, features: features(time: time, onset: onset), dt: dt)
+                _ = history.advance(values: values, features: features(time: time, kick: kick), dt: dt)
             }
         }
         func strongestRow() -> Int {
@@ -133,11 +149,11 @@ final class TerrainThemeTests: XCTestCase {
         let loud = [Float](repeating: 0.9, count: 64)
         let quiet = [Float](repeating: 0, count: 64)
         play(quiet, seconds: 0.5)
-        play(loud, seconds: 0.1, onset: 1)
+        play(loud, seconds: 0.1, kick: 1)
         play(quiet, seconds: 0.3)
         let first = strongestRow()
         XCTAssertGreaterThan(first, 3, "響亮的切片已經離開最前面")
-        XCTAssertGreaterThan(maxBeat(near: first), 0.1, "起音標記跟著那個切片")
+        XCTAssertGreaterThan(maxBeat(near: first), 0.1, "大鼓標記跟著那個切片")
         play(quiet, seconds: 1.0)
         let later = strongestRow()
         XCTAssertEqual(Double(later - first), 30, accuracy: 3, "1 音訊秒後往後退了約 30 列")
@@ -173,7 +189,7 @@ final class TerrainThemeTests: XCTestCase {
         var i = 0
         while i < 180 { renderer.advance(frame: audio.next(dt: dt), dt: dt); i += 1 }
         XCTAssertEqual(theme.history?.columns, 64)
-        XCTAssertEqual(theme.history?.rows, 48)
+        XCTAssertEqual(theme.history?.rows, 56)
         renderer.apply(SceneSettings(quality: .high))
         let history = try XCTUnwrap(theme.history)
         XCTAssertEqual(history.columns, 128)

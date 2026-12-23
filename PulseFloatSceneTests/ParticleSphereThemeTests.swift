@@ -55,7 +55,7 @@ final class ParticleSphereThemeTests: XCTestCase {
         source.data.withUnsafeBytes { raw in
             let floats = raw.bindMemory(to: Float.self)
             var i = 0
-            while i < source.vectorCount {
+            while i < min(source.vectorCount, (recipe.particleCount - recipe.ring) * 4) {   // 塵埃環排在最後，另外存極座標
                 let p = SIMD3(floats[i * 3], floats[i * 3 + 1], floats[i * 3 + 2])
                 maxRadius = max(maxRadius, simd_length(p))
                 i += 1
@@ -86,16 +86,15 @@ final class ParticleSphereThemeTests: XCTestCase {
     // MARK: - 音訊對應
 
     private func frame(values: [Float] = [Float](repeating: 0, count: 64), bass: Float = 0, mid: Float = 0,
-                       treble: Float = 0, level: Float = 0.5, energy: Float = 0.4, onset: Bool = false,
-                       envelope: Float = 0, activity: Float = 1) -> SpectrumFrame {
+                       treble: Float = 0, level: Float = 0.5, energy: Float = 0.4, kick: Float = 0,
+                       activity: Float = 1) -> SpectrumFrame {
         var f = AudioFeatures()
         f.bass = bass
         f.mid = mid
         f.treble = treble
         f.level = activity > 0 ? level : 0
         f.energy = activity > 0 ? energy : 0
-        f.onset = onset
-        f.onsetEnvelope = envelope
+        f.kick = kick
         f.activity = activity
         return SpectrumFrame(values: values, peaks: values, bass: bass, features: f)
     }
@@ -171,11 +170,12 @@ final class ParticleSphereThemeTests: XCTestCase {
         XCTAssertGreaterThan(bright.treblePhase, dull.treblePhase, "高頻越多，細振動相位前進越快")
     }
 
-    func testOnsetSendsAPulseThatFinishesBeforeRest() {
+    func testKickSendsAPulseThatFinishesBeforeRest() {
         var d = ParticleSphereDynamics()
         run(&d, frame(values: band(0.3, 0.4)), seconds: 0.3)
-        d.update(frame: frame(values: band(0.3, 0.4), onset: true, envelope: 0.9), dt: dt)
+        d.update(frame: frame(values: band(0.3, 0.4), kick: 0.9), dt: dt)
         XCTAssertTrue(d.hasLivePulse)
+        XCTAssertGreaterThan(d.punch, 0.8, "核心在打下的那一幀就閃光")
         XCTAssertEqual(simd_length(d.pulses.first { $0.alive }?.origin ?? .zero), 1, accuracy: 1e-3, "起點是單位方向")
         XCTAssertFalse(d.isSettled)
         let before = d.pulses.first { $0.alive }?.front ?? 0
@@ -183,6 +183,31 @@ final class ParticleSphereThemeTests: XCTestCase {
         XCTAssertGreaterThan(d.pulses.first { $0.alive }?.front ?? 0, before, "波前往外移動")
         run(&d, frame(activity: 0), seconds: Double(ParticleSphereDynamics.pulseLife) + 0.1)
         XCTAssertFalse(d.hasLivePulse)
+        XCTAssertEqual(d.punch, 0)
+    }
+
+    func testOnlyStrongKicksThrowParticles() {
+        func highestBurst(_ kick: Float) -> Float {
+            var d = ParticleSphereDynamics()
+            d.update(frame: frame(kick: kick), dt: dt)
+            var best: Float = 0, i = 0
+            while i < 48 {
+                d.update(frame: frame(), dt: dt)
+                best = max(best, d.pulses.map(\.burst).max() ?? 0)
+                i += 1
+            }
+            XCTAssertLessThan(d.pulses.map(\.burst).max() ?? 0, 0.02, "拋出去的粒子會被拉回來")
+            return best
+        }
+        XCTAssertGreaterThan(highestBurst(1), 0.95, "重拍把一層粒子拋出去")
+        XCTAssertEqual(highestBurst(0.3), 0, "貝斯起音只讓球呼吸")
+    }
+
+    func testSpectrumShapesTheProfileFromLeftToRight() {
+        var d = ParticleSphereDynamics()
+        run(&d, frame(values: band(0, 0.12)), seconds: 0.4)
+        XCTAssertGreaterThan(d.profile[0], 0.2, "低頻推出左端")
+        XCTAssertLessThanOrEqual(d.profile[12], 0, "沒有能量的高頻段不突出")
     }
 
     func testDemoChorusHasMoreTrebleAndPulsesThanVerse() {

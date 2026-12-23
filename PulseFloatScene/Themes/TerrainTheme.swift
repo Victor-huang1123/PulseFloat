@@ -20,6 +20,10 @@ struct TerrainLayout: Equatable {
     let base: Float
     /// 精簡模式左右兩側壓平並淡出的寬度（u 比例）；雕塑模式要露出完整剖面，所以是 0。
     let edgeTaper: Float
+    /// 精簡模式遠處往兩側張開的比例：抵消一部分透視，地形一路鋪滿到地平線，不會縮成一張梯形的紙。
+    var flare: Float { sculpture ? 0 : 1.35 }
+    /// 衝擊波經過時抬高的高度（世界單位）。
+    var lift: Float { sculpture ? 0.1 : 0.15 }
     let sculpture: Bool
 
     /// 音訊時鐘每秒新增的切片數（雕塑模式的地形較淺，用較短的歷史讓鼓點稜線不要擠在一起）。
@@ -28,38 +32,39 @@ struct TerrainLayout: Equatable {
     init(_ settings: SceneSettings) {
         switch settings.quality {
         case .low:
-            columns = 64; rows = 48; historySeconds = 3.2; rowLineStep = 2; colLineStep = 2
+            columns = 64; rows = 56; historySeconds = 3.0; rowLineStep = 2; colLineStep = 2
         case .medium:
-            columns = 96; rows = 96; historySeconds = 4.0; rowLineStep = 3; colLineStep = 3
+            columns = 96; rows = 96; historySeconds = 3.4; rowLineStep = 3; colLineStep = 3
         case .high:
-            columns = 128; rows = 160; historySeconds = 4.5; rowLineStep = 4; colLineStep = 4
+            columns = 128; rows = 160; historySeconds = 3.6; rowLineStep = 4; colLineStep = 4
         }
         sculpture = settings.presentation == .sculpture
         if sculpture {
             width = 2.8; depth = 1.6; height = 0.4; base = 0.1; edgeTaper = 0
         } else {
-            width = 3.6; depth = 3.0; height = 0.55; base = 0; edgeTaper = 0.05
+            width = 4.3; depth = 4.6; height = 1.05; base = 0.3; edgeTaper = 0.04
         }
     }
 
-    /// 精簡：低角度沿時間軸看過去，地形填滿寬扁的浮動條。
-    static let compactPose = CameraPose(target: SIMD3(0, -0.36, -0.1), distance: 4.0, elevation: 23, azimuth: 0, fov: 30)
+    /// 精簡：低角度沿時間軸看過去，地形填滿寬扁的浮動條；前緣（即時頻譜）離下緣留一點距離。
+    static let compactPose = CameraPose(target: SIMD3(0, -0.38, 0), distance: 5.4, elevation: 13.75, azimuth: 0, fov: 26)
     /// 雕塑：約 30° 俯角的立體模型（diorama），看得到正面與低頻側的切面。
     /// target 壓低到台座中段，模型在畫面裡垂直置中：擺動到 ±6° 時台座的前角也不會被畫面下緣切掉。
     static let sculpturePose = CameraPose(target: SIMD3(0, -0.25, 0), distance: 3.9, elevation: 27, azimuth: -10, fov: 26)
 
     /// 地形基準面（高度 0）在世界座標的 y。
-    var groundY: Float { sculpture ? -0.12 : -0.3 }
+    var groundY: Float { sculpture ? -0.12 : -0.4 }
 }
 
 /// 音訊地形：頻譜歷史堆成的山脈地景。
 ///
 /// - X = 對數頻率（左低右高），深度 = 時間（新切片從最前面出現、往後退），高度 = 能量。
 /// - 歷史是一張小貼圖裡的環狀緩衝（`TerrainHistory`），geometry modifier 取高度並平滑捲動；CPU 每幀只上傳一列。
-/// - 低頻用寬的空間平滑核（寬廣的山），高頻用窄的（細緻的稜線）。起音在當時的切片留下標記，變成往後退的鼓點線。
+/// - 低頻用寬的空間平滑核（寬廣的山），高頻用窄的（細緻的稜線）。大鼓在當時的切片留下標記，變成往後退的鼓點線。
 /// - 兩種外觀：線框地景（`.wireframe`）與平滑半透明曲面（`.surface`）。
 /// - 雕塑模式：放在台座上的立體模型，四周的切面露出剖面（正面就是即時頻譜的剪影），隨音訊時鐘輕微擺動。
-/// - 靜音：不提交切片、不捲動、不擺動，畫面逐像素不變。
+/// - 大鼓送出一道從前緣推向地平線的衝擊波：抬高山脊、點亮經過的線條；高頻打擊讓峰頂的格點閃一下。
+/// - 靜音：不提交切片、不捲動、不擺動；還在跑的衝擊波走完（一秒內）之後，畫面逐像素不變。
 @MainActor
 final class TerrainTheme: SceneTheme {
     let stage = SceneStage()
@@ -111,10 +116,10 @@ final class TerrainTheme: SceneTheme {
             skirtNode.geometry = TerrainGeometry.skirt(columns: layout.columns, rows: layout.rows, width: layout.width,
                                                        depth: layout.depth, height: layout.height, base: layout.base)
         }
+        history?.effects = settings.effects.amount
         let palette = TerrainPalette.make(style: settings.style, look: stage.look, surface: settings.terrainSurface)
         surfaceNode.geometry?.firstMaterial = surfaceMaterial(palette, layout: layout)
         skirtNode.geometry?.firstMaterial = skirtMaterial(palette, layout: layout)
-        skirtNode.isHidden = !layout.sculpture
         // 不開 HDR bloom：實測 wantsHDR 時靜音的兩幀不是逐像素相同，而且細線本身已經夠亮。
         stage.camera.wantsHDR = false
         root.position = SCNVector3(0, CGFloat(layout.groundY), 0)
@@ -160,8 +165,8 @@ final class TerrainTheme: SceneTheme {
             material.setValue(SCNMaterialProperty(contents: texture), forKey: "u_hist")
         }
         Self.set(material, "u_dims", SIMD4(layout.width, layout.depth, layout.height, layout.depth / 2))
-        Self.set(material, "u_shape", SIMD4(1.8, layout.base, Float(layout.rowLineStep), 0.7))
-        Self.set(material, "u_edge", SIMD4(layout.edgeTaper, layout.edgeTaper * 1.4, 0, 0))
+        Self.set(material, "u_shape", SIMD4(layout.sculpture ? 1.8 : 2.3, layout.base, Float(layout.rowLineStep), 0.7))
+        Self.set(material, "u_edge", SIMD4(layout.edgeTaper, layout.edgeTaper * 1.4, layout.flare, layout.lift))
     }
 
     private func surfaceMaterial(_ palette: TerrainPalette, layout: TerrainLayout) -> SCNMaterial {
@@ -190,7 +195,7 @@ final class TerrainTheme: SceneTheme {
         let colLines = Float(layout.columns - 1) / Float(layout.colLineStep)
         Self.set(material, "u_lines", SIMD4(surface ? 1.0 : 1.25, surface ? 1.2 : 1.6, colLines, surface ? 0.08 : 0))
         // (最遠處不透明度, 曲面模式, 等高線 alpha, 時間切片線 alpha)
-        Self.set(material, "u_mode", SIMD4(palette.fogFar, surface ? 1 : 0, surface ? 0.5 : 0, surface ? 0.0 : 1))
+        Self.set(material, "u_mode", SIMD4(layout.sculpture ? palette.fogFar : 0, surface ? 1 : 0, surface ? 0.5 : 0, surface ? 0.0 : 1))
         if surface {
             var hot = palette.lineHot
             hot.w = 0
@@ -203,18 +208,20 @@ final class TerrainTheme: SceneTheme {
         let material = SCNMaterial()
         material.lightingModel = .constant
         material.isDoubleSided = false
+        material.blendMode = .alpha
         guard history?.texture != nil else { return material }
         material.shaderModifiers = [.geometry: TerrainShaders.skirtGeometry, .fragment: TerrainShaders.skirtFragment]
         geometryUniforms(material, layout: layout)
         let (key, fill) = lightUniforms(palette)
         Self.set(material, "u_face", SIMD4(palette.face, palette.strataAlpha))
+        Self.set(material, "u_beatCol", palette.beat)
         Self.set(material, "u_faceLow", SIMD4(palette.faceLow, palette.groundAlpha))
         Self.set(material, "u_rimCol", SIMD4(palette.rim, 1.4))
         Self.set(material, "u_rimHot", SIMD4(palette.rimHot, 0.06))
         Self.set(material, "u_keyLight", key)
         Self.set(material, "u_fillLight", fill)
-        Self.set(material, "u_shade", SIMD4(palette.lighting.x + 0.08, 0, 1, 0))
-        Self.set(material, "u_faceDims", SIMD4(layout.height, layout.base, 0, 0.55))
+        Self.set(material, "u_shade", SIMD4(palette.lighting.x + 0.08, stage.look.isLight ? 1 : 0, 1, 0))
+        Self.set(material, "u_faceDims", SIMD4(layout.height, layout.base, layout.sculpture ? 0 : 1, 0.55))
         return material
     }
 

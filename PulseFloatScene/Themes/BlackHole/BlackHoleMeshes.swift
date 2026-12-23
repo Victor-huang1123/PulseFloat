@@ -147,6 +147,13 @@ enum BlackHoleMeshes {
         var attributes: [Float] = [] // 徑向偏移+0.5, 法向偏移+0.5, 亮度, 種類
         var count: Int { elements.count / 3 }
 
+        mutating func append(_ other: Particles) {
+            elements += other.elements
+            orient += other.orient
+            motion += other.motion
+            attributes += other.attributes
+        }
+
         mutating func append(a: Float, e: Float, m0: Float, inc: Float, node: Float, peri: Float, n: Float, hash: Float,
                              offR: Float, offN: Float, brightness: Float, kind: Float) {
             elements.append(a); elements.append(e); elements.append(m0)
@@ -222,8 +229,8 @@ enum BlackHoleMeshes {
         return particles
     }
 
-    /// 從粒子流裡每 every 顆挑一顆當高頻火花（同一條軌道、種類改成 1）。
-    static func sparks(from streams: Particles, every: Int) -> Particles {
+    /// 高頻火花（種類 1）：從粒子流裡每 every 顆挑一顆（同一條軌道），再加上 edge 顆貼著盤緣的（徑向偏移大於 0.1 的就是盤緣火花）。
+    static func sparks(from streams: Particles, every: Int, edge: Int, outer: Float, seed: UInt64) -> Particles {
         var result = Particles()
         let step = max(1, every)
         var i = 0
@@ -234,6 +241,15 @@ enum BlackHoleMeshes {
             result.attributes.append(contentsOf: streams.attributes[(i * 4)..<(i * 4 + 3)])
             result.attributes.append(1)
             i += step
+        }
+        var rng = BlackHoleRandom(seed: seed)
+        i = 0
+        while i < edge {
+            // 扣掉徑向偏移，實際半徑落在盤面外緣 0.8...1.0
+            let a = outer * rng.range(0.8, 1.0)
+            result.append(a: a, e: 0, m0: rng.range(0, 2 * .pi), inc: rng.gauss() * 0.03, node: rng.range(0, 2 * .pi), peri: 0,
+                          n: motionQuantum, hash: rng.next(), offR: 0.2, offN: rng.gauss() * 0.02, brightness: 1, kind: 1)
+            i += 1
         }
         return result
     }

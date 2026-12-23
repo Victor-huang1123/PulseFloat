@@ -19,6 +19,8 @@ struct BlackHoleLayout: Equatable {
     var dustCount = 600
     /// 每幾顆粒子流粒子挑一顆當高頻火花。
     var sparkEvery = 6
+    /// 盤緣上的火花（每一下高頻打擊挑約五分之一發亮）。
+    var edgeSparks = 110
     var rings: [BlackHoleRing] = []
     var ringSegments = 220
     var ringWidth: Float = 0.0065
@@ -35,6 +37,7 @@ struct BlackHoleLayout: Equatable {
             layout.perStream = sculpture ? 420 : 300
             layout.dustCount = sculpture ? 500 : 260
             layout.ringSegments = 160
+            layout.edgeSparks = 70
         case .medium:
             layout.diskRadial = sculpture ? 40 : 34
             layout.diskAngular = sculpture ? 300 : 256
@@ -44,13 +47,14 @@ struct BlackHoleLayout: Equatable {
             layout.dustCount = sculpture ? 1300 : 600
             layout.ringSegments = 220
         case .high:
-            layout.diskRadial = sculpture ? 56 : 48
-            layout.diskAngular = sculpture ? 420 : 360
+            layout.diskRadial = sculpture ? 52 : 44
+            layout.diskAngular = sculpture ? 380 : 320
             layout.octaves = 4
             layout.streamCount = sculpture ? 7 : 3
             layout.perStream = sculpture ? 1000 : 640
-            layout.dustCount = sculpture ? 2200 : 1000
+            layout.dustCount = sculpture ? 2000 : 800
             layout.ringSegments = 300
+            layout.edgeSparks = 170
         }
         var rings = [BlackHoleRing(radius: 1.64, inclination: 0, node: 0),
                      BlackHoleRing(radius: 1.06, inclination: 0.24, node: 0.5)]
@@ -63,15 +67,16 @@ struct BlackHoleLayout: Equatable {
     /// 粒子總數（粒子流 + 細塵 + 火花）。
     var particleCount: Int {
         let streamParticles = streamCount * perStream
-        return streamParticles + dustCount + streamParticles / max(1, sparkEvery)
+        return streamParticles + dustCount + streamParticles / max(1, sparkEvery) + edgeSparks
     }
 }
 
 /// 黑洞：黑色事件視界、差速旋轉的吸積盤（遠側經透鏡近似彎過陰影上下）、光子環、
 /// 克卜勒軌道上的粒子流、會隨中頻變形的同心細環。
 ///
-/// 所有動作只來自音訊：相位以 `dt × activity` 前進、起音脈衝以 dt 老化，靜音後幾秒內完全固定並回報 `isAtRest`。
-/// CPU 每幀只更新兩個 4×4 uniform（所有材質共用同一個 NSValue）、黑洞縮放與傾斜；幾何、軌道與透鏡都在 shader 計算。
+/// 大鼓：密度波從內緣沿兩條旋臂往外旋開、光子環閃一下、盤面鼓起，重力波紋掃過時把細環彎折。高頻打擊：盤緣與粒子流上的火花。
+/// 所有動作只來自音訊：相位以 `dt × activity` 前進、脈衝以 dt 老化，靜音後幾秒內完全固定並回報 `isAtRest`。
+/// CPU 每幀只更新三個 4×4 uniform（所有材質共用同一個 NSValue）、黑洞縮放與傾斜；幾何、軌道與透鏡都在 shader 計算。
 @MainActor
 final class BlackHoleTheme: SceneTheme {
     let stage = SceneStage()
@@ -87,29 +92,25 @@ final class BlackHoleTheme: SceneTheme {
     private let artwork = SCNNode()
     // 細環與粒子分成盤後（先畫，被半透明盤面蓋住）與盤前（最後畫）兩個圖層。
     private let ringsBehind = BlackHoleLayer(geometry: BlackHoleShaders.ringGeometry, fragment: BlackHoleShaders.ringFragment, order: 2)
-    private let dustBehind = BlackHoleLayer(geometry: BlackHoleShaders.particleGeometry, fragment: BlackHoleShaders.particleFragment, order: 3)
-    private let streamsBehind = BlackHoleLayer(geometry: BlackHoleShaders.particleGeometry, fragment: BlackHoleShaders.particleFragment, order: 4)
-    private let sparksBehind = BlackHoleLayer(geometry: BlackHoleShaders.particleGeometry, fragment: BlackHoleShaders.particleFragment, order: 5)
+    /// 細塵、粒子流、火花合成一個網格（依這個順序畫），一次繪製。
+    private let particlesBehind = BlackHoleLayer(geometry: BlackHoleShaders.particleGeometry, fragment: BlackHoleShaders.particleFragment, order: 3)
     private let disk = BlackHoleLayer(geometry: BlackHoleShaders.diskGeometry, fragment: BlackHoleShaders.diskFragment, order: 6, writesDepth: true)
     private let secondary = BlackHoleLayer(geometry: BlackHoleShaders.diskGeometry, fragment: BlackHoleShaders.diskFragment, order: 7)
     private let photon = BlackHoleLayer(geometry: BlackHoleShaders.photonGeometry, fragment: BlackHoleShaders.photonFragment, order: 8)
     private let ringsFront = BlackHoleLayer(geometry: BlackHoleShaders.ringGeometry, fragment: BlackHoleShaders.ringFragment, order: 9)
-    private let dustFront = BlackHoleLayer(geometry: BlackHoleShaders.particleGeometry, fragment: BlackHoleShaders.particleFragment, order: 10)
-    private let streamsFront = BlackHoleLayer(geometry: BlackHoleShaders.particleGeometry, fragment: BlackHoleShaders.particleFragment, order: 11)
-    private let sparksFront = BlackHoleLayer(geometry: BlackHoleShaders.particleGeometry, fragment: BlackHoleShaders.particleFragment, order: 12)
+    private let particlesFront = BlackHoleLayer(geometry: BlackHoleShaders.particleGeometry, fragment: BlackHoleShaders.particleFragment, order: 10)
     private let layers: [BlackHoleLayer]
     private let shaderMaterials: [SCNMaterial]
 
     private(set) var state = BlackHoleAudioState()
     private(set) var layout = BlackHoleLayout()
     private var builtLayout: BlackHoleLayout?
-    private var lastDynamic: (SCNMatrix4, SCNMatrix4)?
+    private var lastDynamic: (SCNMatrix4, SCNMatrix4, SCNMatrix4)?
     /// 盤面節點的偏航角（弧度）。
     private var diskYaw: Float = 0
 
     init() {
-        layers = [ringsBehind, dustBehind, streamsBehind, sparksBehind, disk, secondary, photon,
-                  ringsFront, dustFront, streamsFront, sparksFront]
+        layers = [ringsBehind, particlesBehind, disk, secondary, photon, ringsFront, particlesFront]
         shaderMaterials = layers.map(\.material)
         stage.content.addChildNode(system)
 
@@ -174,6 +175,7 @@ final class BlackHoleTheme: SceneTheme {
                     floorY: -0.78, pedestalRadius: nil, orbitSpeed: 3, shadows: false)
         let next = BlackHoleLayout.make(quality: settings.quality, presentation: settings.presentation)
         layout = next
+        state.effects = settings.effects.amount
         if builtLayout != next {
             build(next)
             builtLayout = next
@@ -225,18 +227,13 @@ final class BlackHoleTheme: SceneTheme {
 
         let orbits = BlackHoleMeshes.streams(count: layout.streamCount, inner: layout.inner, seed: 0xB1AC_401E)
         let streamParticles = BlackHoleMeshes.streamParticles(orbits, perStream: layout.perStream, seed: 0x5EED_0001)
-        let streamMesh = BlackHoleMeshes.quads(streamParticles, extent: 2.4)
-        streamsBehind.setGeometry(streamMesh)
-        streamsFront.setGeometry(streamMesh)
-
-        let dustMesh = BlackHoleMeshes.quads(BlackHoleMeshes.dustParticles(count: layout.dustCount, inner: layout.inner,
-                                                                           outer: layout.outer, seed: 0x5EED_0002), extent: 2.4)
-        dustBehind.setGeometry(dustMesh)
-        dustFront.setGeometry(dustMesh)
-
-        let sparkMesh = BlackHoleMeshes.quads(BlackHoleMeshes.sparks(from: streamParticles, every: layout.sparkEvery), extent: 2.4)
-        sparksBehind.setGeometry(sparkMesh)
-        sparksFront.setGeometry(sparkMesh)
+        var particles = BlackHoleMeshes.dustParticles(count: layout.dustCount, inner: layout.inner, outer: layout.outer, seed: 0x5EED_0002)
+        particles.append(streamParticles)
+        particles.append(BlackHoleMeshes.sparks(from: streamParticles, every: layout.sparkEvery, edge: layout.edgeSparks,
+                                                outer: layout.outer, seed: 0x5EED_0003))
+        let mesh = BlackHoleMeshes.quads(particles, extent: 2.4)
+        particlesBehind.setGeometry(mesh)
+        particlesFront.setGeometry(mesh)
     }
 
     private func applyLook(_ palette: BlackHolePalette) {
@@ -257,14 +254,13 @@ final class BlackHoleTheme: SceneTheme {
         // 各圖層的模式參數（意義見 BlackHoleShaders 各段的說明）
         disk.set("u_mode", NSValue(scnVector4: SCNVector4(0, 0.6, falloff, octaves)))
         secondary.set("u_mode", NSValue(scnVector4: SCNVector4(2, 0, falloff, octaves)))
-        photon.set("u_mode", NSValue(scnVector4: SCNVector4(0, 1.045, 0.016, 1.15)))
+        photon.set("u_mode", NSValue(scnVector4: SCNVector4(0, 1.045, 0.0085, 1.15)))
         let width = CGFloat(layout.ringWidth)
         ringsBehind.set("u_mode", NSValue(scnVector4: SCNVector4(0, falloff, width, 1)))
         ringsFront.set("u_mode", NSValue(scnVector4: SCNVector4(1, falloff, width, 1)))
         for layer in [ringsBehind, ringsFront] { layer.set("u_mid", NSValue(scnVector4: Self.color(palette.ring))) }
-        for (layer, spark, front) in [(dustBehind, 0, 0), (streamsBehind, 0, 0), (sparksBehind, 1, 0),
-                                      (dustFront, 0, 1), (streamsFront, 0, 1), (sparksFront, 1, 1)] {
-            layer.set("u_mode", NSValue(scnVector4: SCNVector4(CGFloat(spark), falloff, CGFloat(front), 0)))
+        for (layer, front) in [(particlesBehind, 0), (particlesFront, 1)] {
+            layer.set("u_mode", NSValue(scnVector4: SCNVector4(0, falloff, CGFloat(front), 0)))
             layer.set("u_mid", NSValue(scnVector4: Self.color(palette.stream)))
             layer.set("u_cool", NSValue(scnVector4: Self.color(palette.streamAlt)))
             layer.set("u_hot", NSValue(scnVector4: Self.color(palette.spark, palette.whiteHot)))
@@ -279,7 +275,7 @@ final class BlackHoleTheme: SceneTheme {
 
     // MARK: - 每幀參數
 
-    /// 把音訊狀態打包成兩個 4×4 uniform；沒有變化就不設定（靜止時 CPU 幾乎不做事）。
+    /// 把音訊狀態打包成三個 4×4 uniform；沒有變化就不設定（靜止時 CPU 幾乎不做事）。
     private func pushDynamic() {
         let s = state
         let p0 = s.pulse(0, inner: layout.inner, outer: layout.outer)
@@ -293,14 +289,21 @@ final class BlackHoleTheme: SceneTheme {
         let m1 = SCNMatrix4(m11: CGFloat(p0.amplitude), m12: CGFloat(p1.amplitude), m13: CGFloat(p2.amplitude), m14: CGFloat(p3.amplitude),
                             m21: CGFloat(s.harmonics.x), m22: CGFloat(s.harmonics.y), m23: CGFloat(s.harmonics.z), m24: CGFloat(s.sparkSeed),
                             m31: CGFloat(s.coreScale), m32: CGFloat(s.thickness), m33: CGFloat(s.loudness), m34: CGFloat(s.orbitRate),
-                            m41: CGFloat(diskYaw), m42: 0, m43: 0, m44: 0)
-        if let last = lastDynamic, SCNMatrix4EqualToMatrix4(last.0, m0), SCNMatrix4EqualToMatrix4(last.1, m1) { return }
-        lastDynamic = (m0, m1)
-        let v0 = NSValue(scnMatrix4: m0), v1 = NSValue(scnMatrix4: m1)
+                            m41: CGFloat(diskYaw), m42: CGFloat(s.punch), m43: CGFloat(s.sparkAge), m44: 0)
+        let r0 = s.ripple(0), r1 = s.ripple(1), r2 = s.ripple(2), r3 = s.ripple(3)
+        let m2 = SCNMatrix4(m11: CGFloat(r0.radius), m12: CGFloat(r1.radius), m13: CGFloat(r2.radius), m14: CGFloat(r3.radius),
+                            m21: CGFloat(r0.amplitude), m22: CGFloat(r1.amplitude), m23: CGFloat(r2.amplitude), m24: CGFloat(r3.amplitude),
+                            m31: CGFloat(s.angle(0)), m32: CGFloat(s.angle(1)), m33: CGFloat(s.angle(2)), m34: CGFloat(s.angle(3)),
+                            m41: 0, m42: 0, m43: 0, m44: 0)
+        if let last = lastDynamic, SCNMatrix4EqualToMatrix4(last.0, m0), SCNMatrix4EqualToMatrix4(last.1, m1),
+           SCNMatrix4EqualToMatrix4(last.2, m2) { return }
+        lastDynamic = (m0, m1, m2)
+        let v0 = NSValue(scnMatrix4: m0), v1 = NSValue(scnMatrix4: m1), v2 = NSValue(scnMatrix4: m2)
         var i = 0
         while i < shaderMaterials.count {
             shaderMaterials[i].setValue(v0, forKey: "u_dyn0")
             shaderMaterials[i].setValue(v1, forKey: "u_dyn1")
+            shaderMaterials[i].setValue(v2, forKey: "u_dyn2")
             i += 1
         }
     }

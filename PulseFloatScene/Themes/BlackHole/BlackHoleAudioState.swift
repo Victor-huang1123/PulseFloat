@@ -4,12 +4,15 @@ import PulseFloatCore
 /// 黑洞主題的音訊狀態：把 `AudioFeatures` 與頻段轉成 shader 參數。純值型別，不配置記憶體，可單獨測試。
 ///
 /// 規則：所有相位只以 `dt × features.activity` 前進（靜音時停止）；平滑值收斂到目標時直接吸附，
-/// 起音脈衝以 dt 老化並在壽命結束時歸零，所以靜音後狀態會在有限時間內完全固定。
+/// 大鼓的脈衝以 dt 老化並在壽命結束時歸零，所以靜音後狀態會在有限時間內完全固定。
 struct BlackHoleAudioState: Equatable {
     /// 盤面紊流的流動相位（每 6 單位一個 flow-map 週期，64 個週期後折回）。
     static let flowWrap: Double = 6 * 64
     /// 脈衝壽命（秒）與傳播距離（盤內緣 → 外緣）。
-    static let pulseLife: Float = 1.1
+    static let pulseLife: Float = 1.0
+    /// 重力波紋掃過所有細環的時間（秒）與最後的半徑。
+    static let rippleLife: Float = 0.75
+    static let rippleReach: Float = 2.7
 
     var flowPhase: Double = 0
     var spiralPhase: Double = 0
@@ -21,9 +24,14 @@ struct BlackHoleAudioState: Equatable {
     var loudness: Float = 0
     /// 高頻 → 細塵亮度。
     var trebleGlow: Float = 0
-    /// 高頻瞬變 → 火花包絡。
+    /// 小鼓、hi-hat → 火花包絡（打下那一幀就跳到該下的強度）。
     var spark: Float = 0
-    var trebleSlow: Float = 0
+    /// 最近一下高頻打擊後經過的秒數（火花往外飛的距離）；沒有火花時為 0。
+    var sparkAge: Float = 0
+    /// 大鼓包絡：光子環閃光與盤面鼓起。
+    var punch: Float = 0
+    /// 動態強度（`EffectLevel.amount`）。
+    var effects: Float = 1
     /// 中頻 → 粒子流變形、細環變形。
     var mid: Float = 0
     /// 低頻瞬變 → 黑色核心微微脈動。
@@ -36,10 +44,11 @@ struct BlackHoleAudioState: Equatable {
     /// 軌道相位目前的前進速率（0...1）→ 粒子拖尾長度；靜音時收斂到 0。
     var orbitRate: Float = 0
     var sparkSeed: Float = 0
-    /// 四個起音脈衝（由盤面內緣往外傳的亮環）：年齡（秒）與強度；強度 0 表示沒有在跑。用 SIMD 而不是陣列，每幀不配置記憶體。
+    /// 四下大鼓（由盤面內緣往外旋開的密度波）：年齡（秒）、強度與出發角度；強度 0 表示沒有在跑。用 SIMD 而不是陣列，每幀不配置記憶體。
     var pulseAge = SIMD4<Float>(repeating: 0)
     var pulseStrength = SIMD4<Float>(repeating: 0)
-    private var nextPulse = 0
+    var pulseAngle = SIMD4<Float>(repeating: 0)
+    private var kickCount = 0
 
     /// 盤面亮度倍率（靜音時保留 1.0，畫面停在最後的樣子而不是變暗消失）。
     var gain: Float { 1.0 + 0.4 * loudness }
@@ -51,11 +60,19 @@ struct BlackHoleAudioState: Equatable {
         guard k >= 0, k < 4, pulseStrength[k] > 0 else { return (inner - 1, 0) }
         let age = pulseAge[k]
         let t = min(1, max(0, age / Self.pulseLife))
-        let radius = inner + (outer - inner) * 1.05 * powf(t, 0.75)
-        let fadeIn = min(1, age / 0.05)
-        let amplitude = pulseStrength[k] * powf(1 - t, 1.15) * fadeIn
-        return (radius, amplitude)
+        let radius = inner + (outer - inner) * 1.02 * powf(t, 0.7)
+        return (radius, pulseStrength[k] * powf(1 - t, 0.8))
     }
+
+    /// 脈衝 k 的重力波紋：比密度波快，從陰影外緣掃到最外圈的細環。
+    func ripple(_ k: Int) -> (radius: Float, amplitude: Float) {
+        guard k >= 0, k < 4, pulseStrength[k] > 0, pulseAge[k] < Self.rippleLife else { return (-1, 0) }
+        let t = pulseAge[k] / Self.rippleLife
+        return (0.45 + (Self.rippleReach - 0.45) * t, pulseStrength[k] * (1 - t * t))
+    }
+
+    /// 脈衝 k 的旋臂目前的角度（弧度）：跟著盤面轉。
+    func angle(_ k: Int) -> Float { pulseAngle[k] - 2.2 * pulseAge[k] }
 
     /// 是否有脈衝還在傳播。
     var hasActivePulse: Bool { pulseStrength.max() > 0 }
@@ -71,9 +88,9 @@ struct BlackHoleAudioState: Equatable {
         thickness = Self.follow(thickness, f.bass, step, attack: 0.05, release: 0.32 * rs)
         loudness = Self.follow(loudness, 0.55 * f.energy + 0.45 * f.level, step, attack: 0.06, release: 0.4 * rs)
         trebleGlow = Self.follow(trebleGlow, f.treble, step, attack: 0.02, release: 0.18 * rs)
-        trebleSlow = Self.follow(trebleSlow, f.treble, step, attack: 0.35, release: 0.35 * rs)
-        let sparkTarget = min(1, max(0, (f.treble - trebleSlow) * 5))
-        spark = Self.follow(spark, sparkTarget, step, attack: 0.012, release: 0.14 * rs)
+        spark = Self.follow(spark, 0, step, attack: 0, release: 0.1)
+        sparkAge = spark > 0 ? sparkAge + Float(step) : 0
+        punch = Self.follow(punch, 0, step, attack: 0, release: 0.15)
         mid = Self.follow(mid, f.mid, step, attack: 0.08, release: 0.35 * rs)
         bassSlow = Self.follow(bassSlow, f.bass, step, attack: 0.25, release: 0.3 * rs)
         let coreTarget = min(1, max(0, (f.bass - bassSlow) * 3.5))
@@ -95,10 +112,9 @@ struct BlackHoleAudioState: Equatable {
             spiralPhase = Self.wrap(spiralPhase + d * Double(0.25 + 2.4 * thickness), 2 * .pi)
             orbitPhase = Self.wrap(orbitPhase + d * Double(0.30 + 0.55 * f.energy + 0.25 * mid), BlackHoleMeshes.orbitWrap)
             midPhase = Self.wrap(midPhase + d * Double(0.35 + 1.8 * mid), 2 * .pi)
-            sparkSeed = Float(Int((f.time * 9).truncatingRemainder(dividingBy: 997)))
         }
 
-        // 起音脈衝：以 dt 老化，壽命結束就關閉（靜音前產生的脈衝也會在幾秒內走完）
+        // 大鼓的脈衝：以 dt 老化，壽命結束就關閉（靜音前產生的脈衝也會在一秒內走完）
         var k = 0
         while k < 4 {
             if pulseStrength[k] > 0 {
@@ -110,17 +126,36 @@ struct BlackHoleAudioState: Equatable {
             }
             k += 1
         }
-        if f.onset && f.activity > 0 {
-            pulseAge[nextPulse] = 0
-            pulseStrength[nextPulse] = min(1, 0.25 + 0.75 * f.onsetEnvelope) * (0.25 + 0.75 * f.bass)
-            nextPulse = (nextPulse + 1) % 4
+        guard f.activity > 0 else { return }
+        if f.kick > 0 { launch(f.kick) }
+        if f.snap > 0 {
+            spark = max(spark, min(1.3, f.snap * (0.4 + 0.6 * effects)))
+            sparkAge = 0
+            sparkSeed = Float((Int(sparkSeed) + 1) % 997)   // 每一下換一批火花
         }
+    }
+
+    /// 一下大鼓：強度的 1.4 次方讓貝斯起音（多半在 0.5 以下）只留下淡淡的一圈。
+    private mutating func launch(_ strength: Float) {
+        let amount = min(1.5, powf(strength, 1.4) * effects)
+        punch = max(punch, amount)
+        // 取代目前最不顯眼的一格，重拍不會被密集的輕拍擠掉
+        var slot = 0, least = Float.infinity, k = 0
+        while k < 4 {
+            let weight = pulseStrength[k] * (1 - pulseAge[k] / Self.pulseLife)
+            if weight < least { least = weight; slot = k }
+            k += 1
+        }
+        kickCount = (kickCount + 1) % 1_000
+        pulseAge[slot] = 0
+        pulseStrength[slot] = amount
+        pulseAngle[slot] = (Float(kickCount) * 0.618_034).truncatingRemainder(dividingBy: 1) * 2 * .pi
     }
 
     /// 靜音且所有平滑值都已吸附到目標、沒有脈衝在跑。
     func isSettled(silent: Bool) -> Bool {
-        silent && !hasActivePulse && thickness == 0 && loudness == 0 && trebleGlow == 0 && trebleSlow == 0
-            && spark == 0 && mid == 0 && core == 0 && bassSlow == 0 && balance == 0 && width == 0
+        silent && !hasActivePulse && thickness == 0 && loudness == 0 && trebleGlow == 0
+            && spark == 0 && punch == 0 && mid == 0 && core == 0 && bassSlow == 0 && balance == 0 && width == 0
             && orbitRate == 0 && harmonics == SIMD3<Float>(repeating: 0)
     }
 
@@ -166,7 +201,8 @@ struct BlackHoleAudioState: Equatable {
         s.mid = unit(f.mid)
         s.treble = unit(f.treble)
         s.energy = unit(f.energy)
-        s.onsetEnvelope = unit(f.onsetEnvelope)
+        s.kick = unit(f.kick)
+        s.snap = unit(f.snap)
         s.stereoWidth = unit(f.stereoWidth)
         s.activity = unit(f.activity)
         s.balance = f.balance.isFinite ? min(1, max(-1, f.balance)) : 0

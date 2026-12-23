@@ -4,9 +4,11 @@ import SceneKit
 ///
 /// 每個材質都宣告同一組參數：
 /// - `u_dyn0`（每幀）：第 0 欄 流動相位（盤面、螺旋、軌道、中頻）；第 1 欄 厚度、亮度、高頻、火花；
-///   第 2 欄 中頻、核心脈動、左右平衡、立體聲寬度；第 3 欄 四個起音脈衝的半徑。
+///   第 2 欄 中頻、核心脈動、左右平衡、立體聲寬度；第 3 欄 四下大鼓的密度波半徑。
 /// - `u_dyn1`（每幀）：第 0 欄 四個脈衝的強度；第 1 欄 環的三個中頻諧波與火花種子；
-///   第 2 欄 核心縮放、低頻、響度、軌道速率；第 3 欄 x = 盤面節點朝向鏡頭的偏航角（圖樣用世界角度，不跟著轉）。
+///   第 2 欄 核心縮放、低頻、響度、軌道速率；第 3 欄 x = 盤面節點朝向鏡頭的偏航角（圖樣用世界角度，不跟著轉）、
+///   y = 大鼓包絡、z = 最近一下高頻打擊後的秒數。
+/// - `u_dyn2`（每幀）：第 0、1 欄 四道重力波紋的半徑與強度；第 2 欄 四下大鼓的旋臂角度。
 /// - `u_shape`：盤內半徑、盤外半徑、陰影半徑、透鏡愛因斯坦半徑（世界單位，黑洞距離處）。
 /// - `u_mode`：各材質自己的模式參數。
 /// - `u_hot` / `u_mid` / `u_cool` / `u_dust`：風格色（線性 RGB；w 為額外參數）。
@@ -15,132 +17,6 @@ import SceneKit
 /// 透鏡是「視覺近似」：把弱場點質量透鏡方程式逐頂點套在黑洞後方的幾何上（盤面遠側因此彎過陰影上方），
 /// 次級像重新對應成陰影下緣的細環；不是廣義相對論的光線追蹤。
 enum BlackHoleShaders {
-    /// 共用函式（用 #ifndef 防止同一個材質的兩個 entry point 重複定義）。
-    static let common = """
-    #ifndef BH_COMMON
-    #define BH_COMMON
-    inline float bh_hash(int2 p) {
-        uint2 q = as_type<uint2>(p) * uint2(1597334673u, 3812015801u);
-        uint n = (q.x ^ q.y) * 1597334673u;
-        n ^= n >> 16u;
-        n *= 2246822519u;
-        n ^= n >> 13u;
-        return float(n) * 2.3283064e-10;
-    }
-    // 值噪聲；x 方向以 period（整數格）為週期，讓圓盤的角度方向無縫。
-    inline float bh_noise(float2 x, int period) {
-        float2 fl = floor(x);
-        float2 f = x - fl;
-        float2 u = f * f * (3.0 - 2.0 * f);
-        int ix = int(fl.x);
-        int iy = int(fl.y);
-        int x0 = ((ix % period) + period) % period;
-        int x1 = (x0 + 1) % period;
-        float a = bh_hash(int2(x0, iy));
-        float b = bh_hash(int2(x1, iy));
-        float c = bh_hash(int2(x0, iy + 1));
-        float d = bh_hash(int2(x1, iy + 1));
-        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-    }
-    inline float bh_fbm(float2 x, int period, int octaves, float seed) {
-        float sum = 0.0;
-        float amp = 0.5;
-        float norm = 0.0;
-        float2 offset = float2(0.0, seed * 7.0);
-        for (int i = 0; i < octaves; i++) {
-            sum += amp * bh_noise(x + offset, period);
-            norm += amp;
-            amp *= 0.5;
-            x *= 2.0;
-            period *= 2;
-            offset = float2(0.0, offset.y * 1.5 + 5.3);
-        }
-        return sum / max(norm, 1e-4);
-    }
-    // 點質量透鏡（視空間）。mode 0：主像（往外推）；mode 1：次級像（對側，重新對應到陰影外緣的細環）。
-    // 只有在黑洞中心平面後方的點才偏折，偏折量隨深度平滑增加，所以幾何保持連續。
-    inline float3 bh_lens(float3 p, float3 hole, float RE, float d0, float mode, float rsAngle, thread float &weight) {
-        float dp = max(-p.z, 1e-3);
-        float dh = max(-hole.z, 1e-3);
-        float2 hc = hole.xy / dh;
-        float2 a = p.xy / dp - hc;
-        float behind = dp - dh;
-        float b2 = max(behind, 0.0) * max(behind, 0.0);
-        float k = b2 / (b2 + d0 * d0);   // C1 平滑：穿過黑洞中心平面時不會有折角
-        float te = RE / dh * sqrt(k);
-        float b = length(a);
-        float2 dir = b > 1e-6 ? a / b : float2(0.0, 1.0);
-        float root = sqrt(b * b + 4.0 * te * te);
-        float2 a2;
-        float z = p.z;
-        if (mode < 0.5) {
-            a2 = dir * (0.5 * (b + root));
-            weight = 1.0;
-        } else {
-            float bm = 0.5 * (root - b);
-            float q = te > 1e-6 ? clamp(bm / te, 0.0, 1.0) : 0.0;
-            a2 = -dir * rsAngle * (1.0 + 0.16 * q * q);
-            weight = q * q * q;
-            z = hole.z - 0.02;
-        }
-        return float3((a2 + hc) * dp, z);
-    }
-    // 細環的中心線（模型空間）：中頻諧波讓環變形，midPhase 只以整數倍出現（可在 2π 處折回）。
-    inline float3 bh_ring_point(float t, float R0, float inc, float nd, float4 h, float mp, float mid) {
-        float rr = R0 * (1.0 + h.x * 0.026 * cos(2.0 * t + mp + nd)
-                              + h.y * 0.018 * cos(3.0 * t - 2.0 * mp + 2.0 * nd)
-                              + h.z * 0.012 * cos(5.0 * t + 3.0 * mp));
-        float y = R0 * mid * 0.022 * sin(3.0 * t - mp + 2.0 * nd);
-        float3 p = float3(rr * cos(t), y, -rr * sin(t));
-        float ci = cos(inc);
-        float si = sin(inc);
-        p = float3(p.x, p.y * ci - p.z * si, p.y * si + p.z * ci);
-        float cn = cos(nd);
-        float sn = sin(nd);
-        return float3(p.x * cn + p.z * sn, p.y, -p.x * sn + p.z * cn);
-    }
-    // 軌道平面 → 模型空間：近點角（繞 y）、傾角（繞 x）、節點（繞 y）。
-    inline float3 bh_orient(float3 p, float3 o) {
-        float cw = cos(o.z);
-        float sw = sin(o.z);
-        p = float3(p.x * cw + p.z * sw, p.y, -p.x * sw + p.z * cw);
-        float ci = cos(o.x);
-        float si = sin(o.x);
-        p = float3(p.x, p.y * ci - p.z * si, p.y * si + p.z * ci);
-        float cn = cos(o.y);
-        float sn = sin(o.y);
-        return float3(p.x * cn + p.z * sn, p.y, -p.x * sn + p.z * cn);
-    }
-    // 鏡頭到 p 的視線是否穿過盤面（y = 0、rIn...rOut）：1 = p 被盤面擋在後面。用來把粒子與細環分成盤後、盤前兩趟。
-    inline float bh_disk_cover(float3 p, float3 cam, float rIn, float rOut) {
-        float dy = cam.y - p.y;
-        if (abs(dy) < 1e-5 || (cam.y > 0.0) == (p.y > 0.0)) { return 0.0; }
-        float t = cam.y / dy;
-        float3 hit = cam + (p - cam) * t;
-        float r = length(hit.xz);
-        return smoothstep(rIn * 0.9, rIn * 1.06, r) * (1.0 - smoothstep(rOut * 0.72, rOut * 0.96, r));
-    }
-    // 輸出 premultiplied 顏色：light 是發出的光（可以大於 opacity，等於加法光），opacity 是遮住底色的比例。
-    // 材質用貼圖型的半透明 diffuse + .alpha 混合，SceneKit 會用 (one, 1−srcAlpha)：rgb = 光 + 底 × (1−a)。
-    #define BH_OUTPUT(light, opacity) { _output.color = float4((light), clamp((opacity), 0.0, 1.0)); }
-    #endif
-
-    """
-
-    static let arguments = """
-    #pragma arguments
-    float4x4 u_dyn0;
-    float4x4 u_dyn1;
-    float4 u_shape;
-    float4 u_mode;
-    float4 u_hot;
-    float4 u_mid;
-    float4 u_cool;
-    float4 u_dust;
-    float4 u_style;
-
-    """
-
     // MARK: - 吸積盤
 
     /// 吸積盤頂點：u_mode.x 0 主像（寫深度）、2 次級像；u_mode.y 厚度倍率；u_mode.z 透鏡深度衰減；u_mode.w 噪聲層數。
@@ -164,16 +40,16 @@ enum BlackHoleShaders {
     float side = dot(normalize(p), rightM);
     // 盤面節點會轉向鏡頭（讓遠側半圈先畫）；圖樣用世界角度，所以減掉節點的偏航角
     float psiW = psi - u_dyn1[3].x;
-    // 厚度：低頻撐開，螺旋密度波讓表面起伏，起音脈衝經過時鼓起
+    // 厚度：低頻撐開，螺旋密度波讓表面起伏；大鼓讓整片盤面鼓起，密度波經過處再高一點
     float prof = smoothstep(0.0, 0.10, s) * (1.0 - 0.6 * s);
     float spiral = 0.5 + 0.5 * cos(2.0 * psiW + 9.0 * lr - u_dyn0[0].y);
     float h = (0.012 + 0.085 * u_dyn0[1].x) * prof * (0.7 + 0.6 * spiral);
     float ripple = 0.0;
     for (int k = 0; k < 4; k++) {
-        float dr = (r - u_dyn0[3][k]) / 0.09;
-        ripple += u_dyn1[0][k] * exp(-dr * dr);
+        if (u_dyn1[0][k] > 0.0) { ripple += u_dyn1[0][k] * bh_wave(r, psiW, rIn, u_dyn0[3][k], u_dyn2[2][k], 0.1); }
     }
-    h += 0.035 * ripple * prof;
+    h += (0.05 * ripple + 0.05 * u_dyn1[3].y) * prof;
+    p.xz *= 1.0 + 0.045 * u_dyn1[3].y * s;
     h *= 1.0 + 0.4 * u_dyn0[2].z * side;
     p.y = h * u_mode.y;
     float3 v = (mv * float4(p, 1.0)).xyz;
@@ -225,11 +101,15 @@ enum BlackHoleShaders {
     float b1 = bh_fbm(float2(a1 * 7.0, lr * 7.0 + 3.0), 7, 2, sd1 + 128.0);
     float bn = clamp(0.5 + (mix(b0, b1, w) - 0.5) * norm, 0.0, 1.0);
     float lane = smoothstep(0.58, 0.82, bn) * smoothstep(0.35, 0.65, n) * u_style.z * smoothstep(0.05, 0.3, s);
-    // 起音脈衝：由內往外的亮環
+    // 大鼓：由內往外旋開的密度波
     float pulse = 0.0;
+    float wake = 0.0;   // 波前後面的稀疏帶：暗一點，波前才跳得出來
     for (int k = 0; k < 4; k++) {
-        float dr = (r - u_dyn0[3][k]) / (0.03 + 0.07 * s);
-        pulse += u_dyn1[0][k] * exp(-dr * dr);
+        if (u_dyn1[0][k] <= 0.0) { continue; }
+        pulse += u_dyn1[0][k] * bh_wave(r, psi, rIn, u_dyn0[3][k], u_dyn2[2][k], 0.04 + 0.05 * s);
+        float back = (r - u_dyn0[3][k] + 0.2) / 0.32;
+        back = saturate(1.0 - back * back);
+        wake += u_dyn1[0][k] * back * back * back;
     }
     float spiral = 0.5 + 0.5 * cos(2.0 * psi + 9.0 * lr - u_dyn0[0].y);
     float gain = u_dyn0[1].y;
@@ -241,10 +121,12 @@ enum BlackHoleShaders {
                             : mix(u_mid.rgb, u_hot.rgb, clamp((heat - 0.4) / 0.45, 0.0, 1.0));
     float edgeIn = smoothstep(0.0, 0.022, s);
     float edgeOut = 1.0 - smoothstep(0.45, 1.0, s);
+    float waveOut = 1.0 - smoothstep(0.75, 1.0, s);   // 密度波走到比盤面本身更外圈才淡出
     float I = edgeIn * (0.3 + 4.0 * pow(inner, 2.6)) * (0.22 + 1.6 * n * sqrt(n)) * (0.8 + 0.4 * bn);
     I *= (1.0 + 0.35 * spiral * thick) * beam * gain * (1.0 + 0.3 * u_dyn0[2].z * side);
     // 脈衝：相對亮度（外圈本來較暗，脈衝經過時才看得出一圈光往外跑）
-    I = I * (1.0 + 2.2 * pulse) + 0.9 * pulse * edgeOut;
+    I *= 0.8 - 0.3 * min(wake, 1.0);
+    I = I * (1.0 + 2.6 * pulse) + 2.4 * pulse * waveOut * (0.55 + 0.9 * n);
     I *= u_style.x;
     // 最亮處（射束側的內緣、脈衝）才轉白，像過曝；其餘維持色相
     // 最亮也只到「帶熱色的白」，不會整片變純白（在淺色桌布上會和背景融在一起、看不出盤面形狀）
@@ -256,7 +138,7 @@ enum BlackHoleShaders {
     float alpha = u_style.y * edgeIn * edgeOut * (0.72 + 0.28 * n) * (0.62 + 0.38 * pow(inner, 0.7));
     alpha *= 1.0 - 0.4 * smoothstep(0.35, 0.85, s);   // 外圈較稀薄：淺色桌布上不會留下灰色的霧
     // 塵帶在外圈變淡：淺色桌布上不會留下灰色污漬
-    alpha = clamp(max(alpha, lane * 0.6 * edgeOut * (1.0 - 0.5 * s)) + 0.3 * pulse * edgeOut, 0.0, 1.0);
+    alpha = clamp(max(alpha, lane * 0.6 * edgeOut * (1.0 - 0.5 * s)) + 0.6 * pulse * waveOut * (0.55 + 0.6 * n), 0.0, 1.0);
     rgb += u_dust.rgb * lane * alpha * 0.4;
     if (u_mode.x > 1.5) {
         // 次級像：亮度隨對應程度衰減
@@ -271,7 +153,8 @@ enum BlackHoleShaders {
 
     // MARK: - 光子環
 
-    /// 光子環：貼著陰影的螢幕對齊細環。u_mode.y 半徑倍率、u_mode.z 寬度、u_mode.w 亮度。
+    /// 光子環：貼著陰影的螢幕對齊細環。u_mode.y 半徑倍率、u_mode.z 光環半寬、u_mode.w 亮度。
+    /// 大鼓打下時網格加寬，光環外圍多一圈光暈。
     static let photonGeometry = common + arguments + """
     #pragma varyings
     float4 v_ring;
@@ -282,22 +165,27 @@ enum BlackHoleShaders {
     float4x4 mv = scn_node.modelViewTransform;
     float3 hole = (mv * float4(0.0, 0.0, 0.0, 1.0)).xyz;
     float R = u_shape.z * u_dyn1[2].x * u_mode.y;
-    float3 v = hole + float3(cos(th), sin(th), 0.0) * (R + side * u_mode.z * 0.5);
+    float d = side * (u_mode.z + 0.13 * min(u_dyn1[3].y, 1.0));
+    float3 v = hole + float3(cos(th), sin(th), 0.0) * (R + d);
     v.z = hole.z - 0.01;
     _geometry.position = scn_node.inverseModelViewTransform * float4(v, 1.0);
-    out.v_ring = float4(th, side, 0.0, 0.0);
+    out.v_ring = float4(th, side, d, 0.0);
     """
 
     static let photonFragment = common + arguments + """
     #pragma body
     float th = in.v_ring.x;
     float side = in.v_ring.y;
-    float prof = exp(-side * side * 3.5);
+    float d = in.v_ring.z / u_mode.z;
+    float punch = u_dyn1[3].y;
+    float prof = exp(-d * d * 3.5);
     float asym = 1.0 + 0.6 * (-cos(th)) + 0.15 * sin(th);
-    float glow = (0.7 + 0.5 * u_dyn0[1].y) * (1.0 + 0.9 * u_dyn0[2].y);
+    float glow = (0.7 + 0.5 * u_dyn0[1].y) * (1.0 + 0.9 * u_dyn0[2].y + 0.8 * punch);
     float3 col = mix(u_hot.rgb, float3(1.0), 0.35 * u_hot.w);
     float3 rgb = col * prof * asym * glow * u_mode.w;
-    BH_OUTPUT(rgb, prof * 0.85);
+    float halo = min(punch, 1.3) * exp(-abs(d) * 0.2) * (1.0 - side * side) * (0.75 + 0.25 * asym);
+    rgb += mix(u_mid.rgb, u_hot.rgb, halo) * halo;
+    BH_OUTPUT(rgb, max(prof * 0.85, halo * 0.9));
     """
 
     // MARK: - 細環
@@ -317,6 +205,11 @@ enum BlackHoleShaders {
     float rsAngle = u_shape.z / max(-hole.z, 1e-3);
     float3 p0 = bh_ring_point(th, prm.x, prm.y, prm.z, u_dyn1[1], u_dyn0[0].w, u_dyn0[2].x);
     float3 p1 = bh_ring_point(th + 0.012, prm.x, prm.y, prm.z, u_dyn1[1], u_dyn0[0].w, u_dyn0[2].x);
+    // 重力波紋經過時細環彎折並發亮
+    float swell = 0.0;
+    float unused = 0.0;
+    p0 += bh_ripple(p0, u_dyn2, swell);
+    p1 += bh_ripple(p1, u_dyn2, unused);
     float wgt = 1.0;
     float3 v0 = bh_lens((mv * float4(p0, 1.0)).xyz, hole, u_shape.w, u_mode.y, 0.0, rsAngle, wgt);
     float3 v1 = bh_lens((mv * float4(p1, 1.0)).xyz, hole, u_shape.w, u_mode.y, 0.0, rsAngle, wgt);
@@ -333,8 +226,8 @@ enum BlackHoleShaders {
     float depth = clamp(1.0 - 0.45 * (-v0.z + hole.z), 0.45, 1.35);
     float3 camM = (scn_node.inverseModelViewTransform * float4(0.0, 0.0, 0.0, 1.0)).xyz;
     float cover = bh_disk_cover(p0, camM, u_shape.x, u_shape.y);
-    float vis = u_mode.x > 0.5 ? 1.0 - cover : cover;
-    out.v_ring = float4(th, side, left, depth * vis / widen);
+    float vis = (u_mode.x > 0.5 ? 1.0 - cover : cover) * bh_window(v0, scn_frame.projectionTransform);
+    out.v_ring = float4(th, side, left, depth * vis / widen * (1.0 + 1.1 * swell));
     """
 
     static let ringFragment = common + arguments + """
@@ -350,9 +243,9 @@ enum BlackHoleShaders {
 
     /// 軌道粒子（每顆是一個沿運動方向拉長的小四邊形，圓頭、尾巴漸暗）。
     /// position = (a, e, M0)、normal = (傾角, 節點, 近點角)、texcoord = (平均角速度, 雜湊)、
-    /// color = (徑向偏移+0.5, 法向偏移+0.5, 亮度, 種類 + 10×角落)；種類 0 粒子流、0.5 細塵、1 火花。
+    /// color = (徑向偏移+0.5, 法向偏移+0.5, 亮度, 種類 + 10×角落)；種類 0 粒子流、0.5 細塵、1 火花（只在高頻打擊時發亮）。
     /// 位置由克卜勒方程式在這裡算出（軌道相位 u_dyn0[0].z）。
-    /// u_mode.x：1 = 火花層（只在高頻火花時發亮）；u_mode.y 透鏡深度衰減；u_mode.z 0 盤後、1 盤前。
+    /// u_mode.y 透鏡深度衰減；u_mode.z 0 盤後、1 盤前。
     static let particleGeometry = common + arguments + """
     #pragma varyings
     float4 v_col;
@@ -385,12 +278,15 @@ enum BlackHoleShaders {
     float mp = u_dyn0[0].w;
     float kick = 0.0;
     for (int k = 0; k < 4; k++) {
-        float dr = (rad - u_dyn0[3][k]) / 0.12;
-        kick += u_dyn1[0][k] * exp(-dr * dr);
+        float dr = (rad - u_dyn2[0][k]) / 0.2;
+        kick += u_dyn2[1][k] * exp(-dr * dr);
     }
-    // 中頻讓軌道起伏變形、低頻把軌道往內拉、起音脈衝經過時往外推
+    // 中頻讓軌道起伏變形、低頻把軌道往內拉、重力波紋經過時往外推
     float scale = 1.0 + (at.x - 0.5) + mid * 0.07 * sin(2.0 * E + mp + hsh * 6.2831853)
-                - 0.035 * u_dyn0[1].x + 0.06 * kick;
+                - 0.035 * u_dyn0[1].x + 0.07 * kick;
+    // 盤緣火花（徑向偏移大）：打下後往外飛
+    bool edgeSpark = kind > 0.75 && at.x > 0.6;
+    if (edgeSpark) { scale = 1.0 + (0.03 + 0.2 * fract(hsh * 53.7)) * (1.0 - exp(-u_dyn1[3].z * 9.0)); }
     float2 q = rdir * rad * scale;
     float zOff = a * ((at.y - 0.5) + mid * 0.07 * sin(3.0 * E - 2.0 * mp + orient.y * 3.0));
     float3 p = bh_orient(float3(q.x, zOff, -q.y), orient);
@@ -402,6 +298,7 @@ enum BlackHoleShaders {
     float rsAngle = u_shape.z / dh;
     // 拖尾長度跟著軌道相位的前進速率（靜音時縮到最短）
     float len = a * tc.x * (0.07 + 0.2 * u_dyn1[2].w) * (kind > 0.25 && kind < 0.75 ? 0.4 : 1.0);
+    if (edgeSpark) { tdir = normalize(tdir + 0.8 * p / max(length(p), 1e-4)); len = 0.03 + 0.09 * exp(-u_dyn1[3].z * 10.0); }
     float wgt = 1.0;
     float3 vh = bh_lens((mv * float4(p, 1.0)).xyz, hole, u_shape.w, u_mode.y, 0.0, rsAngle, wgt);
     float3 vt = bh_lens((mv * float4(p - tdir * len, 1.0)).xyz, hole, u_shape.w, u_mode.y, 0.0, rsAngle, wgt);
@@ -419,7 +316,7 @@ enum BlackHoleShaders {
     // 盤後／盤前分兩趟畫：被盤面擋住的粒子先畫，讓半透明盤面蓋在上面
     float3 camM = (imv * float4(0.0, 0.0, 0.0, 1.0)).xyz;
     float cover = bh_disk_cover(p, camM, u_shape.x, u_shape.y);
-    float vis = u_mode.z > 0.5 ? 1.0 - cover : cover;
+    float vis = (u_mode.z > 0.5 ? 1.0 - cover : cover) * bh_window(vh, scn_frame.projectionTransform);
     // 亮度：越靠近中心越熱、越遠離鏡頭越暗；高頻提高細塵亮度
     float dist = length(p);
     float heat = clamp(u_shape.x * 1.5 / dist, 0.35, 1.6);
@@ -434,9 +331,9 @@ enum BlackHoleShaders {
         lum *= 0.85 + 0.45 * treb + 0.7 * kick;
         base = mix(base, u_hot.rgb, clamp(heat - 0.8, 0.0, 0.6));
     }
-    if (u_mode.x > 0.5) {
+    if (kind > 0.75) {
         float sel = fract(hsh * 97.31 + u_dyn1[1].w * 0.6180339);
-        lum = step(sel, 0.22) * u_dyn0[1].w * heat * 1.8;
+        lum = step(sel, 0.22) * u_dyn0[1].w * max(heat, edgeSpark ? 1.0 : 0.0) * 1.8;
         base = mix(u_hot.rgb, float3(1.0), 0.45);
     }
     // 保持黑色陰影的輪廓乾淨：在黑洞前方、落在陰影圓盤內的粒子淡出

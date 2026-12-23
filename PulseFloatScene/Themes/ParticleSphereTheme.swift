@@ -2,10 +2,11 @@ import PulseFloatCore
 import SceneKit
 import simd
 
-/// 粒子球：數千顆粒子組成的分層能量球（核心光團、內殼、雙主殼、星座節點與連線、外圍光暈）。
+/// 粒子球：數千顆粒子組成的分層能量球（核心光團、內殼、雙主殼、星座節點與連線、外圍光暈），外面繞著一片寬而傾斜的塵埃環。
 /// 粒子位置完全決定性（費氏晶格＋雜湊抖動）；所有動作都在頂點著色器裡由音訊驅動：
 /// 低頻 → 整體膨脹，中頻 → l ≤ 4 球諧的平滑局部變形（頻率區段對應球面不同區域），
-/// 高頻 → 表面細振動，起音 → 由核心往外、沿球面擴散的波前。靜音時所有狀態收斂後畫面逐像素靜止。
+/// 頻譜 → 沿左右軸的輪廓（上下剪影就是頻譜），高頻 → 表面細振動與閃點。
+/// 大鼓 → 核心閃光、沿球面擴散的波前，夠重時拋出一層粒子再拉回來，波前掃過塵埃環。靜音時所有狀態收斂後畫面逐像素靜止。
 @MainActor
 final class ParticleSphereTheme: SceneTheme {
     let stage = SceneStage()
@@ -18,7 +19,7 @@ final class ParticleSphereTheme: SceneTheme {
     private(set) var mesh: ParticleSphereMesh?
     private(set) var palette: ParticleSpherePalette?
     private var atRest = true
-    /// 指向主光的方向（世界座標）與畫面參數（連線強度等），隨設定更新、每幀跟著動態 uniform 一起送出。
+    /// 指向主光的方向（世界座標）與畫面參數（塵埃環內外半徑、連線強度、拋出距離），隨設定更新、每幀跟著動態 uniform 一起送出。
     private var keyDirection = SIMD4<Float>(0, 0.7, 0.7, 0)
     private var viewParams = SIMD4<Float>(1, 1, 1, 0)
 
@@ -44,11 +45,13 @@ final class ParticleSphereTheme: SceneTheme {
 
     func apply(_ settings: SceneSettings) {
         // 精簡：球置中、光暈剛好碰到上下緣；雕塑：略俯視、球往上移，下方留出地面光池
-        let compact = CameraPose(target: .zero, distance: 6.4, elevation: 6, azimuth: 0, fov: 28)
+        // 精簡模式用長焦：塵埃環近側才不會放大到畫面外
+        let compact = CameraPose(target: .zero, distance: 12, elevation: 6, azimuth: 0, fov: 17.4)
         let sculpture = CameraPose(target: SIMD3(0, -0.36, 0), distance: 6.8, elevation: 13, azimuth: -8, fov: 30)
         stage.apply(settings, compact: compact, sculpture: sculpture, floorY: Self.floorY, pedestalRadius: nil, orbitSpeed: 3, shadows: false)
         // 粒子不投射陰影（發光體），地面的接觸陰影由自己的光池負責：shadows: false 關掉陰影貼圖與只收陰影的地面
 
+        dynamics.effects = settings.effects.amount
         let next = ParticleSphereRecipe.make(quality: settings.quality, presentation: settings.presentation)
         if next != recipe {
             recipe = next
@@ -66,7 +69,8 @@ final class ParticleSphereTheme: SceneTheme {
         set("u_body", srgb(colors.body[0]), srgb(colors.body[1]), srgb(colors.body[2]),
             SIMD4(colors.bodyOpacity, colors.glowGain, colors.haloOpacity, 0))
         keyDirection = SIMD4(simd_normalize(-stage.keyLight.simdWorldFront), 0)
-        viewParams = SIMD4(1, settings.presentation == .compact ? 0.7 : 1, 1, 0)
+        viewParams = SIMD4(ParticleSphereLayout.ringInner, settings.presentation == .compact ? 0.7 : 1, ParticleSphereLayout.ringOuter,
+                          settings.presentation == .compact ? 1 : 0.55)
         let shadow = SculptureStyleColors.mix(colors.body[1], RGB(red: 6, green: 7, blue: 12), 0.55)
         floor.apply(visible: settings.presentation == .sculpture, floorY: Self.floorY, glow: colors.glow[1],
                     shade: shadow, shadeOpacity: stage.look.isLight ? 0.46 : 0.4)
@@ -97,9 +101,9 @@ final class ParticleSphereTheme: SceneTheme {
     }
 
     /// 地面光池亮度：球的核心亮度與膨脹照亮地面（靜音時是固定的 0.03）。
-    private var floorIntensity: Float { 0.03 + 0.12 * dynamics.coreGlow + 0.35 * dynamics.expansion }
+    private var floorIntensity: Float { 0.03 + 0.12 * dynamics.coreGlow + 0.1 * dynamics.punch + 0.35 * dynamics.expansion }
 
-    /// 把音訊狀態寫進 shader uniform（4 個 float4x4；每行 = SCNMatrix4 的一列）。
+    /// 把音訊狀態寫進 shader uniform（float4x4；每行 = SCNMatrix4 的一列）。
     private func pushDynamics() {
         let c = dynamics.coefficients
         set("u_sh0", SIMD4(c[0], c[1], c[2], c[3]), SIMD4(c[4], c[5], c[6], c[7]),
@@ -119,6 +123,13 @@ final class ParticleSphereTheme: SceneTheme {
         let field = ParticleSphereDynamics.fieldRotation(dynamics.fieldSpin).transpose
         set("u_fld", SIMD4(field.columns.0, 0), SIMD4(field.columns.1, 0), SIMD4(field.columns.2, 0), viewParams)
         let p = dynamics.pulses
+        let s = dynamics.profile
+        set("u_spec", SIMD4(s[0], s[1], s[2], s[3]), SIMD4(s[4], s[5], s[6], s[7]),
+            SIMD4(s[8], s[9], s[10], s[11]), SIMD4(s[12], s[13], s[14], s[15]))
+        let r0 = p[0].ring, r1 = p[1].ring, r2 = p[2].ring, r3 = p[3].ring
+        set("u_kick", SIMD4(p[0].burst, p[1].burst, p[2].burst, p[3].burst), SIMD4(r0.radius, r1.radius, r2.radius, r3.radius),
+            SIMD4(r0.amplitude, r1.amplitude, r2.amplitude, r3.amplitude),
+            SIMD4(dynamics.punch, dynamics.ringPhase, dynamics.glint, dynamics.glintSeed))
         set("u_pulse", pulseVector(p[0]), pulseVector(p[1]), pulseVector(p[2]), pulseVector(p[3]))
     }
 
