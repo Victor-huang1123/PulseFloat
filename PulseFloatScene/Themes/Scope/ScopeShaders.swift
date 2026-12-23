@@ -77,13 +77,16 @@ enum ScopeShaders {
                 // 線框：同一條線捲成彈簧，再彎成閉合的環；b = 0、r = 0 時就是一條直線。
                 float b = u.coil.x, side = s * 2 - 1;
                 float open = smoothstep(0.0, 0.30, u.coil.z * 1.30 - abs(side));
-                float tone = bands[min(uint(abs(side) * 31.99), 31u) / 4][min(uint(abs(side) * 31.99), 31u) % 4];
+                // 頻段之間要內插，否則線圈上會有缺口。
+                float place = abs(side) * 45.99;
+                uint low = uint(place);
+                float tone = mix(bands[low / 4][low % 4], bands[(low + 1) / 4][(low + 1) % 4], smoothstep(0.0, 1.0, place - low));
                 float girth = u.ring.y * u.coil.y * open * (0.86 + 0.40 * tone + 0.30 * tanh(soundAt(wave, s * 2046).z * u.trace.y / U));
                 for (int k = 0; k < 6; k++) {
                     float4 hit = audio.kicks[k];
                     if (hit.y <= 0 || hit.x > 0.8) continue;
                     float d = (abs(side) - hit.x * 1.5) / 0.13;
-                    girth *= 1 + 0.55 * hit.y * exp(-d * d - hit.x * 2.0);
+                    girth *= 1 + 0.38 * hit.y * exp(-d * d - hit.x * 2.0);
                 }
                 float total = TAU * u.ring.w * b;
                 float span = mix(2 * u.trace.x / U, TAU * u.ring.w * u.ring.x, b);
