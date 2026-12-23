@@ -174,8 +174,8 @@ enum UkiyoSceneShaders {
             float x = (cell.x + at.x) * pitch.x, grow = smoothstep(-6.0, 26.0, front - x), size1 = fract(h.x * 13 + h.y * 7);
             // 每一團的外緣是幾個大小不一的圓齒，不是正圓。
             float angle = atan2(away2.y, away2.x), lobes = 5 + floor(h.y * 4), tooth = abs(sin(angle * lobes * 0.5 + h.x * 9 + 0.35 * sin(angle * 2 + h.y * 6)));
-            float d = ((8 + 8 * size1 * size1) * (0.80 + 0.24 * tooth)) * grow - length(away2 * float2(0.92, 1.05));
-            if (d > -w * grow && grow > 0.05 && cell.y + at.y > best) { best = cell.y + at.y; edge = d; turn = dot(normalize(away2 + 1e-3), float2(-0.55, -0.83)); id = h.x; }
+            float r = (8 + 8 * size1 * size1) * grow, d = r * (0.80 + 0.24 * mix(0.8, tooth, grow * grow)) - length(away2 * float2(0.92, 1.05));
+            if (d > -w * grow && grow > 0.05 && cell.y + at.y > best) { best = cell.y + at.y; edge = d; turn = dot(normalize(away2 + 1e-3), float2(-0.55, -0.83)) * step(8.6, r); id = h.x; }
         }
         // 退去：圓洞由上往下打開、連成一片蕾絲，最後只剩幾段細絲。
         float2 lace = float2(23, 15), k = (q + (float2(vnoise(q * 0.06), vnoise(q * 0.06 + 9)) - 0.5) * 9) / lace, home = floor(k), u = k - home;

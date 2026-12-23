@@ -149,7 +149,7 @@ final class UkiyoTheme: GPUTheme {
         while i < 3 {
             let n = Float(i), life = motion.life, scatter = ride * (20 + 9 * n)
             let sway = SIMD2(beat.wave(0.43 - 0.05 * Double(i), Double(i) * 1.7) * 11, beat.wave(0.71, Double(i) * 2.3) * 3.4) * life
-            boatPlaces.append(SIMD4(width * 0.17 + n * 14 + sway.x + scatter * 9, 58 + 7 * abs(n - 1) + n * 2 + lift * 0.8 + sway.y - scatter * 0.9, 0.08 * n - 0.1, 0.95 - 0.13 * n))
+            boatPlaces.append(SIMD4(width * 0.16 + n * 19 + sway.x + scatter * 9, 58 + 7 * abs(n - 1) + n * 2 + lift * 0.8 + sway.y - scatter * 0.9, 0.08 * n - 0.1, 0.95 - 0.13 * n))
             i += 1
         }
     }

@@ -39,7 +39,7 @@ struct UkiyoSea {
     static let rows = [
         Row(spacing: 37, base: 111, low: 3.4, high: 8, halfWidth: 26, claw: 0, line: 0.55),
         Row(spacing: 58, base: 121, low: 7, high: 20, halfWidth: 36, claw: 5.5, line: 0.7),
-        Row(spacing: 51, base: 135, low: 11, high: 50, halfWidth: 34, claw: 11, line: 0.95),
+        Row(spacing: 51, base: 135, low: 11, high: 43, halfWidth: 34, claw: 11, line: 0.95),
         Row(spacing: 92, base: 157, low: 16, high: 12, halfWidth: 64, claw: 7, line: 1.1),
     ]
     /// 主浪那一列在 `rows` 的位置。
@@ -71,10 +71,10 @@ struct UkiyoSea {
         let u = crest.x / max(1, width), level = motion.level(at: u, row: row)
         let surge = motion.surge(at: crest.x, width: width) * (row == main ? 1 : row == 1 ? 0.35 : row == 3 ? 0.3 : 0.12)
         let calm = r.low * (0.5 + 0.95 * varied) * (1 - 0.45 * motion.draw)
-        // 富士山前面留一道浪谷，山才看得見；高矮差得多，才不會像一排一樣的浪。
-        let window = (u - 0.625) / 0.085, valley = 1 - (row == main ? 0.5 : 0.25) * exp(-window * window)
+        // 富士山前面留一道浪谷、畫題底下壓低一點，山和字才看得見；高矮差得多，才不會像一排一樣的浪。
+        let window = (u - 0.625) / 0.085, valley = 1 - (row == main ? 0.5 : 0.25) * exp(-window * window) - 0.28 * smooth(0.84, 0.95, u)
         let loud = r.high * pow(level, 1.35) * (0.5 + 0.85 * seed) * valley * (1 - 0.8 * motion.draw)
-        crest.height = calm + loud + 40 * surge * (0.75 + 0.4 * seed) * (0.45 + 0.55 * valley) * (1 - 0.45 * motion.draw)
+        crest.height = calm + loud + 49 * surge * (0.75 + 0.4 * seed) * (0.45 + 0.55 * valley) * (1 - 0.45 * motion.draw)
         crest.base = r.base + motion.draw * (3 + 5 * Float(row))
         crest.halfWidth = r.halfWidth * (0.9 + 0.25 * varied) * (1.55 - 0.55 * smooth(crest.height / 34)) + min(16, crest.height * 0.16)
         guard row > 0 else { return crest }

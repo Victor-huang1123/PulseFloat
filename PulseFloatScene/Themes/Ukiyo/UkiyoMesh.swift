@@ -140,6 +140,12 @@ enum UkiyoStrokes {
         all.stroke(SIMD2(26, -3.6), SIMD2(12, 3.4), SIMD2(-10, 3.6), SIMD2(-27, -8.4), SIMD3(3.4, 5.6, 1.2), ink: 5)
         all.stroke(SIMD2(24.6, -3.9), SIMD2(12, 1.9), SIMD2(-9, 1.9), SIMD2(-24, -7.3), SIMD3(0.4, 1.5, 0.4), ink: 7, line: 0)
         all.stroke(SIMD2(24.8, -2.7), SIMD2(12, 3.3), SIMD2(-9, 3.4), SIMD2(-24, -6.4), SIMD3(0.2, 0.65, 0.2), ink: 1, line: 0)
+        // 浪花蓋過船底，船才是浮在水裡，不是貼在上面。
+        for (from, to) in [(SIMD2<Float>(-23.5, -1.2), SIMD2<Float>(-15.6, 3.1)), (SIMD2(-16.4, 3.3), SIMD2(-7.6, 4.9)), (SIMD2(-8.6, 5.3), SIMD2(-0.4, 5.0)),
+                           (SIMD2(0.6, 5.2), SIMD2(9.6, 4.7)), (SIMD2(8.8, 4.9), SIMD2(16.4, 3.0)), (SIMD2(16.2, 3.1), SIMD2(24.4, 0.2))] {
+            let lap = SIMD2<Float>(0, 0.9)
+            all.stroke(from, from + (to - from) * 0.33 + lap, from + (to - from) * 0.67 + lap, to, SIMD3(0.7, 2.3, 0.7), ink: 7, line: 0.5)
+        }
         // 近側的手臂連著槳。
         for i in 0..<4 {
             let x = Float(i) * 6.2 - 6.2

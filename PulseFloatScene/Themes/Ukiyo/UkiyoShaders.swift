@@ -161,7 +161,7 @@ enum UkiyoShaders {
             float teeth = great ? 12 : 6, x = t * teeth + seed * 7, cell = floor(x), k = abs(fract(x) - 0.5) * 2;
             float drip = 0.05 + 0.13 * hash11(cell + seed * 33);
             float edge = 1.02 - foam * ((great ? 0.10 : 0.16) + (great ? 0.30 : 0.24) * smoothstep(0.62, 1.0, t) + (great ? 0.10 : 0.12) * smoothstep(0.30, 0.0, t));
-            float f = s - (edge - drip * foam * (1 - k * k * 1.15)), aa = max(length(float2(dfdx(f), dfdy(f))), 1e-4);
+            float f = s - (edge - drip * foam * (1 - k * k)), aa = max(length(float2(dfdx(f), dfdy(f))), 1e-4);
             float w = uk_line(0.62, v) * v.frame.z;
             c = mix(c, key, saturate(0.5 + w - abs(f / aa + w)));
             c = mix(c, foamInk, saturate(0.5 + f / aa));
