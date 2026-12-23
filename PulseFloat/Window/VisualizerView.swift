@@ -8,6 +8,18 @@ final class VisualizerView: NSView {
     private var renderer: any SpectrumRenderer
     private var look: VisualizerConfig.Look
     private var latestFrame: SpectrumFrame
+    // 記錄實際畫過的靜音時間。AppKit 合併或略過 draw 時，轉場不會提早結束。
+    private var silentDrawTime: TimeInterval?
+    private var latestFrameIsSilent = true
+
+    var canReduceRefreshRate: Bool {
+        guard window?.isVisible == true else { return true }
+        guard !sceneActive, let silentDrawTime else { return false }
+        // 直條與 LED 沒有內部動畫；其他 2D 主題要讓殘影、鏡頭與封面轉場收斂。
+        let settlingTime: TimeInterval = look.theme == .bars || look.theme == .led ? 0 : 5
+        return silentDrawTime >= settlingTime
+    }
+
     private var latestDT: TimeInterval = 0
     /// SceneKit 主題（黑洞、粒子球、音訊地形）的 Metal 宿主；2D 主題時隱藏。
     private let sceneHost = SceneHostView(frame: .zero)
@@ -19,6 +31,7 @@ final class VisualizerView: NSView {
     var artwork: CenterArtwork? {
         didSet {
             guard artwork != oldValue else { return }
+            silentDrawTime = nil
             needsDisplay = true
             sceneHost.setArtwork(artwork?.kind == .cover ? artwork?.image : nil)
         }
@@ -44,7 +57,17 @@ final class VisualizerView: NSView {
 
     override func layout() {
         super.layout()
-        sceneHost.frame = bounds
+        if sceneHost.frame != bounds {
+            sceneHost.frame = bounds
+            silentDrawTime = nil
+            needsDisplay = true
+        }
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        silentDrawTime = nil
+        needsDisplay = true
     }
 
     private func updateSceneHost() {
@@ -74,19 +97,22 @@ final class VisualizerView: NSView {
     override var mouseDownCanMoveWindow: Bool { true }
 
     /// 接收秒為單位的 dt；隱藏時不儲存 frame，也不要求重畫。
-    func show(frame: SpectrumFrame, dt: TimeInterval) {
+    func show(frame: SpectrumFrame, dt: TimeInterval, isSilent: Bool) {
         refreshRadialVisibility()
         guard window?.isVisible == true else { return }
         latestFrame = frame
+        latestFrameIsSilent = isSilent
+        if !isSilent { silentDrawTime = nil }
         latestDT = dt.isFinite ? min(max(dt, 0), 0.05) : 0
         if sceneActive {
             sceneHost.show(frame: frame, dt: latestDT)
             return
         }
-        needsDisplay = true
+        if !canReduceRefreshRate { needsDisplay = true }
     }
 
     func update(config: VisualizerConfig) {
+        silentDrawTime = nil
         let nextLook = config.clamped().look
         if look.theme != nextLook.theme {
             // 每次切換建立新 renderer，丟棄 neon 的 offscreen 殘影。
@@ -103,6 +129,8 @@ final class VisualizerView: NSView {
         renderer = RendererFactory.make(theme: look.theme)
         latestFrame = .silent(bandCount: latestFrame.bandCount)
         latestDT = 0
+        latestFrameIsSilent = true
+        silentDrawTime = nil
         sceneHost.invalidate()
         needsDisplay = true
         refreshRadialVisibility()
@@ -121,6 +149,7 @@ final class VisualizerView: NSView {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.clear(bounds)
         guard !sceneActive else { return }
+        if latestFrameIsSilent { silentDrawTime = (silentDrawTime ?? 0) + latestDT }
         renderer.draw(
             in: context,
             size: bounds.size,

@@ -8,6 +8,10 @@ final class FrameClock {
     private let source: any SpectrumSource
     private let visualizerView: VisualizerView
     private let statusItemController: StatusItemController
+    private let isCapturing: () -> Bool
+    private var reducedRate = false
+    private static let activeRate = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+    private static let idleRate = CAFrameRateRange(minimum: 10, maximum: 10, preferred: 10)
     private let target = FrameClockTarget()
     private var displayLink: CADisplayLink?
     private var previousTimestamp: CFTimeInterval?
@@ -17,9 +21,11 @@ final class FrameClock {
     init(
         source: any SpectrumSource,
         visualizerView: VisualizerView,
-        statusItemController: StatusItemController
+        statusItemController: StatusItemController,
+        isCapturing: @escaping () -> Bool
     ) {
         self.source = source
+        self.isCapturing = isCapturing
         self.visualizerView = visualizerView
         self.statusItemController = statusItemController
         target.clock = self
@@ -44,7 +50,8 @@ final class FrameClock {
         previousTimestamp = nil
         displayID = Self.displayID(for: screen)
         let link = screen.displayLink(target: target, selector: #selector(FrameClockTarget.tick(_:)))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+        reducedRate = false
+        link.preferredFrameRateRange = Self.activeRate
         link.add(to: .main, forMode: .common)
         displayLink = link
     }
@@ -74,14 +81,27 @@ final class FrameClock {
         (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
     }
 
+    /// 收音裝置接上時立即恢復完整更新頻率，不必等下一次待機刷新。
+    func resumeFullRate() {
+        setReducedRate(false)
+    }
+
+    private func setReducedRate(_ reduced: Bool) {
+        guard reducedRate != reduced else { return }
+        reducedRate = reduced
+        displayLink?.preferredFrameRateRange = reduced ? Self.idleRate : Self.activeRate
+    }
+
     fileprivate func tick(_ link: CADisplayLink) {
         let timestamp = link.targetTimestamp
         let elapsed = previousTimestamp.map { timestamp - $0 } ?? 0
         previousTimestamp = timestamp
         let dt = elapsed.isFinite ? min(0.05, max(0, elapsed)) : 0
         let frame = source.nextFrame(dt: dt)
-        visualizerView.show(frame: frame, dt: dt)
-        statusItemController.show(frame: frame, dt: dt)
+        let isSilent = frame.isVisuallySilent
+        visualizerView.show(frame: frame, dt: dt, isSilent: isSilent)
+        statusItemController.show(frame: frame, dt: dt, isSilent: isSilent)
+        setReducedRate(isSilent && visualizerView.canReduceRefreshRate && !isCapturing())
     }
 }
 

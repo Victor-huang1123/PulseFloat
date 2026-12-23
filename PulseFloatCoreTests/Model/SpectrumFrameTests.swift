@@ -26,6 +26,17 @@ final class SpectrumFrameTests: XCTestCase {
         XCTAssertEqual(frame.bass, 0)
     }
 
+    func testHeldPeakAndAudioActivityKeepDrawingUntilVisuallySilent() {
+        var frame = SpectrumFrame.silent(bandCount: 64)
+        frame.peaks[63] = 0.1
+        XCTAssertFalse(frame.isVisuallySilent)
+        frame.peaks[63] = 0.000001
+        frame.features.activity = 0.2
+        XCTAssertFalse(frame.isVisuallySilent)
+        frame.features.activity = 0
+        XCTAssertTrue(frame.isVisuallySilent)
+    }
+
     func testInitializerPreservesMismatchedArrayLengths() {
         let frame = SpectrumFrame(values: [0.5, 0.5], peaks: [0.5], bass: 0)
         XCTAssertEqual(frame.values, [0.5, 0.5])

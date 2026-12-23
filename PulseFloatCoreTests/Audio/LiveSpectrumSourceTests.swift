@@ -83,6 +83,21 @@ final class LiveSpectrumSourceTests: XCTestCase {
         XCTAssertGreaterThan(maxValue(frame), 0.05)
     }
 
+    func testSettledFrameStaysIdleUntilFirstNewAudioBuffer() {
+        let ring = SampleRingBuffer()
+        let source = LiveSpectrumSource(ring: ring, sampleRate: sampleRate)
+        var phase = 0
+        XCTAssertTrue(source.nextFrame(dt: frameDt).isVisuallySilent)
+        writeSine(ring, seconds: 0.1, amplitude: 0.5, phase: &phase)
+        XCTAssertFalse(source.nextFrame(dt: frameDt).isVisuallySilent)
+        for _ in 0..<300 { _ = source.nextFrame(dt: frameDt) }
+        for _ in 0..<60 {
+            XCTAssertTrue(source.nextFrame(dt: frameDt).isVisuallySilent)
+        }
+        writeSine(ring, seconds: frameDt, amplitude: 0.5, phase: &phase)
+        XCTAssertFalse(source.nextFrame(dt: frameDt).isVisuallySilent)
+    }
+
     func testStalledInputFeedsSilenceInsteadOfFreezingOnOldAudio() {
         // tap 停止（沒有新樣本）時，即使緩衝裡留著有聲音的資料，柱子也要落下。
         let ring = SampleRingBuffer()

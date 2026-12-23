@@ -6,6 +6,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let statusItem: NSStatusItem
     private let panelController: FloatingPanelController
     private let renderer = MenuBarRenderer()
+    private struct IdleIcon: Equatable {
+        let menuBar: VisualizerConfig.MenuBar
+        let palette: PaletteID
+        let scale: CGFloat
+    }
+    private var lastIdleIcon: IdleIcon?
     private var accumulatedTime: TimeInterval = 0
     private var visibilityItem: NSMenuItem?
     private var lockItem: NSMenuItem?
@@ -61,7 +67,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         super.init()
 
         statusItem.button?.setAccessibilityLabel("PulseFloat")
-        updateImage(frame: .silent(bandCount: panelController.config.bands.count))
+        updateImage(frame: .silent(bandCount: panelController.config.bands.count), isSilent: true)
         // 主題縮圖要跑一小段示範音樂與幾個 renderer，啟動後稍等再產生，避免拖慢啟動或第一次打開選單。
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
             MainActor.assumeIsolated { self?.refreshThumbnails() }
@@ -184,12 +190,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     }
 
     /// 只接收 FrameClock 的幀；以約 30 fps 更新，容許 timestamp 的 2 ms 抖動。
-    func show(frame: SpectrumFrame, dt: TimeInterval) {
+    func show(frame: SpectrumFrame, dt: TimeInterval, isSilent: Bool) {
         accumulatedTime += dt.isFinite ? max(0, dt) : 0
         guard accumulatedTime >= 1.0 / 30 - 0.002 else { return }
         // 不補畫漏掉的幀；60 Hz 下每兩次 callback 更新一次。
         accumulatedTime = 0
-        updateImage(frame: frame)
+        updateImage(frame: frame, isSilent: isSilent)
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -239,10 +245,13 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         }
     }
 
-    private func updateImage(frame: SpectrumFrame) {
+    private func updateImage(frame: SpectrumFrame, isSilent: Bool) {
         guard let button = statusItem.button else { return }
         let size = CGSize(width: 26, height: 16)
         let scale = button.window?.backingScaleFactor ?? 2
+        let config = panelController.config
+        let idleIcon = isSilent ? IdleIcon(menuBar: config.menubar, palette: config.look.palette, scale: scale) : nil
+        if let idleIcon, lastIdleIcon == idleIcon { return }
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(
                 data: nil,
@@ -255,12 +264,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
               ) else { return }
         context.translateBy(x: 0, y: CGFloat(context.height))
         context.scaleBy(x: scale, y: -scale)
-        let config = panelController.config
         renderer.draw(in: context, size: size, frame: frame, config: config.menubar, palette: config.look.palette)
         guard let bitmap = context.makeImage() else { return }
         let image = NSImage(cgImage: bitmap, size: size)
         image.isTemplate = !config.menubar.colored
         button.image = image
+        lastIdleIcon = idleIcon
     }
 
     private func makeItem(title: String, action: Selector) -> NSMenuItem {

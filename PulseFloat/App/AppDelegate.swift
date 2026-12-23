@@ -34,7 +34,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let ring = SampleRingBuffer()
         let source = LiveSpectrumSource(config: floatingPanel.config, ring: ring)
         let tap = SystemAudioTap(ring: ring)
-        tap.onFormatChange = { [weak source] sampleRate in source?.setSampleRate(sampleRate) }
         // 正在播放的封面：只在功能開啟、浮動視窗看得到且主題中央可以放封面（圓環放射、黑洞）時偵測。
         let visualizer = floatingPanel.visualizerView
         let nowPlaying = NowPlayingMonitor()
@@ -54,8 +53,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let clock = FrameClock(
             source: source,
             visualizerView: floatingPanel.visualizerView,
-            statusItemController: statusItem
+            statusItemController: statusItem,
+            isCapturing: { if case .running = tap.state { true } else { false } }
         )
+        tap.onFormatChange = { [weak clock, weak source] sampleRate in
+            source?.setSampleRate(sampleRate)
+            clock?.resumeFullRate()
+        }
         floatingPanelController = floatingPanel
         statusItemController = statusItem
         frameClock = clock
