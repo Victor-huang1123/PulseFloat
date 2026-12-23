@@ -75,12 +75,12 @@ struct TerrainKernel {
 /// 地形的歷史緩衝：rows 個頻譜切片的環狀緩衝，存在一張 columns × (rows + 1) 的 rgba32Float 貼圖。
 ///
 /// - 每個 texel：r = 高度 0...1（空間平滑後），g = 這個切片的大鼓標記 0...1，a = 1。
-/// - 最後一列前四個 texel 是參數：(head, frac, 線條相位, 大鼓包絡)、四道衝擊波的位置（0 前緣...1 地平線）、
-///   四道衝擊波的強度、(高頻打擊包絡, 閃點編號, 線條編號的起點, 0)。
+/// - 最後一列前五個 texel 是參數：(head, frac, 線條相位, 大鼓包絡)、四道衝擊波的位置（0 前緣...1 地平線）、
+///   四道衝擊波的強度、(高頻打擊包絡, 閃點編號, 線條編號的起點, 0)、爆點（`TerrainDrop.packed`）。
 /// - 「即時列」是下一個要寫入的槽（head + 1）：每幀覆寫；音訊時鐘每前進 1/rowsPerSecond 秒就提交一次（head + 1），
 ///   整片地形往後退一格，最舊的切片被即時列重用。網格用 frac 平滑地捲動，所以不會一格一格跳。
 /// - 靜音（`features.isSilent`）時地景不提交、不捲動；還在跑的衝擊波與閃點走完（最多一秒多）之後不再上傳，畫面逐像素不變。
-/// - 每幀只上傳一列（columns × 16 bytes）加四個參數 texel；不配置記憶體。
+/// - 每幀只上傳一列（columns × 16 bytes）加五個參數 texel；不配置記憶體。
 @MainActor
 final class TerrainHistory {
     let columns: Int
@@ -122,6 +122,8 @@ final class TerrainHistory {
     private(set) var waveStrength = SIMD4<Float>(repeating: 0)
     /// 動態強度（`EffectLevel.amount`）。
     var effects: Float = 1
+    /// 爆點與張力；由主題每幀設定。
+    var drop = TerrainDrop()
     private var target: [Float]
     private var mirror: [Float]
     private var kernel: TerrainKernel
@@ -206,7 +208,7 @@ final class TerrainHistory {
     }
 
     /// 還有衝擊波、前緣光或閃點沒有走完。
-    var hasReaction: Bool { punch > 0 || glint > 0 || waveStrength.max() > 0 }
+    var hasReaction: Bool { !drop.isSettled || punch > 0 || glint > 0 || waveStrength.max() > 0 }
 
     /// 大鼓的衝擊波與高頻打擊的閃點：以實際時間前進，靜音後也會走完。
     private func react(_ f: AudioFeatures, dt: Double) {
@@ -365,7 +367,12 @@ final class TerrainHistory {
         // 線條相位折回時補上偏移，同一個格點的編號才不會中途換掉
         mirror[base + 14] = Float(((sliceCount &+ 1) / (2 * lineStep) * 2) % 1024)
         mirror[base + 15] = 0
-        upload(row: rows, x: 0, width: 4)
+        if columns > 4 {
+            let scene = drop.packed
+            k = 0
+            while k < 4 { mirror[base + 16 + k] = scene[k]; k += 1 }
+        }
+        upload(row: rows, x: 0, width: min(columns, 5))
     }
 
     private func upload(row: Int, x: Int, width: Int) {

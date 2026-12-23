@@ -16,13 +16,14 @@ struct BlackHoleDropState: Equatable {
     private var seed: Float = 0
 
     mutating func advance(_ beat: BeatField, effects: Float) {
-        pull = approach(pull, beat.tension, dt: beat.dt, attack: 0.22, release: 0.5)
         if beat.dropHit != nil {
             // 張力很低的爆點也要先有暗下來的盤面可以點燃
             held = max(pull, 0.45)
             pull = 0
         }
         strength = beat.drop.strength * (0.45 + 0.55 * effects)
+        // 大場面演完之前不理會新的張力，結束時才不會跳
+        pull = approach(pull, strength > 0 ? 0 : beat.tension, dt: beat.dt, attack: 0.22, release: 0.5)
         // 爆點那一幀噴流就已經離開兩極
         age = strength > 0 ? beat.drop.age + 0.03 : 0
         seed = strength > 0 ? beat.drop.seed : 0
