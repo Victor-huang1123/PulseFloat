@@ -1,0 +1,110 @@
+import PulseFloatCore
+import PulseFloatScene
+import XCTest
+
+/// 鋼琴：音按下對的鍵並升起光、爆點把整排琴鍵帶離琴身再全部放回原位、音樂停止後回到同一張安靜的琴。
+@MainActor
+final class PianoThemeTests: XCTestCase {
+    private let width = 804, height = 310
+    private let dt = 1.0 / 60
+    private let silent = SpectrumFrame.silent(bandCount: 64)
+
+    private func makeRenderer() throws -> SceneRenderer {
+        let renderer = try XCTUnwrap(SceneRenderer(), "這台機器沒有 Metal 裝置")
+        renderer.setTheme(.piano, settings: SceneSettings(palette: .glacier, quality: .high, effects: .standard))
+        return renderer
+    }
+
+    private func draw(_ renderer: SceneRenderer, _ frame: SpectrumFrame, dt: Double? = nil) throws -> SceneImage {
+        try XCTUnwrap(renderer.renderOffscreen(frame: frame, dt: dt ?? self.dt, width: width, height: height))
+    }
+
+    private func music(_ index: Int, keys: [Int] = [], kick: Float = 0, drop: Float = 0) -> SpectrumFrame {
+        var features = AudioFeatures()
+        features.activity = 1
+        features.time = Double(index) * dt
+        features.level = 0.4
+        features.kick = kick
+        features.drop = drop
+        let values = [Float](repeating: 0.2, count: 64)
+        var notes = [Float](repeating: 0, count: 88)
+        for key in keys { notes[key] = 0.9 }
+        return SpectrumFrame(values: values, peaks: values, bass: 0.2, features: features, notes: notes)
+    }
+
+    /// 兩張圖在一塊區域（0...1）裡平均每個顏色通道差多少。
+    private func difference(_ a: SceneImage, _ b: SceneImage, x: ClosedRange<Double>, y: ClosedRange<Double>) -> Double {
+        var total = 0.0, count = 0.0, row = Int(y.lowerBound * Double(height))
+        while row < Int(y.upperBound * Double(height)) {
+            var column = Int(x.lowerBound * Double(width))
+            while column < Int(x.upperBound * Double(width)) {
+                let i = (row * width + column) * 4
+                total += (0..<3).reduce(0.0) { $0 + abs(Double(a.pixels[i + $1]) - Double(b.pixels[i + $1])) }
+                count += 3
+                column += 1
+            }
+            row += 1
+        }
+        return total / max(1, count)
+    }
+
+    func testNotePressesItsOwnKeyOnTheSameFrameAndRaisesLightAboveIt() throws {
+        let plain = try makeRenderer(), played = try makeRenderer()
+        var index = 0
+        while index < 40 {
+            _ = try draw(plain, music(index)); _ = try draw(played, music(index))
+            index += 1
+        }
+        // 中央 C（索引 39）是左邊數來第 24 個白鍵。
+        let here = 0.42...0.47, far = 0.75...0.95, keyboard = 0.66...0.88
+        var a = try draw(plain, music(index)), b = try draw(played, music(index, keys: [39]))
+        XCTAssertGreaterThan(difference(a, b, x: here, y: keyboard), 8, "音出現的那一幀琴鍵就要有反應")
+        XCTAssertLessThan(difference(a, b, x: far, y: keyboard), 1, "別的琴鍵不能動")
+        var frames = 0
+        while frames < 24 {
+            index += 1
+            frames += 1
+            a = try draw(plain, music(index))
+            b = try draw(played, music(index, keys: [39]))
+        }
+        XCTAssertGreaterThan(difference(a, b, x: here, y: 0.30...0.52), 8, "光升到琴弦上方")
+        XCTAssertLessThan(difference(a, b, x: far, y: 0.05...0.5), 1)
+    }
+
+    func testDropLiftsEveryKeyAndPutsThemAllBack() throws {
+        let plain = try makeRenderer(), dropped = try makeRenderer()
+        var index = 0
+        while index < 40 {
+            _ = try draw(plain, music(index)); _ = try draw(dropped, music(index))
+            index += 1
+        }
+        let keyboard = 0.68...0.90
+        var a = try draw(plain, music(index, kick: 1)), b = try draw(dropped, music(index, kick: 1, drop: 1)), frames = 0
+        while frames < 50 {
+            index += 1
+            frames += 1
+            a = try draw(plain, music(index)); b = try draw(dropped, music(index))
+        }
+        for part in [0.08...0.3, 0.4...0.6, 0.7...0.92] { XCTAssertGreaterThan(difference(a, b, x: part, y: keyboard), 25, "0.8 秒時琴鍵都在空中") }
+        while frames < 146 {
+            index += 1
+            frames += 1
+            a = try draw(plain, music(index)); b = try draw(dropped, music(index))
+        }
+        XCTAssertLessThan(difference(a, b, x: 0.03...0.97, y: keyboard), 0.5, "2.43 秒時每個鍵都回到原位")
+    }
+
+    func testSilenceDuringTheDropReturnsToTheSamePianoAsOpeningInSilence() throws {
+        for step in [dt, 0.05] {
+            let fresh = try makeRenderer(), renderer = try makeRenderer()
+            let opened = try draw(fresh, silent, dt: step)
+            var index = 0
+            while index < 30 { _ = try draw(renderer, music(index, keys: [20, 44, 60]), dt: step); index += 1 }
+            _ = try draw(renderer, music(index, keys: [44], kick: 1, drop: 1), dt: step)
+            var elapsed = 0.0
+            while elapsed < 3 { _ = try draw(renderer, silent, dt: step); elapsed += step }
+            XCTAssertTrue(renderer.isAtRest)
+            XCTAssertEqual(try draw(renderer, silent, dt: step).pixels, opened.pixels, "dt \(step)")
+        }
+    }
+}
