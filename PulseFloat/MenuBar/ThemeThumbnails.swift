@@ -35,6 +35,7 @@ final class ThemeThumbnails {
             while audio.seconds < 12.53 {
                 made.append(audio.next(dt: 1.0 / 60))
                 await breathe()
+                if Task.isCancelled { return [] }
             }
             Self.frames = Array(made.suffix(240))
         }

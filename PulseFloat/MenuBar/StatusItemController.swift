@@ -10,6 +10,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let menuBar: VisualizerConfig.MenuBar
         let palette: PaletteID
         let scale: CGFloat
+        let usesLayer: Bool
     }
     private var lastIdleIcon: IdleIcon?
     private let iconView = StatusIconView()
@@ -257,7 +258,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let size = CGSize(width: 26, height: 16)
         let scale = button.window?.backingScaleFactor ?? 2
         let config = panelController.config
-        let idleIcon = isSilent ? IdleIcon(menuBar: config.menubar, palette: config.look.palette, scale: scale) : nil
+        // 單色圖示要由系統依選單列的深淺上色，多個螢幕時其他選單列的圖示是系統從按鈕複製的，這兩種情況都得走 button.image。
+        let usesLayer = config.menubar.colored && NSScreen.screens.count == 1
+        let idleIcon = isSilent ? IdleIcon(menuBar: config.menubar, palette: config.look.palette, scale: scale, usesLayer: usesLayer) : nil
         if let idleIcon, lastIdleIcon == idleIcon { return }
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(
@@ -274,8 +277,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         renderer.draw(in: context, size: size, frame: frame, config: config.menubar, palette: config.look.palette)
         guard let bitmap = context.makeImage() else { return }
         lastIdleIcon = idleIcon
-        // 單色圖示要由系統依選單列的深淺上色，多個螢幕時其他選單列的圖示是系統從按鈕複製的，這兩種情況都得走 button.image。
-        if config.menubar.colored && NSScreen.screens.count == 1 {
+        if usesLayer {
             iconView.show(bitmap, size: size, scale: scale, in: button)
         } else {
             iconView.removeFromSuperview()
