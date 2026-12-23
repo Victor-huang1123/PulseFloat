@@ -128,7 +128,9 @@ final class CoverTheme: GPUTheme {
         draw(pass, ember, to: glowSource, clear: true, underlay: false, layout: layout, particles: particles)
         let blurred = glow.blur(glowSource, commandBuffer: pass.commandBuffer, levels: settings.quality == .low ? 4 : 5, spread: 0.6)
         if let blurred {
-            pass.fullscreen(context.renderPipeline(CoverShaders.source, fragment: "cover_shade", blend: .premultiplied), clear: true, label: "cover shade") { encoder in
+            let calm = context.renderPipeline(CoverShaders.source, fragment: "cover_shade", blend: .premultiplied)
+            let staged = context.renderPipeline(CoverShaders.source, fragment: "cover_shade_drop", blend: .premultiplied)
+            pass.fullscreen(isStaging ? staged : calm, clear: true, label: "cover shade") { encoder in
                 encoder.setFragmentTexture(blurred, index: 0)
                 encoder.setUniforms(uniforms, index: 1, vertex: false)
                 encoder.setUniforms(audio, index: 2, vertex: false)

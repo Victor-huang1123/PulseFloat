@@ -89,10 +89,12 @@ struct VinylDrop {
             // 兩道對稱的反光跟著轉速掃過去，看得出光環在自轉。
             float sweep = 0.5 + 0.5 * cos(2.0 * (atan2(q.y, q.x) - h.age * 9.0 - h.tone * 6.0));
             float3 tone = toSRGB(v_tone(u, h.tone));
+            // 中性配色沒有色相，同樣的亮度會洗成一片白：壓低一些。
+            tone *= 0.55 + 0.45 * saturate(3.0 * (max(tone.r, max(tone.g, tone.b)) - min(tone.r, min(tone.g, tone.b))));
             float energy = 0.65 + 0.75 * v_band(u, h.tone);
             sum += tone * h.power * energy * (rim * (0.95 + 1.0 * sweep * sweep) + veil * (0.30 + 1.0 * sweep * sweep * sweep));
         }
-        return sum * (0.45 + 0.55 * audio.clock.w);
+        return sum * (0.65 + 0.35 * audio.clock.w);
     }
 
     // 光環經過時照亮的東西（線性）：地板與音溝都用同一圈光。r 是離唱片中心的水平距離。

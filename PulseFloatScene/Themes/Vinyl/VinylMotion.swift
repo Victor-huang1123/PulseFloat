@@ -105,7 +105,7 @@ struct VinylMotion: Sendable {
         plasma = max(approach(plasma, glow, dt: dt, attack: 0.10, release: 0.15, snap: 2e-3), hit * (0.62 + 0.58 * amount))
         strobe = max(approach(strobe, lively * 0.03, dt: dt, attack: 0.10, release: 0.13, snap: 2e-3), hit * (0.5 + 0.5 * amount))
         if drop.rush > 0 {
-            plasma = max(plasma, lively * drop.rush * (0.75 + 0.75 * amount))
+            plasma = max(plasma, lively * drop.rush * (0.85 + 0.45 * amount))
             strobe = max(strobe, lively * drop.rush * (0.45 + 0.55 * amount))
         }
         return advanceRecord(dt: dt)

@@ -523,6 +523,16 @@ enum CoverShaders {
         float3 ink = mix(u.tint[1].rgb, u.tint[4].rgb, saturate(u.change.x / u.change.z)) * 0.10;
         return dither(float4(ink * a, a), in.position.xy);
     }
+    // 爆點：星系底下不是暗影，而是一層與封面同色的星雲。
+    fragment float4 cover_shade_drop(FullscreenOut in [[stage_in]], texture2d<float> glow [[texture(0)]], constant CoverUniforms &u [[buffer(1)]],
+                                     constant GPUAudio &audio [[buffer(2)]]) {
+        float2 drop = float2(0, -3.0 * audio.view.z) / audio.view.xy;
+        float cover = glow.sample(linearZero, in.uv + drop).a, time = audio.drop.x;
+        float mist = audio.drop.y * smoothstep(0.0, 0.25, time) * (1 - smoothstep(1.30, 1.90, time));
+        float a = mix(0.58, 0.40, mist) * (1 - exp(-cover * 0.60)) * coverWindow(in.position.xy, audio);
+        float3 ink = mix(u.tint[1].rgb, u.tint[4].rgb, saturate(u.change.x / u.change.z)) * mix(0.10, 0.62, mist);
+        return dither(float4(ink * a, a), in.position.xy);
+    }
     template <bool DROP> inline float4 coverBloom(FullscreenOut in, texture2d<float> glow, constant CoverUniforms &u, constant GPUAudio &audio) {
         float4 source = glow.sample(linearZero, in.uv);
         float3 c = source.rgb * (0.42 + 0.16 * u.frame.w);
