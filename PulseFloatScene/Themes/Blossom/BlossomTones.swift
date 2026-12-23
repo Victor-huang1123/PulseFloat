@@ -28,14 +28,14 @@ struct BlossomTones: BitwiseCopyable {
         var body = c
         var pale = lifted(c.0 * 0.5 + c.1 * 0.5, 0.80)
         var heart = SIMD3<Float>(0.86, 0.20, 0.42), gold = SIMD3<Float>(1.0, 0.84, 0.50)
-        var lamp = lifted(c.0, 0.35), moss = SIMD3<Float>(0.20, 0.30, 0.16)
+        var lamp = lifted(c.0, 0.35), moss = SIMD3<Float>(0.20, 0.27, 0.15)
         var deep = saturated(c.2, floor: neutral ? 0 : 0.6)
         switch id {
         case .sakura:
-            body = (SIMD3(1.0, 0.60, 0.74), SIMD3(1.0, 0.56, 0.72), SIMD3(0.95, 0.55, 0.82))
-            pale = SIMD3(1.0, 0.89, 0.93)
+            body = (SIMD3(1.0, 0.67, 0.78), SIMD3(1.0, 0.62, 0.755), SIMD3(0.97, 0.62, 0.85))
+            pale = SIMD3(1.0, 0.92, 0.945)
             lamp = SIMD3(1.0, 0.76, 0.66)
-            deep = SIMD3(0.55, 0.26, 0.62)
+            deep = SIMD3(0.52, 0.25, 0.52)
         case .glacier:
             body = (SIMD3(0.70, 0.88, 1.0), SIMD3(0.56, 0.79, 1.0), SIMD3(0.50, 0.66, 1.0))
             pale = SIMD3(0.92, 0.975, 1.0)

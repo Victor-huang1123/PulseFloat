@@ -50,8 +50,8 @@ enum BlossomGiant {
             repeat {
                 fill += 1
                 let a = Double(fill) * 0.754_877_666, b = Double(fill) * 0.569_840_291
-                u = 0.12 + 0.88 * Float(a - a.rounded(.down))
-                v = 0.86 * (Float(b - b.rounded(.down)) - 0.5)
+                u = 0.12 + 0.88 * Float(a - a.rounded(.down)) + random.next(-0.02, 0.02)
+                v = 0.86 * (Float(b - b.rounded(.down)) - 0.5) + random.next(-0.02, 0.02)
                 tries += 1
             } while !contains(u, v) && tries < 40
         }
@@ -60,9 +60,9 @@ enum BlossomGiant {
         // 花瓣微微往觀眾捲起，中肋凹下去。
         let height = 0.30 * u * u + 0.16 * across * across * u
         let vein = pow(abs(sin(across * 8.2 + u * 0.7 * across)), 10) * BlossomTree.smooth(0.16, 0.5, u) * (1 - BlossomTree.smooth(0.75, 0.95, u))
-        let tone = 0.34 + 0.42 * BlossomTree.smooth(0.12, 0.85, u) + 0.15 * across - 0.16 * vein + (rim ? 0.22 : 0) + random.next(-0.05, 0.05)
+        let tone = 0.24 + 0.54 * BlossomTree.smooth(0.10, 0.85, u) + 0.15 * across - 0.16 * vein + (rim ? 0.22 : 0) + random.next(-0.05, 0.05)
         blossom.form = SIMD4(v * c + u * s, v * s - u * c, height, turn + across * 0.5 + random.next(-0.4, 0.4))
-        blossom.tone = SIMD4(tone, 0.95 * exp(-max(0, u - 0.10) / 0.13), 0, rim ? random.next(0.026, 0.034) : random.next(0.050, 0.062))
+        blossom.tone = SIMD4(tone, 0.95 * exp(-max(0, u - 0.12) / 0.16), 0, rim ? random.next(0.026, 0.034) : random.next(0.050, 0.062))
     }
 
     private static func stamen(_ blossom: inout BlossomTree.Blossom, _ index: Int, of count: Int, _ random: inout BlossomRandom) {

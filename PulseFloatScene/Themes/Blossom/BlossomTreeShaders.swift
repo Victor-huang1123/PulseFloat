@@ -36,7 +36,7 @@ enum BlossomTreeShaders {
         float lamps = lampAt(seat) * f.state.x;
         // 亮起來的枝條光在花叢裡面：中間亮、兩側與前面的花是透光的瓣。
         float core = 1 - abs(b.more.z);
-        float glow = 0.12 + 0.36 * lamps * (0.55 + 0.6 * smoothstep(0.1, 0.65, seat.y)) * (0.72 + 0.28 * b.more.z * sign(1.45 - seat.x)) + lit * (0.24 + 0.32 * core) + lead * 0.22;
+        float glow = 0.12 + 0.11 * (1 - f.state.z) * f.state.x + 0.12 * (fract(info.z * 37.7 + info.y * 11.3) - 0.5) * (0.4 + lit) + 0.50 * lamps * (0.55 + 0.6 * smoothstep(0.1, 0.65, seat.y)) * (0.72 + 0.28 * b.more.z * sign(1.45 - seat.x)) + lit * (0.24 + 0.32 * core) + lead * 0.22;
         // 大鼓：一道光跟著陣風的前緣由樹幹往兩側走。
         float away = distance(seat * float2(1, 0.55), trunkHeart * float2(1, 0.55)), wave = 0;
         for (int i = 0; i < 6; i++) {
@@ -171,13 +171,13 @@ enum BlossomTreeShaders {
         // 屏息與爆點時，樹幹裡還留著一點光。
         float ember = exp(-pow(distance(in.at, trunkHeart + float2(0.03, 0.06)) / 0.17, 2.0)) * saturate(1 - f.state.x);
         c += f.lamp.rgb * ember * (0.10 + 0.55 * pow(saturate(1 - ridge), 3.0));
-        c += f.lamp.rgb * audio.beat.x * 0.20 * left * exp(-pow(distance(in.at, trunkHeart) / 0.25, 2.0)) * audio.clock.w;
+        c += f.lamp.rgb * audio.beat.x * (0.10 + 0.55 * left + 0.35 * right) * shade * exp(-pow(distance(in.at, trunkHeart) / 0.28, 2.0)) * audio.clock.w;
         return float4(softClip(c), 1) * a;
     }
 
     // MARK: 岸
 
-    fragment float4 blossom_bank(FullscreenOut in [[stage_in]], constant BlossomFrame &f [[buffer(0)]]) {
+    fragment float4 blossom_bank(FullscreenOut in [[stage_in]], constant BlossomFrame &f [[buffer(0)]], constant GPUAudio &audio [[buffer(1)]]) {
         float2 p = toUnit(f, in.uv * f.view.xy);
         if (p.y < 0.70 || p.y > 0.84 || p.x < 1.0 || p.x > 2.5) return 0;
         float x = (p.x - 1.76) / 0.56;
@@ -191,7 +191,7 @@ enum BlossomTreeShaders {
         if (a <= 0) return 0;
         float grain = fbm(p * float2(60, 110), 3), light = f.state.x * lampAt(p) * 0.55;
         float up = saturate((top + 0.03 - p.y) / 0.03);
-        float3 c = f.moss.rgb * (0.16 + (0.35 + 0.9 * up) * light + 0.5 * exp(-pow((p.x - 1.40) / 0.09, 2.0)) * f.state.x) * (0.45 + 1.1 * grain);
+        float3 c = f.moss.rgb * (0.16 + (0.30 + 0.60 * up) * light + (0.40 + 0.5 * audio.beat.x) * exp(-pow((p.x - 1.40) / 0.09, 2.0)) * f.state.x) * (0.45 + 1.1 * grain);
         c = mix(c, f.bark.rgb * 0.28, smoothstep(foot - 0.012, foot, p.y));
         return float4(c, 1) * a;
     }
@@ -215,7 +215,7 @@ enum BlossomTreeShaders {
         out.uv = atlasUV(p.place.w > 0.5 ? 15 : 14, corner);
         float turn = afloat ? 0.55 : 0.42 + 0.45 * abs(cos(p.pose.x + 0.7));
         out.light = turn * (0.45 + 0.42 * f.state.x * min(1.4, lampAt(p.place.xy))) + (p.place.w > 0.5 ? 0.02 : 0.12);
-        out.tone = float4(bodyTone(f, p.place.x / 2.6), p.pose.w * (p.place.w > 0.5 ? 0.30 : 1.0));
+        out.tone = float4(bodyTone(f, p.place.x / 2.6), p.pose.w * (p.place.w > 0.5 ? 0.34 : 1.0));
         return out;
     }
     fragment float4 blossom_flake(FlakeOut in [[stage_in]], constant BlossomFrame &f [[buffer(0)]], texture2d<float> atlas [[texture(0)]]) {

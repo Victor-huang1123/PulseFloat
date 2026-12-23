@@ -39,15 +39,21 @@ struct BlossomWind {
         presence = min(1, max(0, presence + (playing ? dt / 0.4 : -dt / 1.9)))
         hush = approach(hush, beat.tension, dt: dt, attack: 0.10, release: 0.12)
         let dropping = beat.drop.strength > 0 && beat.drop.age < 1.55
-        let wanted: Float = dropping ? 0.10 : (1 - 0.42 * presence) * (1 - 0.94 * hush)
+        let wanted: Float = dropping ? 0.10 : (1 - 0.60 * presence) * (1 - 0.94 * hush)
         lamp = approach(lamp, wanted, dt: dt, attack: 0.22, release: 0.18)
         if settled && !playing && beat.isAtRest { return }
 
-        var column = 0
+        var mean: Float = 0, column = 0
         while column < Self.columns {
+            mean += BeatField.resample(values, column, of: Self.columns) / Float(Self.columns)
+            column += 1
+        }
+        column = 0
+        while column < Self.columns {
+            // 拉開相鄰頻段的差距：安靜的只亮枝頭，響的一路亮到枝梢。
             let raw = BeatField.resample(values, column, of: Self.columns)
-            // 拉開對比：安靜的頻段暗，響的頻段一路亮到枝梢。
-            let target = min(1, raw * (0.30 + 0.72 * raw)) * (playing ? 1 : 0) * (1 - 0.88 * hush)
+            let clear = max(0, raw * 0.86 + (raw - mean) * 0.9)
+            let target = min(1, clear * (0.42 + 0.60 * clear)) * (playing ? 1 : 0) * (1 - 0.88 * hush)
             levels[column] = approach(levels[column], target, dt: dt, attack: 0.035, release: 0.20)
             column += 1
         }

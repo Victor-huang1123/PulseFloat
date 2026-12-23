@@ -111,8 +111,8 @@ enum BlossomAtlasShaders {
         }
         float2 q = float2(p.x, p.y * 0.86 + 0.06 * cos(p.x * 3));
         float d = length(q * float2(1.12 + 0.25 * p.y, 1));
-        float a = smoothstep(0.98, 0.52, d);
-        return float4(0.75 + 0.2 * smoothstep(0.4, 0.85, d), 0.9, 0.08, 1) * a;
+        float a = smoothstep(1.0, 0.25, d);
+        return float4(0.80, 0.9, 0.08, 1) * a;
     }
     """
 }
