@@ -184,12 +184,12 @@ final class WatchTheme: GPUTheme {
     private func uniforms(_ pass: GPUPass) -> Uniforms {
         let amount = settings.effects.amount, width = Float(pass.width), height = Float(pass.height), small = pass.isThumbnail
         let drop = beat.drop.strength > 0, age = beat.drop.age
-        let shot = drop ? WatchDrop.camera(age) : (yaw: Float(0), pitch: Float(0), zoom: Float(1))
+        let shot = drop ? WatchDrop.camera(age) : (yaw: Float(0), pitch: Float(0), zoom: Float(1), close: Float(0))
         // 音樂進行中鏡頭極慢地漂，反光才會在金屬上流動。
         let yaw = shot.yaw + motion.swing * 0.030 * beat.wave(0.31), pitch = 0.245 + shot.pitch + motion.swing * 0.020 * beat.wave(0.23, 1.1)
         let right = SIMD3(cos(yaw), 0, sin(yaw)), up = SIMD3(-sin(yaw) * sin(pitch), cos(pitch), cos(yaw) * sin(pitch))
         let back = SIMD3(-sin(yaw) * cos(pitch), -sin(pitch), cos(yaw) * cos(pitch))
-        let distance: Float = 34, middle: Float = 0.02
+        let distance = 58 - 27 * shot.close, middle: Float = 0.02
         var unit = min(width / 25.2, height / (small ? 9.4 : 9.75)) * shot.zoom
         unit *= 1 + 0.010 * amount * beat.kick
         let eye = back * distance + up * middle

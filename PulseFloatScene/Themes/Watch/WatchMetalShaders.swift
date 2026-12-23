@@ -14,20 +14,20 @@ enum WatchMetalShaders {
         float h = max(r.z, 0.03), reach = 12.5 - p.z * 0.5, soft = 0.5 + rough * 11;
         float2 q = p.xy + r.xy / h * reach;
         float facing = smoothstep(-0.02, 0.22, r.z), spread = 1 / (1 + rough * 0.9);
-        float key = softbox(q, float2(-6.0, 9.4), float2(8.0, 3.6), soft) * 2.5;
-        float strip = softbox(q, float2(1.0, 2.2), float2(15, 0.36), soft * 0.55) * 1.5;
-        float fill = softbox(q, float2(14.5, 3.0), float2(3.6, 6.0), soft) * 1.35;
+        float key = softbox(q, float2(-6.0, 9.4), float2(8.0, 3.8), soft) * 3.2;
+        float strip = softbox(q, float2(1.0, 2.2), float2(15, 0.40), soft * 0.55) * 2.0;
+        float fill = softbox(q, float2(14.5, 3.0), float2(3.6, 6.0), soft) * 1.8;
         s.key = u.tint[0].rgb * (key + strip) * facing * spread;
         s.room = u.tint[1].rgb * fill * facing * spread;
         // 低角度的邊光：只有倒角、齒面與圓頂看得到，轉角處一閃而過。
         float low = 1 - smoothstep(0.22, 0.75, r.z);
         float2 d = normalize(r.xy + 1e-5);
         float w = 0.05 + rough * 0.5;
-        s.key += u.tint[0].rgb * 3.1 * low * smoothstep(0.80 - w, 0.88 + w, dot(d, float2(-0.60, 0.80)));
+        s.key += u.tint[0].rgb * 3.8 * low * smoothstep(0.80 - w, 0.88 + w, dot(d, float2(-0.60, 0.80)));
         s.room += u.tint[1].rgb * 1.7 * low * smoothstep(0.90 - w, 0.95 + w, dot(d, float2(0.94, -0.34)));
         s.room += u.tint[0].rgb * 0.55 * low * smoothstep(0.70 - w, 0.95 + w, dot(d, float2(-0.1, -1.0)));
         // 房間：上暗下更暗，留一點冷色的底。
-        s.room += mix(float3(0.030, 0.034, 0.042), float3(0.115, 0.125, 0.145), saturate(r.y * 0.5 + 0.35 + 0.25 * r.z));
+        s.room += mix(float3(0.018, 0.021, 0.028), float3(0.085, 0.094, 0.112), saturate(r.y * 0.5 + 0.35 + 0.25 * r.z));
         return s;
     }
 
@@ -78,23 +78,25 @@ enum WatchMetalShaders {
                                        constant float4 *levels [[buffer(3)]], depth2d<float> shadows [[texture(0)]], texture2d<float> heights [[texture(1)]]) {
         float3 p = in.world, n = normalize(in.normal), v = normalize(u.eye.xyz - p);
         int mat = in.code / 4, facet = in.code % 4;
-        float seed = in.pose.x, detail = u.fine.z, px = 1 / u.fine.y;
+        float seed = in.pose.x, detail = u.fine.z;
         float2 rel = p.xy - in.center.xy, radial = normalize(rel + 1e-5);
         float3 f0 = float3(0.60, 0.61, 0.63), across = float3(radial, 0), emit = 0;
         float rough = 0.10, spread = 0, gain = 1, gleam = facet == 1 ? 1.0 : (facet == 2 ? 0.55 : 0.16);
-        float amount = audio.clock.w;
+        float amount = audio.clock.w, grain = detail * smoothstep(40.0, 72.0, u.fine.y);
 
         if (mat == MAT_BRIDGE || mat == MAT_COMB) {
             f0 = float3(0.66, 0.67, 0.69);
             if (facet == 0 && mat == MAT_BRIDGE) {
                 // 日內瓦波紋：每一道是微微傾斜的圓弧切面，帶著細刷紋。
                 float2 dir = float2(0.80, 0.60);
-                float s = dot(in.local.xy, dir) / 0.66 + 0.10 * dot(in.local.xy, float2(-dir.y, dir.x));
+                float2 q = in.local.xy + 0.02 * in.local.yx * in.local.y;
+                float s = dot(q, dir) / 0.46;
                 float f = fract(s) - 0.5;
-                n = normalize(n + float3(dir * f * 0.26 * detail, 0));
+                n = normalize(n + float3(dir * f * 0.17 * detail, 0));
+                gain = 0.92 + 0.16 * grain * (vnoise(float2(s * 34, dot(q, float2(-dir.y, dir.x)) * 0.8)) - 0.5);
                 across = float3(dir, 0); spread = 0.10; rough = 0.16;
                 float line = fwidth(s) + 0.03;
-                gain = (1 - 0.35 * detail * smoothstep(0.5 - line, 0.5, abs(f))) * 0.92;
+                gain *= 1 - 0.22 * detail * smoothstep(0.5 - line, 0.5, abs(f));
             } else if (facet == 2) { rough = 0.30; gain = 0.55; }
             else { rough = 0.035; }
             if (mat == MAT_COMB) {
@@ -110,10 +112,10 @@ enum WatchMetalShaders {
                 gleam = 0.3;
             }
         } else if (mat == MAT_PLATE) {
-            f0 = float3(0.30, 0.315, 0.345);
+            f0 = float3(0.165, 0.175, 0.20);
             if (facet == 0) {
                 // 珍珠紋：一顆顆重疊的圓形磨痕，後磨的蓋在上面。
-                const float pitch = 0.40, radius = 0.285;
+                const float pitch = 0.34, radius = 0.245;
                 float2 cell = in.local.xy / float2(pitch, pitch * 0.87), best = 0;
                 float2 id = floor(cell + 0.5);
                 float order = -1, edge = 1;
@@ -125,17 +127,17 @@ enum WatchMetalShaders {
                 }
                 across = float3(normalize(best + 1e-5), 0);
                 spread = 0.42 * detail; rough = 0.20;
-                gain = 1 - 0.30 * detail * smoothstep(0.80, 1.0, edge);
+                gain = 1 - 0.22 * detail * smoothstep(0.80, 1.0, edge);
             } else if (facet == 1) { rough = 0.04; f0 = float3(0.55, 0.56, 0.59); }
             else { rough = 0.30; gain = 0.55; }
         } else if (mat == MAT_GILT || mat == MAT_DRUM) {
-            f0 = mat == MAT_GILT ? float3(0.98, 0.64, 0.41) : float3(0.62, 0.50, 0.40);
-            if (facet == 0) { spread = mat == MAT_GILT ? 0.34 : 0.30; rough = 0.12; gain = mat == MAT_GILT ? 0.95 : 0.55; }
+            f0 = mat == MAT_GILT ? float3(1.0, 0.585, 0.33) : float3(0.34, 0.25, 0.19);
+            if (facet == 0) { spread = mat == MAT_GILT ? 0.34 : 0.30; rough = 0.12; gain = (mat == MAT_GILT ? 1.05 : 0.8) * (1 + 0.22 * grain * (vnoise(float2(length(rel) * 46, seed * 9)) - 0.5)); }
             else if (facet == 2) { rough = 0.20; gain = 0.60; }
-            else { rough = 0.035; f0 = float3(1.0, 0.74, 0.52); }
+            else { rough = 0.035; f0 = float3(1.0, 0.70, 0.46); gain = 1.25; }
         } else if (mat == MAT_STEEL) {
             f0 = float3(0.56, 0.57, 0.60);
-            if (facet == 0) { spread = 0.30; rough = 0.10; gain = 0.9; }
+            if (facet == 0) { spread = 0.30; rough = 0.10; gain = 0.95 + 0.25 * grain * (vnoise(float2(length(rel) * 60, seed * 9)) - 0.5); }
             else if (facet == 2) { rough = 0.18; gain = 0.7; }
         } else if (mat == MAT_BLUED) {
             float c = saturate(dot(n, v));

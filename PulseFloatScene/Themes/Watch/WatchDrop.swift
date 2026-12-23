@@ -39,11 +39,11 @@ enum WatchDrop {
     /// 每一層在軸線上的位置（完全展開時的 z 位移）。
     static func lift(_ layer: Int) -> Float { (Float(layer) - 3.4) * 1.62 }
 
-    /// 鏡頭：yaw、pitch 的增加量與縮放。
-    static func camera(_ age: Float) -> (yaw: Float, pitch: Float, zoom: Float) {
+    /// 鏡頭：yaw、pitch 的增加量、縮放與靠近的程度（透視變強，前後的層次才拉得開）。
+    static func camera(_ age: Float) -> (yaw: Float, pitch: Float, zoom: Float, close: Float) {
         let swing = smooth(-0.05, 0.62, age) * (1 - smooth(1.18, 2.16, age))
         let orbit = 0.62 + 0.20 * smooth(0.3, 1.5, age)
-        return (swing * orbit, swing * 0.10, 1 - 0.23 * swing)
+        return (swing * orbit, swing * 0.10, 1 - 0.23 * swing, swing)
     }
 
     /// 結尾掃過整只機芯的反光（x 位置, 強度）；還沒開始時強度為 0。

@@ -51,7 +51,7 @@ struct WatchMotion {
         let dt = beat.dt, playing = beat.activity > 0.001
         tight = approach(tight, beat.tension, dt: dt, attack: 0.10, release: 0.09)
         focus = approach(focus, beat.tension, dt: dt, attack: 0.10, release: 0.05)
-        swing = approach(swing, playing ? 1 : 0, dt: dt, attack: 0.25, release: 0.42, snap: 2e-3)
+        swing = approach(swing, playing ? 1 : 0, dt: dt, attack: 0.25, release: 0.30, snap: 2e-3)
         wound += Double(max(0, beat.tension) * dt) * 2.6
         if let hit = beat.kickHit { steps += Self.stride(hit.strength) }
         if playing {

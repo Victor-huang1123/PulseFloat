@@ -44,7 +44,7 @@ enum WatchKinematics {
     static let ratchetWheel = Gear(teeth: 32, module: 0.084), crownWheel = Gear(teeth: 21, module: 0.084)
 
     static let escapeTeeth = 15
-    static let escapeRadius = 1.36
+    static let escapeRadius = 1.50
     static let balanceRadius = 2.72
 
     /// 由發條盒到擒縱輪的走時輪系。

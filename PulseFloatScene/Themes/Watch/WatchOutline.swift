@@ -32,12 +32,14 @@ enum WatchOutline {
     // MARK: 零件
 
     /// 主夾板：左邊包住發條盒、右邊包住擺輪，中段收腰；擺輪底下與輪系下緣鏤空。
-    static let mainPlate = Shape(bounds: (Point(-12.2, -4.1), Point(12.2, 4.4))) { p in
+    static let mainPlate = Shape(bounds: (Point(-12.2, -5.7), Point(12.2, 4.4))) { p in
         let barrel = simd_length(p - at(.barrel)) - 3.70, balance = simd_length(p - at(.balance)) - 2.98
         let waist = 0.28 * cos((p.x - 0.5) * 0.52)
         var d = box(p, Point(0.2, 0.12), Point(9.6, 3.42 + waist), 1.5)
         d = blend(d, barrel, 0.9)
         d = blend(d, balance, 0.9)
+        // 兩隻腳往下伸到音梳的底座。
+        for x in [Float(-3.6), 3.7] { d = blend(d, capsule(p, Point(x, -3.2), Point(x, -4.75), 0.95, 0.75), 1.3) }
         // 擺輪底下的觀察窗，中間留一道橋托住下軸承。
         let window = max(simd_length(p - at(.balance)) - 1.95, -(simd_length(p - at(.balance)) - 1.08))
         let spoke = min(abs(p.x - at(.balance).x - (p.y - at(.balance).y) * 0.35), 9) - 0.34
@@ -62,12 +64,12 @@ enum WatchOutline {
         let a = at(.center), b = at(.third), c = at(.fourth), e = at(.escape)
         var d = capsule(p, a, b, 0.52, 0.46)
         d = blend(d, capsule(p, b, c, 0.46, 0.44), 1.1)
-        d = blend(d, capsule(p, c, e, 0.44, 0.38), 1.0)
-        for (center, r) in [(a, Float(0.80)), (b, 0.76), (c, 0.70), (e, 0.58)] { d = blend(d, simd_length(p - center) - r, 0.5) }
+        d = blend(d, capsule(p, c, e, 0.44, 0.26), 1.0)
+        for (center, r) in [(a, Float(0.80)), (b, 0.76), (c, 0.70), (e, 0.46)] { d = blend(d, simd_length(p - center) - r, 0.5) }
         d = blend(d, capsule(p, b, Point(1.55, 3.30), 0.46, 0.44), 0.9)
         d = blend(d, capsule(p, a, Point(-3.95, -3.02), 0.46, 0.42), 0.9)
         d = blend(d, capsule(p, c, Point(2.55, -3.02), 0.42, 0.42), 0.9)
-        d = blend(d, capsule(p, e, Point(5.05, 3.25), 0.38, 0.42), 0.8)
+        d = blend(d, capsule(p, e, Point(5.05, 3.25), 0.26, 0.42), 0.6)
         return d
     }
 

@@ -77,7 +77,7 @@ struct WatchParts {
         let low: Float = 0.46, high: Float = 0.98
         // 發條盒：齒圈、鼓壁與盒底。
         let barrel = add { m in
-            m.ring(outer: WatchMesh.toothOutline(K.barrelWheel), inner: 2.86, top: low, bottom: 0.16, bevel: 0.05, .gilt)
+            m.ring(outer: WatchMesh.toothOutline(K.barrelWheel), inner: 2.86, top: low, bottom: 0.16, bevel: 0.03, .gilt)
             m.lathe([(0.50, 0.20, 0), (2.10, 0.20, 0), (2.90, low - 0.05, 0)], segments: 72, .drum)
         }
         place(barrel, Self.at(.barrel), layer: 1, .turning(.barrel))
@@ -87,12 +87,12 @@ struct WatchParts {
         place(arbor, Self.at(.barrel), layer: 2, .turning(.ratchet))
 
         func wheel(_ parts: inout WatchParts, _ gear: K.Gear, _ arbor: Arbor, top: Float, spokes: Int, rim: Float, bend: Float, hub: Float, layer: Int) {
-            let made = parts.add { $0.gear(gear, top: top, thickness: 0.22, rimWidth: rim, spokes: spokes, bend: bend, hub: hub, bevel: 0.045, .gilt) }
+            let made = parts.add { $0.gear(gear, top: top, thickness: 0.22, rimWidth: rim, spokes: spokes, bend: bend, hub: hub, bevel: 0.028, .gilt) }
             parts.place(made, Self.at(arbor), layer: layer, .turning(arbor))
         }
         func pinion(_ parts: inout WatchParts, _ gear: K.Gear, _ arbor: Arbor, top: Float, layer: Int) {
             let made = parts.add { m in
-                m.gear(gear, top: top, thickness: 0.30, rimWidth: 0, spokes: 0, bend: 0, hub: Float(gear.rootRadius) * 0.62, bevel: 0.04, .steel)
+                m.gear(gear, top: top, thickness: 0.30, rimWidth: 0, spokes: 0, bend: 0, hub: Float(gear.rootRadius) * 0.62, bevel: 0.025, .steel)
                 m.lathe([(0.12, top - 0.10, 0), (Float(gear.rootRadius) * 0.64, top - 0.10, 0)], segments: 32, .steel)
                 m.lathe([(0.0, 1.30, 0), (0.12, 1.30, 1), (0.17, 1.24, 2), (0.17, 0, 2)], segments: 16, .steel)
             }
@@ -108,11 +108,11 @@ struct WatchParts {
         wheel(&self, K.secondsWheel, .seconds, top: high, spokes: 4, rim: 0.15, bend: -0.5, hub: 0.30, layer: 4)
         pinion(&self, K.escapePinion, .escape, top: high + 0.03, layer: 3)
         let ratchet = add { m in
-            m.ring(outer: WatchMesh.toothOutline(K.ratchetWheel), inner: 0, top: 1.80, bottom: 1.52, bevel: 0.05, .steel)
+            m.ring(outer: WatchMesh.toothOutline(K.ratchetWheel), inner: 0, top: 1.80, bottom: 1.52, bevel: 0.035, .steel)
         }
         place(ratchet, Self.at(.ratchet), layer: 6, .turning(.ratchet))
         let crown = add { m in
-            m.ring(outer: WatchMesh.toothOutline(K.crownWheel), inner: 0, top: 1.80, bottom: 1.52, bevel: 0.05, .steel)
+            m.ring(outer: WatchMesh.toothOutline(K.crownWheel), inner: 0, top: 1.80, bottom: 1.52, bevel: 0.035, .steel)
         }
         place(crown, Self.at(.crown), layer: 6, .turning(.crown))
     }
@@ -123,12 +123,12 @@ struct WatchParts {
         typealias K = WatchKinematics
         let escape = add { m in
             let outer = WatchMesh.escapeOutline()
-            m.ring(outer: outer, inner: 0.72, top: 0.50, bottom: 0.30, bevel: 0.035, .steel)
-            m.ring(outer: WatchMesh.circle(0.34, 32), inner: 0.12, top: 0.50, bottom: 0.30, bevel: 0.035, .steel)
+            m.ring(outer: outer, inner: 0.72, top: 0.50, bottom: 0.30, bevel: 0.035, .gold)
+            m.ring(outer: WatchMesh.circle(0.34, 32), inner: 0.12, top: 0.50, bottom: 0.30, bevel: 0.035, .gold)
             var s = 0
             while s < 4 {
                 let a = Float(s) * .pi / 2, d = Point(cos(a), sin(a))
-                m.bar([d * 0.28, d * 0.52, d * 0.78], halfWidth: [0.09, 0.07, 0.10], top: 0.49, bottom: 0.31, bevel: 0.03, .steel)
+                m.bar([d * 0.28, d * 0.52, d * 0.78], halfWidth: [0.09, 0.07, 0.10], top: 0.49, bottom: 0.31, bevel: 0.03, .gold)
                 s += 1
             }
         }
@@ -184,7 +184,7 @@ struct WatchParts {
             m.lathe([(0.06, 0.05, 1), (0.095, 0.12, 1), (0.16, 0.125, 1), (0.23, 0.085, 1), (0.275, 0.02, 1)], segments: 36, .ruby)
             m.lathe([(0.0, 0.125, 1), (0.05, 0.11, 1), (0.075, 0.075, 1)], segments: 16, .steel)
         }
-        let list: [(Arbor, Float, Float, Int)] = [(.center, 1.52, 1.20, 7), (.third, 1.52, 1.10, 7), (.fourth, 1.52, 1.0, 7), (.escape, 1.52, 0.86, 7),
+        let list: [(Arbor, Float, Float, Int)] = [(.center, 1.52, 1.20, 7), (.third, 1.52, 1.10, 7), (.fourth, 1.52, 1.0, 7), (.escape, 1.52, 0.78, 7),
                                                   (.seconds, 1.46, 0.74, 7), (.minute, 1.52, 0.70, 7), (.balance, 2.32, 1.18, 7)]
         for (arbor, z, scale, layer) in list { place(jewel, Self.at(arbor), z: z, layer: layer, scale: scale) }
         axes = [.barrel, .center, .third, .fourth, .escape, .seconds, .minute, .balance].map(Self.at)
@@ -201,7 +201,8 @@ struct WatchParts {
             (Self.at(.ratchet), 1.80, 1.7, 0.5), (Self.at(.crown), 1.80, 1.25, 2.1),
             (Point(-10.75, -1.35), 1.52, 1.05, 0.9), (Point(-6.55, -2.85), 1.52, 1.05, 2.6), (Point(-5.0, 3.38), 1.52, 1.05, 1.7),
             (Point(-3.95, -3.02), 1.52, 1.05, 0.3), (Point(2.55, -3.02), 1.52, 1.0, 1.2), (Point(1.55, 3.30), 1.52, 1.05, 2.9), (Point(5.05, 3.25), 1.52, 1.0, 0.6),
-            (Point(7.15, -2.95), 1.46, 0.95, 2.2), (Point(8.72, 3.30), 2.32, 1.0, 1.1)]
+            (Point(7.15, -2.95), 1.46, 0.95, 2.2), (Point(-10.9, -4.62), 1.36, 0.95, 0.4), (Point(-3.6, -4.62), 1.36, 0.95, 1.5), (Point(3.7, -4.62), 1.36, 0.9, 2.7),
+            (Point(11.05, -4.62), 1.36, 0.85, 0.8), (Point(8.72, 3.30), 2.32, 1.0, 1.1)]
         for (p, z, scale, angle) in list { place(screw, p, z: z, layer: 8, phase: angle, scale: scale) }
         // 最大的一顆在擺輪夾板上：爆點最後鎖緊的就是它。
         place(screw, Point(10.55, 2.98), z: 2.32, layer: 8, phase: 0.75, scale: 1.45)

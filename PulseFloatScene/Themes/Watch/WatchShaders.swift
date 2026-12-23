@@ -75,7 +75,7 @@ enum WatchShaders {
 
     inline float4 watch_project(float3 p, constant WatchScene &u) {
         float D = u.back.w, x = dot(p, u.right.xyz), y = dot(p, u.up.xyz) - u.eye.w, z = dot(p, u.back.xyz);
-        const float near = 6, far = 90;
+        const float near = 12, far = 96;
         float w = D - z;
         return float4(x * u.right.w * D, y * u.up.w * D, (w - near) * far / (far - near), w);
     }
