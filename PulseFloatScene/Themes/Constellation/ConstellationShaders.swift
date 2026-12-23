@@ -23,6 +23,8 @@ struct StarUniforms: BitwiseCopyable {
     var note: SIMD4<Float>
     /// 希臘字母的中心（每格兩個，pt）；不用的放在很遠的地方。
     var letter0, letter1, letter2, letter3, letter4, letter5: SIMD4<Float>
+    /// 爆點的星座圖形；平常全是 0。
+    var figure = FigureUniforms()
 }
 
 /// 一顆星（instance）。
@@ -65,6 +67,7 @@ enum Ripple {
 
 enum ConstellationShaders {
     static let source = GPUShader(SpaceShaders.common + """
+    struct FigureUniforms { float4 place, time, look; };
     struct StarUniforms {
         GPUAudio audio;
         float4 ink[3];
@@ -75,6 +78,7 @@ enum ConstellationShaders {
         float4 zone[2];
         float4 note;
         float4 letter[6];
+        FigureUniforms figure;
     };
     struct StarInstance { float4 place, look; };
     struct LinkInstance { float4 ends, travel, look; };
@@ -197,6 +201,16 @@ enum ConstellationShaders {
         float2 room = clearance(u, p);
         float open = room.x;
         c *= 0.25 + 0.75 * room.y;
+        // 爆點：張力時雲氣往中央收，圖形出現時退到後面；爆開的瞬間中央亮一下。
+        float hush = u.figure.look.y, T = u.figure.time.z;
+        if (hush > 0) {
+            open = mix(open, 1.0, hush);
+            float2 q = p - 0.5 * size;
+            float core = exp(-dot(q, q) / (0.20 * h * h));
+            c *= mix(1.0, 0.18 + 1.0 * core, T) * (1 - 0.62 * saturate(u.figure.time.y));
+            float t = u.figure.time.x, flash = 1.3 * u.figure.look.x * exp(-t * 7.0) + 0.42 * T * T;
+            c = over(c, pigment(u, mix(u.audio.color[0].rgb, float3(1), 0.25), flash * exp(-length(q) / ((0.13 + 0.8 * t * u.figure.look.x) * h))));
+        }
 
         // 三層視差裡較遠的兩層：越近的越大、漂得越快。
         for (int layer = 0; layer < 2; layer++) {
@@ -362,5 +376,5 @@ enum ConstellationShaders {
         c = over(c, float4(glow * (1 + (2.1 * light + 1.1 * flash) * heart) * disc, disc));
         return c;
     }
-    """)
+    """ + FigureShaders.source)
 }

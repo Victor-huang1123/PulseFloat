@@ -37,6 +37,44 @@ final class ConstellationThemeTests: XCTestCase {
         return count > 0 ? sum / count : 0
     }
 
+    func testFiguresStayInsideTheirFrameWithEnoughStars() {
+        XCTAssertEqual(StarFigure.all.count, 4)
+        for figure in StarFigure.all {
+            XCTAssertTrue((20...55).contains(figure.nodes.count), "\(figure.name)：\(figure.nodes.count) 顆星")
+            for line in figure.lines {
+                XCTAssertTrue(line.ends.min() > -6 && max(line.ends.x, line.ends.z) < 264 && max(line.ends.y, line.ends.w) < 106, "\(figure.name)：\(line.ends)")
+            }
+            XCTAssertGreaterThan(figure.silhouette().reduce(0) { $0 + ($1 > 128 ? 1 : 0) }, 2500, "\(figure.name)：身體要填得滿")
+        }
+    }
+
+    func testDropDrawsAFigureAcrossTheWindowAndLandsOnTheOrdinarySky() throws {
+        // 頻段比圖形的星星多與少都要排得出來。
+        for bands in [64, 24] {
+            let at = 90, big = try makeRenderer(), plain = try makeRenderer(), steady = frame(low: 0.5, high: 0.4, bands: bands)
+            for index in 0..<(at + 155) {
+                var hit = steady
+                if index == at { hit.features.kick = 1 }
+                var dropped = hit
+                dropped.features.tension = index < at ? Float(index) / Float(at) : 0
+                if index == at { dropped.features.drop = 1 }
+                guard index == at + 50 || index == at + 154 else {
+                    big.advance(frame: dropped, dt: dt)
+                    plain.advance(frame: hit, dt: dt)
+                    continue
+                }
+                let a = try XCTUnwrap(big.renderOffscreen(frame: dropped, dt: dt, width: width, height: height))
+                let b = try XCTUnwrap(plain.renderOffscreen(frame: hit, dt: dt, width: width, height: height))
+                if index == at + 50 {
+                    XCTAssertGreaterThan(difference(a, b, x: 0.05...0.35), 5, "圖形的左半邊")
+                    XCTAssertGreaterThan(difference(a, b, x: 0.65...0.95), 5, "圖形的右半邊")
+                } else {
+                    XCTAssertLessThan(difference(a, b, x: 0...1), 0.3, "2.5 秒後回到平常的星空")
+                }
+            }
+        }
+    }
+
     func testGravitationalWaveTravelsFromTheBassStarToTheRight() throws {
         // 同一段音樂有沒有一記大鼓的差異：先出現在左邊，之後才到右邊。
         func change(after frames: Int, x: ClosedRange<Double>) throws -> Double {
