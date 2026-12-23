@@ -78,13 +78,13 @@ public struct DropDetector: Sendable {
     /// 剛過去的這幾格屬於這一下鼓自己，不算進「之前」。
     private static let onsetBlocks = 22
     /// 分數的權重，由標註過的歌擬合；順序見 `features`。第一組是節奏回來，第二組是節奏第一次進場。
-    private static let returning = SIMD16<Float>(-6.97, 0.35, 0.43, 0.15, 0.00, 0.00, 4.47, 0.28, 0.09, 3.01, 0.79, -7.25, 0.65, -1.17, 2.21, 1.47)
-    private static let continuing = SIMD16<Float>(-12.57, 0.44, 1.34, 0.94, 0.11, 6.00, 1.80, -2.02, 0.92, 1.45, 0.83, -11.13, 0.59, -2.98, 2.39, 0.00)
-    private static let entering = SIMD16<Float>(-7.31, 0.36, 0.59, 0.00, 0.00, 0.33, 3.51, 0.00, -0.54, 0.45, 0.51, -1.66, 0.00, 0.73, 2.70, 5.35)
+    private static let returning = SIMD16<Float>(-5.99, -0.46, 0.87, 0.87, 0.00, 0.00, 1.95, -0.46, 1.14, 3.44, 0.66, -6.86, 1.29, -3.22, 1.40, 4.28)
+    private static let continuing = SIMD16<Float>(-8.16, 1.13, 1.55, -0.50, -3.86, -0.47, 1.40, -2.75, 2.41, 2.45, 1.14, -7.60, 0.99, -1.48, 3.83, 0.00)
+    private static let entering = SIMD16<Float>(-6.74, 0.33, -0.03, 0.00, 0.00, -0.22, 6.91, 0.00, -1.27, 0.45, 0.64, -2.64, 0.00, -0.24, 0.55, 3.95)
     /// 功率平均與 dB 平均差超過這麼多（÷10）就是說話，不是音樂。
     private static let chatterLimit: Float = 0.5
     /// 剛有過爆點時的門檻，以及很久沒有爆點之後的門檻。
-    private static let strictBar: Float = 1.7, continuingBar: Float = 2.6, entranceBar: Float = 2.2, relaxedBar: Float = 0
+    private static let strictBar: Float = 1.3, continuingBar: Float = 2.6, entranceBar: Float = 1.7, relaxedBar: Float = 0
     /// 多久沒有爆點開始放寬、多久放到最寬（秒）。
     private static let patience: Float = 26, longest: Float = 80
     /// 兩次爆點之間至少隔幾秒。
@@ -204,8 +204,8 @@ public struct DropDetector: Sendable {
         }
         let punch = max(0, peak - floor)
         guard punch > 1e-6 else { return 0 }
-        let level = usual > 0 ? Self.db(punch / usual) : 0
-        let isReturn = hasBeat && level <= 4.5
+        let level = usual > 0 ? Self.db(punch / usual) : 12
+        let isReturn = hasBeat && steadiest >= 2 && level <= 6
         let input = features(punch: punch, sub: sub, peak: peak, loud: loud, level: level)
         let isAway = isReturn && input[13] <= 0.25 * input[14]
         let score = (input * (isAway ? Self.returning : isReturn ? Self.continuing : Self.entering)).sum()
@@ -319,7 +319,14 @@ public struct DropDetector: Sendable {
 
     /// 一下鼓打完了：量它 75 Hz 以下有多重，夠重的才是這首歌的大鼓。
     private mutating func settle() {
-        let body = subs.max()
+        // 只算這一下多出來的：持續的貝斯與和弦根音在打下之前就已經在響。
+        var before = Float.infinity, back = Self.onsetBlocks + 1
+        while back <= 29 {
+            let at = cursor - back
+            before = min(before, max(subs[at & 31], max(subs[(at - 1) & 31], subs[(at - 2) & 31])))
+            back += 1
+        }
+        let body = max(0, subs.max() - before)
         if usualBody > 0, body >= usualBody * 0.5 {
             let longer = log2f(min(12, max(0.1, sinceBody)) / pace)
             pace *= exp2f(longer * (longer > 1.6 ? 0.08 : 0.25))
@@ -329,7 +336,13 @@ public struct DropDetector: Sendable {
             usualBody = body
             sinceBody = 0
         } else if body > usualBody {
+            let isHeavier = body > usualBody * 1.3
             usualBody += (body - usualBody) * 0.3
+            // 出現更重的鼓：先前數的可能只是貝斯或鋼琴的低音，用新的標準重數。
+            if isHeavier {
+                busiest = min(busiest, bodies.count(above: usualBody * 0.5, slots: 32, now: slot) + 1)
+                steadiest = min(steadiest, bodies.count(above: usualBody * 0.7, slots: 32, now: slot) + 1)
+            }
         } else if body > usualBody * 0.35 {
             usualBody += (body - usualBody) * 0.05
         }
