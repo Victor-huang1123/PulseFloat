@@ -37,7 +37,6 @@ enum RoseShardShaders {
         const float eye = 1.7;
         float zoom = 1 / (1 - z / eye);
         float2 goal = mix(piece.place.xy, piece.path.xy, l.z * power);
-        // 重力只在停留的時候看得出來：碎片微微下沉。
         float3 p = float3(goal / zoom, z) + pose * float3(local, 0);
         float w = 1 - p.z / eye;
         float2 screen = p.xy * f.view.z / f.view.xy * 2;
@@ -63,9 +62,10 @@ enum RoseShardShaders {
         float id = in.info.x, flying = in.info.y;
         float soft = max(length(fwidth(in.rest)) * 0.8, 1e-4);
         float2 thick = in.slant * 0.0075 * saturate(flying * 4);
-        float2 front = shard_cover(in.rest, id, soft, f, shape), middle = shard_cover(in.rest - thick * 0.5, id, soft, f, shape);
-        float2 back = shard_cover(in.rest - thick, id, soft, f, shape);
-        float slab = max(front.x, max(middle.x, back.x));
+        float2 front = shard_cover(in.rest, id, soft, f, shape);
+        float slab = front.x;
+        int layers = f.more.y > 1.5 ? 7 : (f.more.y > 0.5 ? 4 : 2);
+        for (int i = 1; i <= layers; i++) slab = max(slab, shard_cover(in.rest - thick * float(i) / layers, id, soft, f, shape).x);
         if (slab < 0.004) discard_fragment();
         float4 m = surface.sample(linearClamp, uv_at(in.rest, f));
         float2 at = world_at(in.position.xy, f);
@@ -82,10 +82,18 @@ enum RoseShardShaders {
         float3 h = normalize(float3(-away * 1.4, 1.0) + float3(-0.25, -0.55, 0.9));
         float facing = saturate(dot(n, h));
         inside += (tone * 0.4 + f.light.rgb * 0.8) * pow(facing, 60.0) * 1.3 * flying + tone * pow(facing, 7.0) * 0.8 * flying;
-        // 切口：厚度的側面把光導出來，比正面亮。
-        float side = saturate(slab - front.x), rim = front.x * (1 - smoothstep(0.0, 0.0050, front.y - LEAD * 0.75));
-        float3 cut = tone * 2.4 + f.light.rgb * 0.45;
-        float3 color = mix(inside, cut * (0.35 + 0.9 * behind * 0.6), saturate(side + rim * 0.55 * saturate(flying * 5)));
+        // 斜斜滑過表面的反光，跟著翻轉移動。
+        float band = sin(dot(in.rest, float2(31, 22)) + n.x * 9 + n.y * 7 + in.info.z * 6);
+        inside += (tone * 0.5 + f.light.rgb * 0.16) * pow(saturate(band), 6.0) * flying;
+        // 切口：厚度的側面把光導出來；朝著窗中心的那一側亮、背光的那一側暗。
+        // 直接對貼圖取中央差分：螢幕導數以 2×2 像素為單位，細邊會變成虛線。
+        float2 across = dfdx(in.rest), down = dfdy(in.rest);
+        float2 slope = float2(shape.sample(linearClamp, uv_at(in.rest + across, f)).y - shape.sample(linearClamp, uv_at(in.rest - across, f)).y,
+                              shape.sample(linearClamp, uv_at(in.rest + down, f)).y - shape.sample(linearClamp, uv_at(in.rest - down, f)).y);
+        float toward = dot(slope, away) / max(length(slope) * length(away), 1e-6);
+        float side = saturate(slab - front.x), rim = front.x * (1 - smoothstep(0.0, 0.0040, front.y - LEAD * 0.75));
+        float3 cut = (tone * 2.0 + f.light.rgb * 0.40 * saturate(toward)) * (0.30 + 0.85 * smoothstep(-0.7, 0.9, toward)) * (0.45 + 0.5 * behind);
+        float3 color = mix(inside, cut, saturate(side * 0.9 + rim * 0.75 * saturate(flying * 5)));
         float edge = edge_mask(in.position.xy / f.view.w, f.view.xy / f.view.w, 12);
         float cover = slab * mix(1.0, edge, saturate(flying * 3));
         return float4(develop(color), mix(0.90, 0.80, saturate(flying * 6) * (1 - side))) * cover;
@@ -117,9 +125,9 @@ enum RoseShardShaders {
             if (s.y > 0 && hash21(float2(float(iid), s.w * 977)) > 0.80) glitter += s.y * exp(-s.x / 0.11);
         }
         float size = f.view.w * (0.75 + 1.0 * h.z * h.z + 1.1 * min(1.0, glitter));
-        SparkOut out = place_spark(p, size * 1.8, vid, f);
+        SparkOut out = place_spark(p, size * 1.45, vid, f);
         float edge = edge_mask(p * f.view.z / f.view.w + 0.5 * f.view.xy / f.view.w, f.view.xy / f.view.w, 18);
-        out.color = (lit * 2.2 + f.light.rgb * 0.10) * (0.35 + 2.6 * glitter * f.more.x) * f.state.x * edge;
+        out.color = (lit * 2.4 + f.light.rgb * 0.05) * (0.35 + 2.6 * glitter * f.more.x) * f.state.x * edge;
         return out;
     }
 

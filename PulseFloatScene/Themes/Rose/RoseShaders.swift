@@ -5,12 +5,12 @@ enum RoseShaders {
     private static let scene = """
     struct RoseFrame {
         float4 view;     // 寬 px、高 px、每單位像素數、每 pt 像素數
-        float4 state;    // 播放中 0…1、白光、光柱張開、縮圖 1
+        float4 state;    // 播放中 0…1、白光、光柱張開
         float4 light;    // 背光的顏色、光柱取樣數
         float4 stone;    // 石材底色、張力
         float4 drift;    // 雲影漂移的 sin/cos 兩組
         float4 sky;      // 白光外圍的淡色
-        float4 more;     // 動態強度、爆點秒數、hi-hat 包絡、細節 0…2
+        float4 more;     // 動態強度、細節 0…2
     };
     constexpr sampler nearZero(filter::nearest, address::clamp_to_edge);
 
@@ -76,7 +76,7 @@ enum RoseShaders {
         float a = atan2(ray.x, ray.y), r = length(ray);
         float beams = 0.45 + 1.1 * vnoise(float2(a * 9 + 20 + f.drift.x * 0.5 * f.state.x, 3.7));
         beams *= 0.7 + 0.6 * vnoise(float2(a * 31 + 60 - f.drift.y * 0.6 * f.state.x, 8.1));
-        float3 air = sum / max(total, 1e-3) * beams * smoothstep(0.02, 0.30, r) * exp(-r * r / 0.62) * (0.10 + 0.62 * f.state.z + 1.1 * f.state.y);
+        float3 air = sum / max(total, 1e-3) * beams * smoothstep(0.02, 0.30, r) * exp(-r * r / 0.62) * (0.10 + 0.62 * f.state.z + 1.5 * f.state.y);
         // 玻璃四周的光暈：螺旋取樣，直接放大最小的幾層 mip 會看出方格。
         int taps = count / 2;
         float3 halo = 0;
@@ -141,7 +141,8 @@ enum RoseShaders {
         float edge = edge_mask(in.position.xy / f.view.w, f.view.xy / f.view.w, 16);
         float3 air = shafts.sample(linearClamp, in.uv).rgb;
         float2 rim = abs(p) - (0.5 * f.view.xy / unit - float2(0.34, 0.13));
-        edge *= smoothstep(1.0, 0.0, max(rim.x / 0.34, rim.y / 0.13));
+        float inner = smoothstep(1.0, 0.0, max(rim.x / 0.34, rim.y / 0.13));
+        edge *= inner * inner;
         float3 haze = develop(air * edge * mix(1.0, 0.42, s.w));
         float veil = max(haze.r, max(haze.g, haze.b));
         out.rgb = out.rgb + haze * (1 - out.rgb);

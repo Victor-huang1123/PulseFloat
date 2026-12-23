@@ -178,7 +178,7 @@ enum RoseBakeShaders {
             float h = relief(p);
             float2 slope = float2(relief(p + float2(e, 0)) - h, relief(p + float2(0, e)) - h) / e;
             // 鑿痕：只在平面上看得到。
-            slope += (float2(vnoise(p * 150), vnoise(p * 150 + 40)) - 0.5) * 0.22;
+            slope += (float2(vnoise(p * 150), vnoise(p * 150 + 40)) - 0.5) * 0.13;
             float3 n = normalize(float3(-slope, 1.0));
             float3 key = normalize(float3(-0.52, -0.72, 0.62));
             float lit = 0.30 + 0.80 * saturate(dot(n, key));
@@ -188,7 +188,7 @@ enum RoseBakeShaders {
             if (r > 0.965 && r < 1.0) { float t = atan2(w.x, -w.y) / S24 + 0.5; joint = smoothstep(0.0, 1.0, abs(t - round(t)) * S24 * RR * unit); }
             else if (r > 1.0 && p.y > 0.385) { float t = p.x / 0.117 + (p.y > 0.419 ? 0.5 : 0.0); joint = smoothstep(0.0, 1.0, abs(t - round(t)) * 0.117 * unit); }
             else if (abs(p.x) > 0.455) { float t = p.y / 0.083; joint = smoothstep(0.0, 1.0, abs(t - round(t)) * 0.083 * unit); }
-            lit *= (0.78 + 0.34 * grain + 0.10 * (fine - 0.5)) * mix(1.0, mix(0.62, 1.0, joint), saturate((unit - 90) / 160));
+            lit *= (0.78 + 0.34 * grain + 0.05 * (fine - 0.5)) * mix(1.0, mix(0.62, 1.0, joint), saturate((unit - 90) / 160));
             out.surface = float4(n.xy * 0.5 + 0.5, saturate(lit), grain);
             return out;
         }

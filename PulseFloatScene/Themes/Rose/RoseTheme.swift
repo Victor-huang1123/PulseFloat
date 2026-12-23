@@ -205,11 +205,11 @@ final class RoseTheme: GPUTheme {
         let live = motion.live
         return Uniforms(
             view: viewVector(pass),
-            state: SIMD4(live, motion.white, motion.shaft, pass.isThumbnail ? 1 : 0),
+            state: SIMD4(live, motion.white, motion.shaft, 0),
             light: SIMD4(tones.light, pass.isThumbnail ? 10 : samples),
             stone: SIMD4(tones.stone, beat.tension),
             drift: live > 0 ? live * SIMD4(beat.wave(0.19), beat.wave(0.19, .pi / 2), beat.wave(0.13, 1), beat.wave(0.11, 2.4)) : .zero,
             sky: SIMD4(tones.glass[2], 0),
-            more: SIMD4(settings.effects.amount, beat.drop.age, beat.snap, detail))
+            more: SIMD4(settings.effects.amount, detail, 0, 0))
     }
 }

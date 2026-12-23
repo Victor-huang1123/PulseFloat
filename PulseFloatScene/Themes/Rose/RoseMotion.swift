@@ -50,7 +50,8 @@ struct RoseMotion {
         let open = min(1.4, 0.34 * loudness + 0.85 * beat.kick * min(1.3, amount)) * (1 - 0.6 * beat.tension)
         shaft = approach(shaft, open, dt: beat.dt, attack: 0, release: 0.10, snap: 4e-3)
         let drop = beat.drop
-        white = drop.strength > 0 ? drop.strength * (0.72 + 0.55 * exp(-drop.age / 0.16)) * (1 - Self.smooth(1.45, 1.92, drop.age)) : 0
+        let burst = drop.strength * min(1.12, 0.6 + 0.4 * amount) * (0.72 + 0.55 * exp(-drop.age / 0.16))
+        white = burst * (1 - Self.smooth(1.45, 1.92, drop.age))
         light(beat, amount: amount)
     }
 
