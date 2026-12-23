@@ -160,7 +160,7 @@ final class StormTheme: GPUTheme {
 
     func encode(_ pass: GPUPass) {
         let high = settings.quality == .high, low = settings.quality == .low
-        let scale: Float = pass.isThumbnail ? 1 : high ? 0.5 : low ? 0.34 : 0.45
+        let scale: Float = pass.isThumbnail ? 1 : high ? 0.72 : low ? 0.36 : 0.5
         guard let noise = bakeNoise(pass),
               let cloud = reuse(&self.cloud, width: Int(Float(pass.width) * scale), height: Int(Float(pass.height) * scale), label: "storm cloud") else {
             pass.encoder(label: "storm")?.endEncoding()
@@ -168,7 +168,7 @@ final class StormTheme: GPUTheme {
         }
         collect()
         let shown = !segments.isEmpty && !pass.isThumbnail
-        let uniforms = makeUniforms(pass, steps: pass.isThumbnail ? 26 : high ? 56 : low ? 30 : 42, hasBolts: shown)
+        let uniforms = makeUniforms(pass, steps: pass.isThumbnail ? 26 : high ? 56 : low ? 32 : 44, hasBolts: shown)
         if lights.isEmpty { lights.append(StormLight(place: .zero, color: .zero, life: .zero)) }
 
         var halo: (any MTLTexture)?
@@ -244,7 +244,7 @@ final class StormTheme: GPUTheme {
         let colors = Self.colors(settings.palette)
         let mean = (colors.0 + colors.1 + colors.2) / 3
         let shade = simd_mix(SIMD3<Float>(0.095, 0.115, 0.165), mean * 0.16, SIMD3(repeating: 0.45))
-        let moon = simd_mix(SIMD3<Float>(0.66, 0.75, 0.92), mean, SIMD3(repeating: 0.28))
+        let moon = simd_mix(SIMD3<Float>(0.76, 0.81, 0.92), mean, SIMD3(repeating: 0.16))
         func band(_ i: Int) -> SIMD4<Float> { SIMD4(levels[i], levels[i + 1], levels[i + 2], levels[i + 3]) }
         return StormUniforms(
             view: SIMD4(view, stretch, 1 / height, pass.scale / height),

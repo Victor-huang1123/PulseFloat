@@ -92,9 +92,9 @@ extension StormShaders {
 
         float2 strike = 0, haze = 0;
         if (u.moon.w > 0) { strike = bolts.sample(linearClamp, in.uv).rg; haze = halo.sample(linearClamp, in.uv).rg; }
-        float3 hot = mix(tint, float3(1), 0.62), cool = tint;
+        float3 hot = mix(tint, float3(1), 0.72), cool = mix(tint, tint * tint, 0.4);
         float core = saturate(strike.x);
-        result = storm_over(result, storm_light(cool * haze.x * 1.5));
+        result = storm_over(result, storm_light(cool * haze.x * 3.0));
         result = storm_over(result, float4(mix(cool, hot, core), 1) * core);
 
         if (u.phase.w > 0 && under > 0) {
@@ -110,7 +110,7 @@ extension StormShaders {
 
         // 雲底爬行的閃電在雲的前面。
         core = saturate(strike.y);
-        result = storm_over(result, storm_light(cool * haze.y * 1.1));
+        result = storm_over(result, storm_light(cool * haze.y * 2.2));
         result = storm_over(result, float4(mix(cool, hot, core), 1) * core);
 
         // 濕的地面：低霧、上下顛倒的倒影、落點的光與漣漪。

@@ -26,11 +26,11 @@ extension StormShaders {
     // MARK: 形狀
     struct StormPuff { float3 at; float3 radius; };
     constant StormPuff storm_puffs[10] = {
-        { float3(-0.26, 0.66,  0.00), float3(0.33, 0.215, 0.30) },   // 主塔
-        { float3(-0.16, 0.82, -0.02), float3(0.21, 0.125, 0.22) },   // 塔頂
+        { float3(-0.26, 0.62,  0.00), float3(0.34, 0.185, 0.30) },   // 主塔
+        { float3(-0.20, 0.755, -0.02), float3(0.22, 0.110, 0.22) },   // 塔頂
         { float3( 0.00, 0.52,  0.00), float3(1.08, 0.120, 0.34) },   // 雲身
-        { float3( 0.40, 0.63,  0.02), float3(0.30, 0.180, 0.27) },   // 右塔
-        { float3( 0.50, 0.75, -0.05), float3(0.17, 0.100, 0.18) },
+        { float3( 0.40, 0.58,  0.02), float3(0.30, 0.150, 0.27) },   // 右塔
+        { float3( 0.47, 0.67, -0.05), float3(0.17, 0.090, 0.18) },
         { float3(-0.72, 0.57,  0.02), float3(0.27, 0.125, 0.24) },   // 左肩
         { float3( 0.84, 0.55,  0.00), float3(0.24, 0.100, 0.22) },   // 右肩
         { float3(-0.02, 0.55,  0.26), float3(0.27, 0.100, 0.13) },   // 前緣的小朵
@@ -72,12 +72,14 @@ extension StormShaders {
         }
         air.body = storm_body(p, lift, u) + swell;
         if (air.body < -0.14) { air.d = air.body + 0.06; return air; }
-        float3 at = p + float3(u.phase.x, 0, 0);
-        float big = noise.sample(linearRepeat, at * float3(1.0, 1.15, 1.0) * 2.0 + float3(0, -u.phase.y, u.phase.y)).r;
-        float d = air.body + (big - 0.52) * 0.19;
+        // 轉一個角度取樣，雜訊貼圖的重複才不會沿著雲底排成一列。
+        const float3x3 turn = float3x3(float3(0.80, 0.36, -0.48), float3(-0.48, 0.86, -0.16), float3(0.36, 0.36, 0.86));
+        float3 at = turn * p;
+        float big = noise.sample(linearRepeat, at * 1.75 + float3(u.phase.x, -u.phase.y, u.phase.y)).r;
+        float d = air.body + (big - 0.52) * 0.21;
         if (fine) {
-            float small = noise.sample(linearRepeat, at * 4.0 + float3(0.31, -u.phase.y * 3.0, 0.17)).g;
-            d += (small - 0.50) * 0.070;
+            float small = noise.sample(linearRepeat, at * 3.7 + float3(0.31 + u.phase.x * 2.0, -u.phase.y * 3.0, 0.17)).g;
+            d += (small - 0.50) * 0.062;
         }
         // 雲底是平的，只留一點起伏。
         float under = p.y - u.levels.x + (big - 0.5) * 0.045;
@@ -101,13 +103,15 @@ extension StormShaders {
         float3 squeeze = float3(1.0 / u.view.y, 1, 1);
         float level = storm_band(u, q.x), lift = level * 0.30 * u.levels.z;
         float3 glowTint = storm_tint(u, q.x);
+        glowTint = mix(glowTint, glowTint * glowTint, 0.55);
         const float near = 0.44, far = -0.36;
         float t = (near - eye.z) / dir.z, last = (far - eye.z) / dir.z;
         int steps = int(u.mood.z);
         float fine = 0.75 / float(steps);
         t += hash21(in.position.xy) * fine;
         const float3 sun = normalize(float3(-0.62, 0.70, 0.22));
-        float3 moon = u.moon.rgb, sum = 0;
+        // 有音樂時月光退到背後，雲裡的光才是主角。
+        float3 moon = u.moon.rgb * mix(0.86, 0.40, u.levels.z) * (1.0 - 0.6 * u.mood.x), sum = 0;
         float through = 1;
         int lit = int(u.mood.w);
         // 頻譜的光柱：由雲底往上亮到這一段的高度。
@@ -120,18 +124,18 @@ extension StormShaders {
             float loose = smoothstep(0.70, 1.15, abs(p.x));
             float density = smoothstep(0.0, mix(0.016, 0.075, loose), air.d) * mix(95.0, 28.0, loose);
             float a = 1.0 - exp(-density * fine);
-            float shadow = 0;
-            shadow += max(0.0, storm_air(p + sun * 0.022, lift, true, u, lights, noise).d) * 1.0;
-            shadow += max(0.0, storm_air(p + sun * 0.075, lift, false, u, lights, noise).d) * 1.0;
-            shadow += max(0.0, storm_air(p + sun * 0.19, lift, false, u, lights, noise).d) * 1.0;
-            float direct = exp(-shadow * 26.0);
+            // 往月亮的方向走三步：近的刻出每一朵的明暗，遠的是整座塔的影子。
+            float shadow = max(0.0, storm_air(p + sun * 0.030, lift, false, u, lights, noise).d + 0.012) * 17.0;
+            shadow += max(0.0, storm_air(p + sun * 0.085, lift, false, u, lights, noise).d) * 13.0;
+            shadow += max(0.0, storm_air(p + sun * 0.20, lift, false, u, lights, noise).d) * 9.0;
+            float direct = exp(-shadow);
             // 光滑外形在縫隙處較深：那裡比較暗，也比較看得到裡面的光。
             float deep = saturate(air.body * 11.0 + 0.35);
             float high = saturate((p.y - u.levels.x) / 0.42);
-            float3 c = u.shade.rgb * (0.40 + 1.0 * high) * (1.0 - 0.55 * deep);
-            c += moon * direct * (0.10 + 0.90 * smoothstep(0.02, 0.45, high)) * (1.0 - 0.6 * u.mood.x);
+            float3 c = u.shade.rgb * (0.45 + 1.1 * high) * (1.0 - 0.60 * deep);
+            c += moon * direct * (0.06 + 0.94 * smoothstep(0.0, 0.55, high));
             float reach = 1.0 - smoothstep(column - 0.13, column + 0.09, p.y);
-            c += glowTint * (level * level * 1.6 + level * 0.25) * reach * (0.10 + 0.90 * deep * deep) * (1.0 - 0.5 * u.mood.x);
+            c += glowTint * (level * level * 1.9 + level * 0.22) * reach * (0.05 + 0.95 * deep * deep * deep) * (1.0 - 0.5 * u.mood.x);
             for (int k = 0; k < lit; k++) {
                 float3 to = (p - lights[k].place.xyz) / lights[k].place.w;
                 float r2 = dot(to, to);

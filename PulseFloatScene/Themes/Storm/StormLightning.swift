@@ -69,7 +69,7 @@ enum StormChannel {
     /// 由雲底到地面；strength 決定粗細與分岔數。
     static func ground(from root: SIMD2<Float>, to foot: SIMD2<Float>, strength: Float, dice: inout StormDice) -> [StormSegment] {
         let trunk = path(from: root, to: foot, sway: 0.135, levels: 5, dice: &dice)
-        let width = 0.0032 + 0.0034 * strength
+        let width = 0.0042 + 0.0046 * strength
         var segments: [StormSegment] = []
         segments.reserveCapacity(112)
         append(trunk, from: width, to: width * 0.72, light: 1, layer: 0, into: &segments)
