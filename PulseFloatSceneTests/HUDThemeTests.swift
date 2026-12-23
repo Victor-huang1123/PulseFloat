@@ -1,5 +1,5 @@
 import PulseFloatCore
-import PulseFloatScene
+@testable import PulseFloatScene
 import XCTest
 
 @MainActor
@@ -51,6 +51,24 @@ final class HUDThemeTests: XCTestCase {
         for _ in 0..<170 { renderer.advance(frame: silence, dt: ScriptedBeat.dt) }
         XCTAssertTrue(renderer.isAtRest, "靜音 3 秒內要收斂")
         XCTAssertTrue(try image(renderer, silence).pixels == image(fresh, silence).pixels)
+    }
+
+    /// 爆點演完的那一刻由貼圖換回直接繪製：前後兩幀的差別不能比平常的一幀大，三片玻璃才是真的歸位。
+    func testExplodedLayersDockWithoutAJump() throws {
+        let renderer = try makeRenderer()
+        var beat = ScriptedBeat(values: [Float](repeating: 0.4, count: 64))
+        for _ in 0..<90 { _ = try image(renderer, beat.next()) }
+        var hit = beat.next(.kick)
+        hit.features.drop = 1
+        var last = try image(renderer, hit), steps: [Double] = []
+        for _ in 0..<150 {
+            let next = try image(renderer, beat.next())
+            steps.append(next.difference(last, x: 0..<width, y: 0..<height))
+            last = next
+        }
+        let swap = Int(HUDMotion.end / Float(ScriptedBeat.dt))
+        XCTAssertGreaterThan(steps[0..<20].max() ?? 0, 5, "爆點要真的拉開")
+        XCTAssertLessThan(steps[(swap - 3)...(swap + 2)].max() ?? 99, (steps[(swap + 3)...].max() ?? 0) + 0.4)
     }
 
     func testPaletteAndEffectLevelChangeTheImageAndBadInputLeavesNoTrace() throws {

@@ -33,7 +33,13 @@ final class HUDTheme: GPUTheme {
     private var beat = BeatField()
     private var spectrum = HUDSpectrum()
     private var circuit = HUDCircuit()
+    /// 視窗大小決定的版面；`layout` 是這一幀的版面，張力時往中央收。
+    private var home = HUDLayout()
     private var layout = HUDLayout()
+    private let stage: HUDStage
+    private var lock = HUDLock()
+    /// 外框與讀數畫在哪裡：平常是 0，爆點時三片玻璃各佔貼圖的一段。
+    private var frameRise: Float = 0, headerRise: Float = 0
     private var glowSource: (any MTLTexture)?
     private var bandCount = 1
 
@@ -52,10 +58,12 @@ final class HUDTheme: GPUTheme {
         self.context = context
         canvas = Canvas2D(context: context)
         bloom = GlowPass(context: context)
+        stage = HUDStage(context: context)
         dataRing = GPURing(device: context.device, label: "hud spectrum")
     }
 
     var isAtRest: Bool { beat.isAtRest && isSettled }
+    var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings
@@ -78,6 +86,7 @@ final class HUDTheme: GPUTheme {
         beat.update(frame: frame, dt: dt)
         let dt = beat.dt, amount = settings.effects.amount
         bandCount = max(1, frame.values.count)
+        lock.update(beat)
         spectrum.update(frame: frame, beat: beat, amount: amount)
         circuit.update(beat)
         level = approach(level, beat.level, dt: dt, attack: 0.05, release: 0.22, snap: 2e-3)
@@ -91,7 +100,10 @@ final class HUDTheme: GPUTheme {
         needleVelocity += SIMD2(9 * beat.kickNow * min(1.3, amount), 0)
         if beat.kickNow > 0.35 { reticleTarget += 1 }
         let bass = beat.bass < 0.004 ? 0 : beat.bass
-        needle = Self.spring(needle, &needleVelocity, target: SIMD2(bass * 0.86, reticleTarget), omega: SIMD2(24, 21), damping: SIMD2(0.30, 0.42), dt: dt)
+        // 爆點：指針打到底、停住一秒。
+        let pinned = beat.drop.strength > 0 && beat.drop.age < 1.15
+        if beat.dropHit != nil { flare = max(flare, 1.3 * force) }
+        needle = Self.spring(needle, &needleVelocity, target: SIMD2(pinned ? 1 : bass * 0.86, reticleTarget), omega: SIMD2(24, 21), damping: SIMD2(0.30, 0.42), dt: dt)
         needle.x = min(1.06, max(-0.04, needle.x))
         // 四段短弧每四分之一圈重合一次：扣掉整格，整天播放下來 Float 才不會失去精度（準星跳格、永遠停不下來）。
         let turns = needle.y.rounded(.down)
@@ -107,7 +119,7 @@ final class HUDTheme: GPUTheme {
         }
         updateReadouts(frame, dt: dt)
         isSettled = needle == .zero && needleVelocity == .zero && flare == 0 && level == 0 && groups == .zero
-            && spectrum.isSettled && circuit.isSettled
+            && spectrum.isSettled && circuit.isSettled && lock.amount == 0
     }
 
     /// 一段頻率的能量：平均與最大值各半。
@@ -165,8 +177,23 @@ final class HUDTheme: GPUTheme {
         // 視窗很大時整組儀表等比放大（以 1/4 為一級，拖曳縮放時文字圖集才不會一直重畫）。
         let room = min(original.size.x / 540, original.size.y / 208), unit = min(2, max(1, (room * 4).rounded(.down) / 4))
         let pass = GPUPass(context: original.context, commandBuffer: original.commandBuffer, target: original.target, scale: original.scale * unit)
-        if layout.size != pass.size { relayout(pass) }
-        encodePlot(pass)
+        if home.size != pass.size { relayout(pass) }
+        layout = lock.amount > 0 ? home.locked(lock.amount) : home
+        if beat.drop.strength > 0, beat.drop.age < HUDMotion.end, let layers = stage.pass(for: pass) {
+            frameRise = HUDStage.stride(pass.size)
+            headerRise = 2 * frameRise
+            draw(layers, glow: stage.glowSource)
+            (frameRise, headerRise) = (0, 0)
+            stage.composite(pass, layersScale: layers.scale, layout: layout, beat: beat, palette: palette, line: inks.line, amount: settings.effects.amount)
+        } else {
+            stage.release()
+            draw(pass, glow: glowSource)
+        }
+    }
+
+    /// 平常直接畫到視窗；爆點時畫進 `HUDStage` 的貼圖。
+    private func draw(_ pass: GPUPass, glow: (any MTLTexture)?) {
+        encodePlot(pass, glowSource: glow)
         canvas.begin(pass)
         if layout.isCompact {
             drawBrackets(inset: 0)
@@ -177,12 +204,14 @@ final class HUDTheme: GPUTheme {
             drawAxis()
             drawGauge()
             drawText()
+            if lock.amount > 0 { drawReticle() }
         }
         canvas.end(pass, clear: false, bloom: 0.55 + 0.25 * settings.effects.amount, haze: 0.4, spread: 0.45)
     }
 
     private func relayout(_ pass: GPUPass) {
-        layout = HUDLayout(size: pass.size)
+        home = HUDLayout(size: pass.size)
+        layout = home
         circuit.rebuild(layout, titleEnd: layout.showsTitle ? 114 : 24, readoutStart: readoutStart)
         let width = max(1, pass.width / 2), height = max(1, pass.height / 2)
         glowSource = context.texture(width: width, height: height, label: "hud glow")
@@ -192,7 +221,7 @@ final class HUDTheme: GPUTheme {
 
     private static func position(_ hertz: Float) -> Float { log(hertz / 30) / log(16000 / 30) }
 
-    private func encodePlot(_ pass: GPUPass) {
+    private func encodePlot(_ pass: GPUPass, glowSource: (any MTLTexture)?) {
         guard let data = dataRing.upload(spectrum.data) else { return }
         let rows: Float = layout.isCompact ? 5 : (settings.quality == .low ? 8 : Float(HUDSpectrum.rows))
         let amplitude = (layout.base - layout.top) * 0.94
@@ -235,10 +264,10 @@ final class HUDTheme: GPUTheme {
 
     /// 讀數與刻度底下的燻黑玻璃：文字在任何桌布上都清楚，深色桌布上幾乎看不見。
     private func drawGlass() {
-        let glass = SIMD4(inks.glass, 0.64)
-        if layout.showsTitle { canvas.rect(x: 23, y: 13, width: 91, height: 13, radius: 2.5, color: glass) }
-        canvas.rect(x: readoutStart, y: 13, width: layout.gauge.x - layout.gaugeRadius - 12 - readoutStart, height: 13, radius: 2.5, color: glass)
-        canvas.circle(center: layout.gauge, radius: layout.gaugeRadius + 1.6, color: SIMD4(inks.glass, 0.74))
+        let glass = SIMD4(inks.glass, 0.64), header = headerRise + layout.headerShift
+        if layout.showsTitle { canvas.rect(x: 23 + layout.titleShift, y: 13 + header, width: 91, height: 13, radius: 2.5, color: glass) }
+        canvas.rect(x: readoutStart, y: 13 + header, width: layout.gauge.x - layout.gaugeRadius - 12 - readoutStart, height: 13, radius: 2.5, color: glass)
+        canvas.circle(center: gaugeCenter, radius: layout.gaugeRadius + 1.6, color: SIMD4(inks.glass, 0.74))
         var i = 0
         while i < Self.frequencies.count {
             let tick = Self.frequencies[i], width = Float(tick.label.count) * 4.6 + 6
@@ -247,7 +276,15 @@ final class HUDTheme: GPUTheme {
         }
     }
 
+    private var gaugeCenter: SIMD2<Float> { SIMD2(layout.gauge.x, layout.gauge.y + headerRise) }
+
     private func tickX(_ hertz: Float) -> Float { min(layout.x1, layout.x0 + Self.position(hertz) * (layout.x1 - layout.x0)) }
+
+    /// 外框上的點這一幀在哪裡：張力時整圈往中央鎖進來。
+    private func place(_ point: SIMD2<Float>) -> SIMD2<Float> {
+        guard frameRise > 0 || lock.amount > 0 else { return point }
+        return layout.framed(point) + SIMD2(0, frameRise)
+    }
 
     private func drawTraces() {
         var t = 0
@@ -256,7 +293,7 @@ final class HUDTheme: GPUTheme {
             var i = 1
             while i < trace.points.count {
                 let a = trace.cumulative[i - 1] / trace.length, b = trace.cumulative[i] / trace.length
-                canvas.line(from: trace.points[i - 1], to: trace.points[i], width: 1, color: traceColor(t, a), endColor: traceColor(t, b))
+                canvas.line(from: place(trace.points[i - 1]), to: place(trace.points[i]), width: 1, color: traceColor(t, a), endColor: traceColor(t, b))
                 i += 1
             }
             t += 1
@@ -284,7 +321,7 @@ final class HUDTheme: GPUTheme {
         let trace = circuit.traces[packet.trace], amount = min(1.3, 0.35 + 0.65 * settings.effects.amount)
         let tail: Float = packet.isKick ? 46 : 20, strength = packet.strength * amount
         let head = packet.position, start = max(0, head - tail * min(1, 0.3 + packet.strength)), length = max(1, trace.length)
-        func along(_ d: Float) -> SIMD2<Float> { HUDCircuit.point(trace, packet.isReversed ? length - d : d) }
+        func along(_ d: Float) -> SIMD2<Float> { place(HUDCircuit.point(trace, packet.isReversed ? length - d : d)) }
         let tint = vivid(at: packet.isReversed ? 1 - head / length : head / length)
         // 尾巴只在轉角處分段：半透明的圓頭線段重疊會出現一顆一顆的珠子。反向的光包從最後一個轉角往回數。
         let corners = trace.cumulative.count - 2, full: Float = packet.isKick ? 2.6 : 1.7, span = max(1, head - start)
@@ -315,16 +352,16 @@ final class HUDTheme: GPUTheme {
     }
 
     private func drawNode(_ node: HUDCircuit.Node, at t: Float) {
-        let tint = vivid(at: t), light = node.light * min(1.15, 0.5 + 0.5 * settings.effects.amount)
-        canvas.circle(center: node.position, radius: 2.5, color: SIMD4(inks.glass, 0.64))
-        canvas.arc(center: node.position, radius: 2.1, width: 1, color: SIMD4(simd_mix(inks.line, tint, SIMD3(repeating: light)), 0.8 + 0.2 * light))
+        let center = place(node.position), tint = vivid(at: t), light = node.light * min(1.15, 0.5 + 0.5 * settings.effects.amount)
+        canvas.circle(center: center, radius: 2.5, color: SIMD4(inks.glass, 0.64))
+        canvas.arc(center: center, radius: 2.1, width: 1, color: SIMD4(simd_mix(inks.line, tint, SIMD3(repeating: light)), 0.8 + 0.2 * light))
         if light > 0 {
-            canvas.circle(center: node.position, radius: 1.6 + 1.3 * light, color: SIMD4(tint, min(1, light * 1.3)), glow: 1.5 * light)
-            canvas.circle(center: node.position, radius: 0.9 + 0.8 * light, color: SIMD4(lifted(tint, 0.85), min(1, light * 1.5)))
+            canvas.circle(center: center, radius: 1.6 + 1.3 * light, color: SIMD4(tint, min(1, light * 1.3)), glow: 1.5 * light)
+            canvas.circle(center: center, radius: 0.9 + 0.8 * light, color: SIMD4(lifted(tint, 0.85), min(1, light * 1.5)))
         }
         if node.ripple >= 0 {
             let p = node.ripple / 0.45, out = 1 - (1 - p) * (1 - p)
-            canvas.arc(center: node.position, radius: 2.6 + 4.2 * out * min(1.3, settings.effects.amount), width: 1.0 * (1 - p) + 0.2,
+            canvas.arc(center: center, radius: 2.6 + 4.2 * out * min(1.3, settings.effects.amount), width: 1.0 * (1 - p) + 0.2,
                        color: SIMD4(tint, (1 - p) * (1 - p) * 0.8), glow: 0.4 * (1 - p))
         }
     }
@@ -361,7 +398,7 @@ final class HUDTheme: GPUTheme {
     }
 
     private func drawGauge() {
-        let c = layout.gauge, r = layout.gaugeRadius, line = inks.line, bass = vivid(at: 0.08)
+        let c = gaugeCenter, r = layout.gaugeRadius, line = inks.line, bass = vivid(at: 0.08)
         let value = min(1, max(0, needle.x)), start = Self.gaugeStart, sweep = Self.gaugeSweep
         canvas.arc(center: c, radius: r, width: 1.6, start: start, end: start + sweep, color: SIMD4(line, 0.55))
         if value > 0.004 {
@@ -388,11 +425,15 @@ final class HUDTheme: GPUTheme {
         }
     }
 
+    private func drawReticle() {
+        lock.draw(on: canvas, layout: layout, line: inks.line, glass: inks.glass, hot: vivid(at: 0.12), cool: vivid(at: 0.92))
+    }
+
     private func drawText() {
-        let bright = SIMD4(inks.text, 0.96), dim = SIMD4(inks.text, 0.58), y: Float = 22.6
+        let bright = SIMD4(inks.text, 0.96), dim = SIMD4(inks.text, 0.58), y = 22.6 + headerRise + layout.headerShift
         if layout.showsTitle {
-            canvas.text("PULSEFLOAT", x: 28, y: y, size: 8, color: SIMD4(inks.text, 0.86), tracking: 2.4)
-            canvas.circle(center: SIMD2(107.5, 19.5), radius: 1.6, color: level > 0 ? SIMD4(palette.simd(at: 0), 1) : SIMD4(inks.line, 0.8), glow: 1.4 * level)
+            canvas.text("PULSEFLOAT", x: 28 + layout.titleShift, y: y, size: 8, color: SIMD4(inks.text, 0.86), tracking: 2.4)
+            canvas.circle(center: SIMD2(107.5 + layout.titleShift, 19.5 + headerRise + layout.headerShift), radius: 1.6, color: level > 0 ? SIMD4(palette.simd(at: 0), 1) : SIMD4(inks.line, 0.8), glow: 1.4 * level)
         }
         let right = layout.gauge.x - layout.gaugeRadius - 17
         canvas.text("dB", x: right, y: y, size: 7.5, color: dim, align: .right)
