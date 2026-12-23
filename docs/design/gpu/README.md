@@ -5,7 +5,8 @@ T07 把所有主題搬到 GPU，並加入十一個新主題、全主題共用的
 黑洞、粒子球、地形仍是 SceneKit 主題（`PulseFloatScene/Themes/*Theme.swift`，鼓點直接讀 `frame.features.kick`／`snap`），兩種由同一個 `SceneRenderer` 管理與轉場。
 
 第二批主題（城市煙火、稜鏡、晶片、水墨山水、磁流體、聲紋沙畫、黑膠唱機、時空隧道）的設計見 [new-themes.md](new-themes.md)；
-第三批（示波器、雷雲、雨窗、雪夜、錦鯉池、深海水母、彩繪花窗）與全主題的爆點見 [more-themes.md](more-themes.md)。
+第三批（示波器、雷雲、雨窗、雪夜、錦鯉池、深海水母、彩繪花窗）與全主題的爆點見 [more-themes.md](more-themes.md)；
+第四批（合成波公路、演唱會、鳳凰、夜櫻、浮世繪、水舞、鋼琴、機械錶芯）見 [showpieces.md](showpieces.md)。
 
 ## 可用的地基（`PulseFloatScene/GPU/`）
 

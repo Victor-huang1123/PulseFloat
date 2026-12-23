@@ -66,6 +66,14 @@ public enum GPUThemeFactory {
         case .koi: KoiTheme(context: context)
         case .jellyfish: JellyfishTheme(context: context)
         case .rose: RoseTheme(context: context)
+        case .outrun: OutrunTheme(context: context)
+        case .concert: ConcertTheme(context: context)
+        case .phoenix: PhoenixTheme(context: context)
+        case .blossom: BlossomTheme(context: context)
+        case .ukiyo: UkiyoTheme(context: context)
+        case .fountain: FountainTheme(context: context)
+        case .piano: PianoTheme(context: context)
+        case .watch: WatchTheme(context: context)
         case .analysis, .blackHole, .particleSphere, .terrain: nil
         }
     }
@@ -76,7 +84,8 @@ public enum GPUThemeFactory {
          SpaceStage.source, OrbitShaders.source, ConstellationShaders.source, HUDShaders.source, MobiusShaders.source,
          FluidShaders.source, LiquidShader.source, CoverShaders.source, CityShaders.source, PrismShaders.source, ChipShaders.source,
          InkShaders.source, FerroShaders.source, CymaticsShaders.source, VinylShaders.source, TunnelShaders.source,
-         ScopeShaders.source, StormShaders.source, RainShaders.source, SnowShaders.source, KoiShaders.source, JellyfishShaders.source, RoseShaders.source]
+         ScopeShaders.source, StormShaders.source, RainShaders.source, SnowShaders.source, KoiShaders.source, JellyfishShaders.source, RoseShaders.source,
+         OutrunShaders.source, ConcertShaders.source, PhoenixShaders.source, BlossomShaders.source, UkiyoShaders.source, FountainShaders.source, PianoShaders.source, WatchShaders.source]
     }
 }
 

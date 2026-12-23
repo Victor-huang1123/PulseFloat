@@ -56,6 +56,22 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
     case jellyfish
     /// 彩繪花窗：哥德式玫瑰窗，頻段點亮一片片玻璃（Metal）。
     case rose
+    /// 合成波公路：跑車開向巨大的夕陽，遠山的稜線是頻譜（Metal）。
+    case outrun
+    /// 演唱會：光束、雷射與手燈的舞台，大螢幕播放正在聽的封面（Metal）。
+    case concert
+    /// 鳳凰：由發光羽毛組成，大鼓是一次振翅（Metal）。
+    case phoenix
+    /// 夜櫻：水邊的枝垂櫻，節拍是吹過枝條的風（Metal）。
+    case blossom
+    /// 浮世繪：會動的木版畫，浪脊的起伏是頻譜（Metal）。
+    case ukiyo
+    /// 水舞：照真實彈道飛的音樂噴泉（Metal）。
+    case fountain
+    /// 鋼琴：琴鍵彈出歌裡真正的音，光從按下的鍵往上升（Metal）。
+    case piano
+    /// 機械錶芯：真的互相咬合的鏤空機芯，大鼓是擒縱的一格（Metal）。
+    case watch
     /// 黑洞：事件視界、光子環與吸積盤（SceneKit 3D）。
     case blackHole = "blackhole"
     /// 粒子球：數萬顆粒子組成、隨頻段起伏的球（SceneKit 3D）。
@@ -95,6 +111,14 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
         case .koi: "錦鯉池"
         case .jellyfish: "深海水母"
         case .rose: "彩繪花窗"
+        case .outrun: "合成波公路"
+        case .concert: "演唱會"
+        case .phoenix: "鳳凰"
+        case .blossom: "夜櫻"
+        case .ukiyo: "浮世繪"
+        case .fountain: "水舞"
+        case .piano: "鋼琴"
+        case .watch: "機械錶芯"
         }
     }
 
@@ -106,18 +130,23 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
 
     /// 選單的分組與順序（「解析」與「無限」是同一個 Möbius，只留一個）。
     public static let groups: [Group] = [
-        Group(title: "頻譜", themes: [.bars, .radial, .neon, .led, .hud, .scope]),
-        Group(title: "光與太空", themes: [.city, .prism, .tunnel, .orbit, .constellation, .blackHole]),
-        Group(title: "自然", themes: [.storm, .rain, .snow, .koi, .jellyfish, .ink]),
-        Group(title: "流動", themes: [.fluid, .liquid, .ferro, .cymatics]),
-        Group(title: "物件與立體", themes: [.vinyl, .rose, .cover, .chip, .mobius, .particleSphere, .terrain]),
+        Group(title: "頻譜", themes: [.bars, .radial, .neon, .led, .hud, .scope, .piano]),
+        Group(title: "光與太空", themes: [.outrun, .concert, .city, .prism, .tunnel, .orbit, .constellation, .blackHole]),
+        Group(title: "自然", themes: [.phoenix, .blossom, .storm, .rain, .snow, .koi, .jellyfish]),
+        Group(title: "流動與繪畫", themes: [.fluid, .liquid, .ferro, .cymatics, .fountain, .ukiyo, .ink]),
+        Group(title: "物件與立體", themes: [.watch, .vinyl, .rose, .cover, .chip, .mobius, .particleSphere, .terrain]),
     ]
 
     /// 選單與快速切換列出的主題，順序與選單相同。
     public static let selectable: [ThemeID] = groups.flatMap(\.themes)
 
-    /// 會用到正在播放的封面（圓環放射、黑洞與黑膠唱機放在中央，封面粒子把它打散）。
-    public var showsCenterArtwork: Bool { self == .radial || self == .blackHole || self == .cover || self == .vinyl }
+    /// 會用到正在播放的封面（圓環放射、黑洞與黑膠唱機放在中央，封面粒子把它打散，演唱會放在大螢幕上）。
+    public var showsCenterArtwork: Bool {
+        switch self {
+        case .radial, .blackHole, .cover, .vinyl, .concert: true
+        default: false
+        }
+    }
 
     /// 使用雕塑材質色彩的主題（無限 Möbius 與 3D 主題）。
     public var usesSculptureStyle: Bool { self == .mobius || self == .analysis || isScene }
