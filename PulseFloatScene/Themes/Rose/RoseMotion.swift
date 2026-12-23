@@ -43,7 +43,7 @@ struct RoseMotion {
         while index < Self.bandCount {
             // 拉開頻段之間的差距，很滿的音樂裡仍看得出一柱一柱的高低。
             let value = BeatField.resample(values, index, of: Self.bandCount)
-            let target = BeatField.unit(value * 0.85 + (value - mean) * 0.9) * beat.activity
+            let target = BeatField.unit(value * 0.62 + (value - mean) * 1.7) * beat.activity
             bands[index] = approach(bands[index], target, dt: beat.dt, attack: 0.022, release: 0.15, snap: 4e-3)
             index += 1
         }
@@ -69,9 +69,9 @@ struct RoseMotion {
             if piece.height >= 0 {
                 // 尖拱窗：由底往上亮到這一柱的高度，頂端柔和。
                 let reach = 0.03 + 1.02 * level
-                glow = Self.smooth(-0.13, 0.13, reach - piece.height) * (0.75 + 0.85 * level) * min(1, level * 6)
+                glow = Self.smooth(-0.10, 0.10, reach - piece.height) * (0.50 + 0.85 * level) * min(1, level * 6)
             } else {
-                glow = 1.75 * level * level.squareRoot()
+                glow = 1.05 * level * level
             }
             // 大鼓的光由中心一圈圈往外跑，約 0.35 秒到玫瑰的外緣，再傳進尖拱窗。
             let delay = piece.reach < 1 ? piece.reach * 0.30 : 0.30 + (piece.reach - 1) * 0.10
@@ -81,12 +81,12 @@ struct RoseMotion {
                 let since = kick.age - delay
                 if kick.strength > 0, since > -0.03, since < 0.9 {
                     let power = kick.strength * (0.35 + 0.65 * kick.strength) * (piece.reach < 1 ? 1 : 0.62)
-                    glow += 2.1 * punch * power * (since < 0 ? 1 + since / 0.03 : exp(-since / 0.11))
+                    glow += 4.2 * punch * power * (since < 0 ? 1 + since / 0.03 : exp(-since / 0.085))
                 }
                 slot += 1
             }
             // 張力：天色由外往內暗下來，最後只剩中心的圓章。
-            var rest = 0.30 * piece.moon
+            var rest = 0.48 * piece.moon * (1 - 0.55 * live)
             if tension > 0 {
                 let dusk = tension * Self.smooth(0.95 - 0.85 * tension, 1.25 - 0.85 * tension, piece.reach + 0.05)
                 glow *= 1 - 0.94 * dusk
@@ -96,7 +96,7 @@ struct RoseMotion {
             var flight: Float = 0, turn: Float = 0
             if drop.strength > 0 {
                 flight = Self.flight(age: drop.age, reach: piece.reach)
-                turn = piece.spin * flight + (flight > 0 ? piece.spin * 0.16 * sin(Float.pi * min(1, drop.age / Self.landing(piece.reach))) : 0)
+                turn = piece.spin * flight
                 let landed = drop.age - Self.landing(piece.reach)
                 if landed >= 0 {
                     glow += 0.9 * drop.strength * exp(-landed / 0.10) * ending

@@ -77,7 +77,7 @@ enum RoseShardShaders {
         float behind = 0.55 + 1.35 * exp(-dot(away, away) / 0.16) + 0.5 * f.state.y;
         float path = 1 / max(0.35, abs(n.z));
         float3 deep = pow(max(tone, 0.004), mix(1.0, 1.35, saturate(path - 1) * flying));
-        float3 inside = through(deep, mix(lights[int(id)].x, behind, saturate(flying * 6)), max(front.y, LEAD), m.w, 1.0);
+        float3 inside = through(deep, f.light.rgb, mix(lights[int(id)].x, behind, saturate(flying * 6)), max(front.y, LEAD), m.w, 1.0);
         // 太陽掃過平面時整片亮起來，接著是一道窄高光。
         float3 h = normalize(float3(-away * 1.4, 1.0) + float3(-0.25, -0.55, 0.9));
         float facing = saturate(dot(n, h));

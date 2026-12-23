@@ -9,6 +9,7 @@ enum RoseShaders {
         float4 light;    // 背光的顏色、光柱取樣數
         float4 stone;    // 石材底色、張力
         float4 drift;    // 雲影漂移的 sin/cos 兩組
+        float4 sky;      // 白光外圍的淡色
         float4 more;     // 動態強度、爆點秒數、hi-hat 包絡、細節 0…2
     };
     constexpr sampler nearZero(filter::nearest, address::clamp_to_edge);
@@ -26,12 +27,18 @@ enum RoseShaders {
     // 空窗櫺後面的白光：中心最強，往外很快變弱。
     inline float void_at(float2 p, constant RoseFrame &f) {
         float d = length(p - ROSE);
-        return f.state.y * (2.2 * exp(-d * d / 0.055) + 0.75 * exp(-d * d / 0.45));
+        return f.state.y * (2.6 * exp(-d * d / 0.06) + 0.60 * exp(-d * d / 0.40));
     }
+    inline float3 void_color(float2 p, constant RoseFrame &f) {
+        float d = length(p - ROSE);
+        return mix(f.sky.rgb * 0.75, f.light.rgb, exp(-d * d / 0.10)) * void_at(p, f);
+    }
+    // 很強的光穿過玻璃時會帶上太陽本身的顏色。
+    inline float3 heated(float3 tone, float3 sun, float light) { return tone * light + sun * 0.085 * max(0.0, light - 1.5); }
     // 一片玻璃透出來的光（線性，未壓縮）。pane 是離邊界的距離、grain 是流紋。
-    inline float3 through(float3 tone, float light, float pane, float grain, float sky) {
+    inline float3 through(float3 tone, float3 sun, float light, float pane, float grain, float sky) {
         float paint = 0.42 + 0.58 * smoothstep(LEAD * 0.8, 0.019, pane);
-        return tone * light * paint * mix(0.62, 1.42, grain) * sky * 1.75;
+        return heated(tone, sun, light * mix(0.62, 1.42, grain) * sky) * paint * 1.05;
     }
 
     // 玻璃的光單獨畫一張半解析度的圖：光柱、光暈與石材上的染色都由它來。
@@ -44,7 +51,7 @@ enum RoseShaders {
         float2 p = (in.uv - 0.5) * f.view.xy / f.view.z;
         float4 l = lights[id];
         float cover = smoothstep(LEAD * 0.6, LEAD * 1.6, s.y);
-        float3 c = l.y > 0 ? f.light.rgb * void_at(p, f) : tones[id].rgb * l.x * 1.6 * sky_at(p, f);
+        float3 c = l.y > 0 ? void_color(p, f) * 1.3 : heated(tones[id].rgb, f.light.rgb, l.x * sky_at(p, f));
         return float4(min(c, 6.0) * cover, 1);
     }
 
@@ -66,7 +73,7 @@ enum RoseShaders {
         float a = atan2(ray.x, ray.y), r = length(ray);
         float beams = 0.45 + 1.1 * vnoise(float2(a * 9 + 20 + f.drift.x * 0.5 * f.state.x, 3.7));
         beams *= 0.7 + 0.6 * vnoise(float2(a * 31 + 60 - f.drift.y * 0.6 * f.state.x, 8.1));
-        return float4(sum / max(total, 1e-3) * beams * smoothstep(0.02, 0.30, r), 1);
+        return float4(sum / max(total, 1e-3) * beams * smoothstep(0.02, 0.30, r) * exp(-r * r / 0.62), 1);
     }
 
     fragment float4 rose_scene(FullscreenOut in [[stage_in]], constant RoseFrame &f [[buffer(0)]],
@@ -87,25 +94,25 @@ enum RoseShaders {
             float3 near = glow.sample(mipClamp, in.uv + n * 0.020 * unit / f.view.xy, level(2.2)).rgb;
             float3 wide = glow.sample(mipClamp, in.uv, level(4.2)).rgb;
             // 石材：固定的側光，加上旁邊玻璃染上來的顏色。
-            float dusk = 1 - 0.62 * f.stone.w;
-            float3 rock = f.stone.rgb * (m.z * m.z * 0.62 * dusk + (near * 0.42 + wide * 0.30) * (0.35 + 0.65 * m.w));
+            float dusk = (1 - 0.62 * f.stone.w) * (1 - 0.45 * f.state.y);
+            float3 rock = f.stone.rgb * (m.z * m.z * 0.62 * dusk + (min(near, 1.6) * 0.34 + min(wide, 1.2) * 0.26) * (0.35 + 0.65 * m.w));
             if (id >= 0 && s.z < 1) {
                 float4 l = lights[id];
                 float3 pane;
                 if (l.y > 0) {
                     float w = void_at(p, f);
-                    pane = f.light.rgb * w;
-                    alpha = saturate(max(0.30, 1 - exp(-w * 1.3)));
+                    pane = void_color(p, f);
+                    alpha = saturate(max(0.35, 1 - exp(-w * 1.6)));
                 } else {
-                    pane = through(tones[id].rgb, l.x, s.y, m.w, sky_at(p, f));
-                    pane *= 1 - 0.45 * m.z;
+                    pane = through(tones[id].rgb, f.light.rgb, l.x, s.y, m.w, sky_at(p, f));
+                    pane *= 1 - 0.28 * m.z;
                     // 玻璃表面的起伏反射一點月光。
                     float sheen = pow(saturate(dot(normalize(float3(n * 0.8, 1)), normalize(key + float3(0, 0, 1)))), 24.0);
                     pane += float3(0.80, 0.90, 1.0) * 0.016 * sheen + near * 0.05;
                     alpha = 0.90;
                 }
                 // 鉛條：圓背上一道細高光，玻璃亮時邊緣被光吃掉一點。
-                float3 metal = float3(0.020, 0.022, 0.026) + float3(0.30, 0.32, 0.36) * pow(saturate(dot(normalize(float3(n, 0.55)), key)), 5.0) * dusk + near * 0.055;
+                float3 metal = float3(0.020, 0.022, 0.026) + float3(0.095, 0.10, 0.115) * pow(saturate(dot(normalize(float3(n, 0.75)), key)), 4.0) * dusk + near * 0.03;
                 float width = min(1.0, 2 * LEAD * unit * 0.9);
                 float lead = saturate(0.5 + (LEAD - s.y) * unit) * width;
                 pane = mix(pane, metal, lead);
@@ -120,8 +127,10 @@ enum RoseShaders {
         // 光暈與光柱疊在最前面；邊緣淡出。
         float edge = edge_mask(in.position.xy / f.view.w, f.view.xy / f.view.w, 16);
         float3 air = glow.sample(mipClamp, in.uv, level(3.0)).rgb * 0.10 + glow.sample(mipClamp, in.uv, level(4.6)).rgb * 0.13;
-        air += shafts.sample(linearClamp, in.uv).rgb * (0.22 + 0.95 * f.state.z + 0.5 * f.state.y);
-        float3 haze = develop(air * edge * mix(1.0, 0.55, s.w)) ;
+        air += shafts.sample(linearClamp, in.uv).rgb * (0.10 + 0.62 * f.state.z + 0.5 * f.state.y);
+        float2 rim = abs(p) - (0.5 * f.view.xy / unit - float2(0.34, 0.13));
+        edge *= smoothstep(1.0, 0.0, max(rim.x / 0.34, rim.y / 0.13));
+        float3 haze = develop(air * edge * mix(1.0, 0.42, s.w));
         float veil = max(haze.r, max(haze.g, haze.b));
         out.rgb = out.rgb + haze * (1 - out.rgb);
         out.a = 1 - (1 - out.a) * (1 - veil);

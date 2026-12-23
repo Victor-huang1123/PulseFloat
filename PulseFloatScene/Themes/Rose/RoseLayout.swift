@@ -160,6 +160,9 @@ enum RoseLayout {
         }
     }
 
+    /// 平滑地限制在 ±limit 裡；中段不壓縮。
+    private static func bounded(_ x: Float, _ limit: Float) -> Float { x / pow(1 + pow(abs(x) / limit, 5), 0.2) }
+
     /// 補上由位置決定的欄位：月光、先後順序與爆開後的落點。
     private static func finished(_ base: Piece) -> Piece {
         var piece = base
@@ -174,11 +177,16 @@ enum RoseLayout {
         if piece.reach < 1.02 {
             goal = SIMD2(away.x * (1.9 + 1.5 * a), away.y * (1.25 + 0.7 * b)) + SIMD2((c - 0.5) * 0.34, (d - 0.5) * 0.26)
         } else {
-            goal = SIMD2(piece.center.x * (1.0 + 0.16 * a), piece.center.y * 0.9 - 0.10) + SIMD2((c - 0.5) * 0.20, (d - 0.5) * 0.62)
+            goal = SIMD2(piece.center.x * (1.04 + 0.22 * a), piece.center.y * 0.7 - 0.12) + SIMD2((c - 0.5) * 0.20, (d - 0.5) * 0.66)
         }
-        piece.target = SIMD2(1.20 * tanh(goal.x / 1.20), 0.46 * tanh(goal.y / 0.46))
-        piece.depth = -0.25 + 1.05 * pow(hash(piece.id, 6), 1.6)
-        piece.spin = (hash(piece.id, 7) < 0.5 ? -1 : 1) * (1.6 + 3.2 * hash(piece.id, 8))
+        // 一半依照飛出的方向、一半平均散開，停在空中時才會鋪滿整個視窗。
+        let even = SIMD2((hash(piece.id, 10) - 0.5) * 2.4, (hash(piece.id, 12) - 0.5) * 0.92)
+        goal += (even - goal) * (piece.reach < 1.02 ? 0.45 : 0.10)
+        piece.target = SIMD2(bounded(goal.x, 1.20), bounded(goal.y, 0.43))
+        piece.depth = -0.35 + 1.45 * pow(hash(piece.id, 6), 2.0)
+        // 停住時多半面向觀眾（才看得出玻璃的形狀），途中多翻一圈。
+        let sign: Float = hash(piece.id, 7) < 0.5 ? -1 : 1
+        piece.spin = sign * ((hash(piece.id, 13) < 0.6 ? 2 * Float.pi : 0) + 0.25 + 0.95 * hash(piece.id, 8))
         return piece
     }
 }
