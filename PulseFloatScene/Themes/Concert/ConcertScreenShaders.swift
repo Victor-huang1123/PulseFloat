@@ -50,12 +50,14 @@ enum ConcertScreenShaders {
         float2 s = float2(w.x * 1.889, w.y);
         float r = length(s), a = atan2(s.y, s.x);
         float turn = abs(a) / PI;
-        float wave = signal[64 + int(turn * 127)] * v.mood.w;
+        float at = turn * 126.9;
+        int k = int(at);
+        float wave = mix(signal[64 + k], signal[65 + k], fract(at)) * v.mood.w;
         float level = signal[int(turn * 63)] * v.mood.w;
         float3 c = palette3(v.tone, saturate(0.5 + 0.5 * s.y)) * (0.10 + 0.05 * s.x * s.x);
         float rays = 0.5 + 0.5 * sin(a * 12 + v.cell.w);
         c += palette3(v.tone, turn) * smoothstep(0.3, 0.9, rays) * 0.2 * smoothstep(0.45, 1.6, r) * (0.4 + level);
-        float disc = 0.5 + 0.12 * wave + 0.10 * level + 0.06 * v.cell.y;
+        float disc = 0.52 + 0.13 * wave + 0.03 * level + 0.06 * v.cell.y;
         float fill = smoothstep(0.02, -0.02, r - disc);
         float slats = smoothstep(0.30, 0.42, abs(fract(s.y * 7 + 0.5) - 0.5) + 0.25 * saturate(0.4 - s.y));
         c = mix(c, mix(v.tone[2].rgb, v.tone[0].rgb, saturate(s.y + 0.5)) * (0.35 + 0.65 * slats), fill * 0.95);

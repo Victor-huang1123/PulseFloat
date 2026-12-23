@@ -50,9 +50,9 @@ enum ConcertShaders {
     }
     // 視窗兩側與底部的淡出；中央的暗處才有足夠的厚度讓光束在淺色桌布上也看得清楚。
     inline float stage_body(constant ConcertView &v, float2 p, float wobble) {
-        float2 q = float2((p.x - v.cam.x) / (v.frame.x * 0.5), (p.y - 84) / 84);
-        float d = pow(pow(abs(q.x), 2.6) + pow(abs(q.y), 3.4), 1 / 2.8) + (wobble - 0.5) * 0.24;
-        return 1 - smoothstep(0.66, 1.02, d);
+        float2 q = float2((p.x - v.cam.x) / (v.frame.x * 0.5), (p.y - 76) / 88);
+        float d = pow(pow(abs(q.x), 2.6) + pow(abs(q.y), 3.4), 1 / 2.8) + (wobble - 0.5) * 0.14;
+        return 1 - smoothstep(0.62, 1.04, d);
     }
 
     // 光暈的來源：四分之一解析度，取 16 個點的平均，細的光束才不會閃爍。

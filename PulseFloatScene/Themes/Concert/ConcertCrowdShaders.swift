@@ -8,7 +8,7 @@ enum ConcertCrowdShaders {
     inline float3 crowd_point(constant ConcertView &v, constant GPUAudio &audio, float4 place, float2 local, float phase, float depth) {
         float jump = stage_jump(audio, depth * 0.045 + phase * 0.02) * v.crowd.z * (0.7 + 0.6 * phase);
         float lean = v.crowd.x * cos(phase * 1.6) + v.crowd.y * sin(phase * 1.6);
-        float high = local.y + 1;
+        float high = max(0.0, local.y + 1);
         return float3(place.x + local.x * place.w + lean * 0.055 * high * high, place.y + local.y * place.w + jump, place.z);
     }
 
@@ -24,6 +24,8 @@ enum ConcertCrowdShaders {
                                            device const ConcertPerson *people [[buffer(2)]], texture2d<float> glow [[texture(0)]]) {
         ConcertPerson p = people[i];
         float2 k = float2(id & 1, id >> 1);
+        // 剪影圖只到腰，下面的身體是最後一列往下延伸。
+        k.y *= 1.75;
         float2 local = float2(k.x * 1.3 - 0.65, 0.95 - k.y * 2);
         float3 s = stage_project(v, crowd_point(v, audio, p.place, local, p.look.y, p.look.w));
         PersonOut out;
@@ -50,11 +52,11 @@ enum ConcertCrowdShaders {
         float a = saturate((d - 0.5) / in.fine + 0.5);
         if (a <= 0) discard_fragment();
         // 頭頂與手臂上緣的勾邊光。
-        float rim = saturate((d - above) * 7.5) * smoothstep(0.86, 0.52, d);
+        float rim = saturate((d - above) * 7.5) * smoothstep(mix(0.84, 0.66, in.depth), 0.52, d);
         // 肩膀以下被前後的人擋住：只有頭與舉起的手勾邊，剪影才會連成一片。
         float open = smoothstep(0.64, 0.53, in.uv.y);
         rim *= open;
-        float3 c = v.dark.rgb * mix(0.95, 0.22, in.depth) + in.light * (rim * mix(0.5, 1.15, in.depth) + 0.16 * (1 - in.depth) * open);
+        float3 c = v.dark.rgb * mix(0.95, 0.22, in.depth) + in.light * (rim * mix(0.5, 0.85, in.depth) + 0.16 * (1 - in.depth) * open);
         float2 frame = audio.view.xy / v.frame.z;
         float fade = saturate(stage_body(v, in.pt, 0.5) * 1.7) * edge_mask(in.position.xy / v.frame.z, frame, 12);
         return float4(min(c, 1.0), 1) * a * fade * 0.97;

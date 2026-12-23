@@ -139,12 +139,12 @@ enum ConcertDropShaders {
         float side = i & 1 ? 1 : -1, s = float(id >> 1) / 35, across = id & 1 ? 1 : -1;
         float age = v.drop.x - 0.02 - 0.12 * g.z;
         float angle = mix(0.62, 1.32, h.x), push = mix(30.0, 52.0, h.z);
-        float3 from = float3(side * 12.8, 0.2, 5 + 6 * g.y);
-        float3 speed = float3(-side * cos(angle) * push, sin(angle) * push * 0.82, (g.x - 0.4) * 12);
+        float3 from = float3(side * 12.8, 0.2, 3 + 4 * g.y);
+        float3 speed = float3(-side * cos(angle) * push, sin(angle) * push * 0.82, (g.x - 0.6) * 9);
         float open = saturate(age * 1.4);
         float t = max(0.0, age - s * mix(0.16, 0.85, open));
         float3 p = confetti_path(from, speed, 3.0, 2.7 + g.y, t);
-        float curl = s * 9 + age * 5 + h.y * TAU, loose = open * smoothstep(0.0, 0.25, s) * 0.42;
+        float curl = s * 13 + age * 5 + h.y * TAU, loose = open * smoothstep(0.0, 0.25, s) * 0.6;
         p += float3(sin(curl), 0.6 * cos(curl * 1.1), 0.5 * cos(curl)) * loose;
         float3 q = stage_project(v, p);
         float unit = v.cam.z / q.z, twist = cos(curl * 0.8 + 0.6);
