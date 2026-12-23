@@ -130,7 +130,7 @@ public struct DropDetector: Sendable {
     private var meanPower: Float = 0, meanDb: Float = 0
     /// 高頻與整體的快慢兩種平均（dB），用來聽出越來越滿的鋪陳。
     private var brisk = SIMD2<Float>(repeating: -100), calm = SIMD2<Float>(repeating: -100)
-    private var build: Float = 0, faint: Float = 0, tension: Float = 0
+    private var build: Float = 0, lag: Float = 0, climb: Float = 0, faint: Float = 0, tension: Float = 0
     private var sampleRate = 48_000.0
 
     public init(sampleRate: Double = 48_000) { setSampleRate(sampleRate) }
@@ -165,7 +165,7 @@ public struct DropDetector: Sendable {
         (freshPunch, freshScore, freshAge) = (0, -9, -1)
         (usual, usualBody, pace, busiest, steadiest, sinceBody) = (0, 0, 1, 0, 0, 0)
         (density, hasBeat, away, heard, loudest, sinceDrop) = (0, false, 0, 0, 0, 99)
-        (meanPower, meanDb, build, faint) = (0, 0, 0, 0)
+        (meanPower, meanDb, build, lag, climb, faint) = (0, 0, 0, 0, 0, 0)
     }
 
     /// 接著處理新的單聲道樣本；kick 是同一段樣本裡 `DrumDetector` 偵測到的大鼓。
@@ -234,7 +234,7 @@ public struct DropDetector: Sendable {
         freshPunch = max(freshPunch, punch)
         freshScore = max(freshScore, score)
         freshAge = 0
-        if drop > 0 { (sinceDrop, away, tension, build) = (0, 0, 0, 0) }
+        if drop > 0 { (sinceDrop, away, tension, build, climb) = (0, 0, 0, 0, 0) }
         return drop
     }
 
@@ -364,7 +364,7 @@ public struct DropDetector: Sendable {
         let expected = steadiest / 2, present = bodies.count(above: usualBody * 0.6, slots: 16, now: slot)
         if !hasBeat || expected < 1 || present >= expected * 0.6 {
             away = 0
-        } else if away > 0 || present < expected * 0.4 {
+        } else if away > 0 || present < expected * 0.4 && bodies.quiet(above: usualBody * 0.6, now: slot) > max(1, pace * 2.5) {
             away += History.slotSeconds
         }
         slot = (slot + 1) & 63
@@ -381,17 +381,22 @@ public struct DropDetector: Sendable {
         let now = SIMD2(high, total)
         brisk += (now - brisk) * (Self.blockSeconds / 0.6)
         calm += (now - calm) * (Self.blockSeconds / 3.5)
-        let swell = min(1, max(0, ((brisk - calm).max() - 1.2) / 4))
+        let lift = (brisk - calm).max() - 1.2, swell = min(1, max(0, lift / 4))
+        lag += (lift - lag) * (Self.blockSeconds / 0.5)
         build += (swell - build) * (Self.blockSeconds / 0.5)
         faint = total > Self.db(loudest) - 40 ? 0 : faint + Self.blockSeconds
+        // 換段落是一下子變大聲，之後差距只會縮小；差距一直維持好幾秒的才是鋪陳，就算大鼓沒有停也一樣。
+        if faint == 0 { climb = min(6, max(0, climb + (lift > 0.6 && lift > lag * 0.95 ? 1 : -1.5) * Self.blockSeconds)) }
         var goal: Float = 0
-        if away > 0 {
-            if faint > 0 {
-                // 爆點前常有一兩拍全停：屏住呼吸，張力不動；再久就是音樂淡出了。
-                if faint < 1.2 { goal = tension }
-            } else {
-                goal = (1 - exp(-away * (1 + 1.6 * build) / 2)) * (0.8 + 0.2 * min(1, max(build * 2, (away - 5) / 6)))
-                if away > 34 { goal *= max(0.25, 1 - (away - 34) / 20) }
+        if faint > 0 {
+            // 爆點前常有一兩拍全停：屏住呼吸，張力不動；再久就是音樂淡出了。
+            if faint < 1.2 { goal = tension }
+        } else {
+            goal = min(0.9, max(0, (climb - 1.5) / 2))
+            if away > 0 {
+                var waiting = (1 - exp(-away * (1 + 1.6 * build) / 1.5)) * (0.8 + 0.2 * min(1, max(build * 2, (away - 5) / 6)))
+                if away > 34 { waiting *= max(0.25, 1 - (away - 34) / 20) }
+                goal = max(goal, waiting)
             }
         }
         tension += (goal - tension) * (1 - exp(-Self.blockSeconds / (goal > tension ? 0.35 : 0.25)))
