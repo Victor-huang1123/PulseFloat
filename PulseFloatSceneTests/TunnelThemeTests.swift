@@ -105,4 +105,29 @@ final class TunnelThemeTests: XCTestCase {
         XCTAssertEqual(motion.travel, stopped)
         XCTAssertGreaterThan(motion.cells.map(\.x).max() ?? 0, 0.05, "靜止時牆面仍有起伏")
     }
+
+    /// 閃爍安全：躍遷的光框一圈圈衝過鏡頭時，視窗外側不能一秒閃好幾次。
+    func testHoopsDoNotFlashTheEdgesDuringTheWarp() throws {
+        let renderer = try XCTUnwrap(SceneRenderer(), "這台機器沒有 Metal 裝置")
+        renderer.setTheme(.tunnel, settings: SceneSettings(palette: .glacier))
+        var flashes = 0, low = 255.0, high = 0.0, rising = true
+        for index in 0..<135 {
+            var next = frame(low: 0.6, high: 0.4)
+            next.features.tension = index < 60 ? Float(index) / 60 : 0
+            if index == 60 { (next.features.kick, next.features.drop) = (1, 1) }
+            guard index >= 75 else { renderer.advance(frame: next, dt: dt); continue }
+            let image = try XCTUnwrap(renderer.renderOffscreen(frame: next, dt: dt, width: width, height: height))
+            var sum = 0
+            for y in 60..<140 { for x in 40..<120 { sum += Int(image.pixels[(y * width + x) * 4 + 1]) } }
+            let light = Double(sum) / 6400
+            if rising {
+                low = min(low, light)
+                if light > low + 25 { (rising, high) = (false, light) }
+            } else {
+                high = max(high, light)
+                if light < high - 25 { (rising, low, flashes) = (true, light, flashes + 1) }
+            }
+        }
+        XCTAssertLessThanOrEqual(flashes, 2)
+    }
 }
