@@ -11,6 +11,9 @@ struct HUDLayout: Equatable {
     var gaugeRadius: Float = 0
     var showsPeak = false, showsTitle = false
 
+    /// 張力時外框的縮放、標題往右與整排讀數往下的位移；平常是 1、0、0。
+    private(set) var frameScale = SIMD2<Float>(1, 1), titleShift: Float = 0, headerShift: Float = 0
+
     init() {}
 
     init(size: SIMD2<Float>) {
@@ -32,6 +35,25 @@ struct HUDLayout: Equatable {
             showsTitle = size.x >= 320
         }
     }
+
+    /// 張力 k（0...1）時的版面：主圖收窄、外框往中央鎖進來。
+    func locked(_ k: Float) -> HUDLayout {
+        var made = self
+        let middle = (x0 + x1) / 2, half = (x1 - x0) / 2 * (1 - 0.5 * k)
+        made.x0 = middle - half
+        made.x1 = middle + half
+        guard !isCompact else { return made }
+        made.frameScale = SIMD2(1 - 0.14 * k, 1 - 0.085 * k)
+        made.titleShift = (made.framed(SIMD2(23, 0)).x - 23)
+        made.headerShift = 5 * k + size.y * 0.5 * 0.085 * k
+        made.gauge = SIMD2(made.framed(gauge).x, gauge.y + made.headerShift)
+        made.top += 6 * k
+        made.base -= size.y * 0.5 * 0.06 * k
+        return made
+    }
+
+    /// 外框上的點縮放之後的位置。
+    func framed(_ point: SIMD2<Float>) -> SIMD2<Float> { size / 2 + (point - size / 2) * frameScale }
 }
 
 /// 外框的電路走線、節點與光包。大鼓從左下（低頻端）的樞紐送出兩個光包，沿上、下匯流排跑到儀表與右側；

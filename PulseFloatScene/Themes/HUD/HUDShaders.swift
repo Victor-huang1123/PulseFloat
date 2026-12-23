@@ -52,7 +52,7 @@ enum HUDShaders {
     }
 
     // 近白色的配色端（冰川、單色）換成同一組配色的中間色：光暈與填色才有顏色，淺色桌布上也不會糊成一片白。
-    inline float3 rich(float3 c, constant Plot &u) { return mix(c, mix(u.color[1].rgb, u.color[2].rgb, 0.30), 0.85 * smoothstep(0.45, 0.80, min(c.r, min(c.g, c.b)))); }
+    inline float3 rich(float3 c, constant float4 *color) { return mix(c, mix(color[1].rgb, color[2].rgb, 0.30), 0.85 * smoothstep(0.45, 0.80, min(c.r, min(c.g, c.b)))); }
 
     // 填色底層的有色玻璃：中間明度、加深飽和度，疊在米白或灰色桌布上仍看得出配色。
     inline float3 stained(float3 c) {
@@ -71,7 +71,7 @@ enum HUDShaders {
         float x = (p.x - u.area.x) / width;
         float live = u.ring.w;
         float ends = smoothstep(-0.002, 0.020, x) * smoothstep(1.002, 0.980, x);
-        float3 tint = palette3(u.color, x), deepTint = rich(tint, u);
+        float3 tint = palette3(u.color, x), deepTint = rich(tint, u.color);
         float seen = 1, fine = u.tone.x * u.tone.x;
 
         if (ends > 0) {
@@ -159,5 +159,5 @@ enum HUDShaders {
         Layers l = plot(in.uv * u.view.xy, in.position.xy, u, data);
         return float4(l.light * u.view.w, l.cover);
     }
-    """)
+    """ + HUDStage.shader)
 }

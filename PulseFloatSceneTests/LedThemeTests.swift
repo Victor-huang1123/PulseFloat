@@ -65,6 +65,35 @@ final class LedThemeTests: XCTestCase {
         XCTAssertEqual(panel.matrix.cells.map { $0.max() }.max(), 0)
     }
 
+    /// 張力讓頻譜縮進中央的小看板；張力退掉、或爆點演完，都要交還整塊面板。
+    func testTensionShrinksTheSpectrumAndTheWallAlwaysComesBack() {
+        for (columns, rows) in [(50, 18), (103, 37), (3, 2), (1, 1)] {
+            for drops in [false, true] {
+                var matrix = LedMatrix(), beat = BeatField(), show = LedShow()
+                matrix.resize(columns: columns, rows: rows)
+                func step(_ tension: Float, drop: Float = 0) {
+                    var input = frame(low: 0.9, high: 0.9, kick: drop)
+                    (input.features.tension, input.features.drop) = (tension, drop)
+                    beat.update(frame: input, dt: dt)
+                    let window = show.advance(beat: beat, columns: columns, rows: rows)
+                    matrix.update(frame: input, beat: beat, amount: 1, window: window)
+                    show.paint(beat: beat, matrix: matrix, amount: 1)
+                }
+                for _ in 0..<150 { step(0.8) }
+                XCTAssertTrue(show.isActive)
+                if columns > 3 {
+                    XCTAssertLessThan(show.window.columns, columns / 2 + 4)
+                    XCTAssertEqual(matrix.cells[0].x, 0, "外圈已經熄燈")
+                    XCTAssertGreaterThan(matrix.cells[show.window.bottom * columns + show.window.left].x, 0.5, "看板裡仍是頻譜")
+                }
+                if drops { step(0, drop: 1) }
+                for _ in 0..<180 { step(0) }
+                XCTAssertFalse(show.isActive)
+                XCTAssertEqual(show.window, LedWindow(left: 0, bottom: 0, columns: columns, rows: rows))
+            }
+        }
+    }
+
     func testResizingKeepsTheSpectrumWithoutAFlare() {
         var panel = Panel()
         panel.step(frame(low: 0.7, high: 0.4), 60)
