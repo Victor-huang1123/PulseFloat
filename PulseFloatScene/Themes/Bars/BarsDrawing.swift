@@ -210,7 +210,7 @@ extension BarsTheme {
     }
 
     /// 爆點時柱子最高能衝到哪裡（pt）：接近視窗頂端，留一點天空給彗星。
-    func ceiling(rail: Float, cap: Float) -> Float { 0.86 * rail - cap }
+    func ceiling(rail: Float, cap: Float) -> Float { 0.81 * rail - cap }
 
     /// 張力與爆點期間每柱自己的位置、寬度、拖在後面的光與熱度。
     private func place(_ index: Int, side: Float, home: Float, _ grid: Grid) {
