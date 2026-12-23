@@ -3,9 +3,10 @@ import Metal
 import PulseFloatCore
 import simd
 
-/// 「星圖」：每個頻段是一顆星，沿著銀河分布；響亮的峰值由一束光連成星座。
+/// 「星圖」：每個頻段是一顆星，沿著銀河分布；響亮的峰值由一束光連成星座，並照亮附近的雲氣。
 /// 大鼓從低音星送出重力波，推開星星、彎曲連線並照亮座標網；高頻起音讓星星閃爍、偶爾劃過流星。
 /// 星雲以低解析度計算，星星與連線是 instanced quad；沒有聲音時是一張安靜的星圖。
+/// 顏色見 `SpaceInk`：深色桌布上是夜空，淺色桌布上是印在紙上的彩色星圖。
 @MainActor
 final class ConstellationTheme: GPUTheme {
     private struct Wave {
@@ -23,6 +24,9 @@ final class ConstellationTheme: GPUTheme {
     }
 
     private static let meteorLife: Float = 0.62
+    /// 讀數的字級（155 pt 高時的 pt）與可以放的方向，前面的優先。
+    private static let noteSize: Float = 9
+    private static let sides: [SIMD2<Float>] = [SIMD2(1, -1), SIMD2(1, 0), SIMD2(-1, -1), SIMD2(-1, 0), SIMD2(1, 1), SIMD2(-1, 1), SIMD2(0, -1), SIMD2(0, 1)]
     private static let letters = ["α", "β", "γ", "δ", "ε", "ζ", "η", "θ", "κ", "λ", "μ"]
     /// 每條連線的頂點數：切成 18 段，重力波經過時才彎得順。
     private static let linkVertices = 38
@@ -37,12 +41,11 @@ final class ConstellationTheme: GPUTheme {
     private var labelKey = ""
 
     private var settings = SceneSettings()
-    private var colors = Palette(.aurora).simd
+    private var ink = SpaceInk(.aurora)
     private var beat = BeatField()
     private var drums = SpaceDrums()
     private var sky = ConstellationSky()
     private var waves = [Wave](repeating: Wave(), count: 6)
-    private var nextWave = 0
     private var meteors = [Meteor](repeating: Meteor(), count: 3)
     private var nextMeteor = 0
     private var meteorCount = 0
@@ -50,11 +53,13 @@ final class ConstellationTheme: GPUTheme {
     private var starData: [StarInstance] = []
     private var linkData: [LinkInstance] = []
 
-    /// 準星：以彈簧追著最大聲的星。
-    private var reticle = SIMD2<Float>(0, 0)
-    private var reticleAlpha: Float = 0
+    /// 準星指著的星（−1 表示沒有）、鎖定程度 0...1、讀數與它相對於星的位置（以視窗高度為 1）。
     private var reticleStar = -1
+    private var lock: Float = 0
     private var reticleText = ""
+    private var noteSlot = 0
+    private var noteOffset = SIMD2<Float>(0, 0)
+    private var sinceSlot: Float = 0
 
     init(context: GPUContext) {
         self.context = context
@@ -66,11 +71,11 @@ final class ConstellationTheme: GPUTheme {
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings
-        colors = Palette(settings.palette).simd
+        ink = SpaceInk(settings.palette)
     }
 
     var isAtRest: Bool {
-        guard beat.isAtRest, drums.isAtRest, sky.isAtRest, reticleAlpha == 0 else { return false }
+        guard beat.isAtRest, drums.isAtRest, sky.isAtRest, lock == 0 else { return false }
         var index = 0
         while index < waves.count {
             if waves[index].strength > 0 { return false }
@@ -109,12 +114,22 @@ final class ConstellationTheme: GPUTheme {
             index += 1
         }
         if let hit = beat.kickHit, let star = sky.bassStar, star < sky.stars.count {
-            waves[nextWave] = Wave(source: sky.stars[star].place, age: 0, strength: hit.strength * pow(amount, 0.85))
-            nextWave = (nextWave + 1) % waves.count
+            launch(Wave(source: sky.stars[star].place, age: 0, strength: hit.strength * pow(amount, 0.85)))
         }
         sinceMeteor = min(60, sinceMeteor + step * beat.activity)
-        if let hit = beat.snapHit?.strength, hit > 0.55, sinceMeteor > 1.5 / max(0.5, amount) { launchMeteor(hit) }
+        if let hit = beat.snapHit?.strength, hit > 0.6, sinceMeteor > 2.8 / max(0.6, amount) { launchMeteor(hit) }
         moveReticle(dt: step)
+    }
+
+    /// 取代目前最不顯眼的一道波；密集的輕拍不會擠掉還在路上的重拍。
+    private func launch(_ wave: Wave) {
+        var slot = 0, least = Float.infinity, index = 0
+        while index < waves.count {
+            let weight = waves[index].strength * (1 - waves[index].age / Ripple.life)
+            if weight < least { least = weight; slot = index }
+            index += 1
+        }
+        waves[slot] = wave
     }
 
     /// 流星從上方斜斜劃過，方向交替，不穿過整個畫面。
@@ -130,21 +145,46 @@ final class ConstellationTheme: GPUTheme {
         nextMeteor = (nextMeteor + 1) % meteors.count
     }
 
+    /// 準星鎖定最大聲的星：換目標時先鬆開、在新的星上重新收緊，不會拖著讀數橫越畫面。
     private func moveReticle(dt: Float) {
-        var target: Float = 0
-        if let loudest = sky.loudest, loudest < sky.stars.count {
-            let star = sky.stars[loudest]
-            target = simd_smoothstep(0.22, 0.6, star.level) * beat.activity
-            if reticleAlpha < 0.02 { reticle = star.place }
-            let follow = 1 - exp(-dt / 0.075)
-            reticle += (star.place - reticle) * follow
-            if reticleStar != loudest {
-                reticleStar = loudest
-                reticleText = Self.frequency(loudest, of: sky.stars.count)
+        guard let loudest = sky.loudest, loudest < sky.stars.count, reticleStar == loudest else {
+            lock = approach(lock, 0, dt: dt, attack: 0.05, release: 0.05, snap: 0.02)
+            if lock == 0 {
+                reticleStar = sky.loudest ?? -1
+                reticleText = reticleStar < 0 ? "" : Self.frequency(reticleStar, of: sky.stars.count)
+                sinceSlot = 9
             }
+            return
         }
-        reticleAlpha = approach(reticleAlpha, target, dt: dt, attack: 0.12, release: 0.22, snap: 0.004)
+        let star = sky.stars[loudest]
+        lock = approach(lock, simd_smoothstep(0.22, 0.6, star.level) * beat.activity, dt: dt, attack: 0.11, release: 0.20, snap: 0.004)
+        placeNote(beside: star.place, dt: dt)
     }
+
+    /// 讀數放在星的八個方向中最空的地方；目前的位置變擠了才搬。
+    private func placeNote(beside star: SIMD2<Float>, dt: Float) {
+        sinceSlot = min(9, sinceSlot + dt)
+        let half = noteHalf
+        func offset(_ slot: Int) -> SIMD2<Float> {
+            let side = Self.sides[slot], diagonal = side.x != 0 && side.y != 0
+            return side * (half + SIMD2(repeating: diagonal ? 0.040 : 0.072))
+        }
+        if sinceSlot > 0.7 {
+            var best = noteSlot, least = sky.crowding(star + offset(noteSlot), half) - (sinceSlot < 9 ? 1.2 : 0), slot = 0
+            while slot < Self.sides.count {
+                let crowd = sky.crowding(star + offset(slot), half) + 0.04 * Float(slot)
+                if crowd < least { least = crowd; best = slot }
+                slot += 1
+            }
+            if sinceSlot >= 9 { noteOffset = offset(best) }
+            if best != noteSlot || sinceSlot >= 9 { sinceSlot = 0 }
+            noteSlot = best
+        }
+        noteOffset += (offset(noteSlot) - noteOffset) * (1 - exp(-dt / 0.09))
+    }
+
+    /// 讀數的半寬與半高（以視窗高度為 1）；等寬字每個字寬是字級的 0.6 倍。
+    private var noteHalf: SIMD2<Float> { SIMD2(Float(reticleText.count) * 0.30 + 0.15, 0.48) * (Self.noteSize / 155) }
 
     private static func frequency(_ index: Int, of count: Int) -> String {
         let hertz = 30 * pow(16000.0 / 30, (Double(index) + 0.5) / Double(max(1, count)))
@@ -167,23 +207,35 @@ final class ConstellationTheme: GPUTheme {
             well.x = place.x
             well.y = place.y
         }
+        let labelled = !small && size.x >= 160
+        let note = lock > 0 && reticleStar >= 0 && reticleStar < sky.stars.count && labelled ? noteCenter(toPoints) : nil
+        let half = noteHalf * size.y * lock
+        func letters(_ index: Int) -> SIMD4<Float> {
+            func place(_ k: Int) -> SIMD2<Float> { labelled && k < sky.letters.count ? sky.letters[k] * toPoints : SIMD2(repeating: -1e4) }
+            let a = place(2 * index), b = place(2 * index + 1)
+            return SIMD4(a.x, a.y, b.x, b.y)
+        }
         let uniforms = StarUniforms(
-            audio: beat.uniforms(pass, colors: colors, effects: settings.effects),
+            audio: beat.uniforms(pass, colors: ink.tint, effects: settings.effects),
+            ink0: SIMD4(ink.line.0, ink.neutral), ink1: SIMD4(ink.line.1, 0), ink2: SIMD4(ink.line.2, 0),
             field: SIMD4(unit, stage.scale, small ? 1 : 0, quality == .high ? 2 : (quality == .medium ? 1 : 0)),
             spine: SIMD4(size.x * ConstellationSky.margin, size.x * (1 - 2 * ConstellationSky.margin), size.x, size.y),
             well: well,
             wave0: uniform(waves[0], toPoints), wave1: uniform(waves[1], toPoints), wave2: uniform(waves[2], toPoints), wave3: uniform(waves[3], toPoints),
             wave4: uniform(waves[4], toPoints), wave5: uniform(waves[5], toPoints),
             meteor0: line(meteors[0], toPoints), meteor1: line(meteors[1], toPoints), meteor2: line(meteors[2], toPoints),
-            meteorLight: SIMD4(light(meteors[0]), light(meteors[1]), light(meteors[2]), 0))
+            meteorLight: SIMD4(light(meteors[0]), light(meteors[1]), light(meteors[2]), 0),
+            zone0: sky.zones.lowHalf, zone1: sky.zones.highHalf,
+            note: note.map { SIMD4($0.x, $0.y, half.x, half.y) } ?? SIMD4(0, 0, -1e4, -1e4),
+            letter0: letters(0), letter1: letters(1), letter2: letters(2), letter3: letters(3), letter4: letters(4), letter5: letters(5))
         gather(toPoints: toPoints, unit: unit, small: small)
         drawCloud(pass, uniforms, quality: quality)
         drawScene(pass, uniforms, to: scene)
         drawLabels(pass, size: size, toPoints: toPoints, unit: unit)
-        let grade = SpaceStage.Grade(light: SIMD4(0.90 + 0.20 * settings.effects.amount, 0.85, 16 * max(0.3, size.y / 155), 11 * max(0.3, size.y / 155)),
-                                     frame: SIMD4(size.x, size.y, labels == nil ? 0 : 1, 0))
+        let grade = SpaceStage.Grade(light: SIMD4((0.90 + 0.20 * settings.effects.amount) * (small ? 0.55 : 1), 1, 16 * max(0.3, size.y / 155), 11 * max(0.3, size.y / 155)),
+                                     frame: SIMD4(size.x, size.y, labels == nil ? 0 : 1, 1.25))
         stage.finish(pass, grade: grade, levels: small ? 3 : (quality == .low ? 4 : 5), spread: 0.55, threshold: 0.60, labels: labels)
-        drawReticle(pass, size: size, toPoints: toPoints, unit: unit, well: well)
+        if let note { drawReticle(pass, size: size, toPoints: toPoints, unit: unit, note: note) }
     }
 
     private func gather(toPoints: SIMD2<Float>, unit: Float, small: Bool) {
@@ -209,7 +261,7 @@ final class ConstellationTheme: GPUTheme {
         while index < stars.count {
             let star = stars[index]
             index += 1
-            if small && star.light < 0.24 { continue }
+            if small && star.light < 0.32 { continue }
             let place = star.place * toPoints
             starData.append(StarInstance(place: SIMD4(place.x, place.y, star.light, star.flash), look: SIMD4(star.tone, star.seed, 0, 0)))
         }
@@ -277,12 +329,6 @@ final class ConstellationTheme: GPUTheme {
         return SIMD4(head.x, head.y, tail.x, tail.y)
     }
 
-    /// 註記用的偏亮中間調；配上錯開半個 pt 的深色影子，深色、中間調、淺色桌布都讀得到，也不會糊。
-    private var labelInk: SIMD3<Float> {
-        let bright = max(0.25, simd_dot(colors.1, SIMD3(0.2126, 0.7152, 0.0722)))
-        return simd_mix(colors.1 * min(1.7, 0.70 / bright), SIMD3(repeating: 0.70), SIMD3(repeating: 0.25))
-    }
-
     /// 固定的註記（公式、主星的希臘字母）只在尺寸、配色或頻段數改變時畫一次。
     private func drawLabels(_ pass: GPUPass, size: SIMD2<Float>, toPoints: SIMD2<Float>, unit: Float) {
         guard !pass.isThumbnail, size.x >= 160 else {
@@ -297,50 +343,48 @@ final class ConstellationTheme: GPUTheme {
             labels = context.texture(width: pass.width, height: pass.height, format: .bgra8Unorm, label: "constellation labels")
         }
         guard let labels else { return }
-        let ink = labelInk
         canvas.begin(pass)
-        note("Σ|X[k]|²", SIMD2(size.x * 0.065, size.y * 0.165), size: 8 * unit, SIMD4(ink, 0.52))
-        note("f = k·fs/N", SIMD2(size.x * 0.935, size.y * 0.885), size: 8 * unit, SIMD4(ink, 0.52), align: .right)
-        if size.x >= 330 { note("h = ΔL/L", SIMD2(size.x * 0.40, size.y * 0.905), size: 8 * unit, SIMD4(ink, 0.45), align: .center) }
+        canvas.text("Σ|X[k]|²", x: size.x * 0.065, y: size.y * 0.165, size: 8 * unit, color: SIMD4(ink.text, 0.80))
+        canvas.text("f = k·fs/N", x: size.x * 0.935, y: size.y * 0.885, size: 8 * unit, color: SIMD4(ink.text, 0.80), align: .right)
+        if size.x >= 520 { canvas.text("h = ΔL/L", x: size.x * 0.40, y: size.y * 0.905, size: 8 * unit, color: SIMD4(ink.text, 0.80), align: .center) }
         var index = 0
-        while index < sky.principals.count && index < Self.letters.count && sky.principals.count == Self.letters.count {
-            let star = sky.stars[sky.principals[index]], p = star.home * toPoints
-            note(Self.letters[index], p + SIMD2(5.5, -4) * unit, size: 7.5 * unit, SIMD4(lifted(ink, 0.15), 0.72), mono: false)
+        while index < sky.letters.count && index < Self.letters.count {
+            let place = sky.letters[index] * toPoints
+            canvas.text(Self.letters[index], x: place.x, y: place.y + 2.8 * unit, size: 8.5 * unit, mono: false, color: SIMD4(ink.text, 0.92), align: .center)
             index += 1
         }
         canvas.end(pass, to: labels, bloom: 0)
     }
 
-    private func note(_ text: String, _ place: SIMD2<Float>, size: Float, _ color: SIMD4<Float>, align: Canvas2D.Align = .left, mono: Bool = true) {
-        canvas.text(text, x: place.x + 0.5, y: place.y + 0.5, size: size, mono: mono, color: SIMD4(0.05, 0.08, 0.16, color.w * 0.62), align: align)
-        canvas.text(text, x: place.x, y: place.y, size: size, mono: mono, color: color, align: align)
+    /// 讀數的中心（pt）；跟著重力波一起晃。
+    private func noteCenter(_ toPoints: SIMD2<Float>) -> SIMD2<Float> {
+        reticleCenter(toPoints) + noteOffset * toPoints.y
     }
 
-    /// 最大聲的星：細圈準星與頻率讀數，跟著重力波一起晃。
-    private func drawReticle(_ pass: GPUPass, size: SIMD2<Float>, toPoints: SIMD2<Float>, unit: Float, well: SIMD4<Float>) {
-        guard !pass.isThumbnail, size.x >= 160, reticleAlpha > 0.01, sky.loudest != nil else { return }
-        var center = reticle * toPoints
+    private func reticleCenter(_ toPoints: SIMD2<Float>) -> SIMD2<Float> {
+        let center = sky.stars[reticleStar].place * toPoints
         var shift = SIMD2<Float>(0, 0), index = 0
         while index < waves.count {
             let wave = waves[index]
-            shift += Ripple.displacement(center, source: wave.source * toPoints, age: wave.age, strength: wave.strength, height: size.y)
+            shift += Ripple.displacement(center, source: wave.source * toPoints, age: wave.age, strength: wave.strength, height: toPoints.y)
             index += 1
         }
-        center += shift
-        let ink = lifted(labelInk, 0.55), color = SIMD4(ink, 0.75 * reticleAlpha), shade = SIMD4<Float>(0.02, 0.03, 0.07, 0.14 * reticleAlpha)
-        let radius = (8.5 + 2.5 * drums.thump) * unit, turn = Float(beat.time.truncatingRemainder(dividingBy: 40)) * 0.157_08
+        return center + shift
+    }
+
+    /// 最大聲的星：慢慢轉動的細圈準星與頻率讀數。
+    private func drawReticle(_ pass: GPUPass, size: SIMD2<Float>, toPoints: SIMD2<Float>, unit: Float, note: SIMD2<Float>) {
+        let center = reticleCenter(toPoints), alpha = lock * lock
+        let radius = (8.5 + 2.5 * drums.thump + 9 * (1 - lock)) * unit, turn = Float(beat.time.truncatingRemainder(dividingBy: 40)) * 0.157_08
         canvas.begin(pass)
         var quarter = 0
         while quarter < 4 {
-            let start = turn + Float(quarter) * .pi / 2 + 0.28
-            canvas.arc(center: center, radius: radius, width: 2 * unit, start: start, end: start + 1.0, color: shade)
-            canvas.arc(center: center, radius: radius, width: 0.75 * unit, start: start, end: start + 1.0, color: color)
+            let start = turn + 0.9 * (1 - lock) + Float(quarter) * .pi / 2 + 0.28
+            canvas.arc(center: center, radius: radius, width: 0.9 * unit, start: start, end: start + 1.0, color: SIMD4(ink.text, 0.95 * alpha))
             quarter += 1
         }
-        let left = center.x > size.x * 0.80, above = center.y > size.y * 0.24
-        let x = center.x + (left ? -1 : 1) * (radius + 4 * unit), y = center.y + (above ? -radius * 0.55 : radius * 0.55 + 6 * unit)
-        canvas.text(reticleText, x: x, y: y, size: 7.5 * unit, color: SIMD4(ink, 0.95 * reticleAlpha), align: left ? .right : .left,
-                    halo: SIMD4(0.03, 0.05, 0.10, 0.30 * reticleAlpha))
+        canvas.text(reticleText, x: note.x, y: note.y + 0.35 * Self.noteSize * unit, size: Self.noteSize * unit, weight: .bold,
+                    color: SIMD4(ink.text, alpha), align: .center)
         canvas.end(pass, clear: false, bloom: 0)
     }
 }

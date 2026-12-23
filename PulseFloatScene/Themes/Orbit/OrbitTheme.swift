@@ -4,8 +4,8 @@ import PulseFloatCore
 import simd
 
 /// 「軌道」：頻譜從行星發光的地平線升起。整個場景是一個 fragment shader（`OrbitShaders`）：
-/// 行星夜面隨音訊時鐘轉動，大氣隨低音變厚，大鼓讓右側的太陽探頭、光沿地平線往兩側跑並升起激波。
-/// CPU 只維護包絡、彈簧與事件；沒有聲音時停在黎明前的靜止構圖。
+/// 行星夜面隨音訊時鐘轉動，大氣隨低音變厚，大鼓讓右側的太陽探頭、晨昏線掃過地面、光沿地平線往兩側跑並升起激波。
+/// CPU 只維護包絡、彈簧與事件；沒有聲音時停在黎明前的靜止構圖。顏色見 `SpaceInk`：深色與淺色桌布用同一組像素。
 @MainActor
 final class OrbitTheme: GPUTheme {
     private struct Wave {
@@ -25,7 +25,8 @@ final class OrbitTheme: GPUTheme {
     private static let meteorLife: Float = 0.85
     /// 日出點在頻段範圍內的位置（−1 左…+1 右）。
     private static let sunPosition: Float = 0.60
-    private static let scaleLabels: [(hertz: Float, text: String)] = [(60, "60"), (250, "250"), (1000, "1k"), (4000, "4k"), (12000, "12k")]
+    /// 對數頻率尺上的十倍頻。
+    private static let scaleLabels: [(hertz: Float, text: String)] = [(100, "100 Hz"), (1000, "1 kHz"), (10000, "10 kHz")]
 
     private let context: GPUContext
     private let stage: SpaceStage
@@ -35,7 +36,7 @@ final class OrbitTheme: GPUTheme {
     private var labelKey = ""
 
     private var settings = SceneSettings()
-    private var colors = Palette(.aurora).simd
+    private var ink = SpaceInk(.aurora)
     private var beat = BeatField()
     private var drums = SpaceDrums()
 
@@ -54,7 +55,6 @@ final class OrbitTheme: GPUTheme {
     private var satellite: Float = 3.9
     private var trail: Float = 0
     private var waves = [Wave](repeating: Wave(), count: 4)
-    private var nextWave = 0
     private var meteors = [Meteor](repeating: Meteor(), count: 2)
     private var sinceMeteor: Float = 2
 
@@ -69,7 +69,7 @@ final class OrbitTheme: GPUTheme {
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings
-        colors = Palette(settings.palette).simd
+        ink = SpaceInk(settings.palette)
     }
 
     var isAtRest: Bool {
@@ -162,8 +162,7 @@ final class OrbitTheme: GPUTheme {
         sinceMeteor = min(60, sinceMeteor + dt * beat.activity)
         guard let kick = beat.kickHit else { return }
         let hit = kick.strength, seed = kick.seed
-        waves[nextWave] = Wave(age: 0, strength: hit * pow(amount, 0.8))
-        nextWave = (nextWave + 1) % waves.count
+        launch(Wave(age: 0, strength: hit * pow(amount, 0.8)))
         // 偶爾有一顆流星：夠強的起音、隔夠久，而且不是每次都有。
         guard hit > 0.6, sinceMeteor > 3.2 / max(0.5, amount), seed > 0.35 else { return }
         sinceMeteor = 0
@@ -171,6 +170,17 @@ final class OrbitTheme: GPUTheme {
         let leftward: Float = seed > 0.68 ? -1 : 1
         meteors[slot] = Meteor(start: SIMD2(leftward > 0 ? 0.10 + 0.4 * seed : 0.98 - 0.3 * seed, 0.06 + 0.16 * seed),
                                velocity: SIMD2(leftward * (0.62 + 0.2 * seed), 0.42 + 0.25 * (1 - seed)), age: 0, strength: min(1, hit * 1.1))
+    }
+
+    /// 取代目前最不顯眼的一道波；密集的輕拍不會擠掉還在路上的重拍。
+    private func launch(_ wave: Wave) {
+        var slot = 0, least = Float.infinity, index = 0
+        while index < waves.count {
+            let weight = waves[index].strength * (1 - waves[index].age / Self.waveLife)
+            if weight < least { least = weight; slot = index }
+            index += 1
+        }
+        waves[slot] = wave
     }
 
     // MARK: - 繪製
@@ -185,10 +195,18 @@ final class OrbitTheme: GPUTheme {
         let halfAngle = asin(min(1, reach / radius))
         let longest = max(1, apex - size.y * 0.075 - 8 * unit)
         let count = gatherBands(limit: Int(2 * reach / (small ? 2.6 : 2.0)))
+        let center = SIMD2(size.x / 2, apex + radius), labelled = !small && size.x >= 160
+        let fontSize = Self.fontSize(unit)
+        func label(_ index: Int) -> SIMD4<Float> {
+            guard labelled else { return SIMD4(-1e4, -1e4, 0, 0) }
+            let place = labelPlace(index, center: center, radius: radius, halfAngle: halfAngle, unit: unit)
+            return SIMD4(place.x, place.y, Float(Self.scaleLabels[index].text.count) * 0.30 * fontSize, 0.45 * fontSize)
+        }
 
         var uniforms = OrbitUniforms(
-            audio: beat.uniforms(pass, colors: colors, effects: settings.effects),
-            planet: SIMD4(size.x / 2, apex + radius, radius, apex),
+            audio: beat.uniforms(pass, colors: ink.tint, effects: settings.effects),
+            ink0: SIMD4(ink.line.0, ink.neutral), ink1: SIMD4(ink.line.1, 0), ink2: SIMD4(ink.line.2, 0), deep: SIMD4(ink.deep, 0),
+            planet: SIMD4(center.x, center.y, radius, apex),
             span: SIMD4(halfAngle, longest, Float(count), stage.scale),
             sun: SIMD4(halfAngle * Self.sunPosition, sunrise, drums.anticipation, unit),
             motion: SIMD4(spin, scroll, bass, energy),
@@ -197,16 +215,17 @@ final class OrbitTheme: GPUTheme {
             detail: SIMD4(quality == .high ? 2 : (quality == .medium ? 1 : 0), small ? 1 : 0, 0, 0),
             meteor0: line(meteors[0], size), meteor1: line(meteors[1], size),
             meteorLight: SIMD4(light(meteors[0]), light(meteors[1]), 0, 0),
-            wave0: uniform(waves[0]), wave1: uniform(waves[1]), wave2: uniform(waves[2]), wave3: uniform(waves[3]))
+            wave0: uniform(waves[0]), wave1: uniform(waves[1]), wave2: uniform(waves[2]), wave3: uniform(waves[3]),
+            label0: label(0), label1: label(1), label2: label(2))
         uniforms.audio.view.z = pass.scale
         let bandBuffer = bandRing.upload(bands)
         pass.fullscreen(context.renderPipeline(OrbitShaders.source, fragment: "orbit_scene", format: .rgba16Float), to: scene, label: "orbit scene") {
             $0.setUniforms(uniforms, index: 0, vertex: false)
             $0.setFragmentBuffer(bandBuffer, offset: 0, index: 1)
         }
-        drawLabels(pass, size: size, center: SIMD2(size.x / 2, apex + radius), radius: radius, halfAngle: halfAngle, unit: unit)
-        let grade = SpaceStage.Grade(light: SIMD4(0.85 + 0.15 * settings.effects.amount, 0.8, 20 * unit, 11 * unit),
-                                     frame: SIMD4(size.x, size.y, labels == nil ? 0 : 1, 0))
+        drawLabels(pass, size: size, center: center, radius: radius, halfAngle: halfAngle, unit: unit)
+        let grade = SpaceStage.Grade(light: SIMD4(0.85 + 0.15 * settings.effects.amount, 1, 20 * unit, 11 * unit),
+                                     frame: SIMD4(size.x, size.y, labels == nil ? 0 : 1, 1.25))
         stage.finish(pass, grade: grade, levels: small ? 3 : (quality == .low ? 4 : 6), spread: 0.55, threshold: 0.55, labels: labels)
     }
 
@@ -249,7 +268,18 @@ final class OrbitTheme: GPUTheme {
         return SIMD4(head.x, head.y, tail.x, tail.y)
     }
 
+    /// 字級（pt）：小視窗不縮得比視窗快，大視窗也不等比例放大。
+    private static func fontSize(_ unit: Float) -> Float { 9 * (unit < 1 ? unit : unit.squareRoot()) }
+
+    /// 第 index 個頻率標籤的中心：在自己的刻度正下方，沿著地平線的弧排列。
+    private func labelPlace(_ index: Int, center: SIMD2<Float>, radius: Float, halfAngle: Float, unit: Float) -> SIMD2<Float> {
+        let position = log(Self.scaleLabels[index].hertz / 30) / log(16000.0 / 30)
+        let angle = halfAngle * (2 * position - 1), distance = radius - 9.5 * unit - 0.5 * Self.fontSize(unit)
+        return center + SIMD2(sin(angle), -cos(angle)) * distance
+    }
+
     /// 文字只在尺寸或配色改變時畫一次到自己的貼圖，之後每幀由合成 shader 疊上。
+    /// 平常的小視窗只留三個十倍頻，字才夠大；軌道方程式等視窗夠大才出現在左上角的天空。
     private func drawLabels(_ pass: GPUPass, size: SIMD2<Float>, center: SIMD2<Float>, radius: Float, halfAngle: Float, unit: Float) {
         guard !pass.isThumbnail, size.x >= 160 else {
             labels = nil
@@ -263,21 +293,17 @@ final class OrbitTheme: GPUTheme {
             labels = context.texture(width: pass.width, height: pass.height, format: .bgra8Unorm, label: "orbit labels")
         }
         guard let labels else { return }
-        let ink = lifted(colors.0, 0.45), halo = SIMD4<Float>(0.02, 0.03, 0.07, 0.50)
+        let fontSize = Self.fontSize(unit), bright = lifted(ink.tint.0, 0.60)
         canvas.begin(pass)
         var index = 0
         while index < Self.scaleLabels.count {
-            let label = Self.scaleLabels[index]
-            let position = log(label.hertz / 30) / log(16000.0 / 30)
-            let angle = halfAngle * (2 * position - 1), r = radius - 11.5 * unit
-            canvas.text(label.text, x: center.x + sin(angle) * r, y: center.y - cos(angle) * r + 2.5 * unit, size: 7 * unit,
-                        color: SIMD4(ink, 0.55), align: .center, halo: halo)
+            let place = labelPlace(index, center: center, radius: radius, halfAngle: halfAngle, unit: unit)
+            canvas.text(Self.scaleLabels[index].text, x: place.x, y: place.y + 0.35 * fontSize, size: fontSize, weight: .bold,
+                        color: SIMD4(bright, 0.95), align: .center)
             index += 1
         }
-        let baseline = size.y - 16 * unit
-        canvas.text("ORBIT", x: size.x * 0.5 - size.x * 0.215, y: baseline, size: 8 * unit, color: SIMD4(ink, 0.60), halo: halo, tracking: 3.2 * unit)
-        if size.x >= 330 {
-            canvas.text("r = a(1−e²)/(1+e·cosθ)", x: size.x * 0.5 + size.x * 0.215, y: baseline, size: 7.5 * unit, color: SIMD4(ink, 0.38), align: .right, halo: halo)
+        if size.x >= 520 {
+            canvas.text("r = a(1−e²)/(1+e·cosθ)", x: size.x * 0.055, y: size.y * 0.125, size: 0.9 * fontSize, color: SIMD4(ink.text, 0.85))
         }
         canvas.end(pass, to: labels, bloom: 0)
     }

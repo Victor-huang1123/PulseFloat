@@ -2,7 +2,12 @@ import simd
 
 /// 「軌道」的 uniform，與 MSL 的 `OrbitUniforms` 逐位元相同（全部是 float4）。
 struct OrbitUniforms: BitwiseCopyable {
+    /// `color` 是 `SpaceInk.tint`。
     var audio: GPUAudio
+    /// 墨色低／中／高（光點、細線）；第一個的 w 是中性配色的程度。
+    var ink0, ink1, ink2: SIMD4<Float>
+    /// 行星夜面的顏色。
+    var deep: SIMD4<Float>
     /// 行星圓心 x、y、半徑、地平線頂點 y（pt）。
     var planet: SIMD4<Float>
     /// 頻段的半張角（弧度）、光束最高長度（pt）、頻段數、每 pt 像素數。
@@ -22,20 +27,24 @@ struct OrbitUniforms: BitwiseCopyable {
     var meteorLight: SIMD4<Float>
     /// 最近四次大鼓：經過秒數、強度、保留 ×2。
     var wave0, wave1, wave2, wave3: SIMD4<Float>
+    /// 三個頻率刻度的文字中心與半寬半高（pt）；不畫文字時放在很遠的地方。
+    var label0, label1, label2: SIMD4<Float>
 }
 
 enum OrbitShaders {
-    static let source = GPUShader("""
+    static let source = GPUShader(SpaceShaders.common + """
     struct OrbitUniforms {
         GPUAudio audio;
+        float4 ink[3];
+        float4 deep;
         float4 planet, span, sun, motion, orbit, satellite, detail;
         float4 meteor[2];
         float4 meteorLight;
         float4 wave[4];
+        float4 label[3];
     };
 
-    inline float bell(float x) { return exp(-x * x); }
-    inline float4 over(float4 dst, float4 src) { return src + dst * (1 - saturate(src.a)); }
+    inline float4 pigment(constant OrbitUniforms &u, float3 hue, float amount) { return pigment(hue, amount, u.ink[0].w); }
 
     // 週期 per 的格點噪聲：自轉一圈後紋理接得起來。
     inline float pnoise(float2 p, float2 per) {
@@ -51,60 +60,52 @@ enum OrbitShaders {
         return sum;
     }
 
-    // 城市燈火：每格最多一盞；foot 是一個像素在 x（自轉方向）佔幾格，靠近地平線時改用平均亮度，不會閃爍。
-    inline float lamps(float2 uv, float2 per, float foot, float keep, float radius) {
+    // 城市燈火：每格最多一盞，在畫面上是圓的小光點。cell 是一格在畫面上的大小（pt；x 是自轉方向，靠近地平線時被壓扁），
+    // 壓到畫不出一盞一盞時改用平均亮度，轉動時才不會閃爍。
+    inline float lamps(float2 uv, float2 per, float2 cell, float keep, float sigma) {
         float2 i = floor(uv), f = fract(uv);
         i = i - per * floor(i / per);
-        float2 r = hash22(i + 3.1);
-        float on = step(1 - keep, hash21(i + 11.7));
-        float2 d = f - (0.28 + 0.44 * r);
-        float wide = max(radius, foot * 0.62);
-        float spot = exp(-d.x * d.x / (wide * wide) - d.y * d.y / (radius * radius)) * radius / wide;
-        float mean = keep * radius * radius * 1.4;
-        return mix(on * (0.35 + 0.65 * r.x) * spot, mean, smoothstep(0.16, 0.42, foot));
+        float2 r = hash22(i + 3.1), room = saturate(1 - 2.4 * sigma / cell);
+        float2 d = (f - 0.5 - (r - 0.5) * room) * cell;
+        float spot = step(1 - keep, hash21(i + 11.7)) * (0.35 + 0.65 * r.x) * exp(-dot(d, d) / (sigma * sigma));
+        float mean = keep * 0.68 * PI * sigma * sigma / (cell.x * cell.y);
+        return mix(min(mean, 0.4), spot, smoothstep(1.6, 3.2, cell.x / sigma));
     }
 
-    // 大鼓沿地平線跑的光與升起的激波。回傳 x 地平線上的光、y 激波亮度、z 激波把光束推開的量（pt）、w 地面波前。
-    inline float4 shock(constant OrbitUniforms &u, float s, float alt, float width, float height, float lon) {
+    // 大鼓：光從日出處沿地平線往兩側跑（x），身後升起一道激波（y）、把光束推開（z，pt），地面也有一圈波前往觀者擴散（w）。
+    // 激波像紋影攝影那樣是一亮一暗的一對線（暗的一條是 shade），不論背後是夜空、白紙還是光束都看得到。
+    inline float4 shock(constant OrbitUniforms &u, float s, float alt, float width, float height, float lon, thread float &shade) {
         float4 sum = 0;
         float unit = u.sun.w;
+        shade = 0;
         for (int k = 0; k < 4; k++) {
             float4 w = u.wave[k];
             if (w.y <= 0) continue;
-            float away = s - u.sun.x * u.planet.z, soft = width * 0.07;
-            float far = (sqrt(away * away + soft * soft) - soft) / (width * 1.7);
-            float t = w.x - far;
-            if (t <= 0) continue;
-            float hit = w.y * smoothstep(0.0, 0.018, t) * (1 - 0.35 * saturate(far * 2.2));
-            sum.x += hit * exp(-t * 9.0);
-            // 先快後慢地上升，越高越寬、越淡。
-            float top = height * 0.56 * (1 - exp(-t * 2.4));
-            float thick = unit * (1.0 + 7.0 * t);
-            float x = (alt - top) / thick;
-            float fade = hit * exp(-t * 3.7) * smoothstep(0.0, 0.05, t) * 1.25;
-            sum.y += fade * (bell(x) + 0.22 * exp(min(x, 0.0) * 0.35) * step(x, 0.0));
-            sum.z += fade * x * bell(x * 0.8) * 2.4;
-            sum.w += hit * bell((lon - t * 0.62) / (0.012 + 0.03 * t)) * exp(-t * 2.2);
+            float away = s - u.sun.x * u.planet.z, soft = width * 0.05;
+            float far = (sqrt(away * away + soft * soft) - soft) / width;
+            // 輕的一下只亮在日出處附近，重的才跑完整條地平線。
+            float hit = w.y * (1 - smoothstep(0.5, 1.0, far / (0.18 + 1.2 * smoothstep(0.25, 0.75, w.y))));
+            float t = w.x - far / 2.2;
+            if (t <= 0 || hit <= 0) continue;
+            hit *= smoothstep(0.0, 0.014, t);
+            sum.x += hit * exp(-t * 10.0);
+            sum.w += hit * bell((lon - t * 0.62) / (0.012 + 0.03 * t)) * exp(-t * 2.4);
+            // 激波只屬於重拍：先快後慢地上升，越高越寬、越淡，下一拍之前就散掉。
+            float heavy = hit * smoothstep(0.35, 0.75, w.y);
+            float x = (alt - height * 0.50 * (1 - exp(-t * 3.0))) / (unit * (0.85 + 3.6 * t));
+            float fade = heavy * exp(-t * 5.6) * smoothstep(0.0, 0.04, t) * 1.5;
+            sum.y += fade * (bell(x) + 0.10 * exp(min(x, 0.0) * 0.6) * step(x, 0.0));
+            shade += fade * bell((x + 2.0) * 0.8);
+            sum.z += fade * x * bell(x * 0.8) * 2.6;
         }
         return sum;
     }
 
-    inline float3 skyInk(constant OrbitUniforms &u) {
-        return mix(float3(0.016, 0.024, 0.055), u.audio.color[1].rgb * 0.13 + u.audio.color[2].rgb * 0.03, 0.55);
-    }
-
-    // 天空：夜色、星星、流星、衛星（都在行星後面）。
-    inline float4 sky(constant OrbitUniforms &u, float2 p, float alt, float s, float2 size) {
+    // 天空：星星與流星（都在行星後面）。沒有底色，淺色桌布上就是乾淨的紙。
+    inline float4 sky(constant OrbitUniforms &u, float2 p, float alt, float2 size) {
         float unit = u.sun.w, activity = u.audio.clock.z, time = u.audio.clock.x;
-        bool small = u.detail.y > 0.5;
         float side = 1 - smoothstep(0.32, 0.50, abs(p.x / size.x - 0.5));
-        // 夜空是貼在地平線上的橢圓穹頂，往上往外散掉，淺色桌布上才不會露出視窗的矩形。
-        float2 dome = float2((p.x / size.x - 0.5) / 0.52, alt / (size.y * 0.66));
-        float shade = saturate(1 - dot(dome, dome));
-        float night = shade * shade * (0.40 + 0.30 * exp(-alt / (size.y * 0.24)));
-        float4 c = float4(mix(skyInk(u) * 1.6, u.audio.color[1].rgb * 0.32 + u.audio.color[2].rgb * 0.06, 0.35 + 0.45 * exp(-alt / (size.y * 0.25))) * night, night);
-        if (small) return c;
-
+        float4 c = 0;
         // 兩層視差星空，隨自轉慢慢升起。
         float clear = 1 - exp(-alt / (12 * unit));
         for (int layer = 0; layer < 2; layer++) {
@@ -115,13 +116,11 @@ enum OrbitShaders {
             float3 r = hash31(i.x * 57.3 + i.y * 131.9 + float(layer) * 777.0);
             if (r.z > (layer == 0 ? 0.62 : 0.40)) continue;
             float d = length(f - 0.2 - 0.6 * r.xy) * cell * unit;
-            float mag = layer == 0 ? 0.35 + 0.65 * hash21(i + 9.0) : 0.28;
+            float mag = layer == 0 ? 0.40 + 0.60 * hash21(i + 9.0) : 0.32;
             float twinkle = 1 + 0.35 * activity * sin(time * (2.0 + 3.0 * r.x) + r.y * TAU);
             float core = 0.42 + 0.30 * mag;
             float light = mag * twinkle * (exp(-d * d / (core * core)) + 0.10 * mag / (1 + d * d * 0.9) * (1 - smoothstep(3.0, 5.0, d)));
-            float3 tint = mix(mix(u.audio.color[0].rgb, u.audio.color[2].rgb, r.y), float3(1), 0.62);
-            light *= clear * side;
-            c = over(c, float4(tint * light, light * 0.85));
+            c = over(c, pigment(u, mix(palette3(u.audio.color, r.y), float3(1), 0.15), light * clear * side));
         }
         for (int k = 0; k < 2; k++) {
             float light = u.meteorLight[k];
@@ -129,11 +128,11 @@ enum OrbitShaders {
             float2 head = u.meteor[k].xy, tail = u.meteor[k].zw, ba = tail - head, pa = p - head;
             float t = saturate(dot(pa, ba) / max(dot(ba, ba), 1e-4));
             float d = length(pa - ba * t) / unit;
-            float w = mix(1.1, 0.3, t);
-            float glow = light * (pow(1 - t, 1.8) * bell(d / w) + 0.35 * bell(length(pa) / (3.2 * unit)));
-            c = over(c, float4(mix(u.audio.color[1].rgb, float3(1), 0.4 + 0.55 * (1 - t)) * glow * 1.7, saturate(glow)));
+            float glow = light * (pow(1 - t, 1.8) * bell(d / mix(1.0, 0.3, t)) + 0.35 * bell(length(pa) / (2.8 * unit)));
+            float heart = light * pow(1 - t, 6.0) * bell(d / 0.45);
+            float4 streak = pigment(u, mix(u.audio.color[1].rgb, float3(1), 0.12 + 0.70 * heart), glow * 1.5);
+            c = over(c, float4(streak.rgb * (1 + 1.6 * heart), streak.a));
         }
-
         return c;
     }
 
@@ -141,7 +140,6 @@ enum OrbitShaders {
     inline float4 satellite(constant OrbitUniforms &u, float2 p, float s, float2 size) {
         float unit = u.sun.w;
         float side = 1 - smoothstep(0.36, 0.49, abs(p.x / size.x - 0.5));
-        float4 c = 0;
         float2 q = p - u.orbit.xy;
         q = float2(q.x * u.satellite.x + q.y * u.satellite.y, q.y * u.satellite.x - q.x * u.satellite.y);
         float2 k = q / u.orbit.zw;
@@ -150,38 +148,45 @@ enum OrbitShaders {
         float angle = atan2(k.y, k.x), behind = u.satellite.z - angle;
         behind -= TAU * floor(behind / TAU);
         float dash = smoothstep(0.30, 0.42, abs(fract(angle * 26) - 0.5));
-        float path = bell(d / 0.45) * dash * 0.16 * side;
+        float path = bell(d / 0.45) * dash * 0.30 * side;
         float tail = u.satellite.w > 0.004 ? exp(-behind / u.satellite.w) * bell(d / (0.42 + 0.5 * exp(-behind * 9))) : 0;
         float2 home = u.orbit.zw * float2(cos(u.satellite.z), sin(u.satellite.z)), rel = (q - home) / unit;
         float2 dir = normalize(u.orbit.zw * float2(-sin(u.satellite.z), cos(u.satellite.z)) + 1e-5);
         float2 body = float2(dot(rel, dir), dot(rel, float2(-dir.y, dir.x)));
-        float hull = 1 - smoothstep(0.2, 0.9, sdBox(body, float2(1.5, 1.1), 0.6));
-        float panel = 1 - smoothstep(0.0, 0.7, sdBox(float2(body.x, abs(body.y) - 4.0), float2(0.9, 2.0), 0.2));
+        float2 at = float2(body.x, abs(body.y) - 3.7);
+        float hullD = sdBox(body, float2(1.25, 0.95), 0.6), panelD = sdBox(at, float2(0.8, 1.9), 0.15);
+        float hull = 1 - smoothstep(0.1, 0.8, hullD), panel = 1 - smoothstep(0.0, 0.6, panelD);
         // 越靠近日出方向，板子反射的光越強。
-        float glint = 0.7 + 1.3 * bell((s - u.sun.x * u.planet.z) / (size.x * 0.14)) * (0.5 + u.sun.y);
-        float3 white = mix(u.audio.color[0].rgb, float3(1), 0.7);
-        float shade = 0.38 * (1 - smoothstep(0.0, 1.6, min(sdBox(body, float2(1.5, 1.1), 0.6), sdBox(float2(body.x, abs(body.y) - 4.0), float2(0.9, 2.0), 0.2))));
-        c = over(float4(white * (path + tail * 0.95), (path + tail) * 0.8), float4(skyInk(u) * shade, shade));
-        c = over(c, float4(mix(u.audio.color[1].rgb, float3(1), 0.35) * panel * 0.85 * glint, panel * 0.95));
-        c = over(c, float4(white * hull * 1.25 * glint, hull));
+        float glint = 0.85 + 0.5 * bell((s - u.sun.x * u.planet.z) / (size.x * 0.14)) * (0.5 + u.sun.y);
+        float3 metal = mix(u.audio.color[0].rgb, float3(1), 0.45), cells = mix(u.audio.color[1].rgb, u.ink[1].rgb, 0.4) * mix(1.0, 0.6, u.ink[0].w);
+        cells *= 0.80 + 0.20 * smoothstep(0.10, 0.30, abs(fract(at.y * 0.79) - 0.5));
+        // 機體外緣一圈深色，淺色桌布上輪廓才清楚。
+        float edge = 0.80 * (1 - smoothstep(0.0, 1.2, min(hullD, panelD)));
+        float4 c = pigment(u, u.ink[1].rgb, max(path, tail * 0.95));
+        c = over(c, float4(u.deep.rgb * 1.6 * edge, edge));
+        c = over(c, float4(cells * panel * glint, panel));
+        c = over(c, float4(metal * hull * glint, hull));
         return c;
     }
 
-    // 大氣：貼著地平線的亮層、散射層、外層薄霾；往日出方向較亮較厚，低頻讓它變厚。
+    // 大氣：貼著地平線的亮層、散射層、外層薄霾，加上高處一道很薄的氣輝；往日出方向較亮較厚，低頻讓它變厚。
+    // alpha 跟著最亮通道走，所以離開地平線就乾淨地散掉，不會在桌布上留下灰色的穹頂。
     inline float4 atmosphere(constant OrbitUniforms &u, float alt, float s, float2 size, float run, float side) {
-        float unit = u.sun.w, bass = u.motion.z, sunS = u.sun.x * u.planet.z;
-        float d = s - sunS;
-        float day = 0.20 + 0.80 * exp(-d * d / (size.x * size.x * 0.13));
+        float unit = u.sun.w, bass = u.motion.z, d = s - u.sun.x * u.planet.z;
+        float day = 0.24 + 0.76 * exp(-d * d / (size.x * size.x * 0.13));
         float dawn = exp(-abs(d) / (size.x * 0.10));
-        float swell = 1 + 1.15 * bass + 0.9 * run + 0.35 * dawn - 0.35 * u.sun.z;
-        float h1 = unit * 1.9 * swell, h2 = unit * 8.0 * swell, h3 = unit * 26 * (1 + 0.5 * bass);
-        float3 lo = mix(u.audio.color[0].rgb, float3(1), 0.35), mid = u.audio.color[1].rgb, hi = mix(u.audio.color[2].rgb, u.audio.color[1].rgb, 0.35);
+        float swell = 1 + 0.7 * bass + 0.7 * run + 0.35 * dawn - 0.35 * u.sun.z;
+        float h1 = unit * 1.8 * swell, h2 = unit * 6.0 * swell, h3 = unit * 22 * (1 + 0.4 * bass);
         float a1 = exp(-alt / h1) * ((0.55 + 0.40 * bass + 0.5 * dawn) * day + 0.75 * run);
-        float a2 = exp(-alt / h2) * ((0.42 + 0.25 * bass) * day + 0.30 * run);
-        float a3 = exp(-alt / h3) * 0.17 * day;
-        float3 rgb = lo * a1 + mid * a2 + hi * a3;
-        float a = saturate(a1 * 0.95 + a2 * 1.15 + a3 * 1.3);
-        return float4(rgb, a) * side;
+        float a2 = exp(-alt / h2) * ((0.50 + 0.12 * bass) * day + 0.25 * run);
+        float a3 = exp(-alt / h3) * 0.16 * day;
+        float veil = bell((alt - 10.5 * unit) / (1.5 * unit)) * (0.10 + 0.10 * u.audio.bands.z) * day;
+        float3 rgb = mix(u.audio.color[0].rgb, float3(1), 0.34) * a1 + u.audio.color[1].rgb * a2 + mix(u.audio.color[2].rgb, u.audio.color[1].rgb, 0.35) * a3
+                   + u.audio.color[0].rgb * veil;
+        // 用指數飽和取代硬切：濃度慢慢到頂，貼著地平線的地方才超過 1 交給光暈。
+        float m = max(max(rgb.r, max(rgb.g, rgb.b)), 1e-4), a = 1 - exp(-1.35 * m);
+        // 中性配色全是白的，壓低一點才看得出太陽在哪裡。
+        return float4(rgb / m * a * (1 + 0.6 * a * a * a) * (1 - 0.32 * u.ink[0].w), saturate(a * (1 + 0.2 * u.ink[0].w))) * side;
     }
 
     // 頻譜：極光簾幕、光束、亮頂與峰值光點。
@@ -195,6 +200,7 @@ enum OrbitShaders {
         if (x < -3 || x > n + 2) return 0;
         int near = int(floor(x + 0.5));
         float3 tint = palette3(u.audio.color, (x + 0.5) / n);
+        float gray = u.ink[0].w;
         float4 c = 0;
 
         // 簾幕：相鄰頻段平滑後的高度，加上慢慢飄動的縱向條紋。
@@ -214,7 +220,7 @@ enum OrbitShaders {
                          + 0.30 * vnoise(float2(s / unit * 0.55 - time * 0.5, time * 0.31));
             float veil = pow(saturate(1 - h), 1.35) * streak * saturate(top / (8 * unit));
             float3 hue = mix(tint, palette3(u.audio.color, saturate((x + 0.5) / n + 0.28 * h)), 0.7);
-            c = float4(hue * veil * 0.42, veil * 0.48);
+            c = pigment(u, hue, veil * (0.36 + 0.24 * pow(saturate(1 - h), 4.0)));
         }
 
         float aa = 0.55 / u.span.w;
@@ -225,117 +231,121 @@ enum OrbitShaders {
             float4 b = bands[i];
             float L = b.x * maxLen;
             float dx = (x - float(i)) * pitch * spread;
-            float3 hue = palette3(u.audio.color, n > 1 ? float(i) / (n - 1) : 0);
-            // 光束背後的一點陰影：淺色配色在淺色桌布上靠它分得出來。
-            float under = 0.34 * bell(dx / max(pitch * 0.42, 1.0)) * (1 - smoothstep(-1.0, 2.2, alt - L)) * smoothstep(0.5, 6.0, L);
-            c = over(c, float4(skyInk(u) * under, under));
+            float tone = n > 1 ? float(i) / (n - 1) : 0;
+            float3 ink = palette3(u.ink, tone), hue = mix(palette3(u.audio.color, tone), ink, 0.45);
+            // 中性配色沒有色相可以分辨：每根光束的右側壓一道細細的暗邊，在紙上像凸版印刷。
+            float under = 0.70 * gray * bell((dx - 1.25 * w0) / w0) * (1 - smoothstep(-1.5, 0.8, alt - L)) * smoothstep(0.5, 6.0, L);
+            c = over(c, float4(u.deep.rgb * under, under));
             if (L > 0.4) {
                 float h = saturate(alt / L);
-                float reach = 1 - smoothstep(-1.2, 0.8, alt - L);
+                float reach = 1 - smoothstep(-1.2 * unit, 0.5 * unit, alt - L), glow = 1 - smoothstep(-8.0 * unit, 1.0 * unit, alt - L);
                 float tip = exp(-max(L - alt, 0.0) / (2.2 * unit + L * 0.07));
                 // 光柱：底部亮、往上柔和衰減，頂端再亮起來。
-                float body = 0.22 + 0.62 * pow(1 - h, 1.6) + 0.95 * tip + 1.1 * run * exp(-alt / (18 * unit));
+                float lit = run * exp(-alt / (18 * unit));
+                float body = 0.24 + 0.60 * pow(1 - h, 1.6) + 0.95 * tip + 1.1 * lit;
                 // 越往上越細、邊緣柔和，像光而不是棍子。
-                float w = w0 * (1.45 - 0.55 * h), e = abs(dx) / w;
+                float w = w0 * (1.30 - 0.40 * h), e = abs(dx) / w;
                 float core = exp(-e * e * e) * reach;
-                float skirt = bell(dx / (pitch * (0.34 + 0.24 * (1 - h)))) * reach * (0.10 + 0.24 * pow(1 - h, 1.2) + 0.28 * tip);
-                float light = core * body + skirt * (1 - core * 0.7);
-                // 光束從大氣的顏色長出來，往上才變成自己的顏色。
-                float3 rgb = mix(mix(hue, u.audio.color[1].rgb, 0.16 + 0.42 * pow(1 - h, 1.5)), float3(1), 0.04 + 0.45 * tip + 0.25 * run * exp(-alt / (18 * unit)));
-                c = over(c, float4(rgb * light, saturate(light * 1.15)));
                 float2 q = float2(dx / (w0 * 1.08), (alt - L + 0.9 * unit) / (1.75 * unit));
-                float bead = exp(-dot(q, q)) * smoothstep(1.0, 6.0, L / unit);
-                c = over(c, float4(mix(hue, float3(1), 0.75) * bead * (1.08 + 0.5 * b.x), bead));
+                float r2 = dot(q, q), ready = smoothstep(1.0, 6.0, L / unit);
+                float skirt = bell(dx / (pitch * 0.38)) * glow * (0.10 + 0.24 * pow(1 - h, 1.2)) + 0.28 * ready * exp(-0.16 * r2);
+                float light = core * body + skirt * (1 - core * 0.7);
+                // 光束從大氣的顏色長出來（根部最淡），往上才變成自己的顏色。
+                float3 rgb = mix(mix(hue, u.audio.color[1].rgb, 0.16 + 0.42 * pow(1 - h, 1.5)), float3(1), 0.16 * tip + 0.22 * lit);
+                rgb = mix(rgb, mix(u.audio.color[0].rgb, float3(1), 0.34), 0.75 * exp(-alt / (5.0 * unit)));
+                c = over(c, float4(rgb * light, saturate(light)));
+                // 亮頂：飽和的光珠，超過 1 的亮度交給光暈；淺色桌布上看到的是有顏色的珠子。
+                float bead = exp(-r2 * r2) * ready;
+                c = over(c, float4(mix(ink * mix(1.0, 0.8, gray), float3(1), 0.10 + 0.14 * exp(-r2 * 2.0)) * bead * (1.0 + 0.35 * b.x), bead));
             }
             if (b.y > 0.015 && u.detail.y < 0.5) {
                 float2 q = float2(dx, alt - b.y * maxLen - 3.6 * unit);
                 float gap = smoothstep(0.004, 0.05, b.y - b.x);
-                float rim = (1 - smoothstep(0.6, 2.2, length(q) / unit)) * 0.28 * gap;
-                c = over(c, float4(skyInk(u) * rim, rim));
                 float dot_ = (1 - smoothstep(-aa, aa, length(q) - 0.85 * unit)) * 0.9 * gap;
-                c = over(c, float4(mix(hue, float3(1), 0.45) * dot_, dot_));
+                c = over(c, float4(mix(ink, float3(1), 0.10) * mix(1.0, 0.58, gray) * dot_, dot_));
             }
         }
         return c;
     }
 
-    // 行星表面：夜面、城市燈火、經緯網、地平線附近的大氣散射與光束的倒映。
-    inline float4 surface(constant OrbitUniforms &u, const device float4 *bands, float2 q, float rr, float ang, float s, float2 size, float4 wave, float3 P,
+    // 行星表面：深色的夜面、晨昏帶、雲、城市燈火、經緯網、光束的倒映與頻率刻度。
+    inline float4 surface(constant OrbitUniforms &u, const device float4 *bands, float2 p, float2 q, float rr, float ang, float s, float2 size, float4 wave,
                           float lat, float lon) {
         float unit = u.sun.w, R = u.planet.z, depth = max(R - rr, 0.0), scale = u.span.w;
         bool small = u.detail.y > 0.5;
         float nz = max(sqrt(max(1 - rr * rr / (R * R), 0.0)), 0.004);
         float d = s - u.sun.x * R;
-        float day = 0.30 + 0.70 * exp(-d * d / (size.x * size.x * 0.16)), dawn = exp(-abs(d) / (size.x * 0.13));
-        float3 lo = u.audio.color[0].rgb, mid = u.audio.color[1].rgb;
-        float3 rgb = skyInk(u) * 0.75;
+        float3 lo = u.audio.color[0].rgb, mid = u.audio.color[1].rgb, rich = mix(u.ink[1].rgb, mid, 0.5);
 
-        float around = lon - u.motion.x;
-        float footLon = 1 / (R * max(P.y > 0 ? length(float2(P.z, 0)) : 1.0, 0.004) * scale);
+        // 晨昏：太陽在地平線後面，離日出處越遠、越往盤面裡走，太陽沉得越低。大鼓讓太陽升起，晨昏線就往觀者掃過來。
+        float sunk = depth / (0.082 * size.y) + 7.5 * d * d / (size.x * size.x);
+        float dusk = exp(-sunk / (0.55 + 1.0 * u.sun.y)) * (1 + 0.35 * u.motion.z);
+        float3 rgb = u.deep.rgb * (0.55 + 0.75 * exp(-depth / (16 * unit)));
+        rgb += rich * dusk * 0.42 + lo * pow(saturate(dusk), 3.0) * 0.34;
+
+        // 文字附近的燈火與格線讓開。
+        float quiet = 1;
+        for (int k = 0; k < 3; k++) {
+            float2 e = max(abs(p - u.label[k].xy) - u.label[k].zw, 0.0);
+            quiet *= smoothstep(0.0, 6.0 * unit, length(e));
+        }
         if (!small) {
             // 自轉一圈 = 整數格，所有層都接得起來。
             const float K = 72;
-            float2 g = float2(around / TAU * K, lat / TAU * K);
-            float2 per = float2(K, 4096);
+            float around = lon - u.motion.x, ground = R * TAU / K;
+            float2 g = float2(around / TAU * K, lat / TAU * K), per = float2(K, 4096), cell = float2(ground * nz, ground);
             int octaves = u.detail.x > 1.5 ? 5 : (u.detail.x > 0.5 ? 4 : 3);
             float land = pfbm(g * 2 + float2(0, 40), per * 2, octaves);
             float coast = smoothstep(0.44, 0.60, land);
             float dense = smoothstep(0.40, 0.78, pnoise(g * 6 + float2(0, 90), per * 6)) * coast;
-            float footCell = footLon / TAU * K;
-            // 大城的光芒由許多細碎的燈組成，沿著海岸與道路聚集。
-            // 自轉方向被透視壓扁，格子在那個方向放大，靠近地平線仍看得到一盞一盞的燈。
-            float town = lamps(g * float2(6, 13) + float2(0, 300), per * float2(6, 13), footCell * 6, 0.70 * dense + 0.03 * coast, 0.17) * 1.35;
-            float dust = u.detail.x > 0.5 ? lamps(g * float2(11, 26) + float2(0, 900), per * float2(11, 26), footCell * 11, 0.85 * dense, 0.23) * 0.80 : 0;
-            float hub = lamps(g * float2(3, 5) + float2(0, 700), per * float2(3, 5), footCell * 3, 0.34 * coast, 0.085) * 1.6;
-            float haze = dense * dense * 0.055;
-            float road = 0;
-            if (u.detail.x > 0.5) {
-                float ridge = 1 - abs(2 * pnoise(g * 5 + float2(0, 510), per * 5) - 1);
-                road = pow(ridge, 18.0) * 0.20 * coast * (1 - smoothstep(0.03, 0.10, footCell * 5));
-            }
-            float mood = 0.62 + 0.38 * u.motion.w + 1.9 * wave.w;
-            // 文字那一列的燈火調暗，小字才讀得清楚。
-            float quiet = bell((q.y + u.planet.y - size.y + 18.5 * unit) / (7.5 * unit)) * (1 - smoothstep(0.21, 0.26, abs(q.x) / size.x));
-            float lights = (town + dust + hub + haze + road) * mood * (1 - 0.72 * quiet);
-            rgb += (coast - 0.5) * 0.020 * mid;
-            rgb += mix(lo, float3(1), 0.25) * lights;
+            // 雲：被陸地的噪聲扭成絲帶；夜面只有微光，晨昏帶裡被照亮。
+            float cloud = smoothstep(0.46, 0.78, pfbm(g * float2(3, 2) + float2(1.6 * land, 200 + 2.2 * land), per * float2(3, 2), octaves));
+            rgb *= 1 - 0.28 * coast;
+            rgb += mix(rich, lo, 0.5) * cloud * (0.055 + 0.30 * dusk);
+            // 大城的光芒由許多細碎的燈組成，沿著海岸聚集；天亮的地方與大氣最厚的盤面邊緣看不到燈。
+            float town = lamps(g * float2(6, 13) + float2(0, 300), per * float2(6, 13), cell / float2(6, 13), 0.70 * dense + 0.03 * coast, max(0.50 * unit, 0.55 / scale));
+            float dust = u.detail.x > 0.5 ? lamps(g * float2(11, 26) + float2(0, 900), per * float2(11, 26), cell / float2(11, 26), 0.85 * dense, max(0.34 * unit, 0.45 / scale)) * 0.75 : 0;
+            float hub = lamps(g * float2(3, 5) + float2(0, 700), per * float2(3, 5), cell / float2(3, 5), 0.34 * coast, 0.72 * unit) * 1.5;
+            float night = (1 - smoothstep(0.12, 0.55, dusk)) * smoothstep(0.04, 0.15, nz);
+            float lights = (town + dust + hub + dense * dense * 0.05) * (0.62 + 0.38 * u.motion.w + 1.9 * wave.w) * night * quiet;
+            rgb += mix(lo, float3(1), 0.35) * lights * (1 - 0.5 * cloud);
             // 經緯網：每 5°，靠近地平線時淡出以免糊成一片。
             const float step_ = PI / 36;
-            float2 m = float2(around, lat) / step_;
-            float2 l = abs(fract(m + 0.5) - 0.5) * step_ * R;
+            float2 l = abs(fract(float2(around, lat) / step_ + 0.5) - 0.5) * step_ * R;
             float lineLat = 1 - smoothstep(0.25, 0.25 + 1.2 / scale, l.y);
             float lineLon = (1 - smoothstep(0.25, 0.25 + 1.2 / scale, l.x * max(nz, 0.02))) * smoothstep(0.05, 0.16, nz);
-            rgb += mid * max(lineLat, lineLon) * (0.085 + 0.05 * u.motion.z + 0.30 * wave.w) * (0.35 + 0.65 * smoothstep(0.02, 0.12, nz));
+            rgb += rich * max(lineLat, lineLon) * (0.10 + 0.05 * u.motion.z + 0.34 * wave.w) * (0.35 + 0.65 * smoothstep(0.02, 0.12, nz)) * quiet;
         }
 
         // 大氣在盤面上的散射：視線穿過的大氣越斜越厚。
-        float air = pow(0.075 / (nz + 0.045), 1.25);
+        float day = 0.30 + 0.70 * exp(-d * d / (size.x * size.x * 0.16)), dawn = exp(-abs(d) / (size.x * 0.13));
+        float air = pow(0.075 / (nz + 0.045), 1.25) * (1 - 0.32 * u.ink[0].w);
         float swell = 1 + 0.9 * u.motion.z + 0.8 * wave.x;
         rgb += mix(mid, lo, saturate(air * 0.6 - 0.1)) * air * 0.30 * day * swell;
         rgb += mix(lo, float3(1), 0.4) * exp(-depth / (3.2 * unit * swell)) * dawn * (0.35 + 0.9 * u.sun.y);
 
-        // 光束照在地表的倒映。
         int count = int(u.span.z + 0.5);
         if (count > 0) {
+            // 光束照在地表的倒映。
             float x = (ang / u.span.x * 0.5 + 0.5) * float(count) - 0.5;
             int i = int(floor(x + 0.5));
             if (i >= 0 && i < count) {
                 float pitch = 2 * u.span.x * R / float(count);
                 float L = bands[i].x;
                 float dx = (x - float(i)) * pitch;
-                float pool = L * exp(-depth / ((2.5 + 9 * L) * unit)) * (0.35 + 0.65 * bell(dx / (pitch * 0.33)));
+                float pool = L * exp(-depth / ((2 + 6 * L) * unit)) * (0.35 + 0.65 * bell(dx / (pitch * 0.33)));
                 rgb += palette3(u.audio.color, (x + 0.5) / float(count)) * pool * 0.55;
             }
-            // 刻度：刻在地平線內側，每 1/32 一短刻。
-            if (!small) {
-                float t = (ang / u.span.x * 0.5 + 0.5) * 32;
-                float span32 = 2 * u.span.x * R / 32;
-                float tx = abs(fract(t + 0.5) - 0.5) * span32;
-                float inside = step(-0.01, t) * step(t, 32.01);
-                float long_ = fmod(floor(t + 0.5), 8.0) < 0.5 ? 1.0 : 0.0;
-                float tick = (1 - smoothstep(0.25, 0.25 + 1.2 / scale, tx)) * inside
-                           * smoothstep(1.4, 2.2, depth / unit) * (1 - smoothstep(0.0, 0.8, depth / unit - (long_ > 0.5 ? 5.6 : 3.6)));
-                rgb = mix(rgb, mix(lo, float3(1), 0.5), tick * (long_ > 0.5 ? 0.62 : 0.36));
+            // 頻率刻度：刻在地平線內側的對數尺，十倍頻是長刻。
+            float t = ang / u.span.x * 0.5 + 0.5;
+            if (!small && t > -0.01 && t < 1.01) {
+                float hertz = 30 * exp(t * 6.27914), decade = pow(10.0, floor(log10(hertz) + 0.001));
+                float unit_ = max(1.0, round(hertz / decade)) * decade;
+                float tx = abs(log(hertz / unit_)) / 6.27914 * 2 * u.span.x * R;
+                float major = unit_ / decade > 9.5 || unit_ / decade < 1.5 ? 1.0 : 0.0;
+                float tick = (1 - smoothstep(0.25 + 0.15 * major, 0.25 + 0.15 * major + 1.2 / scale, tx)) * smoothstep(1.4, 2.2, depth / unit)
+                           * (1 - smoothstep(0.0, 0.8, depth / unit - (3.4 + 3.2 * major)));
+                rgb = mix(rgb, mix(lo, float3(1), 0.55), tick * (0.42 + 0.48 * major));
             }
         }
         return float4(rgb, 1);
@@ -353,35 +363,36 @@ enum OrbitShaders {
         const float ct = 0.9681, st = 0.2505;
         float3 P = float3(N.x * ct + N.y * st, N.y * ct - N.x * st, N.z);
         float lat = asin(clamp(P.x, -1.0, 1.0)), lon = atan2(P.z, P.y);
-        float4 wave = shock(u, s, alt, size.x, size.y, lon);
+        float shade;
+        float4 wave = shock(u, s, alt, size.x, size.y, lon, shade);
 
         float4 c = 0;
         float d = s - u.sun.x * R;
-        float3 hot = mix(u.audio.color[0].rgb, float3(1), 0.6);
         if (alt > -1.5 * unit) {
             float up = max(alt, 0.0);
-            c = sky(u, p, up, s, size);
+            if (u.detail.y < 0.5) c = sky(u, p, up, size);
             // 日出方向的扇形微光。
             float2 fromSun = q - float2(sin(u.sun.x), -cos(u.sun.x)) * (R - 5 * unit);
             float fan = atan2(fromSun.x, -fromSun.y), reach = length(fromSun);
             float rays = vnoise(float2(fan * 9 + 3, u.audio.clock.x * 0.12)) * vnoise(float2(fan * 23 - 5, 4 - u.audio.clock.x * 0.09));
             float godray = rays * exp(-reach / (size.y * 0.24)) * (0.12 + 0.85 * u.sun.y) * side;
-            c = over(c, float4(mix(u.audio.color[1].rgb, hot, 0.45) * godray, godray * 0.6));
+            c = over(c, pigment(u, mix(u.audio.color[1].rgb, u.audio.color[0].rgb, 0.5), godray));
             c = over(c, atmosphere(u, up, s, size, wave.x, side));
             c = over(c, beams(u, bands, ang, rr, alt, s, wave.x, wave.z));
             if (u.detail.y < 0.5) c = over(c, satellite(u, p, s, size));
             float shell = wave.y * side;
-            c = over(c, float4(mix(u.audio.color[1].rgb, hot, 0.55) * shell * 0.85, saturate(shell * 0.62)));
+            c = over(c, pigment(u, mix(u.ink[1].rgb, u.ink[2].rgb, 0.4), shade * side * 0.60));
+            c = over(c, float4(mix(u.audio.color[1].rgb, float3(1), 0.10 + 0.30 * saturate(shell)) * shell, saturate(shell)));
             // 行星本體在兩側淡出的地方，天空的下緣也要跟著柔和結束。
             c *= smoothstep(-1.5, 0.3, alt / unit);
         }
         // 行星遮住地平線以下的一切（一個像素內過渡）。
         float ground = saturate(0.5 - alt * scale);
         if (ground > 0) {
-            float4 g = surface(u, bands, q, min(rr, R), ang, s, size, wave, P, lat, lon);
+            float4 g = surface(u, bands, p, q, min(rr, R), ang, s, size, wave, lat, lon);
             // 下緣往兩側收成透鏡形再淡出，不會留下一條筆直的切邊。
             float wing = p.x / size.x * 2 - 1;
-            float body = 0.95 * (1 - smoothstep(0.80, 1.06, abs(wing))) * smoothstep(0.0, 17.0 * unit, size.y - p.y - 13 * unit * wing * wing);
+            float body = 0.96 * (1 - smoothstep(0.80, 1.06, abs(wing))) * smoothstep(0.0, 11.0 * unit, size.y - p.y - 7 * unit * wing * wing);
             c = c * (1 - ground * body) + float4(g.rgb * body, body) * ground;
         }
 
@@ -400,7 +411,7 @@ enum OrbitShaders {
         float corona = rise * 0.9 / pow(1 + r2 / 70, 1.6) * mix(0.35, 1.0, cut);
         float flare = rise * exp(-abs(d) / (34 * unit)) * bell(alt / (0.8 * unit)) * 1.1;
         float light = disc + corona + flare;
-        c = over(c, float4(mix(u.audio.color[0].rgb, float3(1), 0.45 + 0.52 * saturate(disc * 1.4)) * light, saturate(light)));
+        c = over(c, float4(mix(u.audio.color[0].rgb, float3(1), 0.15 + 0.82 * saturate(disc * 1.4)) * light, saturate(light)));
         return c;
     }
     """)

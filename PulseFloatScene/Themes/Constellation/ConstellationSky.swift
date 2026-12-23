@@ -16,11 +16,13 @@ struct ConstellationSky: Sendable {
         var tone: Float = 0
         var level: Float = 0
         var speed: Float = 0
+        /// 目前是星座的節點（附近最響亮的一顆）；`prominence` 是它的淡入淡出。
+        var chosen = false
         var prominence: Float = 0
         var flash: Float = 0
         var place: SIMD2<Float> { home + outward * (level * 0.055) }
-        /// 顯示亮度：靜止星等加上音量。
-        var light: Float { min(1.25, magnitude * 0.50 * (1 - 0.45 * level) + level * level * (0.46 + 0.50 * prominence)) }
+        /// 顯示亮度：靜止星等加上音量。節點才會大亮，旁邊一樣大聲的星只亮一點，低音區才不會糊成一團。
+        var light: Float { min(1.25, magnitude * 0.50 * (1 - 0.45 * level) + level * level * (0.26 + 0.70 * prominence)) }
     }
 
     struct Link: Sendable {
@@ -38,25 +40,33 @@ struct ConstellationSky: Sendable {
 
     /// 靜止時也看得到的星座圖形（淡線）：兩端的星星編號。
     private(set) var figure: [SIMD2<Int32>] = []
-    /// 圖形上的主星（用來放希臘字母）。
-    private(set) var principals: [Int] = []
+    /// 主星旁希臘字母的中心；放在圖形線條的外側。
+    private(set) var letters: [SIMD2<Float>] = []
     private(set) var stars: [Star] = []
     private(set) var links: [Link] = []
     /// 目前最大聲的星與低音星（沒有星星時為 nil）。
     private(set) var loudest: Int?
     private(set) var bassStar: Int?
+    /// 沿黃道分成八段的音量 0...1（慢慢變化），照亮附近的雲氣。
+    private(set) var zones = SIMD8<Float>(repeating: 0)
     private var aspect: Float = 0
     private var dwell: Float = 0
     private var twinkles = 0
     private var moving = false
+    /// 候選的節點，以及依響度挑出、彼此隔開的節點。
     private var candidates: [Int] = []
+    private var nodes: [Int] = []
 
     static let maxLinks = 40
+    /// 節點之間至少隔這麼遠、連線最多這麼長（以視窗高度為 1）。
+    private static let spacing: Float = 0.155
+    private static let reach: Float = 0.60
+    private static let maxNodes = 20
     /// 主星在黃道的哪一側（−1 上、+1 下），決定星座圖形的樣子。
     private static let figureSides: [Float] = [1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1]
     static let margin: Float = 0.06
 
-    var isAtRest: Bool { !moving && links.isEmpty }
+    var isAtRest: Bool { !moving && links.isEmpty && zones == .zero }
 
     static func ecliptic(_ t: Float) -> Float { 0.5 + 0.17 * sin(5.0265 * t + 0.7) + 0.05 * sin(14.451 * t + 2.1) }
 
@@ -76,7 +86,7 @@ struct ConstellationSky: Sendable {
         stars.removeAll(keepingCapacity: true)
         links.removeAll(keepingCapacity: true)
         figure.removeAll()
-        principals.removeAll()
+        letters.removeAll()
         loudest = nil
         bassStar = nil
         guard count > 0 else { return }
@@ -107,7 +117,7 @@ struct ConstellationSky: Sendable {
         }
         // 主星：每一段挑一顆離黃道較遠的（上下交錯），亮一點，連成三個小星座。
         let groups = min(11, count)
-        var group = 0
+        var principals: [Int] = [], group = 0
         while group < groups {
             let from = group * count / groups, to = max(from + 1, (group + 1) * count / groups)
             let side: Float = Self.figureSides[group]
@@ -124,6 +134,54 @@ struct ConstellationSky: Sendable {
         for (a, b) in [(0, 1), (1, 3), (3, 2), (2, 0), (4, 5), (5, 6), (6, 7), (8, 9), (9, 10)] {
             figure.append(SIMD2(Int32(principals[a]), Int32(principals[b])))
         }
+        for star in principals {
+            // 星星大聲時會往外漂：字母以漂到一半的位置為準，並避開漂的方向。
+            let outward = stars[star].outward, anchor = stars[star].home + outward * 0.02
+            var best = anchor, least = Float.infinity, step = 0
+            while step < 12 {
+                let angle = Float(step) * .pi / 6 - 0.6, side = SIMD2(cos(angle), sin(angle)), place = anchor + side * 0.064
+                let crowd = crowding(place, SIMD2(0.020, 0.024)) + 1.2 * max(0, simd_dot(side, outward))
+                if crowd < least { least = crowd; best = place }
+                step += 1
+            }
+            letters.append(best)
+        }
+    }
+
+    /// 一塊文字（中心、半寬半高，以視窗高度為 1）壓到多少東西：線條、星星、希臘字母、角落的公式與視窗邊緣。
+    func crowding(_ center: SIMD2<Float>, _ half: SIMD2<Float>) -> Float {
+        func covers(_ p: SIMD2<Float>, _ pad: Float) -> Bool { abs(p.x - center.x) < half.x + pad && abs(p.y - center.y) < half.y + pad }
+        func strike(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Float {
+            var hits: Float = 0, step = 0
+            while step <= 12 {
+                if covers(a + (b - a) * (Float(step) / 12), 0.018) { hits += 1 }
+                step += 1
+            }
+            return hits
+        }
+        var sum: Float = 0, index = 0
+        while index < links.count {
+            sum += 0.5 * links[index].alpha * strike(stars[links[index].from].place, stars[links[index].to].place)
+            index += 1
+        }
+        index = 0
+        while index < figure.count {
+            sum += 0.3 * strike(stars[Int(figure[index].x)].home, stars[Int(figure[index].y)].home)
+            index += 1
+        }
+        index = 0
+        while index < stars.count {
+            if covers(stars[index].place, 0.012 + 0.014 * stars[index].light) { sum += 0.4 + 1.2 * stars[index].light }
+            index += 1
+        }
+        index = 0
+        while index < letters.count {
+            if covers(letters[index], 0.035) { sum += 2 }
+            index += 1
+        }
+        if covers(SIMD2(aspect * 0.065 + 0.14, 0.145), 0.10) || covers(SIMD2(aspect * 0.935 - 0.16, 0.865), 0.10) { sum += 2 }
+        let over = simd_max(SIMD2(0.10, 0.09) - (center - half), (center + half) - SIMD2(aspect - 0.10, 0.91))
+        return sum + 12 * max(0, max(over.x, over.y)) + (max(over.x, over.y) > 0 ? 2 : 0)
     }
 
     // MARK: - 每幀
@@ -134,9 +192,10 @@ struct ConstellationSky: Sendable {
         moving = false
         guard !stars.isEmpty else { return }
         let count = stars.count, half = dt * 0.5
-        let fadeIn = 1 - exp(-dt / 0.04), fadeOut = 1 - exp(-dt / 0.24), cool = exp(-dt / 0.20)
         let window = count >= 48 ? 2 : 1
         var top = 0, low = 0, index = 0
+        var heard = SIMD8<Float>(repeating: 0)
+        candidates.removeAll(keepingCapacity: true)
         while index < count {
             let raw = BeatField.sample(values, index)
             let target = raw > 0.02 ? (raw - 0.02) / 0.98 : 0
@@ -155,23 +214,25 @@ struct ConstellationSky: Sendable {
             stars[index].level = level
             stars[index].speed = speed
 
-            var peak = target > 0.25
+            // 局部峰值可以成為節點；已經是節點的只要還夠大聲就留著，星座才不會每幀重畫。
+            var peak = target > 0.28
             var k = max(0, index - window)
             while peak && k <= min(count - 1, index + window) {
                 if k != index && BeatField.sample(values, k) > raw { peak = false }
                 k += 1
             }
-            var prominence = stars[index].prominence
-            prominence += ((peak ? 1 : 0) - prominence) * (peak ? fadeIn : fadeOut)
-            stars[index].prominence = prominence < 0.004 ? 0 : prominence
-            let flash = stars[index].flash * cool
-            stars[index].flash = flash < 0.004 ? 0 : flash
-            if level != 0 || stars[index].prominence != 0 || stars[index].flash != 0 { moving = true }
+            if peak || (stars[index].chosen && level > 0.22) { candidates.append(index) }
+            stars[index].chosen = false
             if level > stars[top].level { top = index }
             if index <= count / 3 && level > stars[low].level { low = index }
+            let zone = min(7, index * 8 / count)
+            heard[zone] = max(heard[zone], min(1, level * level))
             index += 1
         }
-        choose(top: top, low: low, dt: dt)
+        pickNodes()
+        settle(dt: dt, heard: heard)
+        // 節點依響度排序，準星指著最響亮的節點，不會指到旁邊沒點亮的星。
+        choose(top: nodes.first ?? top, low: low, dt: dt)
         if let hit = beat.kickHit, let bassStar { stars[bassStar].flash = max(stars[bassStar].flash, min(1.2, hit.strength * (0.55 + 0.45 * amount))) }
         if let hit = beat.snapHit { twinkle(hit.strength * (0.4 + 0.5 * amount)) }
         if !moving { loudest = nil }
@@ -179,11 +240,55 @@ struct ConstellationSky: Sendable {
         connect()
     }
 
+    /// 從最響亮的開始挑節點，太靠近的略過：低音全開時也只留下幾顆，每個星座都讀得出來。
+    private mutating func pickNodes() {
+        nodes.removeAll(keepingCapacity: true)
+        // `prominence` 還沒退掉的是上一幀的節點，給它一點優勢。
+        func rank(_ star: Int) -> Float { stars[star].level + 0.16 * stars[star].prominence }
+        while nodes.count < Self.maxNodes && !candidates.isEmpty {
+            var best = 0, k = 1
+            while k < candidates.count {
+                if rank(candidates[k]) > rank(candidates[best]) { best = k }
+                k += 1
+            }
+            let star = candidates[best], home = stars[star].home
+            nodes.append(star)
+            stars[star].chosen = true
+            k = 0
+            while k < candidates.count {
+                if simd_distance(stars[candidates[k]].home, home) < Self.spacing {
+                    candidates.swapAt(k, candidates.count - 1)
+                    candidates.removeLast()
+                } else { k += 1 }
+            }
+        }
+    }
+
+    /// 節點與雲氣亮度的淡入淡出，並記下是否還有東西在動。
+    private mutating func settle(dt: Float, heard: SIMD8<Float>) {
+        let fadeIn = 1 - exp(-dt / 0.05), fadeOut = 1 - exp(-dt / 0.24), cool = exp(-dt / 0.20)
+        var index = 0
+        while index < stars.count {
+            var prominence = stars[index].prominence
+            prominence += ((stars[index].chosen ? 1 : 0) - prominence) * (stars[index].chosen ? fadeIn : fadeOut)
+            stars[index].prominence = prominence < 0.004 ? 0 : prominence
+            let flash = stars[index].flash * cool
+            stars[index].flash = flash < 0.004 ? 0 : flash
+            if stars[index].level != 0 || stars[index].prominence != 0 || stars[index].flash != 0 { moving = true }
+            index += 1
+        }
+        index = 0
+        while index < 8 {
+            zones[index] = approach(zones[index], heard[index], dt: dt, attack: 0.07, release: 0.34, snap: 0.004)
+            index += 1
+        }
+    }
+
     /// 最大聲的星有遲滯與最短停留時間，準星才不會跳來跳去；低音星決定重力波從哪裡來。
     private mutating func choose(top: Int, low: Int, dt: Float) {
         dwell += dt
         if let current = loudest, current < stars.count {
-            if top != current && dwell > 0.35 && stars[top].level > stars[current].level * 1.12 + 0.02 {
+            if top != current && dwell > 0.8 && stars[top].level > stars[current].level * 1.12 + 0.02 {
                 loudest = top
                 dwell = 0
             }
@@ -235,31 +340,46 @@ struct ConstellationSky: Sendable {
         }
     }
 
-    /// 響亮的局部峰值依頻率往高處連到最近的同伴，像沿著頻譜畫出星座；夠大聲的再多連一條支線。
+    /// 節點之間連成「相對鄰近圖」：兩顆星之間沒有第三顆同時更靠近兩者才連線。
+    /// 這種圖不會交叉、相鄰的線至少張開 60°，看起來就是一個個星座，不會是一把亂線。
     private mutating func connect() {
-        candidates.removeAll(keepingCapacity: true)
-        var index = 0
-        while index < stars.count {
-            if stars[index].prominence > 0.30 && stars[index].level > 0.22 { candidates.append(index) }
-            index += 1
-        }
         var p = 0
-        while p < candidates.count {
-            let a = candidates[p]
-            var ahead = -1, near = -1
-            var d1 = Float.greatestFiniteMagnitude, d2 = d1
-            var q = 0
-            while q < candidates.count {
-                let b = candidates[q]
-                let distance = simd_distance(stars[a].place, stars[b].place)
-                if q > p && q <= p + 3 && distance > 0.10 && distance < 0.72 && distance < d1 { ahead = b; d1 = distance }
-                if q > p + 1 && distance > 0.14 && distance < 0.42 && distance < d2 { near = b; d2 = distance }
+        while p < nodes.count {
+            let a = nodes[p]
+            var q = p + 1
+            while q < nodes.count {
+                let b = nodes[q]
+                let distance = simd_distance(stars[a].home, stars[b].home)
+                if distance < Self.reach && isNeighbour(a, b, distance) && !crossesFigure(a, b) { want(a, b, distance) }
                 q += 1
             }
-            if ahead >= 0 { want(a, ahead, d1) }
-            if p % 2 == 0 && near >= 0 && near != ahead && stars[a].level > 0.62 && stars[near].level > 0.60 { want(a, near, d2) }
             p += 1
         }
+    }
+
+    private func isNeighbour(_ a: Int, _ b: Int, _ distance: Float) -> Bool {
+        var k = 0
+        while k < nodes.count {
+            let c = nodes[k]
+            if c != a && c != b && max(simd_distance(stars[a].home, stars[c].home), simd_distance(stars[b].home, stars[c].home)) < distance { return false }
+            k += 1
+        }
+        return true
+    }
+
+    /// 是否與靜止的星座圖形相交（共用端點不算）。
+    private func crossesFigure(_ a: Int, _ b: Int) -> Bool {
+        func side(_ p: SIMD2<Float>, _ q: SIMD2<Float>, _ r: SIMD2<Float>) -> Bool { (q.x - p.x) * (r.y - p.y) > (q.y - p.y) * (r.x - p.x) }
+        let from = stars[a].home, to = stars[b].home
+        var k = 0
+        while k < figure.count {
+            let c = Int(figure[k].x), d = Int(figure[k].y)
+            k += 1
+            if c == a || c == b || d == a || d == b { continue }
+            let p = stars[c].home, q = stars[d].home
+            if side(from, to, p) != side(from, to, q) && side(p, q, from) != side(p, q, to) { return true }
+        }
+        return false
     }
 
     private mutating func want(_ a: Int, _ b: Int, _ distance: Float) {
