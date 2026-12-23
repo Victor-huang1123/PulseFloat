@@ -62,6 +62,10 @@ final class MobiusThemeTests: XCTestCase {
         try XCTUnwrap(renderer.renderOffscreen(frame: frame, dt: ScriptedBeat.dt, width: width, height: height))
     }
 
+    private func image(_ renderer: SceneRenderer, _ frame: SpectrumFrame, _ size: (width: Int, height: Int)) throws -> SceneImage {
+        try XCTUnwrap(renderer.renderOffscreen(frame: frame, dt: ScriptedBeat.dt, width: size.width, height: size.height))
+    }
+
     /// 萊姆色（綠明顯高於藍）像素的數量：石墨雕塑上只有脈衝是這個顏色。
     private func limePixels(_ image: SceneImage, x: Range<Int>) -> Int {
         var count = 0
@@ -106,6 +110,31 @@ final class MobiusThemeTests: XCTestCase {
                 for x in 0..<size.width { edge = max(edge, shot.alpha(x, 0), shot.alpha(x, size.height - 1)) }
                 for y in 0..<size.height { edge = max(edge, shot.alpha(0, y), shot.alpha(size.width - 1, y)) }
                 XCTAssertLessThan(edge, 48, "\(size) 第 \(i) 幀碰到邊緣")
+            }
+        }
+    }
+
+    /// 剪開的環帶翻轉一圈時也不能碰到視窗邊緣；合起來之後和沒有爆點時一樣。
+    func testCutLoopStaysInsideTheWindowAndClosesAgain() throws {
+        for (size, start) in [((width: 520, height: 200), 90), ((width: 402, height: 155), 170), ((width: 600, height: 400), 250), ((width: 402, height: 155), 330)] {
+            let renderer = try makeRenderer(SceneSettings(style: .graphite, effects: .vivid)), plain = try makeRenderer(SceneSettings(style: .graphite, effects: .vivid))
+            var beat = ScriptedBeat(values: [Float](repeating: 1, count: 64))
+            // 鏡頭擺到不同的角度。
+            beat.clockRate = 4
+            for i in 0..<(start + 160) {
+                var frame = beat.next(i == start || i == start + 30 ? .kick : .none)
+                let other = i == start + 159 ? try image(plain, frame, size) : nil
+                if other == nil { plain.advance(frame: frame, dt: ScriptedBeat.dt) }
+                frame.features.tension = i < start ? Float(i) / Float(start) : 0
+                if i == start { frame.features.drop = 1 }
+                guard i > start, i % 5 == 0 || i == start + 159 else { renderer.advance(frame: frame, dt: ScriptedBeat.dt); continue }
+                let shot = try image(renderer, frame, size)
+                var edge = 0
+                for x in 0..<size.width { edge = max(edge, shot.alpha(x, 0), shot.alpha(x, size.height - 1)) }
+                for y in 0..<size.height { edge = max(edge, shot.alpha(0, y), shot.alpha(size.width - 1, y)) }
+                XCTAssertLessThan(edge, 60, "\(size) 爆點後第 \(i - start) 幀碰到邊緣")
+                guard let other else { continue }
+                XCTAssertLessThan(shot.difference(other, x: 0..<size.width, y: 0..<size.height), 0.5, "合起來之後回到平常的樣子")
             }
         }
     }

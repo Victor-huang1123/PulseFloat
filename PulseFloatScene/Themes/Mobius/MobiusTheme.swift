@@ -40,6 +40,8 @@ final class MobiusTheme: GPUTheme {
     private var colors = SculptureStyleColors.of(.porcelain)
     private var beat = BeatField()
     private var motion: MobiusMotion
+    private var cut = MobiusCut()
+    private var cutPipelines: MobiusCutPipelines?
     private var fit = MobiusGeometry.Fit(scale: 1, center: .zero)
     private var fitSize = SIMD2<Float>(0, 0)
     private var readoutAge: Float = 1
@@ -59,7 +61,9 @@ final class MobiusTheme: GPUTheme {
         motion = MobiusMotion(frames: pipelines?.geometry ?? [])
     }
 
-    var isAtRest: Bool { beat.isAtRest && motion.isSettled }
+    var ownsDrop: Bool { true }
+
+    var isAtRest: Bool { beat.isAtRest && motion.isSettled && !cut.isActive }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings
@@ -69,6 +73,7 @@ final class MobiusTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
+        cut.update(beat)
         motion.update(beat: beat, frame: frame, amount: settings.effects.amount)
         readoutAge += beat.dt
         if beat.level <= 0.001 {
@@ -94,7 +99,9 @@ final class MobiusTheme: GPUTheme {
         let skip = spacing < 1.8 ? 3 : (spacing < 3 ? 2 : 1)
         let shadows = settings.quality != .low && !small
         let uniforms = makeUniforms(pass, skip: skip, shadowTaps: shadows ? (settings.quality == .high ? 14 : 8) : 0)
-        let scene = SceneBuffers(uniforms: uniforms, states: states, pipelines: pipelines, instances: MobiusGeometry.finCount / skip)
+        if cut.isActive && !small && cutPipelines == nil { cutPipelines = MobiusCutPipelines(context) }
+        var scene = SceneBuffers(uniforms: uniforms, states: states, pipelines: pipelines, instances: MobiusGeometry.finCount / skip)
+        if cut.isActive && !small, let cutPipelines { scene.cut = (cutPipelines, cut.uniforms(amount: settings.effects.amount, small: small)) }
         if shadows { encodeShadowMap(pass, scene) }
         let ground = small ? nil : encodeGround(pass, scene)
         encodeSculpture(pass, scene, ground: ground)
@@ -116,6 +123,8 @@ final class MobiusTheme: GPUTheme {
         var states: any MTLBuffer
         var pipelines: MobiusPipelines
         var instances: Int
+        /// 爆點剪開的環帶：每片分成兩半，用另一組 pipeline 畫。
+        var cut: (pipelines: MobiusCutPipelines, uniforms: MobiusCut.Uniforms)?
 
         @MainActor
         func bind(_ encoder: any MTLRenderCommandEncoder) {
@@ -123,26 +132,28 @@ final class MobiusTheme: GPUTheme {
             encoder.setUniforms(uniforms, index: 1)
             encoder.setVertexBuffer(pipelines.frames, offset: 0, index: 2)
             encoder.setVertexBuffer(states, offset: 0, index: 3)
+            if let cut { encoder.setUniforms(cut.uniforms, index: 4) }
         }
 
         @MainActor
         func drawFins(_ encoder: any MTLRenderCommandEncoder, _ pipeline: any MTLRenderPipelineState) {
             encoder.setRenderPipelineState(pipeline)
             encoder.drawIndexedPrimitives(type: .triangle, indexCount: pipelines.indexCount, indexType: .uint16,
-                                          indexBuffer: pipelines.indices, indexBufferOffset: 0, instanceCount: instances)
+                                          indexBuffer: pipelines.indices, indexBufferOffset: 0, instanceCount: cut == nil ? instances : 2 * MobiusGeometry.finCount)
         }
 
         @MainActor
         func drawRail(_ encoder: any MTLRenderCommandEncoder, _ pipeline: any MTLRenderPipelineState) {
             encoder.setRenderPipelineState(pipeline)
-            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 48, instanceCount: MobiusGeometry.finCount)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 48, instanceCount: (cut == nil ? 1 : 2) * MobiusGeometry.finCount)
         }
     }
 
     private func makeUniforms(_ pass: GPUPass, skip: Int, shadowTaps: Float) -> Uniforms {
         let size = SIMD2(Float(pass.width), Float(pass.height))
-        let yaw = motion.sway * MobiusGeometry.yawRange * beat.wave(0.378)
-        let tilt = MobiusGeometry.pitch + motion.sway * MobiusGeometry.pitchRange * beat.wave(0.241) - motion.recoil.y
+        let sway = cut.isActive ? motion.sway * cut.sway : motion.sway
+        let yaw = sway * MobiusGeometry.yawRange * beat.wave(0.378)
+        let tilt = MobiusGeometry.pitch + sway * MobiusGeometry.pitchRange * beat.wave(0.241) - motion.recoil.y
         let view = MobiusGeometry.basis(yaw: yaw, pitch: tilt)
         let key = simd_normalize(view.right * -0.50 + view.up * 0.70 + view.forward * 0.51)
         let lightRight = simd_normalize(simd_cross(SIMD3(0, 1, 0), key)), lightUp = simd_cross(key, lightRight)
@@ -161,20 +172,34 @@ final class MobiusTheme: GPUTheme {
             pulse: SIMD4(SceneMaterials.linear(look.pulse), 0.35 + 0.65 * amount),
             accent: SIMD4(SceneMaterials.linear(look.accent), MobiusGeometry.groundY),
             lightRight: SIMD4(lightRight, 1.36), lightUp: SIMD4(lightUp, small ? 0.85 : 0.16),
-            lightDir: SIMD4(key, Float(min(Lamps.capacity, motion.runners.count))), lamps: makeLamps())
+            lightDir: SIMD4(key, Float(lampCount)), lamps: makeLamps())
     }
+
+    private var lampCount: Int { min(Lamps.capacity, motion.runners.count + (cut.sparks().light > 0 ? 2 : 0)) }
 
     private func makeLamps() -> Lamps {
         var lamps = Lamps()
         guard let frames = pipelines?.geometry, !frames.isEmpty else { return lamps }
         var i = 0
+        func place(_ u: Float) -> SIMD4<Float> {
+            let x = (u - u.rounded(.down)) * Float(frames.count), n = Int(x) % frames.count
+            return simd_mix(frames[n].position, frames[(n + 1) % frames.count].position, SIMD4(repeating: x - x.rounded(.down)))
+        }
         while i < min(Lamps.capacity, motion.runners.count) {
             let runner = motion.runners[i]
             // 最亮的是波前後面那一小段，光源中心稍微落後。
-            let u = runner.head + (runner.isKick ? -0.012 : 0.006), x = (u - u.rounded(.down)) * Float(frames.count), n = Int(x) % frames.count
-            let p = simd_mix(frames[n].position, frames[(n + 1) % frames.count].position, SIMD4(repeating: x - x.rounded(.down)))
+            let u = runner.head + (runner.isKick ? -0.012 : 0.006), p = place(u)
             lamps[i] = (SIMD4(p.x, p.y, p.z, runner.envelope * (runner.isKick ? 1 : 0.35)), MobiusGeometry.frequencyPosition(u))
             i += 1
+        }
+        // 剪開環帶的兩個光點也照亮四周。
+        let sparks = cut.sparks()
+        var k = 0
+        while k < 2 && i < lampCount {
+            let p = place(sparks.u[k])
+            lamps[i] = (SIMD4(p.x, p.y, p.z, sparks.light), MobiusGeometry.frequencyPosition(sparks.u[k]))
+            i += 1
+            k += 1
         }
         return lamps
     }
@@ -189,7 +214,7 @@ final class MobiusTheme: GPUTheme {
         encoder.label = "mobius shadow map"
         encoder.setDepthStencilState(scene.pipelines.nearest)
         scene.bind(encoder)
-        scene.drawFins(encoder, scene.pipelines.shadow)
+        scene.drawFins(encoder, scene.cut?.pipelines.shadow ?? scene.pipelines.shadow)
         encoder.endEncoding()
     }
 
@@ -198,7 +223,7 @@ final class MobiusTheme: GPUTheme {
                                                                    format: .rgba16Float, blend: .additive),
               let encoder = pass.encoder(to: groundMap, label: "mobius ground") else { return nil }
         scene.bind(encoder)
-        scene.drawFins(encoder, pipeline)
+        scene.drawFins(encoder, scene.cut?.pipelines.ground ?? pipeline)
         encoder.endEncoding()
         return groundBlur.blur(groundMap, commandBuffer: pass.commandBuffer, levels: 5, spread: 0.8)
     }
@@ -225,8 +250,8 @@ final class MobiusTheme: GPUTheme {
         }
         encoder.setDepthStencilState(scene.pipelines.nearest)
         encoder.setFragmentTexture(shadowMap, index: 0)
-        scene.drawRail(encoder, scene.pipelines.rail)
-        scene.drawFins(encoder, scene.pipelines.fins)
+        scene.drawRail(encoder, scene.cut?.pipelines.rail ?? scene.pipelines.rail)
+        scene.drawFins(encoder, scene.cut?.pipelines.fins ?? scene.pipelines.fins)
         encoder.endEncoding()
     }
 
@@ -246,8 +271,8 @@ final class MobiusTheme: GPUTheme {
         encoder.label = "mobius glow source"
         encoder.setDepthStencilState(scene.pipelines.nearest)
         scene.bind(encoder)
-        scene.drawRail(encoder, scene.pipelines.railGlow)
-        scene.drawFins(encoder, scene.pipelines.finGlow)
+        scene.drawRail(encoder, scene.cut?.pipelines.railGlow ?? scene.pipelines.railGlow)
+        scene.drawFins(encoder, scene.cut?.pipelines.finGlow ?? scene.pipelines.finGlow)
         encoder.endEncoding()
         guard let light = bloom.blur(glowSource, commandBuffer: pass.commandBuffer, levels: pass.isThumbnail ? 3 : 5, spread: 0.55) else { return }
         bloom.composite(light, over: pass.target, commandBuffer: pass.commandBuffer, intensity: 0.55, haze: 0.75)

@@ -186,7 +186,8 @@ enum MobiusShaders {
         return float2(body, tip * saturate(in.state.x * in.state.x * 0.35 + in.state.w * 0.8));
     }
 
-    fragment float4 fin_fragment(FinOut in [[stage_in]], constant Scene &s [[buffer(1)]], depth2d<float> shadowMap [[texture(0)]]) {
+    // 一片鰭片的顏色（線性）；平常的環帶與爆點剪開的環帶（`MobiusCutShaders`）共用。
+    inline float3 shadeFin(FinOut in, constant Scene &s, depth2d<float> shadowMap) {
         float3 n = normalize(in.n), v = normalize(float3(0, 0, 1 / s.forward.w) - in.view);
         float rough = s.base[0].w, metal = s.base[1].w, a = max(rough * rough, 0.05);
         float2 hot = heat(in);
@@ -235,23 +236,27 @@ enum MobiusShaders {
         // 霓虹、極光：底色本身是燈管，能量越高、越靠近尖端越亮。
         float3 lamp = lampColor(s, in.dims.z);
         color += lamp * s.base[2].w * lampHeat(in) * (1 - hot.x);
-        return dither(float4(softClip(toSRGB(color)), 1), in.position.xy);
+        return color;
+    }
+    fragment float4 fin_fragment(FinOut in [[stage_in]], constant Scene &s [[buffer(1)]], depth2d<float> shadowMap [[texture(0)]]) {
+        return dither(float4(softClip(toSRGB(shadeFin(in, s, shadowMap))), 1), in.position.xy);
     }
 
-    fragment float4 rail_fragment(FinOut in [[stage_in]], constant Scene &s [[buffer(1)]]) {
+    inline float3 shadeRail(FinOut in, constant Scene &s) {
         float3 n = normalize(in.n), v = normalize(float3(0, 0, 1 / s.forward.w) - in.view);
         float3 plain = baseColor(s, in.dims.z), metalColor = mix(float3(0.05), plain, s.lightUp.w);
         float3 color = metalColor * (0.25 + 0.6 * saturate(dot(n, KEY))) + studio(reflect(-v, n), 0.3) * metalColor * 0.6;
-        color = mix(color, pulseColor(s) * 1.25, saturate(in.state.y * 1.2 + in.state.z * 0.8));
-        return float4(softClip(toSRGB(color)), 1);
+        return mix(color, pulseColor(s) * 1.25, saturate(in.state.y * 1.2 + in.state.z * 0.8));
     }
+    fragment float4 rail_fragment(FinOut in [[stage_in]], constant Scene &s [[buffer(1)]]) { return float4(softClip(toSRGB(shadeRail(in, s))), 1); }
 
     // 光暈來源（半解析度）：只有脈衝與尖端發光，其他部分是黑色遮擋。
-    fragment float4 fin_glow_fragment(FinOut in [[stage_in]], constant Scene &s [[buffer(1)]]) {
+    inline float4 finGlow(FinOut in, constant Scene &s) {
         float2 hot = heat(in);
         float3 lamp = toSRGB(lampColor(s, in.dims.z)) * s.base[2].w * lampHeat(in) * 0.7;
         return float4((toSRGB(glowColor(s, in.dims.z)) * (hot.x * hot.x * 0.85 + hot.y * 0.22) + lamp) * s.pulse.w, 1);
     }
+    fragment float4 fin_glow_fragment(FinOut in [[stage_in]], constant Scene &s [[buffer(1)]]) { return finGlow(in, s); }
     fragment float4 rail_glow_fragment(FinOut in [[stage_in]], constant Scene &s [[buffer(1)]]) {
         return float4(toSRGB(glowColor(s, in.dims.z)) * saturate(in.state.y + in.state.z * 0.7) * s.pulse.w, 1);
     }
@@ -270,11 +275,7 @@ enum MobiusShaders {
     // MARK: 地面：從上方看的遮蔽量（存在 A），模糊後貼在地面；脈衝灑下的光另外用解析式計算
     constant float2 GROUND = float2(1.75, 0.95);
     struct GroundOut { float4 position [[position]]; float4 color; float2 uv; };
-    vertex GroundOut fin_ground_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], const device FinVertex *vertices [[buffer(0)]],
-                                       constant Scene &s [[buffer(1)]], const device FinFrame *frames [[buffer(2)]], const device FinState *states [[buffer(3)]]) {
-        uint i = iid * uint(s.offset.w);
-        const device FinState &st = states[i];
-        float3 p = finPoint(vertices[vid], frames[i], st, s).p;
+    inline GroundOut groundShadow(float3 p, constant Scene &s) {
         float height = p.y - s.accent.w;
         float2 g = p.xz + float2(0.16, -0.10) * height; // 光從左上方來，影子往右後方偏一點
         GroundOut out;
@@ -283,6 +284,12 @@ enum MobiusShaders {
         float near = 1 / (1 + 2.2 * max(height, 0.0));
         out.color = float4(0, 0, 0, near);
         return out;
+    }
+    vertex GroundOut fin_ground_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], const device FinVertex *vertices [[buffer(0)]],
+                                       constant Scene &s [[buffer(1)]], const device FinFrame *frames [[buffer(2)]], const device FinState *states [[buffer(3)]]) {
+        uint i = iid * uint(s.offset.w);
+        const device FinState &st = states[i];
+        return groundShadow(finPoint(vertices[vid], frames[i], st, s).p, s);
     }
     fragment float4 fin_ground_fragment(GroundOut in [[stage_in]]) { return in.color; }
 
@@ -319,5 +326,5 @@ enum MobiusShaders {
         float3 ground = float3(0.012, 0.014, 0.022) * alpha;
         return dither(float4(spill + ground * (1 - cover), alpha + cover * (1 - alpha)), px);
     }
-    """)
+    """ + MobiusCutShaders.source)
 }
