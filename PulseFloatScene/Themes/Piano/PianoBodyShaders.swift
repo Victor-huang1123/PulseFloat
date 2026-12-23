@@ -32,7 +32,7 @@ enum PianoBodyShaders {
         float2 slope = float2(piano_iron(at + float2(e, 0), inner) - iron, piano_iron(at + float2(0, e), inner) - iron) / e;
         // 燈光往琴裡慢慢暗下來。
         float3 rel = float3(p.x + 9, 0, p.z + 4) / float3(19, 1, 10);
-        float light = 0.10 + 0.95 * exp(-dot(rel, rel));
+        float light = 0.055 + 1.05 * exp(-dot(rel, rel));
         float grain = fbm(at * float2(9, 9), 3);
         if (iron > 0) {
             float rim = smoothstep(0.20, 0.0, iron);
@@ -57,7 +57,8 @@ enum PianoBodyShaders {
         } else {
             // 響板：斜紋的雲杉，壓在骨架的影子裡。
             float along = at.x * 0.80 + at.y * 0.60;
-            float wood = 0.75 + 0.18 * sin(along * 11 + 2 * vnoise(at * 0.7)) + 0.24 * vnoise(float2(along * 6, (at.y * 0.8 - at.x * 0.6) * 0.35));
+            float across = at.y * 0.8 - at.x * 0.6;
+            float wood = 0.62 + 0.34 * vnoise(float2(along * 13, across * 0.25)) + 0.30 * vnoise(float2(along * 3.1, across * 0.12));
             float shade = 0.30 + 0.70 * smoothstep(0.0, 1.1, -iron);
             float3 c = float3(0.29, 0.128, 0.040) * wood * light * shade * 0.60;
             // 琴橋。
@@ -74,7 +75,7 @@ enum PianoBodyShaders {
     inline float3 piano_lacquer(float3 p, float3 n, float3 eye, constant PianoFrame &f) {
         float3 v = normalize(p - eye), r = reflect(v, n);
         float fresnel = 0.06 + 0.94 * pow(1 - saturate(-dot(v, n)), 5.0);
-        return float3(0.0065, 0.0066, 0.0075) * (0.5 + piano_lamp(p)) + piano_room(r, f) * (fresnel * 2.2 + 0.05);
+        return float3(0.0065, 0.0066, 0.0075) * (0.5 + piano_lamp(p)) + piano_room(r, f) * (fresnel * 1.1 + 0.02);
     }
 
     inline PianoSurface piano_surface(float2 screen, constant PianoFrame &f) {
@@ -95,7 +96,7 @@ enum PianoBodyShaders {
             float3 c = piano_lacquer(p, n, r.eye, f);
             float gleam = smoothstep(0.17, 0.10, abs(edge - 0.28)) * step(p.z, -1.0);
             c += f.lamp.rgb * gleam * 0.30 * exp(-pow((p.x + 14) / 13, 2.0));
-            c += float3(0.30, 0.34, 0.40) * gleam * 0.10;
+            c += float3(0.30, 0.34, 0.40) * gleam * 0.045;
             if (lid) c += f.lamp.rgb * 0.16 * smoothstep(0.10, 0.02, abs(p.z + 0.27)) * piano_lamp(float3(p.x, 0, 2));
             s.color = float4(c, 1);
             s.mask = float4(0, 1, 0, saturate(-p.z / 14));

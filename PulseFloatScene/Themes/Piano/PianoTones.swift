@@ -16,7 +16,7 @@ struct PianoTones {
         (low, mid, high) = (Self.linear(glow.0), Self.linear(glow.1), Self.linear(glow.2))
         let neutral = id == .mono || id == .graphite || id == .lab
         felt = neutral ? Self.linear(SIMD3(0.36, 0.06, 0.09)) : Self.linear(glow.1 * 0.40)
-        lamp = Self.linear(SIMD3(1.0, 0.93, 0.82) * 0.86 + glow.0 * 0.14)
+        lamp = Self.linear(SIMD3(1.0, 0.90, 0.74) * 0.92 + glow.0 * 0.08)
     }
 
     /// 位置 0...1（低音到高音）的光。

@@ -21,11 +21,11 @@ public struct NoteBank: Sendable {
         var passes = 7
         var sparsity: Float = 0.04
         /// 起音至少要在最近最大聲的音以下幾 dB 之內。
-        var start: Float = 18.5
+        var start: Float = 15.5
         /// 低於這個就算放開。
         var stop: Float = 35
         /// 從這個音自己的最高點掉了幾 dB 就算放開。
-        var fall: Float = 15.5
+        var fall: Float = 18
         /// 起音要比剛剛大多少 dB。
         var rise: Float = 11.4
         /// 沒有明顯起音時，持續幾格才承認（弦樂的慢起音）。
@@ -395,9 +395,10 @@ public struct NoteBank: Sendable {
             let gap = top - level
             if voice.isOn {
                 voice.peak = max(level, voice.peak - 0.02)
-                let gone = gap > tuning.stop || level < voice.peak - tuning.fall || amount < max(below, above) * 0.5 || isShadowed(key, level + 3)
+                let gone = gap > tuning.stop || level < voice.peak - tuning.fall || amount < max(below, above) * 0.5 || isShadowed(key, level + 8)
                 voice.quiet = gone ? voice.quiet + 1 : 0
-                if voice.quiet >= 3 { voice.isOn = false; voice.held = 0 }
+                // 大鼓蓋過去的那一下不算放開，光才不會碎成一段一段。
+                if voice.quiet >= 7 { voice.isOn = false; voice.held = 0 }
             } else {
                 let clear = gap < tuning.start && amount > max(below, above) && amount > noise(around: key) * tuning.noise
                     && !isShadowed(key, level)

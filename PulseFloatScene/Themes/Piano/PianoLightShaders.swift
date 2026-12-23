@@ -31,7 +31,7 @@ enum PianoLightShaders {
         float2 q = piano_corner(vid);
         float3 a = piano_project(float3(w.ends.x, 2.25, w.ends.y), f), b = piano_project(float3(w.ends.z, 2.25, w.ends.w), f);
         float2 dir = normalize(b.xy - a.xy), across = float2(-dir.y, dir.x);
-        float swing = min(0.42, 0.03 + w.state.x * 0.24 + w.state.y * 0.42);
+        float swing = min(0.42, 0.02 + w.state.x * 0.15 + w.state.y * 0.30);
         float pixel = 1.0 / f.view.z, reach = swing + w.look.x + pixel * 1.5;
         PianoLightOut out;
         out.position = piano_clip(mix(a.xy, b.xy, q.y * 0.5 + 0.5) - across * q.x * reach, mix(a.z, b.z, q.y * 0.5 + 0.5), f);
@@ -53,8 +53,11 @@ enum PianoLightShaders {
         float level = in.b.x, climb = 0.10 + 1.05 * level;
         float lit = smoothstep(climb + 0.12, climb - 0.22, v) * level;
         float dusk = piano_dusk(in.b.w, f.state.y) * (1 - 0.65 * f.state.z);
-        float3 power = in.tone * (lit * 1.9 + in.b.z * 1.5 * (1 - 0.5 * v)) * dusk;
-        power += (in.tone * 0.5 + 0.5) * (lit * lit * 0.9 + in.b.z * 0.5) * exp(-v * 5) * dusk;
+        // 弦自己亮的是燈下的銅與鋼，配色的光留給升起的音；大鼓掃過的光才是配色。
+        float3 warm = mix(float3(0.80, 0.74, 0.66), float3(1.0, 0.50, 0.17), in.a.y);
+        warm = mix(warm, in.tone, 0.22);
+        float3 power = (warm * lit * 0.95 + in.tone * in.b.z * 1.1 * (1 - 0.5 * v)) * dusk;
+        power += (warm * 0.6 + 0.4) * (lit * lit * 0.9 + in.b.z * 0.4) * exp(-v * 6) * dusk;
         if (glow > 0) return float4(power * cover * 0.9, 0);
         float light = 0.10 + 0.75 * exp(-pow((in.b.w + 9) / 15, 2.0)) * exp(-v * 1.1);
         float3 metal = mix(float3(0.62, 0.64, 0.68), float3(0.78, 0.36, 0.14), in.a.y) * light * (0.30 + 0.9 * smoothstep(0.6, -0.6, in.uv.x / max(radius, pixel)) ) * 0.62;
@@ -88,11 +91,12 @@ enum PianoLightShaders {
         float x = abs(in.uv.x), y = in.uv.y, low = in.a.x, high = in.a.y, strength = in.a.z, held = in.a.w;
         float reach = 13.4 * (1 - 0.72 * f.state.y);
         float ends = smoothstep(high + 0.35, high - 0.45, y) * (held > 0 ? smoothstep(-0.2, 0.05, y) : smoothstep(low - 0.35, low + 0.45, y));
-        float fade = pow(saturate(1 - y / reach), 1.15) * ends * (1 - f.state.z);
+        float fade = pow(saturate(1 - y / reach), 0.80) * ends * (1 - f.state.z);
         if (fade <= 0.002) discard_fragment();
         // s 是起音後多久發出來的光；花紋跟著光一起往上走。
-        float s = high - y, flow = vnoise(float2(s * 0.9 + in.b.x * 40, in.uv.x * 0.7 + in.b.x * 9));
-        float body = smoothstep(1.02, 0.80, x) * (0.30 + 0.42 * x * x) * (0.70 + 0.60 * flow);
+        float s = high - y;
+        float flow = vnoise(float2(s * 0.9 + in.b.x * 40, in.uv.x * 0.7 + in.b.x * 9));
+        float body = smoothstep(1.02, 0.80, x) * (0.46 + 0.40 * x * x) * (0.70 + 0.60 * flow);
         float core = exp(-x * x * 30) * (0.75 + 0.5 * flow);
         float halo = exp(-x * x * 0.95) * 0.13;
         float head = exp(-max(0.0, high - y) * 1.6) * smoothstep(1.0, 0.3, x);
@@ -105,7 +109,10 @@ enum PianoLightShaders {
         float3 c = in.tone * (body * 0.85 + halo + head * 0.45 + root * 1.1) + mix(in.tone, hot, 0.55) * (core * 0.95 + dust * 0.9) + hot * root * exp(-max(0.0, y) * 2.2) * 0.9;
         c *= fade * strength * piano_dusk(in.position.x / f.view.z - f.view.x * 0.5 / f.view.z, f.state.y);
         if (glow > 0) return float4(c * 0.8, 0);
-        return dither(piano_glow(c), in.position.xy) * edge_mask(in.position.xy / f.view.w, f.view.xy / f.view.w, 16);
+        float4 light = piano_glow(c);
+        // 光柱本身有一點厚度，壓得住後面的弦。
+        light.a = max(light.a, 0.55 * smoothstep(1.0, 0.8, x) * fade * strength);
+        return dither(light, in.position.xy) * edge_mask(in.position.xy / f.view.w, f.view.xy / f.view.w, 16);
     }
 
     // MARK: 雙螺旋的光橋
@@ -154,9 +161,9 @@ enum PianoLightShaders {
             float3 p = piano_project(float3(x, 2.4, -2.75), f);
             float speed = snap.y * f.state.w;
             at = p.xy + float2((h.x - 0.5) * 9, 5 + 11 * h.y) * speed * snap.x * (1 - 0.35 * t) + float2(0, -20) * snap.x * snap.x;
-            size = (0.10 + 0.10 * h.y) * (1 - 0.5 * t);
-            power = snap.y * snap.y * (1 - t) * 3.2;
-            tone = mix(float3(1.0, 0.62, 0.24), piano_tone(saturate((x + 26) / 52), f), 0.45);
+            size = (0.05 + 0.06 * h.y) * (1 - 0.5 * t);
+            power = snap.y * snap.y * (1 - t) * 2.4;
+            tone = mix(float3(1.0, 0.50, 0.14), piano_tone(saturate((x + 26) / 52), f), 0.35);
         } else {
             // 塵埃：懸在琴弦上方，照到光才看得見；高頻打擊讓其中幾顆閃一下。
             float n = float(iid - sparks);
@@ -169,7 +176,7 @@ enum PianoLightShaders {
             for (int i = 0; i < 6; i++) twinkle += f.snaps[i].y * exp(-f.snaps[i].x / 0.09) * step(0.90, fract(h.z * 7.3 + f.snaps[i].w * 5.7));
             power = 0.10 * cone + min(1.0, lit) * 0.7 + twinkle * 2.2 * f.state.w * (0.3 + 0.7 * f.state.x);
             power *= 1 - 0.7 * f.state.y;
-            size = 0.075 + 0.05 * g.z;
+            size = 0.035 + 0.045 * g.z * g.z;
             tone = mix(f.lamp.rgb, piano_tone(saturate((x + 26) / 52), f), saturate(lit * 2 + twinkle));
         }
         if (power < 0.01) return out;
@@ -181,7 +188,7 @@ enum PianoLightShaders {
     }
     fragment float4 piano_mote(PianoLightOut in [[stage_in]], constant PianoFrame &f [[buffer(0)]], constant float &glow [[buffer(4)]]) {
         float d = dot(in.uv, in.uv);
-        float3 c = (in.tone * exp(-d * 3.2) + (in.tone * 0.4 + 0.5) * exp(-d * 14)) * in.a.x * smoothstep(1.0, 0.6, d);
+        float3 c = (in.tone * exp(-d * 3.2) + (in.tone * 0.6 + 0.3) * exp(-d * 14)) * in.a.x * smoothstep(1.0, 0.6, d);
         if (glow > 0) return float4(c * 0.7, 0);
         return piano_glow(c) * edge_mask(in.position.xy / f.view.w, f.view.xy / f.view.w, 16);
     }

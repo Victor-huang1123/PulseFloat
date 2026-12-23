@@ -47,8 +47,8 @@ enum PianoShaders {
     }
     // 檯燈照到的亮度：左上方一盞，光池在鍵盤中央偏左。
     inline float piano_lamp(float3 p) {
-        float3 d = (p - float3(-5, 0, 1.5)) / float3(21, 9, 13);
-        return 0.16 + 0.98 * exp(-dot(d, d));
+        float3 d = (p - float3(-6, 0, 2.2)) / float3(18, 9, 11);
+        return 0.075 + 1.12 * exp(-dot(d, d));
     }
     // 張力：兩端先暗下來，最後只剩中央幾個鍵。
     inline float piano_dusk(float x, float tension) {

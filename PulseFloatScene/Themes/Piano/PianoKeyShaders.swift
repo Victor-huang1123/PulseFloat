@@ -42,7 +42,7 @@ enum PianoKeyShaders {
         out.local = float3(c.x, top - p.y, p.z);
         out.half_ = float4(size, k.place.z);
         // 按下：繞著根部轉；爆點：繞著琴鍵中心轉。
-        float press = k.pose.w * (black ? 0.105 : 0.078);
+        float press = k.pose.w * (black ? 0.115 : 0.092);
         float2 cs = float2(cos(press), sin(press));
         p.yz = piano_turn(p.yz, cs);
         n.yz = piano_turn(n.yz, cs);
@@ -50,7 +50,7 @@ enum PianoKeyShaders {
         p.yz = piano_turn(p.yz - centre, turn) + centre + k.pose.xy;
         n.yz = piano_turn(n.yz, turn);
         p.y += k.light.w;
-        p.x += k.place.x;
+        p.x += k.place.x * (1 - 0.075 * k.light.z);        // 往前轉的鍵離鏡頭近，收一點才不會出畫面
         out.lean = piano_turn(cs, turn);
         if (mirror > 0) { p.z = -0.30 - p.z; n.z = -n.z; }
         out.world = p;
@@ -101,26 +101,26 @@ enum PianoKeyShaders {
             } else {
                 shade = mix(0.34 + 0.30 * smoothstep(1.0, 0.0, down), 0.9, flight);
             }
-            float3 ivory = float3(0.80, 0.755, 0.655) * (0.985 + 0.03 * vnoise(float2(in.world.x * 7, l.z * 0.9)));
+            float3 ivory = float3(0.86, 0.79, 0.665) * (0.985 + 0.03 * vnoise(float2(in.world.x * 7, l.z * 0.9)));
             c = ivory * f.lamp.rgb * pool * diffuse * shade;
             c += ivory * around * 0.85 * (isTop ? 1.0 : 0.5);
             // 象牙的薄釉。
             c += piano_room(r, f) * 0.10 * shade + f.lamp.rgb * edge * 0.10 * pool * shade;
             // 按下的鍵由裡往外透光，根部最亮。
-            float inner = 0.10 + 1.25 * exp(-l.z / 1.5);
-            c = mix(c, c * (0.55 + tone * 0.75), saturate(k.light.x * 0.75) * bed);
+            float inner = 0.20 + 1.30 * exp(-l.z / 1.9);
+            c *= 1 - saturate(k.light.x) * bed * (0.80 - 0.35 * smoothstep(1.0, 6.0, l.z)) * (1 - tone * 0.6);
             c += tone * k.light.x * inner * (isTop ? 1.0 : 0.65);
             c += tone * edge * 0.55 * flight;
         } else {
             float fresnel = 0.045 + 0.955 * pow(1 - saturate(-dot(v, n)), 5.0);
-            c = float3(0.0085, 0.0083, 0.0095) * (0.6 + pool);
-            c += piano_room(r, f) * (0.35 + 2.2 * fresnel) * mix(0.55, 1.0, pool);
+            c = float3(0.0070, 0.0068, 0.0078) * (0.5 + pool);
+            c += piano_room(r, f) * (0.10 + 1.7 * fresnel) * mix(0.4, 1.0, pool);
             // 頂面的長反光：烤漆黑鍵的招牌。
             if (isTop) {
-                float strip = smoothstep(0.34, 0.10, abs(l.x + 0.30)) * smoothstep(0.35, 0.9, l.z) * smoothstep(3.75, 3.0, l.z);
-                c += (f.lamp.rgb * 0.17 + 0.03) * strip * pool * (0.35 + 0.65 * smoothstep(0.3, 3.2, l.z));
+                float strip = smoothstep(0.26, 0.05, abs(l.x + 0.36)) * smoothstep(0.35, 0.9, l.z) * smoothstep(3.75, 3.0, l.z);
+                c += (f.lamp.rgb * 0.34 + 0.05) * strip * pool * (0.35 + 0.65 * smoothstep(0.3, 3.2, l.z));
             }
-            c += f.lamp.rgb * edge * 0.16 * pool * smoothstep(0.1, -0.5, n.x + (isTop ? 0.0 : 0.4));
+            c += f.lamp.rgb * edge * 0.22 * pool * smoothstep(0.1, -0.5, n.x + (isTop ? 0.0 : 0.4));
             c += around * (0.10 + 0.9 * fresnel) + around * edge * 0.25;
             float inner = 0.06 + 0.9 * exp(-l.z / 1.1);
             c += tone * k.light.x * (inner * 0.55 + edge * 0.7);
