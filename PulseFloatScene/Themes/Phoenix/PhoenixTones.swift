@@ -20,7 +20,7 @@ struct PhoenixTones {
         default:
             let warm = id == .ember || id == .sunset
             deep = (base.2 * 0.80 + base.1 * 0.20) * (warm ? 0.38 : 0.25)
-            body = warm ? base.1 * 0.62 + base.2 * 0.34 : base.1 * 0.50 + base.2 * 0.40
+            body = warm ? base.1 * 0.62 + base.2 * 0.34 : (id == .sakura ? base.1 * 0.74 + base.2 * 0.14 : base.1 * 0.50 + base.2 * 0.40)
             bright = warm ? base.0 * 0.80 + base.1 * 0.22 : pale.0 * 0.86 + base.1 * 0.14
             hot = warm ? lifted(base.0, 0.34) : lifted(pale.0, 0.45)
             gold = warm ? lifted(base.0, 0.30) : SIMD3(1.0, 0.84, 0.55)

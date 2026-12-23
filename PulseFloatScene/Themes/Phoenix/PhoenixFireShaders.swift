@@ -85,7 +85,7 @@ enum PhoenixFireShaders {
             strand = mix(strand, vnoise3(float3(ray * 26.0 + curlx * 3.2, r * 4.4 - flow * 5.4)), 0.42 + 0.30 * saturate(r));
             float ridge = 1.0 - abs(2.0 * strand - 1.0);
             float wall = smoothstep(-0.08, 0.07, d) * exp(-max(0.0, d) * 2.3);
-            float I = wall * (0.20 + 1.15 * ridge * ridge) * (1.0 - smoothstep(1.05, 1.75, front));
+            float I = wall * (0.08 + 1.10 * ridge * ridge) * (0.55 + 0.45 * smoothstep(0.05, 0.6, r)) * (1.0 - smoothstep(1.05, 1.75, front));
             float2 frame = abs(p) * f.view.z * 2.0 / f.view.xy;
             I *= smoothstep(1.02, 0.68, max(frame.x, frame.y * 0.96) + 0.34 * (curlx - 0.45));
             float3 fire = phoenixRamp(0.04 + 0.84 * I, f) * saturate(I * 1.55);
