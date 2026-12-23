@@ -24,7 +24,7 @@ final class ConstellationTheme: GPUTheme {
 
     private static let meteorLife: Float = 0.62
     private static let letters = ["α", "β", "γ", "δ", "ε", "ζ", "η", "θ", "κ", "λ", "μ"]
-    /// 星座網格的列數（每條連線切成 18 段，重力波經過時才彎得順）。
+    /// 每條連線的頂點數：切成 18 段，重力波經過時才彎得順。
     private static let linkVertices = 38
 
     private let context: GPUContext
@@ -222,7 +222,7 @@ final class ConstellationTheme: GPUTheme {
                                      look: SIMD4(a.tone, b.tone, (2.2 + 3 * a.light) * unit, (2.2 + 3 * b.light) * unit)))
     }
 
-    /// 星雲變化緩慢又沒有細節，四分之一面積（低畫質九分之一）就夠。
+    /// 星雲變化緩慢又沒有細節，長寬各三分之一（低畫質四分之一）就夠。
     private func drawCloud(_ pass: GPUPass, _ uniforms: StarUniforms, quality: RenderQuality) {
         let divisor = quality == .low ? 4 : 3
         let width = max(1, pass.width / divisor), height = max(1, pass.height / divisor)
@@ -277,7 +277,7 @@ final class ConstellationTheme: GPUTheme {
         return SIMD4(head.x, head.y, tail.x, tail.y)
     }
 
-    /// 偏亮的中間調配上很淡的深色外框：深色、中間調、淺色桌布都讀得到。
+    /// 註記用的偏亮中間調；配上錯開半個 pt 的深色影子，深色、中間調、淺色桌布都讀得到，也不會糊。
     private var labelInk: SIMD3<Float> {
         let bright = max(0.25, simd_dot(colors.1, SIMD3(0.2126, 0.7152, 0.0722)))
         return simd_mix(colors.1 * min(1.7, 0.70 / bright), SIMD3(repeating: 0.70), SIMD3(repeating: 0.25))
@@ -297,18 +297,23 @@ final class ConstellationTheme: GPUTheme {
             labels = context.texture(width: pass.width, height: pass.height, format: .bgra8Unorm, label: "constellation labels")
         }
         guard let labels else { return }
-        let ink = labelInk, halo = SIMD4<Float>(0.04, 0.06, 0.12, 0.15)
+        let ink = labelInk
         canvas.begin(pass)
-        canvas.text("Σ|X[k]|²", x: size.x * 0.065, y: size.y * 0.165, size: 8 * unit, color: SIMD4(ink, 0.52), halo: halo)
-        canvas.text("f = k·fs/N", x: size.x * 0.935, y: size.y * 0.885, size: 8 * unit, color: SIMD4(ink, 0.52), align: .right, halo: halo)
-        if size.x >= 330 { canvas.text("h = ΔL/L", x: size.x * 0.40, y: size.y * 0.905, size: 8 * unit, color: SIMD4(ink, 0.45), align: .center, halo: halo) }
+        note("Σ|X[k]|²", SIMD2(size.x * 0.065, size.y * 0.165), size: 8 * unit, SIMD4(ink, 0.52))
+        note("f = k·fs/N", SIMD2(size.x * 0.935, size.y * 0.885), size: 8 * unit, SIMD4(ink, 0.52), align: .right)
+        if size.x >= 330 { note("h = ΔL/L", SIMD2(size.x * 0.40, size.y * 0.905), size: 8 * unit, SIMD4(ink, 0.45), align: .center) }
         var index = 0
         while index < sky.principals.count && index < Self.letters.count && sky.principals.count == Self.letters.count {
             let star = sky.stars[sky.principals[index]], p = star.home * toPoints
-            canvas.text(Self.letters[index], x: p.x + 5.5 * unit, y: p.y - 4 * unit, size: 7.5 * unit, mono: false, color: SIMD4(lifted(ink, 0.15), 0.72), halo: halo)
+            note(Self.letters[index], p + SIMD2(5.5, -4) * unit, size: 7.5 * unit, SIMD4(lifted(ink, 0.15), 0.72), mono: false)
             index += 1
         }
         canvas.end(pass, to: labels, bloom: 0)
+    }
+
+    private func note(_ text: String, _ place: SIMD2<Float>, size: Float, _ color: SIMD4<Float>, align: Canvas2D.Align = .left, mono: Bool = true) {
+        canvas.text(text, x: place.x + 0.5, y: place.y + 0.5, size: size, mono: mono, color: SIMD4(0.05, 0.08, 0.16, color.w * 0.62), align: align)
+        canvas.text(text, x: place.x, y: place.y, size: size, mono: mono, color: color, align: align)
     }
 
     /// 最大聲的星：細圈準星與頻率讀數，跟著重力波一起晃。
@@ -335,7 +340,7 @@ final class ConstellationTheme: GPUTheme {
         let left = center.x > size.x * 0.80, above = center.y > size.y * 0.24
         let x = center.x + (left ? -1 : 1) * (radius + 4 * unit), y = center.y + (above ? -radius * 0.55 : radius * 0.55 + 6 * unit)
         canvas.text(reticleText, x: x, y: y, size: 7.5 * unit, color: SIMD4(ink, 0.95 * reticleAlpha), align: left ? .right : .left,
-                    halo: SIMD4(0.03, 0.05, 0.10, 0.42 * reticleAlpha))
+                    halo: SIMD4(0.03, 0.05, 0.10, 0.30 * reticleAlpha))
         canvas.end(pass, clear: false, bloom: 0)
     }
 }

@@ -15,12 +15,12 @@ struct OrbitUniforms: BitwiseCopyable {
     var orbit: SIMD4<Float>
     /// 軌道傾角的 cos、sin、衛星相位、尾跡長度（弧度）。
     var satellite: SIMD4<Float>
-    /// 畫質（0 低、1 中、2 高）、是否縮圖、大鼓位移、保留。
+    /// 畫質（0 低、1 中、2 高）、是否縮圖、保留 ×2。
     var detail: SIMD4<Float>
     /// 兩顆流星：頭 xy、尾 xy；以及各自的亮度。
     var meteor0, meteor1: SIMD4<Float>
     var meteorLight: SIMD4<Float>
-    /// 最近四次大鼓：經過秒數、強度、方向亂數、保留。
+    /// 最近四次大鼓：經過秒數、強度、保留 ×2。
     var wave0, wave1, wave2, wave3: SIMD4<Float>
 }
 
@@ -241,7 +241,7 @@ enum OrbitShaders {
                 float skirt = bell(dx / (pitch * (0.34 + 0.24 * (1 - h)))) * reach * (0.10 + 0.24 * pow(1 - h, 1.2) + 0.28 * tip);
                 float light = core * body + skirt * (1 - core * 0.7);
                 // 光束從大氣的顏色長出來，往上才變成自己的顏色。
-                float3 rgb = mix(mix(hue, u.audio.color[1].rgb, 0.45 * pow(1 - h, 1.5)), float3(1), 0.04 + 0.45 * tip + 0.25 * run * exp(-alt / (18 * unit)));
+                float3 rgb = mix(mix(hue, u.audio.color[1].rgb, 0.16 + 0.42 * pow(1 - h, 1.5)), float3(1), 0.04 + 0.45 * tip + 0.25 * run * exp(-alt / (18 * unit)));
                 c = over(c, float4(rgb * light, saturate(light * 1.15)));
                 float2 q = float2(dx / (w0 * 1.08), (alt - L + 0.9 * unit) / (1.75 * unit));
                 float bead = exp(-dot(q, q)) * smoothstep(1.0, 6.0, L / unit);
@@ -252,7 +252,7 @@ enum OrbitShaders {
                 float gap = smoothstep(0.004, 0.05, b.y - b.x);
                 float rim = (1 - smoothstep(0.6, 2.2, length(q) / unit)) * 0.28 * gap;
                 c = over(c, float4(skyInk(u) * rim, rim));
-                float dot_ = (1 - smoothstep(-aa, aa, length(q) - 0.85 * unit)) * (0.30 + 0.6 * gap);
+                float dot_ = (1 - smoothstep(-aa, aa, length(q) - 0.85 * unit)) * 0.9 * gap;
                 c = over(c, float4(mix(hue, float3(1), 0.45) * dot_, dot_));
             }
         }
@@ -294,7 +294,9 @@ enum OrbitShaders {
                 road = pow(ridge, 18.0) * 0.20 * coast * (1 - smoothstep(0.03, 0.10, footCell * 5));
             }
             float mood = 0.62 + 0.38 * u.motion.w + 1.9 * wave.w;
-            float lights = (town + dust + hub + haze + road) * mood;
+            // 文字那一列的燈火調暗，小字才讀得清楚。
+            float quiet = bell((q.y + u.planet.y - size.y + 18.5 * unit) / (7.5 * unit)) * (1 - smoothstep(0.21, 0.26, abs(q.x) / size.x));
+            float lights = (town + dust + hub + haze + road) * mood * (1 - 0.72 * quiet);
             rgb += (coast - 0.5) * 0.020 * mid;
             rgb += mix(lo, float3(1), 0.25) * lights;
             // 經緯網：每 5°，靠近地平線時淡出以免糊成一片。
@@ -356,7 +358,7 @@ enum OrbitShaders {
         float4 c = 0;
         float d = s - u.sun.x * R;
         float3 hot = mix(u.audio.color[0].rgb, float3(1), 0.6);
-        if (alt > -1.5) {
+        if (alt > -1.5 * unit) {
             float up = max(alt, 0.0);
             c = sky(u, p, up, s, size);
             // 日出方向的扇形微光。
@@ -370,6 +372,8 @@ enum OrbitShaders {
             if (u.detail.y < 0.5) c = over(c, satellite(u, p, s, size));
             float shell = wave.y * side;
             c = over(c, float4(mix(u.audio.color[1].rgb, hot, 0.55) * shell * 0.85, saturate(shell * 0.62)));
+            // 行星本體在兩側淡出的地方，天空的下緣也要跟著柔和結束。
+            c *= smoothstep(-1.5, 0.3, alt / unit);
         }
         // 行星遮住地平線以下的一切（一個像素內過渡）。
         float ground = saturate(0.5 - alt * scale);
@@ -396,7 +400,7 @@ enum OrbitShaders {
         float corona = rise * 0.9 / pow(1 + r2 / 70, 1.6) * mix(0.35, 1.0, cut);
         float flare = rise * exp(-abs(d) / (34 * unit)) * bell(alt / (0.8 * unit)) * 1.1;
         float light = disc + corona + flare;
-        c = over(c, float4(mix(u.audio.color[0].rgb, float3(1), 0.55) * light, saturate(light)));
+        c = over(c, float4(mix(u.audio.color[0].rgb, float3(1), 0.45 + 0.52 * saturate(disc * 1.4)) * light, saturate(light)));
         return c;
     }
     """

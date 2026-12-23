@@ -11,7 +11,6 @@ final class OrbitTheme: GPUTheme {
     private struct Wave {
         var age: Float = 0
         var strength: Float = 0
-        var seed: Float = 0
     }
 
     private struct Meteor {
@@ -93,7 +92,7 @@ final class OrbitTheme: GPUTheme {
 
         bass = approach(bass, beat.bass * activity, dt: step, attack: 0.05, release: 0.22)
         energy = approach(energy, min(1, beat.energy * 1.6) * activity, dt: step, attack: 0.06, release: 0.3)
-        trail = approach(trail, activity * (0.35 + 0.5 * bass), dt: step, attack: 0.3, release: 0.4)
+        trail = approach(trail, activity * (0.35 + 0.5 * bass), dt: step, attack: 0.3, release: 0.28)
         let dawn = Self.restingSunrise + 0.10 * activity + 0.80 * amount * drums.thump - 0.10 * drums.anticipation
         sunrise = approach(sunrise, max(0.05, dawn), dt: step, attack: 0.012, release: 0.06)
         // 大鼓推一下自轉，像行星被低音撥動。
@@ -162,10 +161,10 @@ final class OrbitTheme: GPUTheme {
         }
         sinceMeteor = min(60, sinceMeteor + dt * beat.activity)
         guard let hit = drums.kickHit else { return }
+        waves[nextWave] = Wave(age: 0, strength: hit * pow(amount, 0.8))
+        nextWave = (nextWave + 1) % waves.count
         var seed = Float(drums.kickCount) * 0.618_034
         seed -= seed.rounded(.down)
-        waves[nextWave] = Wave(age: 0, strength: hit * pow(amount, 0.8), seed: seed)
-        nextWave = (nextWave + 1) % waves.count
         // 偶爾有一顆流星：夠強的起音、隔夠久，而且不是每次都有。
         guard hit > 0.6, sinceMeteor > 3.2 / max(0.5, amount), seed > 0.35 else { return }
         sinceMeteor = 0
@@ -196,7 +195,7 @@ final class OrbitTheme: GPUTheme {
             motion: SIMD4(spin, scroll, bass, energy),
             orbit: SIMD4(size.x / 2, apex - size.y * 0.09, size.x * 0.42, size.y * 0.42),
             satellite: SIMD4(cos(-0.07), sin(-0.07), satellite, trail),
-            detail: SIMD4(quality == .high ? 2 : (quality == .medium ? 1 : 0), small ? 1 : 0, drums.thump, 0),
+            detail: SIMD4(quality == .high ? 2 : (quality == .medium ? 1 : 0), small ? 1 : 0, 0, 0),
             meteor0: line(meteors[0], size), meteor1: line(meteors[1], size),
             meteorLight: SIMD4(light(meteors[0]), light(meteors[1]), 0, 0),
             wave0: uniform(waves[0]), wave1: uniform(waves[1]), wave2: uniform(waves[2]), wave3: uniform(waves[3]))
@@ -226,14 +225,14 @@ final class OrbitTheme: GPUTheme {
                 peak = max(peak, peaks[k])
                 k += 1
             }
-            bands.append(SIMD4(height, peak, 0, 0))
+            bands.append(SIMD4(height, max(height, peak), 0, 0))
             index += 1
         }
         if bands.isEmpty { bands.append(.zero) }
         return shown
     }
 
-    private func uniform(_ wave: Wave) -> SIMD4<Float> { SIMD4(wave.age, wave.strength, wave.seed, 0) }
+    private func uniform(_ wave: Wave) -> SIMD4<Float> { SIMD4(wave.age, wave.strength, 0, 0) }
 
     private func light(_ meteor: Meteor) -> Float {
         guard meteor.strength > 0 else { return 0 }
@@ -271,7 +270,7 @@ final class OrbitTheme: GPUTheme {
         while index < Self.scaleLabels.count {
             let label = Self.scaleLabels[index]
             let position = log(label.hertz / 30) / log(16000.0 / 30)
-            let angle = halfAngle * (2 * position - 1), r = radius - 13 * unit
+            let angle = halfAngle * (2 * position - 1), r = radius - 11.5 * unit
             canvas.text(label.text, x: center.x + sin(angle) * r, y: center.y - cos(angle) * r + 2.5 * unit, size: 7 * unit,
                         color: SIMD4(ink, 0.55), align: .center, halo: halo)
             index += 1
