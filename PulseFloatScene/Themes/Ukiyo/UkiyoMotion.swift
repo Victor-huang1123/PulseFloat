@@ -131,7 +131,7 @@ struct UkiyoMotion {
         while i < boats.count {
             let x = Self.boats[i].x * width
             func surface(_ x: Float) -> Float { level(at: x / width, row: 0) * 15 * (1 - draw) + surge(at: x, width: width) * 25 }
-            let target = surface(x) - 8 * draw, slope = (surface(x + 14) - surface(x - 14)) / 28
+            let target = surface(x) - 3 * draw, slope = (surface(x + 14) - surface(x - 14)) / 28
             var boat = boats[i], rest = dt
             // 小步積分：dt 0.05 秒時彈簧也不會發散。
             while rest > 0 {
