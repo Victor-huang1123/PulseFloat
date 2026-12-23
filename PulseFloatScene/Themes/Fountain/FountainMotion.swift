@@ -99,14 +99,14 @@ struct FountainMotion {
             i += 1
         }
         // 爆點那一下由整排水砲接手；水幕還在空中時，後面幾下只留小小的水花。
-        let room: Float = beat.drop.strength > 0 && beat.drop.age < 1.3 ? 0.4 : 1
+        let room: Float = beat.drop.strength > 0 && beat.drop.age < 1.3 ? 0.4 : 1 - 0.8 * tension
         if let hit = beat.kickHit, hit.strength > 0.12, beat.dropHit == nil {
             let order: [Float] = [0, -0.26, 0.26, -0.50, 0.50]
             let shot = Shot(x: order[cannonCount % order.count], strength: hit.strength * room, seed: hit.seed)
             if Self.insert(shot, into: &cannons), hit.strength > 0.5 { cannonCount += 1 }
         }
         arcWait = max(0, arcWait - beat.dt)
-        if let hit = beat.snapHit, hit.strength > 0.45, arcWait == 0, room == 1, tension < 0.5, beat.dropHit == nil {
+        if let hit = beat.snapHit, hit.strength > 0.45, arcWait == 0, room > 0.6, beat.dropHit == nil {
             if Self.insert(Shot(strength: hit.strength, seed: hit.seed), into: &arcs) { arcWait = 0.2 }
         }
     }
@@ -154,8 +154,8 @@ struct FountainMotion {
     /// 噴嘴開多大 0...1：張力由外往內關，爆點之後由中央往兩側重新打開。
     private func gate(_ x: Float, beat: BeatField) -> Float {
         if beat.drop.strength > 0 {
-            let from = 1.44 + 0.30 * abs(x)
-            return Self.smooth(from, from + 0.36, beat.drop.age)
+            let from = 1.38 + 0.28 * abs(x)
+            return Self.smooth(from, from + 0.34, beat.drop.age)
         }
         return Self.sink(x, tension)
     }
@@ -167,7 +167,7 @@ struct FountainMotion {
     }
 
     /// 爆點的場景時間：到最高點時幾乎停住 0.4 秒，前後都接回正常的速度。
-    static func dropClock(_ age: Float) -> Float { age - 0.36 * smooth(0.46, 1.10, age) }
+    static func dropClock(_ age: Float) -> Float { age - 0.36 * smooth(0.54, 1.18, age) }
 
     static func smooth(_ a: Float, _ b: Float, _ x: Float) -> Float {
         let t = min(1, max(0, (x - a) / (b - a)))

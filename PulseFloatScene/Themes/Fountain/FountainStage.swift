@@ -53,7 +53,7 @@ struct FountainStage {
         var i = 0
         while i < jets.count {
             let x = FountainMotion.place(i), level = motion.levels[i]
-            var power = 0.42 + 1.25 * level
+            var power = 0.75 + 1.0 * level
             // 水追不上耳朵：打下去的那一幀先亮的是燈。
             var k = 0
             while k < motion.cannons.count {

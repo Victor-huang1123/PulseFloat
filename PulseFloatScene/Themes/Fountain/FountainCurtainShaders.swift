@@ -3,7 +3,7 @@
 enum FountainCurtainShaders {
     static let source = """
 
-    constant float fountainPour = 0.54;   // 水砲噴多久
+    constant float fountainPour = 0.48;   // 水砲噴多久
 
     // 水幕在 x（−1…1）的最高點：中央與每支水砲的位置比較高，像一頂王冠。
     inline float fountainCrown(float q, float column) {
@@ -37,11 +37,17 @@ enum FountainCurtainShaders {
                 float gate = smoothstep(0.0, 0.025, emitted) * smoothstep(pour, pour - 0.10, emitted);
                 // 每支水砲往上越來越寬，到頂端連成一整片。
                 float wide = 1.7 + 110 * tau * tau, plume = exp(-gun * gun / (wide * wide));
-                plume = mix(plume, 1.0, smoothstep(0.20, 0.38, tau));
+                plume = mix(plume, 1.0, smoothstep(0.14, 0.34, tau));
                 float threads = vnoise(float2(p.x * (branch == 0 ? 1.1 : 0.85) + seed, emitted * 34 + seed));
                 float beads = v.mood.x < 1 ? threads : vnoise(float2(p.x * 2.3 + seed * 3, emitted * 95 + 40));
                 float torn = smoothstep(0.30, 0.80, threads * 0.55 + beads * 0.45);
-                float amount = gate * plume * crowd * (branch == 0 ? 0.30 + 0.75 * torn : 0.10 + 0.95 * torn);
+                float amount = gate * plume * crowd * (branch == 0 ? 0.42 + 0.80 * torn : 0.16 + 1.25 * torn);
+                if (branch == 0) {
+                    // 水砲本身：一根又亮又密的水芯。
+                    float bore = 1.1 + 11 * tau, shaft = exp(-gun * gun / (bore * bore)) * gate * (0.7 + 0.8 * threads) * exp(-tau * 2.6);
+                    amount += shaft * 1.9;
+                    white += shaft * 0.9;
+                }
                 density += amount;
                 white += amount * exp(-root * root / 22000);
             }
@@ -59,7 +65,7 @@ enum FountainCurtainShaders {
         float beamB = exp(-pow((p.x + (y - 40) * 0.35 + swing * reach) / (reach * 0.13), 2.0));
         int near = clamp(int(f * float(fountainJets)), 0, fountainJets - 1);
         float lamp = min(jets[near].lamp.w, 2.6);
-        float light = 0.26 + 0.28 * lamp * exp(-y / 60) + 0.55 * (beamA + beamB) * v.mood.y;
+        float light = 0.34 + 0.30 * lamp * exp(-y / 60) + 0.85 * (beamA + beamB) * min(1.3, v.mood.y);
         color = mix(color, float3(1), saturate(white * 0.30));
         return float4(color * density * light * side * v.drop.z, 0);
     }

@@ -30,7 +30,7 @@ enum FountainWaterShaders {
         out.tall = 24 + 34 * exp(-x * x * 3.2);
         out.p = float2(q.x * 9, q.y * out.tall * 2.6);
         out.position = fountainClip(v, float2(jet.place.x + out.p.x, fountainFront(v, jet.place.x) - out.p.y));
-        out.color = jet.lamp.rgb * jet.lamp.w;
+        out.color = jet.lamp.rgb * min(jet.lamp.w, 1.7);
         return out;
     }
 
@@ -39,7 +39,7 @@ enum FountainWaterShaders {
         float shaft = exp(-in.p.x * in.p.x / (w * w)) / (1 + 0.035 * y) * exp(-y / in.tall) * smoothstep(1.0, 0.7, y / (in.tall * 2.6));
         float pearl = exp(-dot(in.p, in.p) / 1.6);
         float rim = smoothstep(1.0, 0.6, abs(in.p.x) / 9);
-        return float4(in.color * (shaft * 0.42 + pearl * 1.5) * rim, 0);
+        return float4(in.color * (shaft * 0.62 + pearl * 1.8) * rim, 0);
     }
 
     // MARK: 水柱
@@ -74,14 +74,18 @@ enum FountainWaterShaders {
         float vy = speed - v.flow.x * tau, y = speed * tau - 0.5 * v.flow.x * tau * tau;
         float emitted = v.time.x - tau, ripe = tau * v.flow.x / max(speed, 40.0);
         float wide = strand == 0 ? thick * 1.7 + 4.5 * tau * thick : thick * (0.7 + 3.2 * tau);
-        float px = x + fountainSway(v, x, emitted) * tau * (back ? 0.7 : 1.0) + a * (3 + 13 * reach) * thick * tau + side * wide;
+        float across = fountainSway(v, x, emitted) * (back ? 0.7 : 1.0) + a * (3 + 13 * reach) * thick;
+        // 水帶垂直於水流的方向展開：到頂端跟著翻過去，水冠才是圓的。
+        float2 normal = strand == 0 ? float2(1, 0) : normalize(float2(vy, -across) + float2(1e-3, 0));
+        float px = x + across * tau + side * wide * normal.x;
+        float py = max(y, 0.0) + side * wide * normal.y;
         FountainWaterOut out;
-        out.position = fountainClip(v, float2(px, (back ? fountainBack(v, x) : fountainFront(v, x)) - max(y, 0.0)));
+        out.position = fountainClip(v, float2(px, (back ? fountainBack(v, x) : fountainFront(v, x)) - py));
         out.a = float4(side, wide, y, emitted);
         float shape = strand == 0 ? 1 - smoothstep(0.75, 1.25, ripe) : smoothstep(0.45, 0.95, ripe);
         // 越高的水柱越亮；還沒出水或已經落水的收掉。
-        out.b = float3(vy, tau, step(0.02, reach) * shape * smoothstep(-1.5, 1.5, y + (tau < 0.02 ? 3.0 : 0.0)) * (back ? 0.30 : 1.0) * (0.35 + 0.8 * reach));
-        out.color = float4(jet.lamp.rgb * (0.40 + 0.50 * min(jet.lamp.w, 2.2)), seed);
+        out.b = float3(vy, tau, step(0.02, reach) * shape * smoothstep(-1.5, 1.5, y + (tau < 0.02 ? 3.0 : 0.0)) * (back ? 0.26 : 1.0) * (0.22 + 0.62 * reach));
+        out.color = float4(jet.lamp.rgb * (0.34 + 0.46 * min(jet.lamp.w, 2.4)), seed);
         out.kind = float2(thick, back ? 0.2 : 1.0);
         return out;
     }
@@ -116,7 +120,7 @@ enum FountainWaterShaders {
     inline float2 fountainCannonAt(constant FountainView &v, float4 shot, float a, float tau) {
         float tall = mix(0.22, 1.0, smoothstep(0.1, 0.95, shot.z)), speed = v.flow.y * sqrt(tall) * (1 - 0.055 * a * a);
         float ripe = tau * v.flow.x / speed;
-        return float2(shot.x * v.basin.x * 0.9 + a * (0.8 + 15 * tall * pow(max(ripe, 0.0), 2.3)), speed * tau - 0.5 * v.flow.x * tau * tau);
+        return float2(shot.x * v.basin.x * 0.9 + a * (0.7 + 9 * tau + 15 * tall * pow(max(ripe, 0.0), 2.3)), speed * tau - 0.5 * v.flow.x * tau * tau);
     }
 
     vertex FountainWaterOut fountain_cannon_vertex(uint vid [[vertex_id]], uint instance [[instance_id]], constant FountainView &v [[buffer(0)]],
@@ -127,11 +131,12 @@ enum FountainWaterShaders {
         float age = shot.y + 0.022, tau = max(0.0, age - fountainSlug * float(vid / 2) / float(detail.x));
         float2 at = fountainCannonAt(v, shot, a, tau);
         float speed = v.flow.y * sqrt(mix(0.22, 1.0, smoothstep(0.1, 0.95, shot.z)));
-        float wide = 1.5 + 6.5 * tau;
+        float head = float(vid / 2) / float(detail.x);
+        float wide = (1.3 + 6.0 * tau) * smoothstep(-0.02, 0.16, head) * (1 - 0.35 * head);
         FountainWaterOut out;
         out.position = shot.z <= 0 ? float4(0, 0, -2, 1) : fountainClip(v, float2(at.x + side * wide, fountainFront(v, shot.x * v.basin.x * 0.9) - max(at.y, 0.0)));
         out.a = float4(side, wide, at.y, fract(shot.w * 7) * 20 + 20 - tau);
-        out.b = float3(speed - v.flow.x * tau, tau, step(1e-4, tau) * smoothstep(-1.5, 1.0, at.y) * (0.35 + 0.75 * shot.z) * (0.75 + 0.35 * v.mood.y));
+        out.b = float3(speed - v.flow.x * tau, tau, step(1e-4, tau) * smoothstep(-1.5, 1.0, at.y) * (0.35 + 0.65 * shot.z) * (0.75 + 0.30 * v.mood.y) * mix(0.26, 1.0, smoothstep(0.35, 1.25, tau * v.flow.x / speed)));
         out.color = float4(fountainTone(v, shot.x * 0.45 + 0.5) * 1.25, float(instance) * 13);
         out.kind = float2(1.0, 1.25);
         return out;

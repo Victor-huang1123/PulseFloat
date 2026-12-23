@@ -39,7 +39,7 @@ enum FountainSceneShaders {
             slope += d / max(r, 1.0) * wave * shot.z * exp(-shot.y * 2.6) * 1.7 * min(1.3, v.mood.y);
         }
         if (v.drop.z > 0) {
-            float r = length(p), front = 260 * (v.drop.y - 0.95), width = 26;
+            float r = length(p), front = 260 * (v.drop.y - 0.86), width = 26;
             if (front > 0) {
                 float wave = sin((r - front) / width * 3) * exp(-pow((r - front) / width, 2.0));
                 slope += p / max(r, 1.0) * wave * 1.6 * smoothstep(2.3, 1.5, v.drop.x) * v.drop.z;
@@ -75,7 +75,7 @@ enum FountainSceneShaders {
         float3 color = 0;
         float alpha = 0;
         float drop = v.drop.z, age = v.drop.x;
-        float storm = drop * smoothstep(1.02, 1.35, age) * (1 - smoothstep(1.6, 2.3, age));
+        float storm = drop * smoothstep(1.12, 1.45, age) * (1 - smoothstep(1.65, 2.35, age));
         if (stone > 0) {
             float3 deep = mix(float3(0.030, 0.036, 0.046), fountainTone(v, saturate(p.x / rx * 0.5 + 0.5)) * 0.10, v.tone[0].w > 0.5 ? 0.3 : 0.6);
             // 外壁由上往下變暗，上緣接住水面的光。
@@ -124,14 +124,14 @@ enum FountainSceneShaders {
         float up = v.basin.z - p.y;
         if (storm > 0) {
             // 大雨砸在池面上揚起的水霧。
-            float bank = exp(-pow(max(up - 2, 0.0) / (13 + 16 * cloud), 1.6)) * smoothstep(-8.0, 2.0, up) * smoothstep(1.0, 0.7, abs(q.x));
-            haze += fountainTone(v, saturate(p.x / rx * 0.5 + 0.5)) * bank * storm * (0.25 + 0.75 * cloud) * 0.8;
+            float bank = exp(-pow(max(up - 2, 0.0) / (16 + 30 * cloud), 1.6)) * smoothstep(-8.0, 2.0, up) * smoothstep(1.0, 0.7, abs(q.x));
+            haze += fountainTone(v, saturate(p.x / rx * 0.5 + 0.5)) * bank * storm * (0.2 + 1.2 * cloud) * 0.95;
         }
         light += haze;
         if (drop > 0 && age > 0.4) {
             float2 c = float2(p.x, up + 118);
             float arc = (232 - length(c)) / 22;
-            float show = smoothstep(0.5, 0.95, age) * (1 - smoothstep(1.35, 2.05, age)) * drop;
+            float show = smoothstep(0.5, 0.95, age) * (1 - smoothstep(1.30, 1.75, age)) * drop;
             if (arc > 0 && arc < 1) {
                 light += fountainRainbow(arc) * show * (0.10 + 0.62 * saturate(max(halo.r, max(halo.g, halo.b)))) * smoothstep(-2.0, 14.0, up) * smoothstep(1.0, 0.75, abs(q.x));
             }
