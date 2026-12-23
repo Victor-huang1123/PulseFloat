@@ -80,11 +80,11 @@ public struct DropDetector: Sendable {
     /// 分數的權重，由標註過的歌擬合；順序見 `features`。第一組是節奏回來，第二組是節奏第一次進場。
     private static let returning = SIMD16<Float>(-5.91, -0.16, 0.90, 0.10, 0.00, 0.00, 2.14, -0.51, 1.35, 3.25, 1.01, -6.35, 1.42, -2.96, 1.46, 4.40)
     private static let continuing = SIMD16<Float>(-7.69, 1.01, 1.43, 0.99, -3.78, 0.92, 1.18, -2.64, 0.94, 0.78, 1.29, -6.44, -0.08, -2.19, 3.87, 4.54)
-    private static let entering = SIMD16<Float>(-7.15, 0.27, 0.06, 0.25, 0.00, 0.02, 7.79, 0.00, -2.03, -0.44, 0.74, -1.52, 0.00, 0.44, -2.62, 3.27)
+    private static let entering = SIMD16<Float>(-9.85, -0.40, 1.28, -0.19, 0.00, 0.03, 5.05, 0.00, -0.00, 0.73, 0.96, -0.90, 0.00, -2.26, -0.16, 4.98)
     /// 功率平均與 dB 平均差超過這麼多（÷10）就是說話，不是音樂。
     private static let chatterLimit: Float = 0.5
     /// 剛有過爆點時的門檻，以及很久沒有爆點之後的門檻。
-    private static let strictBar: Float = 1.6, continuingBar: Float = 1.8, entranceBar: Float = 1.7, relaxedBar: Float = 0
+    private static let strictBar: Float = 1.6, continuingBar: Float = 1.8, entranceBar: Float = 1.7, relaxedBar: Float = -1.5
     /// 多久沒有爆點開始放寬、多久放到最寬（秒）。
     private static let patience: Float = 26, longest: Float = 80
     /// 爆點之前至少要聽過幾秒音樂。
@@ -214,8 +214,10 @@ public struct DropDetector: Sendable {
         let score = (input * (isAway ? Self.returning : isReturn ? Self.continuing : Self.entering)).sum()
 
         var drop: Float = 0
-        if kick > 0.3, sinceDrop > Self.cooldown, heard > Self.shortestIntro, level > -10, input[11] < Self.chatterLimit {
-            let bar = isAway ? Self.strictBar : isReturn ? Self.continuingBar : Self.entranceBar
+        if kick > 0.3, sinceDrop > Self.cooldown, heard > Self.shortestIntro, isReturn || level > 3, input[11] < Self.chatterLimit || !isReturn && level > 11 {
+            // 比平常輕很多的一下是滾奏的一部分，不是整個節奏回來。
+            let usualBar = isAway ? Self.strictBar : isReturn ? Self.continuingBar : Self.entranceBar
+            let bar = usualBar + max(0, -4 - level) * 0.8
             let eager = min(1, max(0, (min(sinceDrop, heard) - Self.patience) / (Self.longest - Self.patience)))
             let isSpecial = eager > 0 && isReturn && steadiest > 3 && score > max(scores.max(), freshScore) + 0.5
             if score > (isSpecial ? bar + (Self.relaxedBar - bar) * eager : bar) { drop = min(1, 0.8 + 0.06 * max(0, score - bar)) }
