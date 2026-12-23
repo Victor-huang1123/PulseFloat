@@ -116,7 +116,7 @@ final class MobiusThemeTests: XCTestCase {
 
     /// 剪開的環帶翻轉一圈時也不能碰到視窗邊緣；合起來之後和沒有爆點時一樣。
     func testCutLoopStaysInsideTheWindowAndClosesAgain() throws {
-        for (size, start) in [((width: 520, height: 200), 90), ((width: 402, height: 155), 170), ((width: 600, height: 400), 250), ((width: 402, height: 155), 330)] {
+        for (size, start) in [((width: 520, height: 200), 90), ((width: 402, height: 155), 170), ((width: 600, height: 400), 250), ((width: 402, height: 155), 330), ((width: 1800, height: 700), 120), ((width: 1800, height: 700), 210)] {
             let renderer = try makeRenderer(SceneSettings(style: .graphite, effects: .vivid)), plain = try makeRenderer(SceneSettings(style: .graphite, effects: .vivid))
             var beat = ScriptedBeat(values: [Float](repeating: 1, count: 64))
             // 鏡頭擺到不同的角度。

@@ -134,6 +134,9 @@ enum MobiusCutShaders {
         o.rail = center + out_ * side * spread * e;
         o.k = f.k.xyz;
         o.p = rolled(o.p, c); o.rail = rolled(o.rail, c); o.mid = rolled(center, c); o.k = rolled(o.k, c);
+        // 翻轉後再收一點、抬高一點：靠近鏡頭的下緣才不會碰到視窗邊緣。
+        float squeeze = 1 - 0.17 * grown, raise = 0.035 * grown;
+        o.p.y = o.p.y * squeeze + raise; o.rail.y = o.rail.y * squeeze + raise; o.mid.y = o.mid.y * squeeze + raise;
         o.w = rolled(w, c) * side; o.n = rolled(n, c) * side; o.t = rolled(t, c);
         return o;
     }
