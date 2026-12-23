@@ -42,7 +42,7 @@ enum OutrunCarShaders {
         if (r.z > 0.05) {
             float2 s = r.xy / r.z * outrunLens - S.sun.xy;
             float disc = smoothstep(S.sun.z * 1.06, S.sun.z * 0.94, length(s));
-            c += mix(S.color[4].rgb, S.color[3].rgb, saturate(s.y / S.sun.z * 0.5 + 0.5)) * disc * 0.55;
+            c += mix(S.color[4].rgb, S.color[3].rgb, saturate(s.y / S.sun.z * 0.5 + 0.5)) * disc * exp(-max(s.y + S.sun.y, 0.0) / 0.13) * 1.7;
             c += S.color[4].rgb * 0.16 * exp(-max(length(s) - S.sun.z, 0.0) / 0.22);
         }
         // 遠山擋住地平線，漆面上才有一條清楚的暗邊。
@@ -70,7 +70,7 @@ enum OutrunCarShaders {
         // 沒有朝向鏡頭的法線（圓角內插）推回輪廓上。
         n = normalize(n + v * max(0.0, 0.02 - dot(n, v)));
 
-        float gloss = 1, dark = 1, coat = 1;
+        float gloss = 1, dark = 1;
         float3 glow = 0, paint = S.color[8].rgb;
         if (part == 0) {
             float arch = min(length(float2(p.z + 1.33, p.y - 0.345)), length(float2(p.z - 1.32, p.y - 0.325)) + 0.02);
@@ -115,8 +115,8 @@ enum OutrunCarShaders {
             float taper = smoothstep(0.90, 0.55, ax) * 0.45 + 0.55, line = exp(-sq((p.y - 0.735) / 0.013));
             glow += red * bar * lens * ribs * taper * (0.75 + 1.5 * line);
             // 燈光照亮凹槽、唇翼的下緣與保險桿的上緣。
-            float spill = exp(-abs(p.y - 0.735) / 0.055) * (1 - lens) * smoothstep(0.97, 0.80, ax);
-            glow += red * bar * spill * 0.075;
+            float spill = exp(-abs(p.y - 0.735) / 0.042) * (1 - lens) * smoothstep(0.97, 0.80, ax);
+            glow += red * bar * spill * 0.05;
             float slats = smoothstep(0.35, 0.60, abs(fract((p.y - 0.53) / 0.0245) - 0.5) * 2) ;
             dark *= 1 - 0.90 * max(bay * (1 - lens), panel * mix(slats, 0.5, saturate(px / 0.012)));
             paint = mix(paint, S.color[0].rgb * 0.03, max(bay, panel));
@@ -151,14 +151,16 @@ enum OutrunCarShaders {
         float3 r = reflect(-v, n);
         float facing = saturate(dot(n, v)), fresnel = 0.055 + 0.945 * pow(1 - facing, 5.0);
         float3 env = outrun_env(r, in.world, S);
+        // 深色清漆只留下亮的反射，暗部沉下去才像漆而不是黏土。
+        env *= smoothstep(0.02, 0.95, max(env.r, max(env.g, env.b))) * 0.92 + 0.08;
         float3 sky = mix(S.color[0].rgb * 0.5, S.color[1].rgb, 0.5 + 0.5 * n.y);
         float sun = saturate(dot(n, normalize(float3(0, S.sun.y + 0.25, 1.1))));
         float3 c = paint * (sky * 1.6 + S.color[4].rgb * sun * 1.4 + S.color[2].rgb * 0.35) * dark;
         // 金屬漆的底色也帶一點環境，清漆在掠射角變成鏡子。
-        c += env * (paint * 1.4 + fresnel * coat * 0.62) * gloss * mix(0.35, 1.0, dark);
+        c += env * (paint * 1.4 + fresnel * 0.60) * gloss * mix(0.35, 1.0, dark);
         // 夕陽在輪廓勾出的細光。
         float rim = pow(1 - facing, 4.0) * smoothstep(-0.1, 0.7, n.y) * smoothstep(-0.2, 0.3, S.sun.y);
-        c += (S.color[3].rgb * 0.5 + S.color[2].rgb * 0.5) * rim * (0.35 + 1.3 * S.drop.z) * gloss * dark;
+        c += (S.color[3].rgb * 0.5 + S.color[2].rgb * 0.5) * rim * (0.50 + 1.3 * S.drop.z) * gloss * dark;
         // 排氣與濕地面把紅光反射到車尾下緣。
         c += red * bar * (part == 3 ? 0.018 : 0.035) * smoothstep(0.55, 0.15, p.y) * saturate(-dot(n, ahead)) * dark;
         return float4(c + glow, 1);

@@ -67,7 +67,7 @@ final class OutrunTheme: GPUTheme {
         encodeMirror(pass, mirror, view: view, heights: heights)
         encodeScene(pass, scene, mirror: mirror, view: view, audio: audio, heights: heights, thumbnail: pass.isThumbnail)
 
-        let bloom = glow.blur(scene, commandBuffer: pass.commandBuffer, levels: quality == 0 ? 4 : 6, spread: 0.55, threshold: 0.75)
+        let bloom = glow.blur(scene, commandBuffer: pass.commandBuffer, levels: quality == 0 ? 4 : quality == 1 ? 6 : 7, spread: 0.55, threshold: 0.75)
         pass.fullscreen(context.renderPipeline(OutrunShaders.source, fragment: "outrun_composite_fragment"), label: "outrun composite") { encoder in
             encoder.setUniforms(view, index: 0, vertex: false)
             encoder.setUniforms(SIMD4<Float>(bloom == nil ? 0 : 0.30 * (0.7 + 0.3 * settings.effects.amount), pass.scale, 0, 0), index: 1, vertex: false)
@@ -79,7 +79,8 @@ final class OutrunTheme: GPUTheme {
     // MARK: - 準備
 
     private func prepareTextures(_ pass: GPUPass, quality: Int) {
-        let ratio = quality == 0 && !pass.isThumbnail ? 0.7 : 1
+        // 高畫質在一般大小的視窗多畫一些像素，細線與車尾的燈格才銳利。
+        let ratio = pass.isThumbnail ? 1 : quality == 0 ? 0.7 : quality == 2 ? min(1.5, max(1, 1600 / Double(pass.width))) : 1
         let width = max(1, Int(Double(pass.width) * ratio)), height = max(1, Int(Double(pass.height) * ratio))
         guard scene?.width != width || scene?.height != height else { return }
         scene = context.texture(width: width, height: height, format: Self.hdr, label: "outrun scene")

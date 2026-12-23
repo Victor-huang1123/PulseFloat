@@ -196,8 +196,8 @@ enum OutrunWorldShaders {
         float back = -2.2 - local.y, wide = max(abs(local.x) - 0.72, 0.0);
         if (back > -0.4) {
             float b = max(back, 0.0);
-            float pool_ = 0.55 / (0.55 + b * b * 1.5) * exp(-wide * wide / (0.10 + 0.55 * b)) * smoothstep(-0.4, 0.15, back);
-            float streak = exp(-wide * wide / 0.05) * exp(-b / 2.2) * (0.5 + 1.0 * puddle) * (0.6 + 0.8 * stone.r);
+            float pool_ = 0.55 / (0.55 + b * b * 1.5) * exp(-wide * wide / (0.10 + 0.55 * b)) * smoothstep(-0.4, 0.4, back);
+            float streak = exp(-wide * wide / 0.05) * exp(-b / 2.2) * (0.5 + 1.0 * puddle) * (0.6 + 0.8 * stone.r) * smoothstep(-0.4, 0.5, back);
             c += S.color[7].rgb * S.body.y * ground_ * (0.20 * pool_ + 0.16 * streak);
         }
         c += (S.color[3].rgb * 0.5 + S.color[7].rgb * 0.5) * S.body.z * ground_ * 0.5 * exp(-dot(local - float2(0, -2.9), local - float2(0, -2.9)) / 0.5);
@@ -208,7 +208,7 @@ enum OutrunWorldShaders {
             float r = length(from), t0 = S.drop.x, t1 = S.drop.x - 1.95;
             float ring = exp(-sq((r - 46.0 * t0) / (0.35 + 5.0 * t0))) * exp(-t0 / 0.22);
             if (t1 > 0) { ring += 0.5 * exp(-sq((r - 26.0 * t1) / (0.3 + 3.0 * t1))) * exp(-t1 / 0.10) * smoothstep(0.45, 0.25, t1); }
-            c += mix(neon, S.color[7].rgb, 0.35) * ring * (0.3 + 0.9 * stone.r) * 1.6;
+            c += mix(neon, S.color[9].rgb, 0.4) * ring * (0.3 + 0.9 * stone.r) * 1.6;
         }
         float3 haze = S.color[2].rgb * 0.42 * (1 - 0.7 * S.mood.x) * mix(1.0, 0.42, smoothstep(0.25, 1.35, abs(s.x)));
         c = mix(haze, c, saturate(exp(-dist / 240.0) + 0.10));

@@ -33,8 +33,8 @@ struct OutrunCar {
     private static let halfWidth: [Float] = [0.965, 1.00, 1.025, 0.955, 0.895, 0.915, 0.965, 0.93, 0.80]
     private static let sill: [Float] = [0.37, 0.36, 0.30, 0.17, 0.15, 0.15, 0.20, 0.17, 0.20]
     private static let belt: [Float] = [0.62, 0.62, 0.62, 0.57, 0.54, 0.52, 0.50, 0.43, 0.32]
-    private static let fender: [Float] = [0.855, 0.885, 0.905, 0.83, 0.755, 0.735, 0.735, 0.63, 0.44]
-    private static let deck: [Float] = [0.875, 0.835, 0.82, 0.82, 0.80, 0.75, 0.67, 0.57, 0.44]
+    private static let fender: [Float] = [0.855, 0.885, 0.905, 0.83, 0.745, 0.70, 0.69, 0.60, 0.43]
+    private static let deck: [Float] = [0.875, 0.835, 0.82, 0.82, 0.79, 0.72, 0.64, 0.55, 0.43]
 
     private static func value(_ keys: [Float], _ z: Float) -> Float {
         var i = 0
@@ -116,7 +116,7 @@ struct OutrunCar {
     }
 
     private mutating func addTail() {
-        let rows = 72, columns = 61, z = Self.tailZ
+        let rows = 96, columns = 61, z = Self.tailZ
         let w = Self.value(Self.halfWidth, z), low = Self.value(Self.sill, z), mid = Self.value(Self.belt, z), high = Self.value(Self.fender, z)
         let inner = w * Self.crest
         func reach(_ y: Float) -> Float {
@@ -127,19 +127,26 @@ struct OutrunCar {
             let a = asin(min(1, pow(max(0, (y - mid) / (high - mid)), 1 / 0.95)))
             return inner + (w - inner) * pow(max(0, cos(a)), 0.85)
         }
-        var points: [SIMD3<Float>] = []
+        func surface(_ x: Float, _ y: Float, _ top: Float) -> Float {
+            let edge = min(reach(min(y, high)) - abs(x), (top - y) * 1.6)
+            return z - (Self.relief(x, y) + 0.05 * (1 - x * x)) * Self.smooth(0, 0.07, edge)
+        }
+        var points: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = []
         for row in 0..<rows {
             let v = Float(row) / Float(rows - 1)
             for column in 0..<columns {
                 let u = Float(column) / Float(columns - 1) * 2 - 1
                 let bottom = 0.17 + (low - 0.17) * Self.smooth(0.60, 0.72, abs(u * w)), top = Self.outline(z, 1 - abs(u) * 0.38).y
-                let y = bottom + v * (top - bottom), x = u * reach(min(y, high))
-                let edge = min(reach(min(y, high)) - abs(x), (top - y) * 1.6)
-                let crown = 0.05 * (1 - x * x)
-                points.append(SIMD3(x, y, z - (Self.relief(x, y) + crown) * Self.smooth(0, 0.07, edge)))
+                // 保險桿以上每一排都是水平的，凹凸的邊緣才不會斜著切過網格。
+                let ledge: Float = 0.385, split: Float = 0.24
+                let y = v < split ? bottom + v / split * (ledge - bottom) : ledge + (v - split) / (1 - split) * (top - ledge), x = u * reach(min(y, high))
+                points.append(SIMD3(x, y, surface(x, y, top)))
+                let e: Float = 0.006
+                normals.append(simd_normalize(SIMD3((surface(x + e, y, top) - surface(x - e, y, top)) / (2 * e),
+                                                    (surface(x, y + e, top) - surface(x, y - e, top)) / (2 * e), -1)))
             }
         }
-        addGrid(points, columns: columns, part: .tail, center: SIMD3(0, 0.55, 0))
+        addGrid(points, columns: columns, part: .tail, center: SIMD3(0, 0.55, 0), normals: normals)
     }
 
     // MARK: - 迴轉體
@@ -178,8 +185,8 @@ struct OutrunCar {
         }
     }
 
-    /// 一張格狀曲面，法線由相鄰的面平均，朝向 center 的外側。
-    private mutating func addGrid(_ points: [SIMD3<Float>], columns: Int, part: Part, center: SIMD3<Float>) {
+    /// 一張格狀曲面；沒有給法線時由相鄰的面平均，朝向 center 的外側。
+    private mutating func addGrid(_ points: [SIMD3<Float>], columns: Int, part: Part, center: SIMD3<Float>, normals given: [SIMD3<Float>]? = nil) {
         let base = vertices.count, rows = points.count / columns
         var normals = [SIMD3<Float>](repeating: .zero, count: points.count)
         for row in 0..<(rows - 1) {
@@ -190,6 +197,7 @@ struct OutrunCar {
                 indices.append(contentsOf: [a, b, c, b, d, c].map { UInt16(base + $0) })
             }
         }
+        if let given { normals = given }
         var outward: Float = 0
         for i in points.indices { outward += dot(normals[i], points[i] - center) }
         for i in points.indices {
