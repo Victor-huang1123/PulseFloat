@@ -72,6 +72,22 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
     case piano
     /// 機械錶芯：真的互相咬合的鏤空機芯，大鼓是擒縱的一格（Metal）。
     case watch
+    /// 銀河列車：星光高架橋上的蒸汽列車，一扇扇車窗是頻譜（Metal）。
+    case train
+    /// 火箭發射：夜裡的發射場，一整排光柱是頻譜，爆點是點火升空（Metal）。
+    case rocket
+    /// 祥龍：在雲海裡游動的龍，背鰭是頻譜，大鼓沿著身體傳下去（Metal）。
+    case dragon
+    /// 星鯨：體內裝著星雲的座頭鯨，腹部的褶溝是頻譜（Metal）。
+    case whale
+    /// 天燈：山谷裡放天燈，前排每一盞的高度是一段頻率（Metal）。
+    case lantern
+    /// 立體書：紙做的世界從書頁裡站起來，爆點翻到下一章（Metal）。
+    case popup
+    /// 像素冒險：像素畫的小冒險，地形是頻譜，爆點打倒魔王（Metal）。
+    case pixel
+    /// 雲霄飛車：海邊的夜間遊樂園，爆點就是俯衝的那一刻（Metal）。
+    case coaster
     /// 黑洞：事件視界、光子環與吸積盤（SceneKit 3D）。
     case blackHole = "blackhole"
     /// 粒子球：數萬顆粒子組成、隨頻段起伏的球（SceneKit 3D）。
@@ -119,6 +135,14 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
         case .fountain: "水舞"
         case .piano: "鋼琴"
         case .watch: "機械錶芯"
+        case .train: "銀河列車"
+        case .rocket: "火箭發射"
+        case .dragon: "祥龍"
+        case .whale: "星鯨"
+        case .lantern: "天燈"
+        case .popup: "立體書"
+        case .pixel: "像素冒險"
+        case .coaster: "雲霄飛車"
         }
     }
 
@@ -131,8 +155,9 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
     /// 選單的分組與順序（「解析」與「無限」是同一個 Möbius，只留一個）。
     public static let groups: [Group] = [
         Group(title: "頻譜", themes: [.bars, .radial, .neon, .led, .hud, .scope, .piano]),
-        Group(title: "光與太空", themes: [.outrun, .concert, .city, .prism, .tunnel, .orbit, .constellation, .blackHole]),
-        Group(title: "自然", themes: [.phoenix, .blossom, .storm, .rain, .snow, .koi, .jellyfish]),
+        Group(title: "光與太空", themes: [.rocket, .outrun, .concert, .city, .prism, .tunnel, .orbit, .constellation, .blackHole]),
+        Group(title: "自然", themes: [.lantern, .blossom, .storm, .rain, .snow, .koi, .jellyfish]),
+        Group(title: "故事", themes: [.train, .dragon, .phoenix, .whale, .popup, .pixel, .coaster]),
         Group(title: "流動與繪畫", themes: [.fluid, .liquid, .ferro, .cymatics, .fountain, .ukiyo, .ink]),
         Group(title: "物件與立體", themes: [.watch, .vinyl, .rose, .cover, .chip, .mobius, .particleSphere, .terrain]),
     ]

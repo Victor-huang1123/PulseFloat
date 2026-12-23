@@ -1,6 +1,6 @@
 /// 轉場的著色器；參數與順序見 `TransitionPass.Uniforms`。
 enum TransitionShaders {
-    static let source = GPUShader(dissolve + waves)
+    static let source = GPUShader(dissolve + waves + page)
 
     /// 粒子溶解與交叉淡化。
     private static let dissolve = """
@@ -211,6 +211,55 @@ enum TransitionShaders {
         // 飛出去的畫面在視窗邊緣淡掉，不會被切成一條直線。
         float2 size = u.view.xy / u.view.z;
         return c * mix(1.0, edge_mask(in.uv * size, size, 26.0), smoothstep(0.0, 0.2, p) * (1.0 - smoothstep(0.75, 1.0, p)));
+    }
+    """
+
+    /// 翻書頁。
+    private static let page = """
+    // 書頁背面：薄紙透出背後的舊畫面；light 是曲面朝向光的程度，fold 是離摺線多近（捲起來的地方紙比較厚實）。
+    inline float4 page_back(float4 print, float3 accent, float light, float fold) {
+        float3 paper = mix(float3(0.90, 0.92, 0.96), accent, 0.30) * light;
+        float cover = min(0.96, 0.36 + 0.46 * print.a + 0.42 * fold);
+        return float4(mix(paper * cover, print.rgb * (0.35 + 0.65 * light), 0.62 * print.a), cover);
+    }
+    // 距離書頁邊緣（圓角）多少 px 之內才算在頁面上。
+    inline float page_mask(float2 q, float2 size, float scale) {
+        return saturate(0.5 - sdBox((q - 0.5 * size) * scale, 0.5 * size * scale, 14.0 / 155.0 * scale));
+    }
+    fragment float4 transition_page(FullscreenOut in [[stage_in]], texture2d<float> a [[texture(0)]], texture2d<float> b [[texture(1)]],
+                                    constant TransitionUniforms &u [[buffer(0)]]) {
+        // 長度以視窗高為單位；紙繞著半徑 r 的圓柱捲過去，s 是離圓柱軸的距離，正的那一側已經掀起。
+        float2 size = float2(u.view.x / u.view.y, 1), p = in.uv * size, d = u.motion.zw, back = d;
+        float t = u.view.w, e = mix(t, t * t * (3 - 2 * t), 0.6), r = 0.16 + 0.10 * sin(M_PI_F * t);
+        float reach = 0.5 * (size.x * d.x + abs(d.y)), axis = mix(reach, -reach - 0.30, e);
+        float s = dot(p - 0.5 * size, d) - axis, scale = u.view.y;
+        // 新畫面，上面有捲起的紙投下的影子。
+        float4 fresh = b.sample(linearClamp, in.uv), c = fresh;
+        float shade = 0.42 * exp(-max(s - r, 0.0) * 5.5) * smoothstep(1.0, 0.86, t) * smoothstep(0.0, 0.08, t);
+        c = float4(c.rgb * (1 - shade), c.a + (1 - c.a) * shade * 0.55 * edge_mask(in.uv * u.view.xy / u.view.z, u.view.xy / u.view.z, 26.0));
+        // 還平放著的舊頁，或圓柱底下往上彎的那一段。
+        float bend = s > 0 ? asin(min(s / r, 1.0)) : 0.0;
+        if (s < r) {
+            float2 q = p + d * (s > 0 ? bend * r - s : 0.0);
+            float on = page_mask(q, size, scale);
+            float4 old = a.sample(linearClamp, q / size) * on;
+            old.rgb *= 1 - 0.55 * smoothstep(0.0, r, s) - 0.30 * exp(-max(-s, 0.0) * 9.0) * step(s, 0.0);
+            // 舊頁透明的地方，掀起得越高才越看得到底下的新畫面，摺線處不會出現一條直線。
+            c = s > 0 ? old + c * (1 - old.a) * mix(1.0, smoothstep(0.0, r, s), on) : old;
+            // 翻過來的背面：圓柱上半，之後平平地蓋在左邊。
+            float arc = s > 0 ? (M_PI_F - bend) * r : M_PI_F * r - s;
+            float2 k = p + d * (arc - s);
+            float over = page_mask(k, size, scale);
+            // 圓柱最外側背光，往上轉到迎光面有一條柔和的亮帶，蓋下來之後是平均的紙面。
+            float side = saturate(s / r), light = 0.80 + 0.30 * exp(-pow((side - 0.52) * 3.6, 2.0)) * step(0.0, s) - 0.50 * side * side * side;
+            light += s < 0 ? 0.30 * exp(-pow(0.52 * 3.6, 2.0)) * exp(s * 7.0) : 0.0;
+            float4 sheet = page_back(a.sample(linearClamp, k / size), u.accent.rgb, light, s > 0 ? 1.0 : exp(s * 5.0)) * over;
+            // 紙的邊緣有一條細細的亮邊。
+            float rim = over * saturate(1.5 + sdBox((k - 0.5 * size) * scale, 0.5 * size * scale, 14.0 / 155.0 * scale) / u.view.z);
+            sheet = lit(sheet, mix(u.accent.rgb, float3(1), 0.4) * 0.35 * rim);
+            c = sheet + c * (1 - sheet.a);
+        }
+        return c;
     }
     """
 }

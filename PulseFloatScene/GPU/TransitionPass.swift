@@ -14,6 +14,8 @@ final class TransitionPass {
         case tiles
         /// 舊畫面迎面飛過，新畫面由遠而近（光與太空的主題）。
         case warp
+        /// 舊畫面像一頁薄紙捲起來翻過去，底下是新畫面（故事主題）。
+        case page
         /// 交叉淡化（換配色或材質、「減少動態效果」）。
         case fade
 
@@ -21,6 +23,7 @@ final class TransitionPass {
             switch self {
             case .particles: 1.15
             case .ripple: 1.1
+            case .page: 1.0
             case .tiles, .warp: 0.95
             case .fade: 0.32
             }
@@ -30,9 +33,10 @@ final class TransitionPass {
         static func entering(_ theme: ThemeID) -> Style {
             switch theme {
             case .bars, .radial, .neon, .led, .hud, .scope, .piano, .analysis: .tiles
-            case .outrun, .concert, .city, .prism, .tunnel, .orbit, .constellation, .blackHole, .storm, .snow: .warp
+            case .rocket, .outrun, .concert, .city, .prism, .tunnel, .orbit, .constellation, .blackHole, .storm, .snow, .lantern: .warp
             case .fluid, .liquid, .ferro, .ink, .ukiyo, .fountain, .cymatics, .rain, .koi, .jellyfish: .ripple
-            case .phoenix, .blossom, .watch, .vinyl, .rose, .cover, .chip, .mobius, .particleSphere, .terrain: .particles
+            case .train, .dragon, .phoenix, .whale, .popup, .pixel, .coaster: .page
+            case .blossom, .watch, .vinyl, .rose, .cover, .chip, .mobius, .particleSphere, .terrain: .particles
             }
         }
 
@@ -42,6 +46,7 @@ final class TransitionPass {
             case .ripple: "transition_ripple"
             case .tiles: "transition_tiles"
             case .warp: "transition_warp"
+            case .page: "transition_page"
             case .fade: "transition_fade"
             }
         }
@@ -88,7 +93,8 @@ final class TransitionPass {
         if style == .tiles { cell = Self.tileSize * scale }
         let columns = max(1, (width / cell).rounded(.up)), rows = max(1, (height / cell).rounded(.up))
         // 沿對角線方向掃過，每次的方向由 seed 決定（以水平為主，配合長條視窗）。
-        let angle = (seed - 0.5) * 1.2 + (seed * 7).truncatingRemainder(dividingBy: 1).rounded() * .pi
+        // 書頁一律由右往左翻，只有傾斜不同。
+        let angle = style == .page ? (seed < 0.5 ? -0.16 : 0.16) - (seed - 0.5) * 0.2 : (seed - 0.5) * 1.2 + (seed * 7).truncatingRemainder(dividingBy: 1).rounded() * .pi
         var uniforms = Uniforms(view: SIMD4(width, height, scale, style == .fade ? p * p * (3 - 2 * p) : p),
                                 grid: SIMD4(columns, rows, seed, style == .tiles ? 0.36 : 0.62),
                                 motion: SIMD4(kick, amount, cos(angle), sin(angle)),

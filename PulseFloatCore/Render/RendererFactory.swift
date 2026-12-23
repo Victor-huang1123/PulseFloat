@@ -33,6 +33,9 @@ public enum RendererFactory {
         case .phoenix, .blossom: ConstellationRenderer()
         case .fountain, .piano: BarsRenderer()
         case .watch: HUDRenderer()
+        case .train, .popup, .pixel, .lantern: BarsRenderer()
+        case .rocket, .coaster: OrbitRenderer()
+        case .dragon, .whale: ConstellationRenderer()
         // SceneKit 主題的 Core Graphics 備援（沒有 Metal 裝置、或 2D 縮圖時）；正式畫面由 PulseFloatScene 繪製。
         case .blackHole: RadialRenderer()
         case .particleSphere: ConstellationRenderer()
