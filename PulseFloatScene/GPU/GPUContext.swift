@@ -63,17 +63,39 @@ public final class GPUContext {
     /// 編譯（或取回）一份 MSL；`GPUShaders.common` 會自動接在前面。
     public func library(_ shader: GPUShader) -> (any MTLLibrary)? {
         if let hit = libraries[ObjectIdentifier(shader)] { return hit.library }
-        let options = MTLCompileOptions()
-        options.languageVersion = .version3_1
-        options.mathMode = .fast
         do {
-            let made = try device.makeLibrary(source: GPUShaders.common + "\n" + shader.source, options: options)
+            let made = try device.makeLibrary(source: Self.completeSource(shader), options: Self.compileOptions())
             libraries[ObjectIdentifier(shader)] = (shader, made)
             return made
         } catch {
             report("shader 編譯失敗：\(error.localizedDescription)")
             return nil
         }
+    }
+
+    /// 在背景先編譯好，之後第一次切換主題或產生縮圖時，主執行緒不必等編譯器。
+    /// 編譯失敗在這裡不回報：真的要用時 `library` 會再編譯一次並記錄錯誤。
+    public func prewarm(_ shaders: [GPUShader]) {
+        for shader in shaders where libraries[ObjectIdentifier(shader)] == nil {
+            device.makeLibrary(source: Self.completeSource(shader), options: Self.compileOptions()) { [weak self] library, _ in
+                guard let library else { return }
+                Task { @MainActor in self?.adopt(library, for: shader) }
+            }
+        }
+    }
+
+    private func adopt(_ library: any MTLLibrary, for shader: GPUShader) {
+        // 主執行緒可能已經等不及自己編譯過；pipeline 都從同一份 library 建立，不要換掉。
+        if libraries[ObjectIdentifier(shader)] == nil { libraries[ObjectIdentifier(shader)] = (shader, library) }
+    }
+
+    private static func completeSource(_ shader: GPUShader) -> String { GPUShaders.common + "\n" + shader.source }
+
+    private static func compileOptions() -> MTLCompileOptions {
+        let options = MTLCompileOptions()
+        options.languageVersion = .version3_1
+        options.mathMode = .fast
+        return options
     }
 
     /// 繪圖 pipeline；參數相同時取回快取。vertex 用 "fullscreen_vertex" 即為全畫面三角形。

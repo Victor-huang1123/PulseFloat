@@ -51,6 +51,12 @@ public enum GPUThemeFactory {
         case .analysis, .blackHole, .particleSphere, .terrain: nil
         }
     }
+
+    /// 所有 Metal 主題與共用工具的 shader，給 `GPUContext.prewarm` 用。
+    public static var shaders: [GPUShader] {
+        [Canvas2D.source, GlowPass.source, TransitionPass.source, BarsShaders.source, FluidShaders.source, LiquidShader.source, CoverShaders.source,
+         OrbitShaders.source, ConstellationShaders.source, HUDShaders.source, MobiusShaders.source]
+    }
 }
 
 extension ThemeID {

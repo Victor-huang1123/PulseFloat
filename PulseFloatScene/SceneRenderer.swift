@@ -230,7 +230,8 @@ public final class SceneRenderer {
         step(frame: frame, dt: dt)
         if offscreenTarget?.width != width || offscreenTarget?.height != height {
             let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
-            descriptor.usage = [.renderTarget, .shaderRead]
+            // 與 App 的 CAMetalLayer（framebufferOnly）一樣不能取樣，主題誤讀輸出畫面時驗證層會抓到。
+            descriptor.usage = .renderTarget
             descriptor.storageMode = .shared
             offscreenTarget = device.makeTexture(descriptor: descriptor)
         }

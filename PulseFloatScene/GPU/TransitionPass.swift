@@ -70,7 +70,8 @@ final class TransitionPass {
         uniforms.view.w = p
         drawParticles(pass, from: from, target: glowSource, uniforms: uniforms, count: Int(columns * rows), clear: true)
         if let blurred = glow.blur(glowSource, commandBuffer: commandBuffer, levels: 4, spread: 0.55) {
-            glow.composite(blurred, over: target, commandBuffer: commandBuffer, intensity: 0.9 * sin(.pi * p) * (0.6 + 0.4 * amount), haze: 0.35)
+            // haze 接近 1：光暈是「蓋上去」而不是「加上去」，密集明亮的畫面（點陣、直條）不會疊成一片白，淺色桌布上也看得見。
+            glow.composite(blurred, over: target, commandBuffer: commandBuffer, intensity: 0.5 * sin(.pi * p) * (0.6 + 0.4 * amount), haze: 0.9)
         }
     }
 
@@ -85,7 +86,7 @@ final class TransitionPass {
         encoder.endEncoding()
     }
 
-    private static let source = GPUShader("""
+    static let source = GPUShader("""
     struct TransitionUniforms { float4 view, grid, motion; };
 
     // 每個位置離開的時刻 0…1：方向掃描＋噪聲，邊緣不會是一條直線。
@@ -98,6 +99,13 @@ final class TransitionPass {
         return saturate(sweep * 0.72 + n * 0.42 - 0.08);
     }
     inline float front(constant TransitionUniforms &u) { return u.view.w * (1.0 + u.grid.w); }
+    // 加亮但不爆成白色：本來就亮的顏色只加到頂，其餘的能量拿去加彩度；不透明度跟著提高，淺色桌布上才不會只是變白。
+    inline float4 heated(float4 c, float gain) {
+        float k = min(gain, max(1.0, 1.05 / max(max(c.r, max(c.g, c.b)), 1e-3)));
+        float3 rgb = c.rgb * k;
+        rgb = max(mix(float3(dot(rgb, float3(0.299, 0.587, 0.114))), rgb, 1.0 + 0.55 * saturate(gain - k)), 0.0);
+        return float4(rgb, max(min(1.0, c.a * k), 0.92 * max(rgb.r, max(rgb.g, rgb.b)) * step(1.001, gain)));
+    }
 
     fragment float4 transition_fade(FullscreenOut in [[stage_in]], texture2d<float> a [[texture(0)]], texture2d<float> b [[texture(1)]],
                                     constant TransitionUniforms &u [[buffer(0)]]) {
@@ -118,8 +126,7 @@ final class TransitionPass {
         float4 fresh = b.sample(linearZero, in.uv + shift) * reveal;
         float edge = exp(-abs(smooth_ - 0.10) * 26.0) * step(0.001, u.view.w) * smoothstep(1.0, 0.8, u.view.w);
         float4 c = old + fresh * (1 - old.a);
-        c.rgb += (old.rgb + fresh.rgb) * edge * 0.9;
-        return c;
+        return heated(c, 1.0 + 0.9 * edge);
     }
 
     struct ParticleOut { float4 position [[position]]; float2 local; float4 color [[flat]]; };
@@ -151,8 +158,8 @@ final class TransitionPass {
         out.local = corner * (size + 0.75) / size;
         float fade = 1 - smoothstep(0.35, 1.0, t);
         float heat = exp(-t * 7.0);
-        float3 rgb = c.rgb * (1 + 1.1 * heat);
-        out.color = float4(rgb * fade, c.a * fade * (1 - 0.4 * smoothstep(0.1, 0.6, t)));
+        float4 hot = heated(c, 1 + 1.1 * heat);
+        out.color = float4(hot.rgb, max(hot.a * (1 - 0.4 * smoothstep(0.1, 0.6, t)), 0.92 * max(hot.r, max(hot.g, hot.b)))) * fade;
         return out;
     }
     fragment float4 transition_particle_fragment(ParticleOut in [[stage_in]]) {

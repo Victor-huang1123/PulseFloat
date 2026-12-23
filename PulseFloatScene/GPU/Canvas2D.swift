@@ -374,7 +374,7 @@ public final class Canvas2D {
         return glowSource
     }
 
-    private static let source = GPUShader("""
+    static let source = GPUShader("""
     struct CanvasItem { float4 a, b, c0, c1, params, misc; };
     struct CanvasUniforms { float4 view; }; // 寬高 pt、每 pt 像素數
     struct CanvasOut {

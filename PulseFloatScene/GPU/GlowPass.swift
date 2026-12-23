@@ -79,7 +79,7 @@ public final class GlowPass {
         encoder.endEncoding()
     }
 
-    private static let source = GPUShader("""
+    static let source = GPUShader("""
     fragment float4 glow_down(FullscreenOut in [[stage_in]], texture2d<float> src [[texture(0)]], constant float4 &p [[buffer(0)]]) {
         float2 t = 1.0 / float2(src.get_width(), src.get_height());
         float4 c = src.sample(linearZero, in.uv) * 0.125;

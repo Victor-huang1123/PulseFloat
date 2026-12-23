@@ -1,5 +1,6 @@
 import AppKit
 import PulseFloatCore
+import PulseFloatScene
 
 @main
 @MainActor
@@ -26,6 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UserDefaults.standard.register(defaults: [Self.dockIconKey: true, Self.nowPlayingArtworkKey: true])
         NSApp.mainMenu = makeMainMenu()
         applyDockIconPreference()
+        // 其他主題的 shader 在背景編譯；更新後第一次啟動時系統還沒有快取，不先編譯會讓動畫明顯停頓。
+        GPUContext.shared?.prewarm(GPUThemeFactory.shaders)
         // 先讀使用者上次的設定；沒有的話用 App 預設（透明視窗）。VisualizerConfig.default 維持原型參數。
         var appDefault = VisualizerConfig.default
         appDefault.look.windowMode = .bare

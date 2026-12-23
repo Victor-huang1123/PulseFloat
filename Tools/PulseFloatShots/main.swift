@@ -16,6 +16,7 @@ import UniformTypeIdentifiers
 //   --light            上面兩種影格改疊在淺色桌布上。
 //   --styles           <theme>-styles.png：所有材質色彩（雕塑類主題）或所有配色（其他主題）。
 //   --video <秒數>     <theme>.mp4：60 fps、含示範音樂。--reel <秒數> 把所有 --themes 接成 reel.mp4（含轉場與換封面）。
+//   --showcase "bars:5.6:glacier,mobius:6::amber"  showcase.mp4：1080p 桌布上的示範影片，每段是 主題:秒數[:配色[:材質]]。
 //   --reference        <theme>-reference.png：舊的 Core Graphics 版本在同樣時間點的畫面（移植時對照用）。
 //   --transition a,b   transition-a-b.png：主題 a → b 的 12 格轉場。
 //   --perf             report.md／perf.json：CPU、GPU 每幀時間。--quick 減少取樣。
@@ -26,7 +27,7 @@ import UniformTypeIdentifiers
 
 let arguments = CommandLine.arguments
 guard arguments.count >= 2, !arguments[1].hasPrefix("-") else {
-    print("usage: PulseFloatShots <outDir> [--themes a,b|all] [--strip] [--rest] [--light] [--styles] [--video s] [--reel s] [--transition a,b] [--perf] [--no-sheet]")
+    print("usage: PulseFloatShots <outDir> [--themes a,b|all] [--strip] [--rest] [--light] [--styles] [--video s] [--reel s] [--showcase a:s,b:s] [--transition a,b] [--perf] [--no-sheet]")
     print("       [--audio file] [--at s] [--palette id] [--style id] [--effects id] [--quality id] [--size WxH] [--artwork file|app] [--no-artwork]（說明見 main.swift 開頭）")
     exit(2)
 }
@@ -357,6 +358,12 @@ if let seconds = option("--video").flatMap(Double.init) {
 if let seconds = option("--reel").flatMap(Double.init) {
     let ok = await exportVideo(to: outDir.appendingPathComponent("reel.mp4"), themes: themes, secondsEach: seconds)
     print(ok ? "wrote reel.mp4" : "reel failed")
+}
+
+if let scenes = option("--showcase")?.split(separator: ",").map({ ShowcaseScene(String($0)) }) {
+    let valid = scenes.compactMap { $0 }
+    let ok = valid.count == scenes.count ? await exportShowcase(to: outDir.appendingPathComponent("showcase.mp4"), scenes: valid) : false
+    print(ok ? "wrote showcase.mp4" : "showcase failed（格式：主題:秒數[:配色[:材質]]，以逗號分隔）")
 }
 
 if arguments.contains("--perf") {

@@ -34,6 +34,8 @@ final class SceneHostView: NSView {
         let layer = CAMetalLayer()
         layer.device = renderer?.device
         layer.pixelFormat = .bgra8Unorm
+        // 主題輸出的是 sRGB；不標示的話，廣色域螢幕會把同樣的數值當成自己的原色，顏色比配色色票更飽和。
+        layer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
         layer.isOpaque = false
         layer.framebufferOnly = true
         layer.maximumDrawableCount = 3
