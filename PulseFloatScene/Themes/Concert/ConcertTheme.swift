@@ -134,7 +134,7 @@ final class ConcertTheme: GPUTheme {
             air: SIMD4(slow.x, slow.y, fast.x, fast.y),
             wall: SIMD4(0.3 + (live - 0.3) * show, artwork.progress, artwork.current == nil ? 0 : 1, artwork.previous == nil ? 0 : 1),
             drop: SIMD4(beat.drop.age, beat.drop.strength * (0.7 + 0.3 * min(1.2, amount)), beat.drop.seed, zoom),
-            crowd: SIMD4(motion.sway * show, motion.swaySpeed / 7.5 * show, 0.17 * min(1.35, amount) * show, ConcertMotion.smooth(0.05, 0.9, tension)),
+            crowd: SIMD4(motion.sway * show, motion.swaySpeed / 7.5 * show, 0.25 * min(1.35, amount) * show, ConcertMotion.smooth(0.05, 0.9, tension)),
             cell: SIMD4(cell, motion.punch, -1.4 + 2.8 * Float(beat.angle(0.7) / (2 * .pi)), Float(beat.angle(0.35)) * (show > 0 ? 1 : 0)),
             tone0: SIMD4(colors.lamps[0], 1), tone1: SIMD4(colors.lamps[1], 1), tone2: SIMD4(colors.lamps[2], 1), tone3: SIMD4(colors.lamps[3], 1),
             dark: SIMD4(colors.air, colors.neutral ? 1 : 0), laser: SIMD4(colors.laser, 1))

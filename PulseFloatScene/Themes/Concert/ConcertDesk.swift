@@ -38,10 +38,10 @@ struct ConcertDesk {
             let lamp = ConcertStage.fixtures[i], outer = abs(lamp.u)
             // 由中間往外依序轉過去。
             let turn = ConcertMotion.smooth(0, 1.15, motion.lookAge - 0.3 * outer)
-            var angle = simd_mix(Self.pose(motion.previousLook, lamp, motion.phase), Self.pose(motion.look, lamp, motion.phase), SIMD2(repeating: turn))
+            var angle = simd_mix(Self.pose(motion.previousLook, lamp, motion.phase, motion.sway), Self.pose(motion.look, lamp, motion.phase, motion.sway), SIMD2(repeating: turn))
             let lean: Float = lamp.u < 0 ? -1 : 1
-            angle.x += lean * 0.1 * kick * (0.45 + 0.55 * outer)
-            angle.y += 0.07 * kick
+            angle.x += lean * 0.17 * kick * (0.45 + 0.55 * outer)
+            angle.y += 0.1 * kick
             angle = simd_mix(angle, SIMD2(0, 0.12), SIMD2(repeating: 0.75 * motion.tension))
             if fan > 0 {
                 angle = simd_mix(angle, Self.fan(lamp, age: drop.age, phase: motion.phase), SIMD2(repeating: fan))
@@ -55,7 +55,7 @@ struct ConcertDesk {
             let gate = 1 - ConcertMotion.smooth(0, 0.16, motion.tension - (0.8 - 0.8 * order))
             // 每一下大鼓輪流讓一半的燈特別亮，密集的鼓點才有層次。
             let odd = (lamp.index + beat.kickCount) % 2 == 0
-            var power = motion.show * gate * weight * (0.1 + 0.95 * pow(level, 1.4) + kick * (odd ? 0.95 : 0.4))
+            var power = motion.show * gate * weight * (0.13 + 0.72 * pow(level, 1.5) + kick * (odd ? 1.35 : 0.5))
             // 往上的燈撐起整個扇形，桁架上的退一步，不蓋住大螢幕。
             power += (fan * drop.strength * 0.5 + blast * 2.2) * (lamp.group == .truss ? 0.62 : 1.35)
             var tone = colors.lamps[lamp.index % 2 == group % 2 ? last.a : last.b]
@@ -93,7 +93,7 @@ struct ConcertDesk {
         while side < 2 {
             let laser = motion.lasers[side], sign: Float = side == 0 ? -1 : 1
             let life = laser.age / ConcertMotion.laserLife
-            let power = laser.strength * amount * (1 - life) * (1 - life) * 1.5
+            let power = laser.strength * amount * (1 - life) * 2.6
             // 每一次的扇面高低不同；開的同時往上掃。
             let base = -0.12 + 0.3 * laser.seed + 0.22 * life, open = 0.055 + 0.03 * (1 - pow(1 - life, 3))
             var i = 0
@@ -121,17 +121,17 @@ struct ConcertDesk {
         return Beam(from: SIMD4(lamp.position, radius), direction: SIMD4(direction, length), color: SIMD4(color * max(0, power), spread), extra: SIMD4(pool, 1, 0, 0))
     }
 
-    /// 造型的角度：x 是左右傾斜（0 為垂直）、y 是往觀眾傾的角度（弧度）。
-    private static func pose(_ look: Int, _ lamp: ConcertStage.Fixture, _ phase: Float) -> SIMD2<Float> {
+    /// 造型的角度：x 是左右傾斜（0 為垂直）、y 是往觀眾傾的角度（弧度）。前三種跟著大鼓換邊，和手燈同一個擺動。
+    private static func pose(_ look: Int, _ lamp: ConcertStage.Fixture, _ phase: Float, _ sway: Float) -> SIMD2<Float> {
         let u = lamp.u, lean: Float = u < 0 ? -1 : 1, odd: Float = lamp.index % 2 == 0 ? 1 : -1
-        if lamp.group == .tower { return tower(look, lamp, phase, lean) }
+        if lamp.group == .tower { return tower(look, lamp, phase, lean, sway) }
         switch look {
-        case 0: // 大扇形，慢慢開合。
-            return SIMD2(u * (0.92 + 0.14 * sin(phase * 0.9)), 0.2 + 0.1 * (1 - abs(u)))
-        case 1: // 平行的光簾，一起左右傾。
-            return SIMD2(0.42 * sin(phase * 0.8), 0.1)
+        case 0: // 大扇形，跟著拍子開合。
+            return SIMD2(u * (0.92 + 0.2 * sway) + 0.1 * sin(phase * 0.9), 0.2 + 0.1 * (1 - abs(u)))
+        case 1: // 平行的光簾，每一拍整排倒向另一邊。
+            return SIMD2(0.56 * sway, 0.1)
         case 2: // 交叉。
-            return SIMD2(odd * (0.5 + 0.12 * sin(phase)), 0.16)
+            return SIMD2(odd * (0.46 + 0.2 * sway) + 0.08 * sin(phase), 0.16)
         case 3: // 沿著一排傳過去的圓。
             return SIMD2(0.62 * sin(phase * 1.5 + u * 2.2), 0.28 + 0.26 * cos(phase * 1.5 + u * 2.2))
         case 4: // 各走各的。
@@ -141,10 +141,10 @@ struct ConcertDesk {
         }
     }
 
-    private static func tower(_ look: Int, _ lamp: ConcertStage.Fixture, _ phase: Float, _ lean: Float) -> SIMD2<Float> {
+    private static func tower(_ look: Int, _ lamp: ConcertStage.Fixture, _ phase: Float, _ lean: Float, _ sway: Float) -> SIMD2<Float> {
         let k = Float(lamp.index)
         switch look {
-        case 1: return SIMD2(lean * -1.35, 0.08)
+        case 1: return SIMD2(lean * -1.1 + 0.25 * sway, 0.08)
         case 2, 5: return SIMD2(lean * (-0.95 + 0.16 * k), 0.12)
         case 3, 4: return SIMD2(lean * (-0.9 + 0.45 * sin(phase * 1.2 + k * 0.7)), 0.2)
         default: return SIMD2(lean * (0.35 + 0.22 * k), 0.1)
@@ -178,7 +178,7 @@ struct ConcertColors {
         let tones = luminous(palette, saturation: 0.62, boost: 0.5, light: 0.86)
         let all = [tones.0, tones.1, tones.2]
         lamps = all + [lifted(tones.1, 0.72)]
-        laser = neutral ? lifted(tones.0, 0.3) : saturated(brightened(tones.2, floor: 1), floor: 0.75)
+        laser = neutral ? lifted(tones.0, 0.3) : lifted(brightened(tones.2, floor: 1), 0.18)
         work = lifted((tones.0 + tones.1) / 2, 0.35)
         let mean = (tones.0 + tones.1 + tones.2) / 3
         air = simd_mix(SIMD3(0.030, 0.034, 0.052), mean * 0.07, SIMD3(repeating: neutral ? 0.25 : 0.5))

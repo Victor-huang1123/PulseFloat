@@ -53,7 +53,7 @@ enum ConcertLightShaders {
         float3 c;
         if (in.shape.z > 0.5) {
             // 雷射：不擴散的細線，煙霧濃的地方特別亮。
-            c = in.color * chord * (0.25 + 2.2 * haze * haze) * exp(-far / 22);
+            c = in.color * chord * (0.25 + 2.2 * haze * haze) * exp(-far / 22) * (1 - smoothstep(0.55, 1.0, in.along.x));
         } else {
             float power = in.shape.x / radius * exp(-far / 15) + 1.6 * exp(-far / 0.45);
             c = in.color * chord * power * (0.34 + 1.3 * smoothstep(0.12, 0.95, haze));
