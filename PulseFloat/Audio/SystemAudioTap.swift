@@ -7,14 +7,14 @@ import PulseFloatCore
 
 /// 用 Core Audio Process Tap 擷取「全部系統音訊（排除自己）」，降成單聲道寫進 `SampleRingBuffer`。
 /// 流程：CATapDescription → AudioHardwareCreateProcessTap → 只含這個 tap 的私有 aggregate device
-/// → IOProc → AudioDeviceStart。預設輸出裝置改變時整條重建。只在主執行緒呼叫。
+/// → IOProc → AudioDeviceStart。預設輸出裝置或 tap 的取樣率改變時整條重建。只在主執行緒呼叫。
 ///
 /// aggregate device 只放 tap、不放任何實體裝置：早期版本把預設輸出（例如 AirPods）當主子裝置，連它的麥克風輸入
 /// 也一起被打開，macOS 會把 AirPods 當成「Mac 正在使用（含收音）」而鎖在 Mac 上，iPhone 按播放時搶不走。
 /// 權限：系統在第一次 AudioDeviceStart 時詢問；被拒時 tap 只送全 0 的 buffer（由 LiveSpectrumSource 當成靜音處理）。
 ///
 /// 閒置時釋放：沒有其他程序輸出聲音超過幾秒就把整條擷取拆掉（不留任何 tap 或 IO），有程序開始輸出時
-/// （預設輸出裝置的 IsRunningSomewhere 通知，加上每 0.5 秒輪詢）再重建。閒置時畫面本來就是靜止的，所以看不出差別。
+/// （預設輸出裝置的 IsRunningSomewhere 通知，加上每 0.5 秒在背景輪詢）再重建。閒置時畫面本來就是靜止的，所以看不出差別。
 @MainActor
 final class SystemAudioTap {
     enum State: Equatable {
@@ -29,16 +29,18 @@ final class SystemAudioTap {
     private var gate = CaptureGate(releaseDelay: 3, retryDelay: 5)
 
     private(set) var state: State = .stopped
-    /// 每次（重新）啟動成功後回報 tap 的取樣率（Hz）。
+    /// 每次（重新）啟動成功後、或擷取中取樣率改變時，回報 tap 的取樣率（Hz）。
     var onFormatChange: ((Double) -> Void)?
 
     private let ring: SampleRingBuffer
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var ioProcID: AudioDeviceIOProcID?
-    private var outputListener: AudioObjectPropertyListenerBlock?
-    private var runningListener: AudioObjectPropertyListenerBlock?
-    private var runningListenerDevice = AudioObjectID(kAudioObjectUnknown)
+    private var outputListener: AudioPropertyListener?
+    private var runningListener: AudioPropertyListener?
+    private var formatListener: AudioPropertyListener?
+    private var rateGate = TapRateGate()
+    private lazy var activityQuery = AudioProcessQuery { [weak self] processes in self?.evaluateActivity(processes) }
     private var activityTimer: Timer?
     private var lastFailure: CFTimeInterval?
     private var writtenAtStart = 0
@@ -51,44 +53,56 @@ final class SystemAudioTap {
 
     /// 開始監聽；有聲音時才建立擷取（見型別說明的「閒置時釋放」）。失敗時記錄在 `state`。
     func start() {
-        installOutputListener()
+        outputListener = AudioPropertyListener(
+            object: AudioObjectID(kAudioObjectSystemObject),
+            selector: kAudioHardwarePropertyDefaultOutputDevice
+        ) { [weak self] in self?.outputDeviceChanged() }
         installRunningListener()
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
             // 計時器加在主執行緒的 run loop，可同步進入 MainActor。
-            MainActor.assumeIsolated { self?.evaluateActivity() }
+            MainActor.assumeIsolated { self?.activityQuery.request() }
         }
         timer.tolerance = 0.1
         RunLoop.main.add(timer, forMode: .common)
         activityTimer = timer
-        evaluateActivity()
+        activityQuery.request()
     }
 
     /// 停止擷取、移除監聽並釋放所有 Core Audio 物件。
     func stop() {
         activityTimer?.invalidate()
         activityTimer = nil
-        removeRunningListener()
-        removeOutputListener()
+        activityQuery.invalidate()
+        runningListener?.remove()
+        runningListener = nil
+        outputListener?.remove()
+        outputListener = nil
         teardown()
         state = .stopped
     }
 
-    private func restart() {
+    private func outputDeviceChanged() {
         logger.info("Default output device changed; rebuilding tap")
-        teardown()
-        removeRunningListener()
         installRunningListener()
+        rateGate = TapRateGate()
+        restart()
+    }
+
+    private func restart() {
+        teardown()
         gate.reset()
         lastFailure = nil
-        evaluateActivity()
+        // 重建前開始的查詢作廢，用新的結果決定要不要接上。
+        activityQuery.invalidate()
+        activityQuery.request()
     }
 
     private var isCapturing: Bool { aggregateID != AudioObjectID(kAudioObjectUnknown) }
 
     /// 有其他程序在輸出聲音就接上；連續幾秒都沒有就釋放輸出裝置（決策在 `CaptureGate`）。
-    private func evaluateActivity() {
+    private func evaluateActivity(_ processes: [AudioProcessList.Process]) {
         let ownPID = getpid()
-        let others = AudioProcessList.outputtingProcesses().contains { $0.pid != ownPID }
+        let others = processes.contains { $0.pid != ownPID }
         switch gate.evaluate(othersOutputting: others, isCapturing: isCapturing, now: CACurrentMediaTime(), lastFailure: lastFailure) {
         case .start:
             startChain()
@@ -111,6 +125,7 @@ final class SystemAudioTap {
             let sampleRate = try buildChain()
             state = .running(sampleRate: sampleRate)
             lastFailure = nil
+            rateGate.didBuild(rate: sampleRate)
             writtenAtStart = ring.totalWritten
             loggedDelivery = false
             onFormatChange?(sampleRate)
@@ -133,6 +148,10 @@ final class SystemAudioTap {
         var tap = AudioObjectID(kAudioObjectUnknown)
         try Self.check(AudioHardwareCreateProcessTap(description, &tap), "AudioHardwareCreateProcessTap")
         tapID = tap
+        // 讀格式之前就開始監聽，讀完之後的改變才不會漏掉。
+        formatListener = AudioPropertyListener(object: tap, selector: kAudioTapPropertyFormat) { [weak self] in
+            self?.tapFormatChanged()
+        }
 
         var format = AudioStreamBasicDescription()
         try Self.getProperty(tap, kAudioTapPropertyFormat, into: &format)
@@ -173,7 +192,27 @@ final class SystemAudioTap {
         return format.mSampleRate
     }
 
+    /// 同一個裝置改了取樣率：裝置 ID 不變，只有 tap 的格式會通知。
+    private func tapFormatChanged() {
+        var format = AudioStreamBasicDescription()
+        guard isCapturing, (try? Self.getProperty(tapID, kAudioTapPropertyFormat, into: &format)) != nil else { return }
+        let sampleRate = format.mSampleRate
+        switch rateGate.evaluate(rate: sampleRate) {
+        case .none:
+            break
+        case .rebuild:
+            logger.info("Tap sample rate changed to \(sampleRate, privacy: .public) Hz; rebuilding tap")
+            restart()
+        case .adopt:
+            logger.info("Tap sample rate changed to \(sampleRate, privacy: .public) Hz again; keeping the tap")
+            state = .running(sampleRate: sampleRate)
+            onFormatChange?(sampleRate)
+        }
+    }
+
     private func teardown() {
+        formatListener?.remove()
+        formatListener = nil
         if aggregateID != AudioObjectID(kAudioObjectUnknown) {
             if let ioProcID {
                 AudioDeviceStop(aggregateID, ioProcID)
@@ -216,68 +255,18 @@ final class SystemAudioTap {
         }
     }
 
-    // MARK: - Default output device changes
-
-    private func installOutputListener() {
-        guard outputListener == nil else { return }
-        let listener = Self.makeOutputListener(owner: self)
-        var address = Self.address(kAudioHardwarePropertyDefaultOutputDevice)
-        let status = AudioObjectAddPropertyListenerBlock(
-            AudioObjectID(kAudioObjectSystemObject), &address, DispatchQueue.main, listener
-        )
-        if status == noErr {
-            outputListener = listener
-        } else {
-            logger.error("Cannot observe default output device: \(status, privacy: .public)")
-        }
-    }
-
-    private func removeOutputListener() {
-        guard let outputListener else { return }
-        var address = Self.address(kAudioHardwarePropertyDefaultOutputDevice)
-        AudioObjectRemovePropertyListenerBlock(
-            AudioObjectID(kAudioObjectSystemObject), &address, DispatchQueue.main, outputListener
-        )
-        self.outputListener = nil
-    }
-
-    /// listener 註冊在 main queue，所以可以同步進入 MainActor。
-    private nonisolated static func makeOutputListener(owner: SystemAudioTap) -> AudioObjectPropertyListenerBlock {
-        { [weak owner] _, _ in
-            MainActor.assumeIsolated {
-                owner?.restart()
-            }
-        }
-    }
-
     // MARK: - 預設輸出裝置開始有人使用
 
-    /// 閒置時，預設輸出裝置的 IsRunningSomewhere 變成 true 代表有 App 開始播放：立刻接上，不必等輪詢。
+    /// 閒置時，預設輸出裝置的 IsRunningSomewhere 變成 true 代表有 App 開始播放：立刻查詢並接上，不必等輪詢。
+    /// 換裝置時再呼叫一次，會先移除舊裝置的監聽。
     private func installRunningListener() {
-        guard runningListener == nil, let device = try? Self.defaultOutputDeviceID() else { return }
-        let listener = Self.makeRunningListener(owner: self)
-        var address = Self.address(kAudioDevicePropertyDeviceIsRunningSomewhere)
-        if AudioObjectAddPropertyListenerBlock(device, &address, DispatchQueue.main, listener) == noErr {
-            runningListener = listener
-            runningListenerDevice = device
-        }
-    }
-
-    private func removeRunningListener() {
-        guard let runningListener else { return }
-        var address = Self.address(kAudioDevicePropertyDeviceIsRunningSomewhere)
-        AudioObjectRemovePropertyListenerBlock(runningListenerDevice, &address, DispatchQueue.main, runningListener)
-        self.runningListener = nil
-        runningListenerDevice = AudioObjectID(kAudioObjectUnknown)
-    }
-
-    /// listener 註冊在 main queue，所以可以同步進入 MainActor。
-    private nonisolated static func makeRunningListener(owner: SystemAudioTap) -> AudioObjectPropertyListenerBlock {
-        { [weak owner] _, _ in
-            MainActor.assumeIsolated {
-                owner?.evaluateActivity()
-            }
-        }
+        runningListener?.remove()
+        runningListener = nil
+        guard let device = try? Self.defaultOutputDeviceID() else { return }
+        runningListener = AudioPropertyListener(
+            object: device,
+            selector: kAudioDevicePropertyDeviceIsRunningSomewhere
+        ) { [weak self] in self?.activityQuery.request() }
     }
 
     // MARK: - HAL helpers

@@ -16,6 +16,9 @@ final class NowPlayingMonitor {
 
     private let sources = NowPlayingSources()
     private let resolver = AudioOwnerResolver()
+    private lazy var processQuery = AudioProcessQuery { [weak self] processes in self?.update(processes) }
+    /// 下一次出聲清單回來時要立刻讀歌曲資訊（剛啟用，或收到播放通知）。
+    private var forceTrackQuery = false
     private var isActive = false
     private var timer: Timer?
     private var observers: [any NSObjectProtocol] = []
@@ -32,6 +35,8 @@ final class NowPlayingMonitor {
     private var published: CenterArtwork?
     /// 最近載入的封面；暫停超過 3 秒後再播同一首歌時直接沿用，不重新讀取或下載。
     private var lastCover: CenterArtwork?
+    /// 目前這首歌封面載入失敗後的重試；換歌時重設。
+    private var coverRetry = CoverRetry()
     private var iconCache: [String: CGImage] = [:]
     /// 使用者拒絕自動化權限的 App：本次執行只顯示圖示，不再送 Apple event。
     private var deniedBundleIDs: Set<String> = []
@@ -78,6 +83,8 @@ final class NowPlayingMonitor {
         }
         observers.removeAll()
         queryPending = false
+        processQuery.invalidate()
+        forceTrackQuery = false
         clear()
     }
 
@@ -93,8 +100,15 @@ final class NowPlayingMonitor {
 
     private func poll(forceQuery: Bool) {
         guard isActive else { return }
+        if forceQuery { forceTrackQuery = true }
+        processQuery.request()
+    }
+
+    private func update(_ processes: [AudioProcessList.Process]) {
+        guard isActive else { return }
+        let forceQuery = forceTrackQuery
+        forceTrackQuery = false
         let now = ProcessInfo.processInfo.systemUptime
-        let processes = AudioProcessList.outputtingProcesses()
         resolver.prune(keeping: Set(processes.map(\.pid)))
         var apps: [NowPlayingApp] = []
         for process in processes {
@@ -119,7 +133,7 @@ final class NowPlayingMonitor {
                 // 已知的音樂／瀏覽器 App 先讀歌曲資訊，避免先閃一下 App 圖示再換成封面。
                 queryTrack()
             } else {
-                showIcon(for: chosen)
+                showFallback(for: chosen)
             }
         } else if forceQuery || now - lastQueryTime >= Self.requeryInterval {
             queryTrack()
@@ -137,7 +151,7 @@ final class NowPlayingMonitor {
         // 先用 NSRunningApplication 確認 App 已在執行才送 Apple event（腳本內也會再檢查），絕不把 App 開起來。
         // 例如主程式已結束、只剩 helper 還在出聲：不讀歌曲資訊，改顯示圖示。
         guard !NSRunningApplication.runningApplications(withBundleIdentifier: app.bundleID).isEmpty else {
-            if trackIdentity == nil { showIcon(for: app) }
+            if trackIdentity == nil { showFallback(for: app) }
             return
         }
         guard !queryInFlight else {
@@ -164,20 +178,16 @@ final class NowPlayingMonitor {
         switch info {
         case .notPermitted:
             deniedBundleIDs.insert(app.bundleID)
-            if app.viaWebKit { clearArtwork() } else { showIcon(for: app) }
-        case .nothing where app.viaWebKit:
-            // WebKit 的聲音不一定來自 Safari（例如 Safari 網頁 App「YT Music」）：Safari 沒有 YouTube 分頁時不要亂掛 Safari 圖示。
-            summary = nil
-            clearArtwork()
+            showFallback(for: app)
         case .nothing:
             summary = NowPlayingParsing.menuSummary(appName: app.name, title: nil, artist: nil)
             // 音樂 App 暫停時保留目前的封面，等 3 秒沒聲音再清掉；瀏覽器則代表不是 YouTube，改顯示圖示。
             let isPlayer = app.kind == .music || app.kind == .spotify
-            if !isPlayer || trackIdentity == nil { showIcon(for: app) }
+            if !isPlayer || trackIdentity == nil { showFallback(for: app) }
         case let .track(title, artist, artworkURL):
             summary = NowPlayingParsing.menuSummary(appName: app.name, title: title, artist: artist)
             let identity = "\(app.bundleID)|\(title)|\(artist)"
-            guard identity != trackIdentity else { return }
+            guard shouldLoadCover(identity: identity) else { return }
             beginArtworkLoad(identity: identity, app: app) { sources, id, completion in
                 if app.kind == .music {
                     sources.loadMusicArtwork(id: id, completion: completion)
@@ -190,7 +200,7 @@ final class NowPlayingMonitor {
         case let .video(title, videoID):
             summary = NowPlayingParsing.menuSummary(appName: app.name, title: title, artist: nil)
             let identity = "\(app.bundleID)|yt:\(videoID)"
-            guard identity != trackIdentity else { return }
+            guard shouldLoadCover(identity: identity) else { return }
             let urls = NowPlayingParsing.youTubeThumbnailURLs(videoID: videoID)
             beginArtworkLoad(identity: identity, app: app) { sources, id, completion in
                 sources.loadArtwork(urls: urls, id: id, completion: completion)
@@ -198,7 +208,16 @@ final class NowPlayingMonitor {
         }
     }
 
-    /// 換歌時開始載入封面；舊封面保留到新的載入完成（繪圖器再交叉淡入）。失敗時改顯示 App 圖示。
+    /// 換歌時載入；同一首歌只有在上次載入失敗、重試時間到了才再載入。
+    private func shouldLoadCover(identity: String) -> Bool {
+        guard identity == trackIdentity else {
+            coverRetry = CoverRetry()
+            return true
+        }
+        return coverRetry.beginRetry(now: ProcessInfo.processInfo.systemUptime)
+    }
+
+    /// 換歌（或重試）時開始載入封面；舊封面保留到新的載入完成（繪圖器再交叉淡入）。失敗時先顯示 App 圖示，之後再試。
     private func beginArtworkLoad(
         identity: String,
         app: NowPlayingApp,
@@ -217,12 +236,24 @@ final class NowPlayingMonitor {
                 self.lastCover = artwork
                 self.publish(artwork)
             } else {
+                self.coverRetry.recordFailure(now: ProcessInfo.processInfo.systemUptime)
                 self.showIcon(for: app, keepingIdentity: true)
             }
         }
     }
 
     // MARK: - 輸出
+
+    /// 讀不到歌曲資訊時顯示 App 圖示。WebKit 的聲音不一定來自 Safari（例如 Safari 網頁 App「YT Music」），
+    /// 確認不了就什麼都不顯示，不要亂掛 Safari 圖示。
+    private func showFallback(for app: NowPlayingApp) {
+        if app.viaWebKit {
+            summary = nil
+            clearArtwork()
+        } else {
+            showIcon(for: app)
+        }
+    }
 
     private func showIcon(for app: NowPlayingApp, keepingIdentity: Bool = false) {
         if !keepingIdentity { trackIdentity = "\(app.bundleID)|icon" }

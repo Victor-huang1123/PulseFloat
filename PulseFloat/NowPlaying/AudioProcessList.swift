@@ -2,7 +2,8 @@ import CoreAudio
 import Foundation
 
 /// 用 Core Audio 的程序物件（macOS 14.2+，不需額外權限）列出目前正在輸出聲音的程序。
-/// 只讀 HAL 屬性，呼叫很快、不會跳出權限詢問；不綁 actor。
+/// 只讀 HAL 屬性，不會跳出權限詢問；不綁 actor。每個程序物件都要同步問一次 coreaudiod，全部約十幾毫秒：
+/// 不要在主執行緒呼叫，改用 `AudioProcessQuery`。
 enum AudioProcessList {
     /// 一個正在輸出聲音的程序。
     struct Process: Equatable, Sendable {
