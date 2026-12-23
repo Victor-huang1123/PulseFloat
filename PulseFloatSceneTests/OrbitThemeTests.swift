@@ -94,6 +94,31 @@ final class OrbitThemeTests: XCTestCase {
         XCTAssertGreaterThan(light(vivid, x: 0...1, y: 0...1), light(calm, x: 0...1, y: 0...1))
     }
 
+    func testDropFillsTheWindowAndLandsOnTheOrdinaryPicture() throws {
+        let at = 150, audio = DemoAudio(seed: 7)
+        let big = try makeRenderer(), plain = try makeRenderer()
+        func difference(_ frame: SpectrumFrame, _ dropped: SpectrumFrame, x: ClosedRange<Double>) throws -> Double {
+            let a = try XCTUnwrap(big.renderOffscreen(frame: dropped, dt: dt, width: width, height: height))
+            let b = try XCTUnwrap(plain.renderOffscreen(frame: frame, dt: dt, width: width, height: height))
+            return abs(light(a, x: x, y: 0...0.7) - light(b, x: x, y: 0...0.7))
+        }
+        for index in 0..<(at + 160) {
+            var frame = audio.next(dt: dt)
+            (frame.features.drop, frame.features.tension) = (0, 0)
+            if index == at { frame.features.kick = 1 }
+            var dropped = frame
+            dropped.features.tension = index < at ? Float(index) / Float(at) : 0
+            if index == at { dropped.features.drop = 1 }
+            switch index {
+            case at + 30: XCTAssertGreaterThan(try difference(frame, dropped, x: 0.6...0.9), 12, "太陽炸開")
+            case at + 152: XCTAssertLessThan(try difference(frame, dropped, x: 0...1), 0.5, "2.5 秒後回到平常的畫面")
+            default:
+                big.advance(frame: dropped, dt: dt)
+                plain.advance(frame: frame, dt: dt)
+            }
+        }
+    }
+
     func testRecoversFromMalformedFrames() throws {
         let renderer = try makeRenderer()
         var features = AudioFeatures()

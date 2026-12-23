@@ -39,6 +39,7 @@ final class OrbitTheme: GPUTheme {
     private var ink = SpaceInk(.aurora)
     private var beat = BeatField()
     private var drums = SpaceDrums()
+    private var drop = OrbitDrop()
 
     private var heights: [Float] = []
     private var speeds: [Float] = []
@@ -72,8 +73,10 @@ final class OrbitTheme: GPUTheme {
         ink = SpaceInk(settings.palette)
     }
 
+    var ownsDrop: Bool { true }
+
     var isAtRest: Bool {
-        guard beat.isAtRest, drums.isAtRest, !bandsMoving, bass == 0, energy == 0, trail == 0, sunrise == Self.restingSunrise else { return false }
+        guard beat.isAtRest, drop.isAtRest, drums.isAtRest, !bandsMoving, bass == 0, energy == 0, trail == 0, sunrise == Self.restingSunrise else { return false }
         var index = 0
         while index < waves.count {
             if waves[index].strength > 0 { return false }
@@ -87,6 +90,7 @@ final class OrbitTheme: GPUTheme {
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
         drums.update(beat)
+        drop.update(beat)
         let step = beat.dt, amount = settings.effects.amount, activity = beat.activity
         moveBands(frame, dt: step, amount: amount)
 
@@ -94,7 +98,7 @@ final class OrbitTheme: GPUTheme {
         energy = approach(energy, min(1, beat.energy * 1.6) * activity, dt: step, attack: 0.06, release: 0.3)
         trail = approach(trail, activity * (0.35 + 0.5 * bass), dt: step, attack: 0.3, release: 0.28)
         let dawn = Self.restingSunrise + 0.10 * activity + 0.80 * amount * drums.thump - 0.10 * drums.anticipation
-        sunrise = approach(sunrise, max(0.05, dawn), dt: step, attack: 0.012, release: 0.06)
+        sunrise = approach(sunrise, drop.sunrise(max(0.05, dawn), amount: amount), dt: step, attack: 0.012, release: 0.06)
         // 大鼓推一下自轉，像行星被低音撥動。
         spin = (spin + step * activity * (0.022 + 0.040 * bass + 0.10 * amount * drums.thump)).truncatingRemainder(dividingBy: 2 * .pi)
         scroll = (scroll + step * activity * (1.6 + 3 * bass)).truncatingRemainder(dividingBy: 5824)
@@ -202,6 +206,10 @@ final class OrbitTheme: GPUTheme {
             return SIMD4(place.x, place.y, Float(Self.scaleLabels[index].text.count) * 0.30 * fontSize, 0.45 * fontSize)
         }
 
+        let amount = settings.effects.amount, star = drop.star(unit: unit, amount: amount)
+        let sunAngle = halfAngle * Self.sunPosition, sun = center + SIMD2(sin(sunAngle), -cos(sunAngle)) * (radius + star.x)
+        // 張力把衛星的軌道拉向太陽、縮小。
+        let path = SIMD4(size.x / 2, apex - size.y * 0.09, size.x * 0.42, size.y * 0.42), caught = SIMD4(sun.x, sun.y, size.x * 0.16, size.y * 0.17)
         var uniforms = OrbitUniforms(
             audio: beat.uniforms(pass, colors: ink.tint, effects: settings.effects),
             ink0: SIMD4(ink.line.0, ink.neutral), ink1: SIMD4(ink.line.1, 0), ink2: SIMD4(ink.line.2, 0), deep: SIMD4(ink.deep, 0),
@@ -209,23 +217,42 @@ final class OrbitTheme: GPUTheme {
             span: SIMD4(halfAngle, longest, Float(count), stage.scale),
             sun: SIMD4(halfAngle * Self.sunPosition, sunrise, drums.anticipation, unit),
             motion: SIMD4(spin, scroll, bass, energy),
-            orbit: SIMD4(size.x / 2, apex - size.y * 0.09, size.x * 0.42, size.y * 0.42),
+            orbit: drop.pull > 0 ? path + (caught - path) * drop.pull : path,
             satellite: SIMD4(cos(-0.07), sin(-0.07), satellite, trail),
             detail: SIMD4(quality == .high ? 2 : (quality == .medium ? 1 : 0), small ? 1 : 0, 0, 0),
             meteor0: line(meteors[0], size), meteor1: line(meteors[1], size),
             meteorLight: SIMD4(light(meteors[0]), light(meteors[1]), 0, 0),
             wave0: uniform(waves[0]), wave1: uniform(waves[1]), wave2: uniform(waves[2]), wave3: uniform(waves[3]),
-            label0: label(0), label1: label(1), label2: label(2))
+            label0: label(0), label1: label(1), label2: label(2),
+            star: star, rays: drop.rays(amount: amount))
         uniforms.audio.view.z = pass.scale
         let bandBuffer = bandRing.upload(bands)
         pass.fullscreen(context.renderPipeline(OrbitShaders.source, fragment: "orbit_scene", format: .rgba16Float), to: scene, label: "orbit scene") {
             $0.setUniforms(uniforms, index: 0, vertex: false)
             $0.setFragmentBuffer(bandBuffer, offset: 0, index: 1)
         }
+        if drop.isActive && !small { drawDrop(pass, to: scene, drop.uniforms(uniforms, size: size, sun: sun, amount: amount)) }
         drawLabels(pass, size: size, center: center, radius: radius, halfAngle: halfAngle, unit: unit)
         let grade = SpaceStage.Grade(light: SIMD4(0.85 + 0.15 * settings.effects.amount, 1, 20 * unit, 11 * unit),
                                      frame: SIMD4(size.x, size.y, labels == nil ? 0 : 1, 1.25))
         stage.finish(pass, grade: grade, levels: small ? 3 : (quality == .low ? 4 : 6), spread: 0.55, threshold: 0.55, labels: labels)
+    }
+
+    /// 軌道與震波、彗尾、行星，依序疊在場景上。
+    private func drawDrop(_ pass: GPUPass, to scene: any MTLTexture, _ uniforms: OrbitDropUniforms) {
+        let shader = OrbitShaders.source, format = MTLPixelFormat.rgba16Float
+        guard let rings = context.renderPipeline(shader, fragment: "world_rings", format: format, blend: .premultiplied),
+              let tails = context.renderPipeline(shader, vertex: "world_tail_vertex", fragment: "world_tail_fragment", format: format, blend: .premultiplied),
+              let worlds = context.renderPipeline(shader, vertex: "world_vertex", fragment: "world_fragment", format: format, blend: .premultiplied),
+              let encoder = pass.encoder(to: scene, clear: false, label: "orbit drop") else { return }
+        encoder.setUniforms(uniforms, index: 0)
+        encoder.setRenderPipelineState(rings)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        encoder.setRenderPipelineState(tails)
+        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 2 * (OrbitDropShaders.segments + 1), instanceCount: 2 * OrbitDropShaders.worlds)
+        encoder.setRenderPipelineState(worlds)
+        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: 2 * OrbitDropShaders.worlds)
+        encoder.endEncoding()
     }
 
     /// 把頻段裝進上傳用的陣列；視窗太窄時相鄰頻段取最大值合併。
@@ -241,6 +268,10 @@ final class OrbitTheme: GPUTheme {
                 height = max(height, heights[k])
                 peak = max(peak, peaks[k])
                 k += 1
+            }
+            if drop.isActive {
+                let place = 0.5 + 0.38 * (2 * (Float(index) + 0.5) / Float(shown) - 1)
+                height = min(1.15, height * drop.beamScale(reach: abs(place - 0.5 - 0.38 * Self.sunPosition), amount: settings.effects.amount))
             }
             bands.append(SIMD4(height, max(height, peak), 0, 0))
             index += 1

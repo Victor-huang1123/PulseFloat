@@ -29,6 +29,8 @@ struct OrbitUniforms: BitwiseCopyable {
     var wave0, wave1, wave2, wave3: SIMD4<Float>
     /// 三個頻率刻度的文字中心與半寬半高（pt）；不畫文字時放在很遠的地方。
     var label0, label1, label2: SIMD4<Float>
+    /// 爆點的巨大太陽：離地平線的高度、半徑（pt）、熱度、不透明度；以及光芒的亮度、經過秒數、種子、光束讓出的程度。平常全是 0。
+    var star, rays: SIMD4<Float>
 }
 
 enum OrbitShaders {
@@ -42,6 +44,7 @@ enum OrbitShaders {
         float4 meteorLight;
         float4 wave[4];
         float4 label[3];
+        float4 star, rays;
     };
 
     inline float4 pigment(constant OrbitUniforms &u, float3 hue, float amount) { return pigment(hue, amount, u.ink[0].w); }
@@ -356,6 +359,30 @@ enum OrbitShaders {
         return float4(rgb, 1);
     }
 
+    // 爆點的太陽：張力時是地平線上脹大的暗紅火球，爆發後變成白熱、射出光芒。畫在大氣與光束後面。
+    inline float4 giant(constant OrbitUniforms &u, float2 p) {
+        float2 dir = float2(sin(u.sun.x), -cos(u.sun.x)), q = p - (u.planet.xy + dir * (u.planet.z + u.star.x));
+        float r = max(u.star.y, 0.05), d = length(q), x = d / r, heat = u.star.z, gray = u.ink[0].w, unit = u.sun.w;
+        float mu = sqrt(max(1 - x * x, 0.0));
+        float3 lo = u.audio.color[0].rgb;
+        float3 rim = mix(float3(0.86, 0.13, 0.09), float3(0.45), gray), core = mix(float3(1.0, 0.55, 0.22), float3(0.80), gray);
+        float2 cells = q / r * 3.2 + float2(u.audio.clock.x * 0.30, 3);
+        float boil = fbm(cells + 1.6 * vnoise(cells * 0.8 + 9.0), 4) * 1.07;
+        float3 ember = mix(rim, core, saturate(mu * 0.9 + 0.35 * (boil - 0.5))) * (0.80 + 0.40 * boil);
+        // 剛炸開時是金色的火球，翻騰的米粒組織看得見，再冷卻回配色。
+        float gold = (1 - smoothstep(0.5, 1.6, u.rays.y)) * (1 - gray);
+        float3 warm = mix(lo, float3(1.0, 0.52, 0.20), gold), pale = mix(mix(lo, float3(1), 0.7), float3(1.0, 0.92, 0.70), gold);
+        float3 hot = mix(warm, pale, saturate(0.10 + 0.95 * mu * mu + 1.1 * (boil - 0.55))) * (1.02 + 0.45 * mu * mu);
+        float disc = 1 - smoothstep(r - 0.8, r + 0.5, d);
+        float halo = exp(-max(d - r, 0.0) / (r * mix(0.55, 0.9, heat) + unit)) * mix(0.62, 0.80, heat);
+        float angle = atan2(q.x, -q.y), t = u.rays.y;
+        float beam = pow(vnoise(float2(angle * 5.5 + u.rays.z * 40, 2 + t * 0.35)), 2.2) + 0.7 * pow(vnoise(float2(angle * 17 - t * 0.3, u.rays.z * 17)), 3.0);
+        float ray = u.rays.x * beam * exp(-max(d - r, 0.0) / (u.audio.view.y / u.audio.view.z * 0.42)) * 1.15;
+        float3 glow = mix(mix(rim, core, 0.35), mix(mix(u.audio.color[1].rgb, float3(0.95, 0.30, 0.12), 0.8 * gold), warm, exp(-max(d - r, 0.0) / (1.6 * r))), heat);
+        float4 c = pigment(glow, 0.88 * (1 - exp(-1.05 * (max(halo, 0.0) + ray))), gray);
+        return over(c, float4(mix(ember, hot, heat), 1) * disc) * u.star.w;
+    }
+
     fragment float4 orbit_scene(FullscreenOut in [[stage_in]], constant OrbitUniforms &u [[buffer(0)]], const device float4 *bands [[buffer(1)]]) {
         float2 size = u.audio.view.xy / u.audio.view.z;
         float2 p = in.uv * size, q = p - u.planet.xy;
@@ -383,7 +410,14 @@ enum OrbitShaders {
             float godray = rays * exp(-reach / (size.y * 0.24)) * (0.12 + 0.85 * u.sun.y) * side;
             c = over(c, pigment(u, mix(u.audio.color[1].rgb, u.audio.color[0].rgb, 0.5), godray));
             c = over(c, atmosphere(u, up, s, size, wave.x, side));
-            c = over(c, beams(u, bands, ang, rr, alt, s, wave.x, wave.z));
+            float4 rods = beams(u, bands, ang, rr, alt, s, wave.x, wave.z);
+            c = over(c, rods);
+            // 爆點：天空與光束讓一步，巨大的太陽在它們後面，光束只留下淡淡的剪影。
+            if (u.star.w > 0) {
+                float4 blaze = giant(u, p) * side;
+                c = over(c * (1 - u.rays.w), blaze);
+                c = over(c, rods * 0.30 * saturate(blaze.a));
+            }
             if (u.detail.y < 0.5) c = over(c, satellite(u, p, s, size));
             float shell = wave.y * side;
             c = over(c, pigment(u, mix(u.ink[1].rgb, u.ink[2].rgb, 0.4), shade * side * 0.60));
@@ -416,8 +450,10 @@ enum OrbitShaders {
         float corona = rise * 0.9 / pow(1 + r2 / 70, 1.6) * mix(0.35, 1.0, cut);
         float flare = rise * exp(-abs(d) / (34 * unit)) * bell(alt / (0.8 * unit)) * 1.1;
         float light = disc + corona + flare;
+        // 爆點的大太陽出來時，平常的小太陽讓位。
+        if (u.star.w > 0) light *= 1 - 0.85 * u.star.w;
         c = over(c, float4(mix(u.audio.color[0].rgb, float3(1), 0.15 + 0.82 * saturate(disc * 1.4)) * light, saturate(light)));
         return c;
     }
-    """)
+    """ + OrbitDropShaders.source)
 }

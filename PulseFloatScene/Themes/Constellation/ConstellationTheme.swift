@@ -43,6 +43,8 @@ final class ConstellationTheme: GPUTheme {
     private var beat = BeatField()
     private var drums = SpaceDrums()
     private var sky = ConstellationSky()
+    private var drop = ConstellationDrop()
+    private var art: FigureArt?
     private var waves = [Wave](repeating: Wave(), count: 6)
     private var meteors = [Meteor](repeating: Meteor(), count: 3)
     private var nextMeteor = 0
@@ -72,8 +74,10 @@ final class ConstellationTheme: GPUTheme {
         ink = SpaceInk(settings.palette)
     }
 
+    var ownsDrop: Bool { true }
+
     var isAtRest: Bool {
-        guard beat.isAtRest, drums.isAtRest, sky.isAtRest, lock == 0 else { return false }
+        guard beat.isAtRest, drop.isAtRest, drums.isAtRest, sky.isAtRest, lock == 0 else { return false }
         var index = 0
         while index < waves.count {
             if waves[index].strength > 0 { return false }
@@ -92,6 +96,7 @@ final class ConstellationTheme: GPUTheme {
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
         drums.update(beat)
+        drop.update(beat)
         let step = beat.dt, amount = settings.effects.amount
         sky.update(values: frame.values, aspect: Float(settings.aspect), beat: beat, amount: amount)
 
@@ -114,6 +119,8 @@ final class ConstellationTheme: GPUTheme {
         if let hit = beat.kickHit, let star = sky.bassStar, star < sky.stars.count {
             launch(Wave(source: sky.stars[star].place, age: 0, strength: hit.strength * pow(amount, 0.85)))
         }
+        // 爆點：一道最強的波從星團中央炸開。
+        if let hit = beat.dropHit { launch(Wave(source: SIMD2(Float(settings.aspect) / 2, 0.5), age: 0, strength: hit.strength * 1.2 * pow(amount, 0.5))) }
         sinceMeteor = min(60, sinceMeteor + step * beat.activity)
         if let hit = beat.snapHit?.strength, hit > 0.6, sinceMeteor > 2.8 / max(0.6, amount) { launchMeteor(hit) }
         moveReticle(dt: step)
@@ -206,14 +213,14 @@ final class ConstellationTheme: GPUTheme {
             well.y = place.y
         }
         let labelled = !small && size.x >= 160
-        let note = lock > 0 && reticleStar >= 0 && reticleStar < sky.stars.count && labelled ? noteCenter(toPoints) : nil
+        let hush = drop.hush, note = lock > 0 && hush < 0.9 && reticleStar >= 0 && reticleStar < sky.stars.count && labelled ? noteCenter(toPoints) : nil
         let half = noteHalf * size.y * lock
         func letters(_ index: Int) -> SIMD4<Float> {
             func place(_ k: Int) -> SIMD2<Float> { labelled && k < sky.letters.count ? sky.letters[k] * toPoints : SIMD2(repeating: -1e4) }
             let a = place(2 * index), b = place(2 * index + 1)
             return SIMD4(a.x, a.y, b.x, b.y)
         }
-        let uniforms = StarUniforms(
+        var uniforms = StarUniforms(
             audio: beat.uniforms(pass, colors: ink.tint, effects: settings.effects),
             ink0: SIMD4(ink.line.0, ink.neutral), ink1: SIMD4(ink.line.1, 0), ink2: SIMD4(ink.line.2, 0),
             field: SIMD4(unit, stage.scale, small ? 1 : 0, quality == .high ? 2 : (quality == .medium ? 1 : 0)),
@@ -226,13 +233,17 @@ final class ConstellationTheme: GPUTheme {
             zone0: sky.zones.lowHalf, zone1: sky.zones.highHalf,
             note: note.map { SIMD4($0.x, $0.y, half.x, half.y) } ?? SIMD4(0, 0, -1e4, -1e4),
             letter0: letters(0), letter1: letters(1), letter2: letters(2), letter3: letters(3), letter4: letters(4), letter5: letters(5))
+        if drop.isActive { uniforms.figure = drop.uniforms(size: size, amount: settings.effects.amount) }
+        // 剪影與線段在張力升起時就先準備好，爆點那一幀才不會卡住。
+        if !drop.isActive || small { art = nil } else if art?.index != drop.index { art = FigureArt(context: context, index: drop.index) }
         gather(toPoints: toPoints, unit: unit, small: small)
+        if drop.isActive { stage(size: size, toPoints: toPoints) }
         drawCloud(pass, uniforms, quality: quality)
         drawScene(pass, uniforms, to: scene)
         let grade = SpaceStage.Grade(light: SIMD4((0.90 + 0.20 * settings.effects.amount) * (small ? 0.55 : 1), 1, 16 * max(0.3, size.y / 155), 11 * max(0.3, size.y / 155)),
                                      frame: SIMD4(size.x, size.y, 0, 1.25))
         stage.finish(pass, grade: grade, levels: small ? 3 : (quality == .low ? 4 : 5), spread: 0.55, threshold: 0.60, labels: nil)
-        if labelled { drawNotes(pass, size: size, toPoints: toPoints, unit: unit, note: note) }
+        if labelled { drawNotes(pass, size: size, toPoints: toPoints, unit: unit, note: note, hush: hush) }
     }
 
     private func gather(toPoints: SIMD2<Float>, unit: Float, small: Bool) {
@@ -264,6 +275,61 @@ final class ConstellationTheme: GPUTheme {
         }
     }
 
+    /// 爆點與張力：把已經排好的星星與連線搬到大場面的位置。頻段由低到高坐進圖形由左到右的節點，多的留在後面當背景。
+    private func stage(size: SIMD2<Float>, toPoints: SIMD2<Float>) {
+        let stars = sky.stars, count = stars.count, center = SIMD2(size.x / toPoints.x, 1) / 2, scale = ConstellationDrop.scale(size)
+        guard count > 0 else { return }
+        func rest(_ index: Int) -> SIMD2<Float> { drop.gathered(stars[index].place, center: center) * toPoints }
+        var index = 0
+        while index < linkData.count {
+            let ends = linkData[index].ends / SIMD4(lowHalf: toPoints, highHalf: toPoints)
+            let a = drop.gathered(ends.lowHalf, center: center) * toPoints, b = drop.gathered(ends.highHalf, center: center) * toPoints
+            linkData[index].ends = SIMD4(lowHalf: a, highHalf: b)
+            var seed = Float(index) * 0.618_034
+            seed -= seed.rounded(.down)
+            linkData[index].travel.z *= drop.linkAlpha(seed)
+            index += 1
+        }
+        let nodes = drop.figure.nodes
+        guard drop.isBurst, art != nil else {
+            index = 0
+            while index < starData.count {
+                let place = drop.gathered(SIMD2(starData[index].place.x, starData[index].place.y) / toPoints, center: center) * toPoints
+                starData[index].place.x = place.x
+                starData[index].place.y = place.y
+                index += 1
+            }
+            return
+        }
+        starData.removeAll(keepingCapacity: true)
+        var node = 0
+        index = 0
+        while index < max(count, nodes.count) {
+            let star = stars[count >= nodes.count ? index : index * count / nodes.count], home = rest(count >= nodes.count ? index : index * count / nodes.count)
+            let seat = count >= nodes.count ? node * count / nodes.count : index
+            if node < nodes.count && seat == index {
+                let target = nodes[node], k = drop.seated(star.seed), shown = min(1, max(0, k))
+                let place = size / 2 + (drop.posed(target.place) - StarFigure.size / 2) * scale
+                // 沿弧線飛過去，不是直直滑過去。
+                let way = place - home, bow = SIMD2(-way.y, way.x) * (0.22 * sin(.pi * shown) * (drop.age < 1 ? 1 : -1))
+                let light = star.light + (drop.glow * (0.34 + 0.72 * pow(target.magnitude, 1.7)) + star.level * 0.18 - star.light) * shown
+                let seen = home + way * k + bow
+                // 衝出去時拖著一道光；1.2 表示這段光已經走完，不再畫光頭。
+                let last = drop.seated(star.seed, before: 0.07)
+                if drop.age < 0.6 && k - last > 0.02 {
+                    let from = home + way * last + SIMD2(-way.y, way.x) * (0.22 * sin(.pi * min(1, last)))
+                    linkData.append(LinkInstance(ends: SIMD4(from.x, from.y, seen.x, seen.y), travel: SIMD4(1.2, 0, 0.9, 0), look: SIMD4(star.tone, star.tone, -9, -9)))
+                }
+                starData.append(StarInstance(place: SIMD4(seen.x, seen.y, light, max(star.flash * (1 - 0.6 * shown), 1.1 * drop.flare(target))), look: SIMD4(star.tone, star.seed, 0, 0)))
+                node += 1
+            } else if count >= nodes.count {
+                let quiet = 1 - 0.72 * drop.hush
+                starData.append(StarInstance(place: SIMD4(home.x, home.y, star.light * quiet, star.flash * quiet), look: SIMD4(star.tone, star.seed, 0, 0)))
+            }
+            index += 1
+        }
+    }
+
     private func append(from a: ConstellationSky.Star, to b: ConstellationSky.Star, head: Float, tail: Float, alpha: Float, seed: Float,
                         toPoints: SIMD2<Float>, unit: Float) {
         let p = a.place * toPoints, q = b.place * toPoints
@@ -291,6 +357,16 @@ final class ConstellationTheme: GPUTheme {
             encoder.setRenderPipelineState(back)
             encoder.setFragmentTexture(cloud, index: 0)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        }
+        if drop.isBurst, let art,
+           let gas = context.renderPipeline(ConstellationShaders.source, fragment: "figure_gas", format: .rgba16Float, blend: .premultiplied),
+           let line = context.renderPipeline(ConstellationShaders.source, vertex: "figure_vertex", fragment: "figure_fragment", format: .rgba16Float, blend: .premultiplied) {
+            encoder.setRenderPipelineState(gas)
+            encoder.setFragmentTexture(art.mask, index: 0)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encoder.setRenderPipelineState(line)
+            encoder.setVertexBuffer(art.lines, offset: 0, index: 1)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: art.lineCount)
         }
         if let buffer = linkRing.upload(linkData),
            let link = context.renderPipeline(ConstellationShaders.source, vertex: "link_vertex", fragment: "link_fragment", format: .rgba16Float, blend: .premultiplied) {
@@ -343,9 +419,14 @@ final class ConstellationTheme: GPUTheme {
     }
 
     /// 所有的字與準星：角落的公式、主星旁的希臘字母，以及最大聲的星（慢慢轉動的細圈與頻率讀數，note 是讀數的中心）。
-    private func drawNotes(_ pass: GPUPass, size: SIMD2<Float>, toPoints: SIMD2<Float>, unit: Float, note: SIMD2<Float>?) {
-        let formula = SIMD4(ink.text, 1), center = note == nil ? nil : reticleCenter(toPoints)
+    private func drawNotes(_ pass: GPUPass, size: SIMD2<Float>, toPoints: SIMD2<Float>, unit: Float, note: SIMD2<Float>?, hush: Float) {
+        let formula = SIMD4(ink.text, 1 - hush), center = note == nil ? nil : reticleCenter(toPoints)
         canvas.begin(pass)
+        if drop.isBurst {
+            let place = size / 2 + (drop.figure.label - StarFigure.size / 2) * ConstellationDrop.scale(size)
+            canvas.text(drop.figure.name, x: place.x, y: place.y + 3 * unit, size: 9.5 * unit, mono: false, weight: .bold,
+                        color: SIMD4(ink.text, drop.glow * simd_smoothstep(0.45, 0.8, drop.age)), align: .center, tracking: 2.4 * unit)
+        }
         canvas.text("Σ|X[k]|²", x: size.x * 0.065, y: size.y * 0.165, size: 8 * unit, color: formula)
         canvas.text("f = k·fs/N", x: size.x * 0.935, y: size.y * 0.885, size: 8 * unit, color: formula, align: .right)
         if size.x >= 520 { canvas.text("h = ΔL/L", x: size.x * 0.40, y: size.y * 0.905, size: 8 * unit, color: formula, align: .center) }
@@ -355,11 +436,11 @@ final class ConstellationTheme: GPUTheme {
             // 準星壓到的字母讓開，圓圈才不會從字中間穿過去。
             let near = center.map { 1 - simd_smoothstep(15 * unit, 19 * unit, simd_distance($0, place)) } ?? 0
             canvas.text(Self.letters[index], x: place.x, y: place.y + 2.8 * unit, size: 8.5 * unit, mono: false,
-                        color: SIMD4(ink.text, 0.92 * (1 - near * min(1, 2 * lock))), align: .center)
+                        color: SIMD4(ink.text, 0.92 * (1 - near * min(1, 2 * lock)) * (1 - hush)), align: .center)
             index += 1
         }
         if let note, let center {
-            let alpha = lock * lock, radius = (8.5 + 2.5 * drums.thump + 9 * (1 - lock)) * unit
+            let alpha = lock * lock * (1 - hush), radius = (8.5 + 2.5 * drums.thump + 9 * (1 - lock)) * unit
             let turn = Float(beat.time.truncatingRemainder(dividingBy: 40)) * 0.157_08
             var quarter = 0
             while quarter < 4 {
