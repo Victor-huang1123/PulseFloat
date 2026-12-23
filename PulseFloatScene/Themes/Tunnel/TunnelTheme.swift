@@ -32,7 +32,6 @@ final class TunnelTheme: GPUTheme {
     }
 
     var isAtRest: Bool { beat.isAtRest && motion.isAtRest && drop.hush == 0 }
-    var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings

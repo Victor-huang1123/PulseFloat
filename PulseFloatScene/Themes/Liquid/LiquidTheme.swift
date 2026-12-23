@@ -51,7 +51,6 @@ final class LiquidTheme: GPUTheme {
     }
 
     var isAtRest: Bool { beat.isAtRest && pool.isSettled && scene.isSettled }
-    var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings

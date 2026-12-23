@@ -45,7 +45,6 @@ final class ChipTheme: GPUTheme {
         waves.reserveCapacity(6)
     }
 
-    var ownsDrop: Bool { true }
     var isAtRest: Bool { beat.isAtRest && motion.isSettled }
 
     func apply(_ settings: SceneSettings) {

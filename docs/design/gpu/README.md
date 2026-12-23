@@ -19,7 +19,7 @@ T07 把所有主題搬到 GPU，並加入十一個新主題、全主題共用的
 | `GlowColors.swift` | `luminous`／`saturated`／`brightened`：把淡色配色整理成適合發光、淺色桌布也看得出色相的版本 |
 | `SparkPool.swift` | 決定性亂數的火花（淡入、反彈次數） |
 | `ArtworkTexture.swift` | 封面貼圖與換圖淡入 |
-| `MomentPass.swift`、`MomentShaders.swift` | 爆點的全畫面效果，給沒有自己大場面的主題 |
+| `SongWavePass.swift`、`SongWaveShaders.swift` | 換歌時掃過整個畫面的玻璃波 |
 | `TransitionPass.swift`、`TransitionShaders.swift` | 切換主題的四種轉場（粒子、翻牌、水波、躍遷；`Style.entering` 依主題選）與短淡化 |
 
 `GPUContext.library` 失敗時訊息印在 stderr（`PulseFloat GPU: …`）；任何訊息都算沒完成。
@@ -55,8 +55,12 @@ T07 把所有主題搬到 GPU，並加入十一個新主題、全主題共用的
 - `beat.tension` 0...1：節奏抽掉越久越高，爆點那一幀起歸零；平常是 0。用來讓畫面收斂、屏息。
 - `beat.dropHit`：爆點的那一幀不是 nil（一定同時有 `kickHit`）。`beat.drop`：最近一次爆點，`age` 走到 `BeatField.dropLifetime`（2.4 秒）為止，沒有時 `strength` 為 0；shader 裡是 `audio.drop`（x 經過秒數、y 強度、z 張力、w 種子）。
 - 大場面在 2.4 秒內演完並接回平常的樣子；中途靜音也要能收斂、停得下來。
-- 主題有自己的大場面時實作 `ownsDrop` 回傳 true；否則 `SceneRenderer` 自動疊上 `MomentPass` 的全畫面效果。「減少動態效果」開啟時 `SceneRenderer` 直接把 `drop` 與 `tension` 清成 0，主題不必自己處理。
+- 「減少動態效果」開啟時 `SceneRenderer` 直接把 `drop` 與 `tension` 清成 0，主題不必自己處理。
 - `DropSceneTests` 對每個主題檢查：0.4 秒內明顯不同於一般的大鼓、張力看得到、演到一半靜音 3 秒內停下來。
+
+## 換歌
+
+音樂進行中封面換成另一首歌時，`SceneRenderer` 疊上 `SongWavePass`：一圈厚玻璃的波由中央掃過整個畫面（約 1.4 秒）。封面粒子與黑膠有自己的換歌動畫（`ownsSongChange` 回傳 true），不疊。`PulseFloatShots --song` 看換歌的影格。
 
 ## 波形
 

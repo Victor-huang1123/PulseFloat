@@ -42,7 +42,6 @@ final class RoseTheme: GPUTheme {
     }
 
     var isAtRest: Bool { beat.isAtRest && motion.isSettled }
-    var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) {
         if settings.palette != self.settings.palette { toneBuffer = nil }

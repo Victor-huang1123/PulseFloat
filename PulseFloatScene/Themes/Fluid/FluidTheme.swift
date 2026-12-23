@@ -86,7 +86,6 @@ final class FluidTheme: GPUTheme {
     }
 
     var isAtRest: Bool { beat.isAtRest && live == 0 && plumes.isEmpty && levelsAreCalm && balance == 0 && width == 0 && drop.isSettled }
-    var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) { self.settings = settings }
 

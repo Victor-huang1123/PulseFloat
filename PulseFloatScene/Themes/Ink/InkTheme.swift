@@ -58,7 +58,6 @@ final class InkTheme: GPUTheme {
         cranes.reserveCapacity(InkDrop.mostCranes)
     }
 
-    var ownsDrop: Bool { true }
     var isAtRest: Bool { beat.isAtRest && gate == 0 && beat.activity == 0 && ridges.isAtRest && marks.isAtRest }
 
     func apply(_ settings: SceneSettings) {

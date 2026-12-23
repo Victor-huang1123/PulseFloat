@@ -36,7 +36,6 @@ final class KoiTheme: GPUTheme {
     }
 
     var isAtRest: Bool { beat.isAtRest && live == 0 && energy == 0 && spray.isEmpty && !dragon.isFlying && school.isHome }
-    var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings

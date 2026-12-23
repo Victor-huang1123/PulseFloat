@@ -1,18 +1,18 @@
-/// 爆點效果的著色器；參數與順序見 `MomentPass.Uniforms`。
-/// 長度以視窗高為單位、原點在中央；震波是橢圓，半徑 1 剛好碰到視窗的四邊。
-enum MomentShaders {
+/// 換歌效果的著色器；參數與順序見 `SongWavePass.Uniforms`。
+/// 長度以視窗高為單位、原點在中央；玻璃波是橢圓，半徑 1 剛好碰到視窗的四邊。
+enum SongWaveShaders {
     static let source = GPUShader(shared + glass + shards)
 
     private static let shared = """
-    struct MomentUniforms {
+    struct SongWaveUniforms {
         float4 view;   // 寬、高（px）、每 pt 像素數、經過秒數
         float4 pulse;  // 強度（已乘動態強度）、種子、全長（秒）、折射取樣數
-        float4 accent; // 震波的顏色
+        float4 accent; // 玻璃波的顏色
         float4 grid;   // 碎片的欄、列、重新開始、保留
     };
     constant float FRONT_REACH = 1.66, FRONT_TIME = 1.02, FRONT_EASE = 2.0;
 
-    // 震波在 age 秒時的半徑，以及半徑 r 的地方被掃到的時刻。
+    // 玻璃波在 age 秒時的半徑，以及半徑 r 的地方被掃到的時刻。
     inline float front_radius(float age) { return FRONT_REACH * (1.0 - pow(1.0 - saturate((age + 0.02) / FRONT_TIME), FRONT_EASE)); }
     inline float front_arrival(float r) { return FRONT_TIME * (1.0 - pow(saturate(1.0 - r / FRONT_REACH), 1.0 / FRONT_EASE)) - 0.02; }
     inline float brightest(float3 c) { return max(c.r, max(c.g, c.b)); }
@@ -22,15 +22,15 @@ enum MomentShaders {
     inline float3 wavelength(float u) { return saturate(1.5 - abs(4.0 * u - float3(1, 2, 3))); }
     """
 
-    /// 往前一衝、玻璃震波與橫向光條。
+    /// 往前一推、玻璃波與橫向光條。
     private static let glass = """
-    fragment float4 moment_shock(FullscreenOut in [[stage_in]], texture2d<float> stage [[texture(0)]], constant MomentUniforms &u [[buffer(0)]]) {
+    fragment float4 songwave_glass(FullscreenOut in [[stage_in]], texture2d<float> stage [[texture(0)]], constant SongWaveUniforms &u [[buffer(0)]]) {
         float2 size = u.view.xy, half_ = float2(size.x / size.y, 1.0) * 0.5, q = (in.uv - 0.5) * size / size.y, pt = in.position.xy / u.view.z;
         float age = u.view.w, t = age / u.pulse.z, power = u.pulse.x, point = u.view.z / size.y;
         float3 accent = u.accent.rgb;
         float edge = edge_mask(pt, size / u.view.z, 16.0), settle = 1.0 - smoothstep(0.66, 0.98, t);
 
-        // 震波：d 是到波前的距離（正值在外側），x 是在玻璃管截面上的位置 -1...1。
+        // 玻璃波：d 是到波前的距離（正值在外側），x 是在玻璃管截面上的位置 -1...1。
         float r = max(length(q / half_), 1e-4), front = front_radius(age);
         float2 slope = q / (half_ * half_) / r;
         float steep = max(length(slope), 1e-4), d = (r - front) / steep;
@@ -38,7 +38,7 @@ enum MomentShaders {
         float width = (0.050 + 0.085 * saturate(front)) * (0.75 + 0.25 * power), x = clamp(d / width, -1.0, 1.0);
         float glass = saturate((width - abs(d)) * size.y + 0.5);
 
-        // 欠阻尼的彈簧：打下的那一幀已經衝到最前面。越靠近視窗邊緣動得越少，畫面不會被切掉。
+        // 欠阻尼的彈簧：開始的那一幀已經衝到最前面。越靠近視窗邊緣動得越少，畫面不會被切掉。
         float spring = 0.060 * power * exp(-age * 7.5) * cos(age * 17.0);
         float2 border = half_ - abs(q);
         float hold = smoothstep(0.0, 0.16, min(border.x, border.y)) * settle;
@@ -105,12 +105,12 @@ enum MomentShaders {
     }
     """
 
-    /// 被震波扯下來的碎片：波前到達的那一刻記下那裡最亮的顏色，之後自己飛、捲曲、燒盡。
+    /// 被玻璃波扯下來的碎片：波前到達的那一刻記下那裡最亮的顏色，之後自己飛、捲曲、燒盡。
     private static let shards = """
     struct Shard { float4 color; float4 home; }; // home：x、y 位置，z 出發的時刻（負值表示還沒），w 亂數
 
-    kernel void moment_tear(uint2 cell [[thread_position_in_grid]], texture2d<float> stage [[texture(0)]],
-                            device Shard *shards [[buffer(1)]], constant MomentUniforms &u [[buffer(0)]]) {
+    kernel void songwave_tear(uint2 cell [[thread_position_in_grid]], texture2d<float> stage [[texture(0)]],
+                            device Shard *shards [[buffer(1)]], constant SongWaveUniforms &u [[buffer(0)]]) {
         uint2 grid = uint2(u.grid.xy);
         if (cell.x >= grid.x || cell.y >= grid.y) return;
         device Shard &shard = shards[cell.y * grid.x + cell.x];
@@ -139,8 +139,8 @@ enum MomentShaders {
         return home + outward * speed * (1.0 - exp(-4.2 * t)) / 4.2 + flow * t * t * 0.85;
     }
 
-    vertex ShardOut moment_shard_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], const device Shard *shards [[buffer(1)]],
-                                        constant MomentUniforms &u [[buffer(0)]]) {
+    vertex ShardOut songwave_shard_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], const device Shard *shards [[buffer(1)]],
+                                        constant SongWaveUniforms &u [[buffer(0)]]) {
         ShardOut out;
         out.position = float4(-4, -4, 0, 1);
         out.local = 0; out.color = 0;
@@ -173,7 +173,7 @@ enum MomentShaders {
         out.color = float4(hot, 1.0) * fade;
         return out;
     }
-    fragment float4 moment_shard_fragment(ShardOut in [[stage_in]]) {
+    fragment float4 songwave_shard_fragment(ShardOut in [[stage_in]]) {
         // 頭亮尾細。
         float body = 0.5 + 0.5 * in.local.x, across = abs(in.local.y) / mix(0.25, 1.0, body);
         return in.color * (body * smoothstep(1.0, 0.85, body) * smoothstep(1.15, 0.55, across) * 1.15);

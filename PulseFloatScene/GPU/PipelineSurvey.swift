@@ -22,11 +22,12 @@ public enum PipelineSurvey {
                 // 低彩度配色、一般配色與材質各一次。
                 renderer.setTheme(theme, settings: SceneSettings(style: index == 0 ? .palette : .porcelain, palette: index == 1 ? .mono : .aurora, quality: quality))
                 renderer.setNowPlaying(artworks[index % artworks.count])
-                // 音樂 1.5 秒再靜音 0.5 秒，中間放一次爆點：火花、波紋、大場面、換封面的淡入與靜止的畫面都會出現。
+                // 音樂 1.5 秒再靜音 0.5 秒，中間放一次爆點、換一次歌：火花、波紋、大場面、換封面的動畫與靜止的畫面都會出現。
                 for step in 0..<120 {
                     audio.program = step < 90 ? .music : .silence
                     var frame = audio.next(dt: dt)
                     if step == 45 { (frame.features.kick, frame.features.drop) = (1, 1) }
+                    if step == 60, index == 1 { renderer.setNowPlaying(DemoArtwork.artwork(1)) }
                     if step % 6 == 5 {
                         let size = sizes[step / 6 % sizes.count]
                         _ = renderer.renderOffscreen(frame: frame, dt: dt, width: size.width, height: size.height)

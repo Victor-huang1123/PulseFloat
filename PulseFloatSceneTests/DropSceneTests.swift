@@ -2,8 +2,7 @@ import PulseFloatCore
 import PulseFloatScene
 import XCTest
 
-/// 爆點的共同規則（自己有大場面的主題與共用的 `MomentPass` 都一樣）：當下就看得到、張力看得到、
-/// 演到一半靜音也停得下來、「減少動態效果」時完全不演。
+/// 爆點的共同規則：當下就看得到、張力看得到、演到一半靜音也停得下來、「減少動態效果」時完全不演。
 @MainActor
 final class DropSceneTests: XCTestCase {
     private let dt = 1.0 / 60, width = 402, height = 155
@@ -57,9 +56,7 @@ final class DropSceneTests: XCTestCase {
                 }
             }
             XCTAssertGreaterThan(largest, 2, "\(theme)：爆點 0.4 秒內要明顯不同於一般的大鼓")
-            if big.theme?.ownsDrop ?? big.gpuTheme?.ownsDrop ?? false {
-                XCTAssertGreaterThan(tense, 0.5, "\(theme)：爆點之前看得到張力")
-            }
+            XCTAssertGreaterThan(tense, 0.5, "\(theme)：爆點之前看得到張力")
             // 大場面演到一半就靜音。
             var t = 0.0
             while t < 3.2 { big.advance(frame: silent, dt: dt); t += dt }

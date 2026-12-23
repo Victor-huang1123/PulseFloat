@@ -46,7 +46,6 @@ final class ScopeTheme: GPUTheme {
     }
 
     var isAtRest: Bool { beat.isAtRest && ember == 0 }
-    var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings

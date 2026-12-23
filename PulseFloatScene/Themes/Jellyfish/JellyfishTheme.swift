@@ -60,7 +60,6 @@ final class JellyfishTheme: GPUTheme {
     }
 
     var isAtRest: Bool { beat.isAtRest && swarm.isSettled }
-    var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings

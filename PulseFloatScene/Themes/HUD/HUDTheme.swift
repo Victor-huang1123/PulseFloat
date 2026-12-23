@@ -63,7 +63,6 @@ final class HUDTheme: GPUTheme {
     }
 
     var isAtRest: Bool { beat.isAtRest && isSettled }
-    var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings

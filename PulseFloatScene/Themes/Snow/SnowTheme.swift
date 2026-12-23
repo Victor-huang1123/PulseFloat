@@ -30,7 +30,6 @@ final class SnowTheme: GPUTheme {
     }
 
     var isAtRest: Bool { beat.isAtRest && motion.isAtRest }
-    var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings

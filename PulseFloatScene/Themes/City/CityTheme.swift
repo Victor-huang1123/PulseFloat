@@ -65,8 +65,6 @@ final class CityTheme: GPUTheme {
         return true
     }
 
-    var ownsDrop: Bool { true }
-
     func apply(_ settings: SceneSettings) {
         self.settings = settings
         colors = Self.colors(settings.palette)

@@ -54,7 +54,6 @@ final class CoverTheme: GPUTheme {
 
     var isAtRest: Bool { beat.isAtRest && beat.activity == 0 && motion.isAtRest && drop.isAtRest && change.isSettled && waiting == nil }
 
-    var ownsDrop: Bool { true }
     /// 張力或爆點正在演。
     private var isStaging: Bool { beat.drop.strength > 0 || !drop.isAtRest }
 
@@ -62,6 +61,8 @@ final class CoverTheme: GPUTheme {
         self.settings = settings
         palette = Palette(settings.palette).simd
     }
+
+    var ownsSongChange: Bool { true }
 
     func setArtwork(_ artwork: CenterArtwork?) {
         guard hasStarted else {

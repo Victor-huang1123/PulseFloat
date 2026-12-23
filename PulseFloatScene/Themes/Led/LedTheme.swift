@@ -49,7 +49,6 @@ final class LedTheme: GPUTheme {
     }
 
     var isAtRest: Bool { beat.isAtRest && matrix.isSettled && !show.isActive }
-    var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings

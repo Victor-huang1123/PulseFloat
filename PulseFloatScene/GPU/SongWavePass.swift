@@ -2,11 +2,11 @@ import Metal
 import PulseFloatCore
 import simd
 
-/// 爆點的全畫面效果，給沒有自己的大場面（`ownsDrop`）的主題：畫面往前一衝，厚玻璃的震波由中央掃到視窗四邊，
+/// 換歌的全畫面效果，給沒有自己的換歌動畫（`ownsSongChange`）的主題：畫面往前一推，厚玻璃的波由中央掃到視窗四邊，
 /// 經過的地方被折射、散出光譜，亮部被扯成碎片飛出去燒盡，最後平順接回原本的畫面。
 /// 只在主執行緒使用。
 @MainActor
-final class MomentPass {
+final class SongWavePass {
     /// 全長（秒）。
     static let duration: Float = 1.4
 
@@ -15,7 +15,7 @@ final class MomentPass {
         var view: SIMD4<Float>
         /// 強度（已乘動態強度）、種子、全長（秒）、折射取樣數
         var pulse: SIMD4<Float>
-        /// 震波的顏色（sRGB）
+        /// 玻璃波的顏色（sRGB）
         var accent: SIMD4<Float>
         /// 碎片的欄、列、重新開始（1）、保留
         var grid: SIMD4<Float>
@@ -29,7 +29,7 @@ final class MomentPass {
     private let context: GPUContext
     private var shards: (any MTLBuffer)?
     private var shardGrid = SIMD2<Float>(0, 0)
-    /// 碎片屬於哪一次爆點；新的一次要重新開始記。
+    /// 碎片屬於哪一次換歌；新的一次要重新開始記。
     private var seed: Float = -1, age: Float = -1
 
     init(context: GPUContext) { self.context = context }
@@ -37,7 +37,7 @@ final class MomentPass {
     /// 效果結束後放掉暫用的資料。
     func releaseTextures() { (shards, seed, age) = (nil, -1, -1) }
 
-    /// 把主題的畫面 stage 加上效果畫進 target。pulse.age 是爆點後的秒數。
+    /// 把主題的畫面 stage 加上效果畫進 target。pulse.age 是換歌後的秒數。
     func encode(_ commandBuffer: any MTLCommandBuffer, from stage: any MTLTexture, target: any MTLTexture, pulse: BeatPulse,
                 scale: Float, amount: Float, accent: SIMD3<Float>) {
         let pass = GPUPass(context: context, commandBuffer: commandBuffer, target: target, scale: scale)
@@ -51,13 +51,13 @@ final class MomentPass {
                                 grid: SIMD4(shardGrid.x, shardGrid.y, isNew ? 1 : 0, 0))
         if hasShards { tear(commandBuffer, stage: stage, uniforms: uniforms) }
 
-        guard let shock = context.renderPipeline(MomentShaders.source, fragment: "moment_shock", format: target.pixelFormat),
-              let encoder = pass.encoder(label: "moment") else { return }
+        guard let shock = context.renderPipeline(SongWaveShaders.source, fragment: "songwave_glass", format: target.pixelFormat),
+              let encoder = pass.encoder(label: "song wave") else { return }
         encoder.setUniforms(uniforms, index: 0)
         encoder.setRenderPipelineState(shock)
         encoder.setFragmentTexture(stage, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        if hasShards, let shards, let pipeline = context.renderPipeline(MomentShaders.source, vertex: "moment_shard_vertex", fragment: "moment_shard_fragment",
+        if hasShards, let shards, let pipeline = context.renderPipeline(SongWaveShaders.source, vertex: "songwave_shard_vertex", fragment: "songwave_shard_fragment",
                                                                        format: target.pixelFormat, blend: .premultiplied) {
             encoder.setRenderPipelineState(pipeline)
             encoder.setVertexBuffer(shards, offset: 0, index: 1)
@@ -72,16 +72,16 @@ final class MomentPass {
         let grid = simd_max(SIMD2(1, 1), (size / cell).rounded(.up))
         if shards == nil || grid != shardGrid {
             shards = context.device.makeBuffer(length: Int(grid.x * grid.y) * Self.shardStride, options: .storageModePrivate)
-            shards?.label = "moment shards"
+            shards?.label = "song wave shards"
             (shardGrid, seed) = (grid, -1)
         }
         return shards != nil
     }
 
-    /// 震波這一幀掃到的格子，記下當時最亮的顏色。
+    /// 玻璃波這一幀掃到的格子，記下當時最亮的顏色。
     private func tear(_ commandBuffer: any MTLCommandBuffer, stage: any MTLTexture, uniforms: Uniforms) {
-        guard let pipeline = context.computePipeline(MomentShaders.source, "moment_tear"), let encoder = commandBuffer.makeComputeCommandEncoder() else { return }
-        encoder.label = "moment tear"
+        guard let pipeline = context.computePipeline(SongWaveShaders.source, "songwave_tear"), let encoder = commandBuffer.makeComputeCommandEncoder() else { return }
+        encoder.label = "song wave tear"
         encoder.setComputePipelineState(pipeline)
         encoder.setTexture(stage, index: 0)
         encoder.setBuffer(shards, offset: 0, index: 1)

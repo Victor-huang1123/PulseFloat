@@ -8,7 +8,7 @@ import QuartzCore
 ///
 ///     PulseFloatLive "bars:4,fluid:4,silence:7,music:2,hide:2,show:2,occlude:2,reveal:2" [--palette glacier] [--style graphite] [--opacity 0.77] [--size 402x155] [--mono-icon] [--icon out.png] [--hold]
 ///
-/// drop 先累積 1.5 秒張力再放一次爆點。
+/// drop 先累積 1.5 秒張力再放一次爆點；song 換到下一首歌。
 /// 選單預覽用 menu（真的打開選單）、hover-fluid（滑過某個主題）、leave（離開選單）、click（選下滑過的主題）檢查。
 ///
 /// 每一段結束印出：每秒更新次數、最長的更新間隔（掉幀）、每幀 CPU／GPU 時間、行程的 CPU 使用率與記憶體、主題是否已經靜止。
@@ -23,6 +23,7 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
     private var iconPath: String?
     private var curtain: NSWindow?
     private var hovered: NSMenuItem?
+    private var songs = 0
 
     static func main() {
         let app = NSApplication.shared
@@ -92,6 +93,9 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
             case "silence": source.audio.program = .silence
             case "music": source.audio.program = .music
             case "drop": source.startDrop()
+            case "song":
+                songs += 1
+                panel.visualizerView.artwork = DemoArtwork.artwork(songs)
             case "hide": panel.hide()
             case "show": panel.show()
             case "occlude": occlude()

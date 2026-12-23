@@ -42,7 +42,6 @@ final class NeonTheme: GPUTheme {
     }
 
     var isAtRest: Bool { beat.isAtRest && tubes.isSettled && !drop.isActive }
-    var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings

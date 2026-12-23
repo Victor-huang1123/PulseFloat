@@ -34,7 +34,6 @@ final class CymaticsTheme: GPUTheme {
     }
 
     var isAtRest: Bool { beat.isAtRest && motion.isAtRest && drop.isAtRest }
-    var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings

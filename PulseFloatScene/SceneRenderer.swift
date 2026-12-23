@@ -62,7 +62,7 @@ public struct SceneImage: Sendable {
 }
 
 /// 把 GPU 主題（SceneKit 主題經 `SCNRenderer`，Metal 主題直接編碼）畫進 CAMetalLayer（即時）或離屏貼圖（測試、截圖、預覽）。
-/// 即時畫面切換主題時由 `TransitionPass` 做轉場；歌曲的爆點由 `MomentPass` 疊上全畫面的效果。
+/// 即時畫面切換主題時由 `TransitionPass` 做轉場；換歌時由 `SongWavePass` 疊上一圈玻璃波。
 /// 由 App 唯一的畫面時鐘在主執行緒驅動；主題回報靜止且沒有任何改變時不重繪（GPU 也不工作）。
 @MainActor
 public final class SceneRenderer {
@@ -108,10 +108,10 @@ public final class SceneRenderer {
     private var stageTexture: (any MTLTexture)?
     private var transitionCount = 0
     private var lastKick: Float = 0
-    /// 正在演的爆點效果；主題自己有大場面時不用。
-    private var moment = BeatPulse()
-    private var momentCount = 0
-    private lazy var momentPass = MomentPass(context: context)
+    /// 正在演的換歌玻璃波。
+    private var songWave = BeatPulse()
+    private var songWaveCount = 0
+    private lazy var songWavePass = SongWavePass(context: context)
     /// 最近一次輸出的像素尺寸；還沒畫過時為 nil（沒有舊畫面，不做轉場）。
     private var lastLiveSize: (width: Int, height: Int)?
 
@@ -176,10 +176,21 @@ public final class SceneRenderer {
 
     public func setNowPlaying(_ artwork: CenterArtwork?) {
         guard artwork != self.artwork else { return }
+        let isNextSong = self.artwork != nil && artwork?.kind == .cover
         self.artwork = artwork
         forwardArtwork()
         needsRender = true
+        if isNextSong { startSongWave() }
     }
+
+    /// 換歌：一圈玻璃波由中央掃過整個畫面。音樂停著、轉場中或「減少動態效果」時不演。
+    private func startSongWave() {
+        guard hasTheme, !isAtRest, !prefersReducedMotion, transition == nil, gpuTheme?.ownsSongChange != true else { return }
+        songWaveCount &+= 1
+        songWave = BeatPulse(strength: Self.songWaveStrength, seed: (Float(songWaveCount) * 0.618_034).truncatingRemainder(dividingBy: 1))
+    }
+
+    private static let songWaveStrength: Float = 0.8
 
     /// 只有圖片時（測試、截圖工具）當成封面。
     public func setArtwork(_ image: CGImage?) {
@@ -271,7 +282,7 @@ public final class SceneRenderer {
     }
 
     /// 主題目前是否靜止（轉場進行中不算）。
-    public var isAtRest: Bool { transition == nil && moment.strength == 0 && (theme?.isAtRest ?? gpuTheme?.isAtRest ?? true) }
+    public var isAtRest: Bool { transition == nil && songWave.strength == 0 && (theme?.isAtRest ?? gpuTheme?.isAtRest ?? true) }
 
     private func step(frame: SpectrumFrame, dt rawDT: Double) {
         let start = CACurrentMediaTime()
@@ -286,20 +297,12 @@ public final class SceneRenderer {
             active.elapsed += dt * transitionSpeed
             transition = active.elapsed < active.style.duration ? active : nil
         }
-        advanceMoment(drop: BeatField.unit(frame.features.drop), dt: Float(dt))
+        if songWave.strength > 0 {
+            songWave.age += Float(dt)
+            if songWave.age >= SongWavePass.duration { songWave = BeatPulse() }
+        }
         timing.cpuUpdateMs = (CACurrentMediaTime() - start) * 1000
         if !wasAtRest || !isAtRest { renderedAtRest = false }
-    }
-
-    /// 爆點的全畫面效果：主題沒有自己的大場面、也不在轉場中時才演。
-    private func advanceMoment(drop: Float, dt: Float) {
-        if moment.strength > 0 {
-            moment.age += dt
-            if moment.age >= MomentPass.duration { moment = BeatPulse() }
-        }
-        guard drop > 0, transition == nil, !(theme?.ownsDrop ?? gpuTheme?.ownsDrop ?? true) else { return }
-        momentCount &+= 1
-        moment = BeatPulse(strength: drop, seed: (Float(momentCount) * 0.618_034).truncatingRemainder(dividingBy: 1))
     }
 
     // MARK: - 轉場
@@ -312,7 +315,7 @@ public final class SceneRenderer {
             return
         }
         guard hasTheme, let size = lastLiveSize else { return }
-        moment = BeatPulse()
+        songWave = BeatPulse()
         guard let snapshot = context.texture(width: size.width, height: size.height, format: .bgra8Unorm, label: "transition from"),
               let commandBuffer = queue.makeCommandBuffer() else { return }
         encode(commandBuffer, target: snapshot)
@@ -327,13 +330,13 @@ public final class SceneRenderer {
 
     private static func clampDT(_ dt: Double) -> Double { dt.isFinite ? min(0.05, max(0, dt)) : 0 }
 
-    /// 目前的完整畫面：轉場或爆點效果進行中先畫進中繼貼圖再合成，否則直接畫到 target。
+    /// 目前的完整畫面：轉場或換歌的玻璃波進行中先畫進中繼貼圖再合成，否則直接畫到 target。
     private func encode(_ commandBuffer: any MTLCommandBuffer, target: any MTLTexture) {
-        guard transition != nil || moment.strength > 0 else {
+        guard transition != nil || songWave.strength > 0 else {
             if stageTexture != nil {
                 stageTexture = nil
                 transitionPass.releaseTextures()
-                momentPass.releaseTextures()
+                songWavePass.releaseTextures()
             }
             encodeTheme(commandBuffer, target: target)
             return
@@ -344,8 +347,8 @@ public final class SceneRenderer {
         guard let stageTexture else { return encodeTheme(commandBuffer, target: target) }
         encodeTheme(commandBuffer, target: stageTexture)
         guard let transition else {
-            momentPass.encode(commandBuffer, from: stageTexture, target: target, pulse: moment, scale: contentScale,
-                              amount: settings.effects.amount, accent: accent)
+            songWavePass.encode(commandBuffer, from: stageTexture, target: target, pulse: songWave, scale: contentScale,
+                                amount: settings.effects.amount, accent: accent)
             return
         }
         transitionPass.encode(commandBuffer, from: transition.from, to: stageTexture, target: target, style: transition.style,

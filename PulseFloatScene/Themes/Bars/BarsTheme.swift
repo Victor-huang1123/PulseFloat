@@ -98,7 +98,6 @@ final class BarsTheme: GPUTheme {
     // MARK: - 狀態
 
     private(set) var isAtRest = false
-    var ownsDrop: Bool { true }
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)

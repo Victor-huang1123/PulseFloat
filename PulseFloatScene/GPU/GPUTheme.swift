@@ -26,13 +26,13 @@ public protocol GPUTheme: AnyObject {
     func encode(_ pass: GPUPass)
     /// 正在播放的封面或 App 圖示（nil 表示沒有）；不使用的主題忽略。
     func setArtwork(_ artwork: CenterArtwork?)
-    /// 爆點（`BeatField.drop`）時主題有自己的大場面；false 時由 `SceneRenderer` 疊上共用的全畫面效果（`MomentPass`）。
-    var ownsDrop: Bool { get }
+    /// 換歌時主題有自己的動畫（封面粒子重組、換唱片）；false 時由 `SceneRenderer` 疊上共用的玻璃波（`SongWavePass`）。
+    var ownsSongChange: Bool { get }
 }
 
 extension GPUTheme {
     public func setArtwork(_ artwork: CenterArtwork?) {}
-    public var ownsDrop: Bool { false }
+    public var ownsSongChange: Bool { false }
 }
 
 /// 依主題建立 Metal 主題；不是 Metal 主題時回傳 nil。
@@ -72,7 +72,7 @@ public enum GPUThemeFactory {
 
     /// 所有 Metal 主題與共用工具的 shader，給 `GPUContext.prewarm` 用。
     public static var shaders: [GPUShader] {
-        [Canvas2D.source, GlowPass.source, TransitionShaders.source, MomentShaders.source, BarsShaders.source, RadialTheme.source, NeonTheme.source, LedTheme.source,
+        [Canvas2D.source, GlowPass.source, TransitionShaders.source, SongWaveShaders.source, BarsShaders.source, RadialTheme.source, NeonTheme.source, LedTheme.source,
          SpaceStage.source, OrbitShaders.source, ConstellationShaders.source, HUDShaders.source, MobiusShaders.source,
          FluidShaders.source, LiquidShader.source, CoverShaders.source, CityShaders.source, PrismShaders.source, ChipShaders.source,
          InkShaders.source, FerroShaders.source, CymaticsShaders.source, VinylShaders.source, TunnelShaders.source,

@@ -84,7 +84,6 @@ final class BlackHoleTheme: SceneTheme {
     var scene: SCNScene { stage.scene }
     var pointOfView: SCNNode { stage.cameraNode }
     private(set) var isAtRest = true
-    let ownsDrop = true
 
     /// 整個黑洞系統（立體聲平衡讓它微微傾斜）。
     private let system = SCNNode()

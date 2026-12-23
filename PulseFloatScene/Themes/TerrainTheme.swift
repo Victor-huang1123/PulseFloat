@@ -79,7 +79,6 @@ final class TerrainTheme: SceneTheme {
     private var rest = true
     private var beat = BeatField()
     private var drop = TerrainDrop()
-    let ownsDrop = true
     /// 最近一次的音訊時鐘（雕塑模式的擺動是它的純函數）。
     private var lastTime: Double = 0
     private var swayTime: Double = -1

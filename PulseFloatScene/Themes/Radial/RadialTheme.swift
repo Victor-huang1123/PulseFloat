@@ -74,8 +74,6 @@ final class RadialTheme: GPUTheme {
         beat.isAtRest && pulse.isSettled && embers.isEmpty && artwork.isSettled && artMix == artTarget && !drop.isActive
     }
 
-    var ownsDrop: Bool { true }
-
     private var artTarget: Float { artwork.current == nil ? 0 : 1 }
 
     func apply(_ settings: SceneSettings) {

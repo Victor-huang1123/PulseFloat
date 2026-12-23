@@ -35,7 +35,6 @@ final class FerroTheme: GPUTheme {
     }
 
     var isAtRest: Bool { beat.isAtRest && field.isSettled && drop.isSettled }
-    var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings

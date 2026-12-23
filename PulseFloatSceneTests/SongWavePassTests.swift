@@ -4,9 +4,9 @@ import PulseFloatCore
 import simd
 import XCTest
 
-/// 爆點的共用全畫面效果：打下的那一幀就看得到、結束時接回原本的畫面、邊緣乾淨，任何尺寸都畫得出來。
+/// 換歌的玻璃波：開始的那一幀就看得到、結束時接回原本的畫面、邊緣乾淨，任何尺寸都畫得出來；只在音樂進行中真的換歌時才演。
 @MainActor
-final class MomentPassTests: XCTestCase {
+final class SongWavePassTests: XCTestCase {
     private struct Picture {
         let width: Int, height: Int
         var pixels: [UInt8]
@@ -41,7 +41,7 @@ final class MomentPassTests: XCTestCase {
         return picture
     }
 
-    private func play(_ pass: MomentPass, _ stage: Picture, ages: [Float], seed: Float = 0.3, strength: Float = 1, amount: Float = 1, scale: Float = 2) throws -> [Picture] {
+    private func play(_ pass: SongWavePass, _ stage: Picture, ages: [Float], seed: Float = 0.3, strength: Float = 1, amount: Float = 1, scale: Float = 2) throws -> [Picture] {
         let context = try XCTUnwrap(GPUContext.shared, "這台機器沒有 Metal 裝置")
         let source = try texture(stage, context: context), target = try texture(stage, context: context)
         return try ages.map { age in
@@ -66,14 +66,14 @@ final class MomentPassTests: XCTestCase {
         }
     }
 
-    private func makePass() throws -> MomentPass { MomentPass(context: try XCTUnwrap(GPUContext.shared)) }
+    private func makePass() throws -> SongWavePass { SongWavePass(context: try XCTUnwrap(GPUContext.shared)) }
 
-    private static let frames = (0..<Int(MomentPass.duration * 60)).map { Float($0) / 60 }
+    private static let frames = (0..<Int(SongWavePass.duration * 60)).map { Float($0) / 60 }
 
-    func testStartsOnTheHitFrameAndSettlesWithoutAPop() throws {
+    func testStartsAtOnceAndSettlesWithoutAPop() throws {
         let still = stage(width: 402, height: 155)
         let shown = try play(makePass(), still, ages: Self.frames)
-        XCTAssertGreaterThan(try XCTUnwrap(shown.first).largestDifference(from: still), 60, "打下的那一幀就要看得到")
+        XCTAssertGreaterThan(try XCTUnwrap(shown.first).largestDifference(from: still), 60, "開始的那一幀就要看得到")
         XCTAssertLessThanOrEqual(try XCTUnwrap(shown.last).largestDifference(from: still), 3, "結束時要接回原本的畫面")
     }
 
@@ -90,7 +90,7 @@ final class MomentPassTests: XCTestCase {
                 }
             }
         }
-        XCTAssertGreaterThan(brightest, 120, "透明背景上也看得到震波")
+        XCTAssertGreaterThan(brightest, 120, "透明背景上也看得到玻璃波")
     }
 
     func testStrengthScalesTheEffectAndEverySizeWorks() throws {
@@ -106,7 +106,7 @@ final class MomentPassTests: XCTestCase {
         }
     }
 
-    func testASecondDropStartsOverAndReleaseKeepsWorking() throws {
+    func testASecondWaveStartsOverAndReleaseKeepsWorking() throws {
         let still = stage(width: 402, height: 155), ages: [Float] = [0, 0.1, 0.25]
         let pass = try makePass()
         _ = try play(pass, still, ages: Self.frames, seed: 0.8)
@@ -117,20 +117,40 @@ final class MomentPassTests: XCTestCase {
         XCTAssertEqual(try play(pass, still, ages: ages).map(\.pixels), fresh.map(\.pixels))
     }
 
-    func testSilenceDuringTheDropStillComesToRest() throws {
-        let renderer = try XCTUnwrap(SceneRenderer())
-        renderer.setTheme(.bars, settings: SceneSettings())
-        let audio = DemoAudio(seed: 7), dt = 1.0 / 60
-        for step in 0..<60 {
-            var frame = audio.next(dt: dt)
-            if step == 55 { (frame.features.kick, frame.features.drop) = (1, 1) }
-            _ = renderer.renderOffscreen(frame: frame, dt: dt, width: 201, height: 78)
+    /// 播放 0.7 秒後換歌，回傳換歌後 0.2 秒的畫面，以及同樣的音樂沒有換歌的畫面。
+    private func change(_ theme: ThemeID, from old: CenterArtwork?, to new: CenterArtwork?, isPlaying: Bool = true, reduced: Bool = false) throws -> (SceneRenderer, isSame: Bool) {
+        let renderers = try (0..<2).map { _ in try XCTUnwrap(SceneRenderer()) }, dt = 1.0 / 60
+        let images = renderers.enumerated().map { index, renderer in
+            renderer.prefersReducedMotion = reduced
+            renderer.setTheme(theme, settings: SceneSettings())
+            renderer.setNowPlaying(old)
+            let audio = DemoAudio(seed: 7)
+            var image: SceneImage?
+            for step in 0..<54 {
+                if step == 42, index == 0 { renderer.setNowPlaying(new) }
+                image = renderer.renderOffscreen(frame: isPlaying ? audio.next(dt: dt) : .silent(bandCount: 32), dt: dt, width: 402, height: 155)
+            }
+            return image
         }
-        XCTAssertFalse(renderer.isAtRest)
+        return (renderers[0], images[0]?.pixels == images[1]?.pixels)
+    }
+
+    func testTheNextSongSendsAWaveThatComesToRest() throws {
+        let (first, second) = (DemoArtwork.artwork(0), DemoArtwork.artwork(1))
+        let (renderer, isSame) = try change(.bars, from: first, to: second)
+        XCTAssertFalse(isSame, "換歌要看得到")
         let silent = SpectrumFrame.silent(bandCount: 32)
         for _ in 0..<60 { renderer.advance(frame: silent, dt: 0.05) }
         XCTAssertTrue(renderer.isAtRest)
-        let first = renderer.renderOffscreen(frame: silent, dt: dt, width: 201, height: 78)
-        XCTAssertEqual(first?.pixels, renderer.renderOffscreen(frame: silent, dt: dt, width: 201, height: 78)?.pixels)
+        let rest = renderer.renderOffscreen(frame: silent, dt: 0.05, width: 402, height: 155)
+        XCTAssertEqual(rest?.pixels, renderer.renderOffscreen(frame: silent, dt: 0.05, width: 402, height: 155)?.pixels)
+    }
+
+    func testNoWaveWithoutANewSongOrWhenItWouldDisturb() throws {
+        let (first, second) = (DemoArtwork.artwork(0), DemoArtwork.artwork(1))
+        XCTAssertTrue(try change(.bars, from: nil, to: first).isSame, "第一首歌的封面載入")
+        XCTAssertTrue(try change(.bars, from: first, to: DemoArtwork.appIcon()).isSame, "封面換成 App 圖示")
+        XCTAssertTrue(try change(.bars, from: first, to: second, isPlaying: false).isSame, "沒有音樂")
+        XCTAssertTrue(try change(.bars, from: first, to: second, reduced: true).isSame, "減少動態效果")
     }
 }

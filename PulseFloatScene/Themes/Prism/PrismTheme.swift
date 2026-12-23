@@ -43,7 +43,6 @@ final class PrismTheme: GPUTheme {
     var isAtRest: Bool {
         beat.isAtRest && spectrum.isSettled && opening == 0 && openingSpeed == 0 && presence == 0 && energy == 0 && drop.hush == 0
     }
-    var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings

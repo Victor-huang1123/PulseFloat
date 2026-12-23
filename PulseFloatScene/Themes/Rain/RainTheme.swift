@@ -34,7 +34,6 @@ final class RainTheme: GPUTheme {
     }
 
     var isAtRest: Bool { motion.isAtRest }
-    var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) { self.settings = settings }
 

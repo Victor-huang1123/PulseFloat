@@ -65,12 +65,12 @@ final class VinylTheme: GPUTheme {
         return true
     }
 
-    var ownsDrop: Bool { true }
-
     func apply(_ settings: SceneSettings) {
         self.settings = settings
         tones = Tones(settings.palette)
     }
+
+    var ownsSongChange: Bool { true }
 
     func setArtwork(_ next: CenterArtwork?) {
         guard next != artwork else { return }

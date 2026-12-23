@@ -17,7 +17,6 @@ final class ParticleSphereTheme: SceneTheme {
     private let shell = ParticleSphereShell()
     private var beat = BeatField()
     private(set) var nova = ParticleSphereNova()
-    let ownsDrop = true
     private static let floorY: Float = -1.62
     private(set) var dynamics = ParticleSphereDynamics()
     private(set) var recipe: ParticleSphereRecipe?
