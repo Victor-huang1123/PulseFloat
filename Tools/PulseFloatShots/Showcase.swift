@@ -50,16 +50,19 @@ func exportShowcase(to url: URL, scenes: [ShowcaseScene]) async -> Bool {
     let total = Int((starts.last ?? 0) * 60)
     let (frames, chunks) = analyse(makeAudio(), frames: total)
     guard let film = Film(url: url, width: canvasWidth, height: canvasHeight, megabits: 24, sound: chunks) else { return false }
-    var index = 0, frame = 0
+    var index = 0, frame = 0, songs = 0
     while frame < total {
         let time = Double(frame) / 60
         if index + 1 < scenes.count, time >= starts[index + 1] {
             index += 1
             renderer.setTheme(scenes[index].theme, settings: settings(scenes[index]))
         }
-        // 封面粒子播到一半換歌，看得到粒子重組。
+        // 封面粒子與黑膠唱機播到一半換歌，看得到粒子重組與換唱片。
         let middle = starts[index] + scenes[index].seconds * 0.5
-        if scenes[index].theme == .cover, time >= middle, time - 1.0 / 60 < middle { renderer.setNowPlaying(DemoArtwork.artwork(1)) }
+        if time >= middle, time - 1.0 / 60 < middle, scenes[index].theme == .cover || scenes[index].theme == .vinyl {
+            songs += 1
+            renderer.setNowPlaying(DemoArtwork.artwork(songs))
+        }
         guard let image = renderer.renderOffscreen(frame: frames[frame], dt: dt, width: viewWidth, height: viewHeight) else { return false }
         // 標題淡入，換主題前淡出；影片開頭與結尾整個畫面淡入淡出。
         let inside = time - starts[index], remaining = starts[index + 1] - time
