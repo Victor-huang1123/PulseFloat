@@ -2,7 +2,7 @@ import PulseFloatCore
 @testable import PulseFloatScene
 import XCTest
 
-/// 流體極光專屬的測試：鼓點的墨滴落在預期的位置並往外開、設定會改變畫面、
+/// 流體極光專屬的測試：重拍從光帶推出一股往上捲開的墨、輕拍沒有，設定會改變畫面、
 /// 異常輸入不會留在模擬裡（靜止畫面與全新的主題逐像素相同）、改變尺寸不閃、視窗邊緣永遠透明。
 @MainActor
 final class FluidThemeTests: XCTestCase {
@@ -15,16 +15,16 @@ final class FluidThemeTests: XCTestCase {
         return renderer
     }
 
-    /// 平穩的合成頻譜；onset 為 true 的那一幀是一個大鼓。
-    private func steadyFrame(_ index: Int, onset: Bool = false) -> SpectrumFrame {
+    /// 平穩的合成頻譜；kick 大於 0 的那一幀是一個大鼓。
+    private func steadyFrame(_ index: Int, kick: Float = 0) -> SpectrumFrame {
         var f = AudioFeatures()
         f.activity = 1
         f.time = Double(index) * dt
         f.bass = 0.8
         f.mid = 0.4
         f.energy = 0.5
-        f.kick = onset ? 1 : 0
-        f.onsetEnvelope = onset ? 1 : 0
+        f.kick = kick
+        f.onsetEnvelope = kick
         let values = [Float](repeating: 0.45, count: 64)
         return SpectrumFrame(values: values, peaks: values, bass: 0.8, features: f)
     }
@@ -63,24 +63,31 @@ final class FluidThemeTests: XCTestCase {
         return Double(total) / Double(image.pixels.count / 4)
     }
 
-    func testKickDropsInkWhereItsSeedSaysAndTheRingOpensUp() throws {
+    /// 同一段平穩的音樂裡多打一下，畫面在 early 與 late 幀之後與沒打的差多少。
+    private func strike(_ strength: Float, early: Int, late: Int) throws -> (early: (sum: Double, x: Double, y: Double, spread: Double), late: (sum: Double, x: Double, y: Double, spread: Double)) {
         let quiet = try makeRenderer(), struck = try makeRenderer()
+        var result = (early: (sum: 0.0, x: 0.0, y: 0.0, spread: 0.0), late: (sum: 0.0, x: 0.0, y: 0.0, spread: 0.0))
+        let start = 30
         var i = 0
-        while i < 30 { _ = try render(quiet, steadyFrame(i)); _ = try render(struck, steadyFrame(i)); i += 1 }
-        var early = (sum: 0.0, x: 0.0, y: 0.0, spread: 0.0), late = early
-        let start = i
-        while i < start + 10 {
-            let a = try render(quiet, steadyFrame(i)), b = try render(struck, steadyFrame(i, onset: i == start))
-            if i == start + 1 { early = difference(a, b) }
-            if i == start + 9 { late = difference(a, b) }
+        while i <= start + late {
+            let a = try render(quiet, steadyFrame(i)), b = try render(struck, steadyFrame(i, kick: i == start ? strength : 0))
+            if i == start + early { result.early = difference(a, b) }
+            if i == start + late { result.late = difference(a, b) }
             i += 1
         }
+        return result
+    }
+
+    func testStrongKickPushesAPlumeOutOfTheRibbonAndAWeakOneOnlySwellsIt() throws {
+        let strong = try strike(1, early: 2, late: 14), weak = try strike(0.35, early: 2, late: 14)
         // 第一個脈衝的 seed 是 0.618（黃金比例序列）→ 中央偏右。
-        XCTAssertGreaterThan(early.sum, 0)
-        XCTAssertEqual(early.x, 0.564, accuracy: 0.06, "墨滴的水平位置")
-        XCTAssertEqual(early.y, 0.44, accuracy: 0.14, "墨滴的高度")
-        XCTAssertGreaterThan(late.spread, early.spread * 1.25, "墨環應該往外開")
-        XCTAssertGreaterThan(late.sum, early.sum, "影響的範圍隨水流擴大")
+        XCTAssertEqual(strong.early.x, 0.54, accuracy: 0.08, "墨柱的水平位置")
+        XCTAssertEqual(strong.early.y, 0.62, accuracy: 0.12, "從光帶裡冒出來")
+        XCTAssertLessThan(strong.late.y, strong.early.y - 0.03, "墨柱往上升")
+        XCTAssertGreaterThan(strong.late.spread, strong.early.spread * 1.25, "前端捲開")
+        XCTAssertGreaterThan(strong.late.sum, strong.early.sum, "影響的範圍隨水流擴大")
+        XCTAssertGreaterThan(weak.early.sum, 0, "輕拍也看得到")
+        XCTAssertLessThan(weak.late.sum, strong.late.sum * 0.35, "輕拍沒有墨柱")
     }
 
     func testPaletteEffectsAndQualityChangeTheImage() throws {
@@ -109,7 +116,7 @@ final class FluidThemeTests: XCTestCase {
         XCTAssertGreaterThan(fresh.visibleRatio, 0.15, "靜態極光是完整的構圖")
         let renderer = try makeRenderer()
         let audio = DemoAudio(seed: 6)
-        var broken = steadyFrame(0, onset: true)
+        var broken = steadyFrame(0, kick: 1)
         broken.values = [.nan, .infinity, -.infinity, 1e30]
         broken.features.bass = .nan
         broken.features.balance = .infinity

@@ -3,9 +3,9 @@ import PulseFloatCore
 
 /// 與 MSL 的 `FluidUniforms` 逐位元相同；欄位說明見 `FluidShaders`。
 struct FluidUniforms: BitwiseCopyable {
-    var grid, space, bands, flow, emitter, light, tint: SIMD4<Float>
+    var grid, space, bands, flow, light: SIMD4<Float>
     var color0, color1, color2: SIMD4<Float>
-    var ripple0, ripple1, ripple2, ripple3: SIMD4<Float>
+    var count: SIMD4<Float>
 }
 
 /// 模擬的格子尺寸：速度格是正方形格子，染料比較細。只由像素尺寸與畫質決定。
@@ -27,8 +27,8 @@ struct FluidGrid: Equatable {
         let limit = min(1, (3.2 / shape).squareRoot())
         velocityHeight = max(24, Int(min(rows, Float(max(1, height))) * limit))
         velocityWidth = max(24, Int((Float(velocityHeight) * shape).rounded()))
-        // 尺寸取 8 的倍數：拖曳縮放時不用每個像素都重建。
-        dyeHeight = max(24, Int(min(dyeRows, Float(max(1, height))) * limit) / 8 * 8)
+        // 小視窗的染料比像素還細，拉長的細絲才不會糊掉。尺寸取 8 的倍數：拖曳縮放時不用每個像素都重建。
+        dyeHeight = max(24, Int(min(dyeRows, Float(max(1, height)) * 1.6) * limit) / 8 * 8)
         dyeWidth = max(24, Int((Float(dyeHeight) * shape / 8).rounded()) * 8)
     }
 
@@ -44,13 +44,12 @@ final class FluidSimulation {
     private(set) var grid: FluidGrid?
     private var velocity: [any MTLTexture] = []
     private var dye: [any MTLTexture] = []
-    private var ribbon: (any MTLTexture)?
+    private var drape: (any MTLTexture)?
     private var settled: (any MTLTexture)?
     private var rayTexture: (any MTLTexture)?
     private var pressure: (any MTLBuffer)?
     private var rhs: (any MTLBuffer)?
-    private var curl: (any MTLBuffer)?
-    private var ribbonIsStale = true
+    private var drapeIsStale = true
 
     init(context: GPUContext) { self.context = context }
 
@@ -72,22 +71,20 @@ final class FluidSimulation {
               let v1 = make(next.velocityWidth, next.velocityHeight, .rg16Float, "velocity"),
               let d0 = make(next.dyeWidth, next.dyeHeight, .rgba16Float, "dye"),
               let d1 = make(next.dyeWidth, next.dyeHeight, .rgba16Float, "dye"),
-              let still = make(next.dyeWidth, next.dyeHeight, .rgba16Float, "ribbon"),
+              let still = make(next.dyeWidth, next.dyeHeight, .rgba16Float, "drape"),
               let mixed = make(next.dyeWidth, next.dyeHeight, .rgba16Float, "settled"),
               let light = make(next.dyeWidth, min(192, max(8, next.dyeHeight / 3)), .rgba16Float, "rays"),
               let p = context.device.makeBuffer(length: cells, options: .storageModePrivate),
-              let r = context.device.makeBuffer(length: cells, options: .storageModePrivate),
-              let c = context.device.makeBuffer(length: cells, options: .storageModePrivate) else { return false }
+              let r = context.device.makeBuffer(length: cells, options: .storageModePrivate) else { return false }
         velocity = [v0, v1]
         dye = [d0, d1]
-        ribbon = still
+        drape = still
         settled = mixed
         rayTexture = light
         pressure = p
         rhs = r
-        curl = c
         grid = next
-        ribbonIsStale = true
+        drapeIsStale = true
         clear(encoder, p)
         if keepsContent, let oldVelocity, let oldDye {
             resample(encoder, from: oldVelocity, to: v0)
@@ -96,46 +93,45 @@ final class FluidSimulation {
         return true
     }
 
-    /// 靜態極光；只在格子重建後算一次。
-    func ribbonTexture(_ encoder: any MTLComputeCommandEncoder, uniforms: FluidUniforms) -> (any MTLTexture)? {
-        guard let ribbon else { return nil }
-        if ribbonIsStale {
-            run(encoder, "fluid_ribbon", width: ribbon.width, height: ribbon.height) {
-                $0.setTexture(ribbon, index: 0)
-                $0.setUniforms(uniforms, index: 0)
+    /// 靜態極光；只在格子重建後算一次。calm 是靜止時的光帶。
+    private func drapeTexture(_ encoder: any MTLComputeCommandEncoder, uniforms: FluidUniforms, calm: [SIMD4<Float>]) -> (any MTLTexture)? {
+        guard let drape else { return nil }
+        if drapeIsStale {
+            run(encoder, "fluid_drape", width: drape.width, height: drape.height) { encoder in
+                encoder.setTexture(drape, index: 0)
+                encoder.setUniforms(uniforms, index: 0)
+                calm.withUnsafeBytes { raw in
+                    if let base = raw.baseAddress { encoder.setBytes(base, length: raw.count, index: 2) }
+                }
             }
-            ribbonIsStale = false
+            drapeIsStale = false
         }
-        return ribbon
+        return drape
     }
 
     /// 從靜止甦醒：靜態極光就是第一份染料，水是靜止的。
-    func seed(_ encoder: any MTLComputeCommandEncoder, uniforms: FluidUniforms) {
-        guard let still = ribbonTexture(encoder, uniforms: uniforms), let first = dye.first, let flow = velocity.first, let pressure else { return }
+    func seed(_ encoder: any MTLComputeCommandEncoder, uniforms: FluidUniforms, calm: [SIMD4<Float>]) {
+        guard let still = drapeTexture(encoder, uniforms: uniforms, calm: calm), let first = dye.first, let flow = velocity.first, let pressure else { return }
         resample(encoder, from: still, to: first)
         run(encoder, "fluid_still", width: flow.width, height: flow.height) { $0.setTexture(flow, index: 1) }
         clear(encoder, pressure)
     }
 
-    /// 前進一步（uniforms.space.y 秒）。forcing 是頻譜與墨滴的緩衝區，dropOffset 是這一步的墨滴（bytes）。
-    func step(_ encoder: any MTLComputeCommandEncoder, uniforms: FluidUniforms, forcing: any MTLBuffer, dropOffset: Int) {
-        guard let grid, velocity.count == 2, dye.count == 2, let pressure, let rhs, let curl else { return }
+    /// 前進一步（uniforms.space.y 秒）。forcing 是光帶與墨柱的緩衝區，plumeOffset 是這一步的墨柱（bytes）。
+    func step(_ encoder: any MTLComputeCommandEncoder, uniforms: FluidUniforms, forcing: any MTLBuffer, plumeOffset: Int) {
+        guard let grid, velocity.count == 2, dye.count == 2, let pressure, let rhs else { return }
         let width = grid.velocityWidth, height = grid.velocityHeight
         encoder.setUniforms(uniforms, index: 0)
         run(encoder, "fluid_advect_velocity", width: width, height: height) {
             $0.setTexture(self.velocity[0], index: 0)
             $0.setTexture(self.velocity[1], index: 1)
         }
-        run(encoder, "fluid_curl", width: width, height: height) {
-            $0.setTexture(self.velocity[1], index: 0)
-            $0.setBuffer(curl, offset: 0, index: 1)
-        }
         run(encoder, "fluid_forces", width: width, height: height) {
             $0.setTexture(self.velocity[1], index: 0)
             $0.setTexture(self.velocity[0], index: 1)
             $0.setTexture(self.dye[0], index: 2)
             $0.setBuffer(forcing, offset: 0, index: 2)
-            $0.setBuffer(forcing, offset: dropOffset, index: 3)
+            $0.setBuffer(forcing, offset: plumeOffset, index: 3)
         }
         run(encoder, "fluid_divergence", width: width, height: height) {
             $0.setTexture(self.velocity[0], index: 0)
@@ -163,16 +159,16 @@ final class FluidSimulation {
             $0.setTexture(self.dye[1], index: 1)
             $0.setTexture(self.velocity[0], index: 2)
             $0.setBuffer(forcing, offset: 0, index: 2)
-            $0.setBuffer(forcing, offset: dropOffset, index: 3)
+            $0.setBuffer(forcing, offset: plumeOffset, index: 3)
         }
         dye.swapAt(0, 1)
     }
 
     /// 這一幀要顯示的染料：live 為 0 是靜態極光、1 是模擬，中間是兩者的混合。
-    func visibleDye(_ encoder: any MTLComputeCommandEncoder, uniforms: FluidUniforms) -> (any MTLTexture)? {
+    func visibleDye(_ encoder: any MTLComputeCommandEncoder, uniforms: FluidUniforms, calm: [SIMD4<Float>]) -> (any MTLTexture)? {
         let live = uniforms.space.w
         if live >= 1 { return dye.first }
-        guard let still = ribbonTexture(encoder, uniforms: uniforms), live > 0, let moving = dye.first, let settled else { return ribbon }
+        guard let still = drapeTexture(encoder, uniforms: uniforms, calm: calm), live > 0, let moving = dye.first, let settled else { return drape }
         run(encoder, "fluid_settle", width: settled.width, height: settled.height) {
             $0.setTexture(moving, index: 0)
             $0.setTexture(still, index: 1)
