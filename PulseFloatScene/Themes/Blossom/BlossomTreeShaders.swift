@@ -170,8 +170,9 @@ enum BlossomTreeShaders {
         c = mix(c, f.moss.rgb * (0.20 + 1.1 * lamp * (left + 0.4 * right)) * (0.6 + 0.6 * crack), moss * 0.75);
         // 屏息與爆點時，樹幹裡還留著一點光。
         float ember = exp(-pow(distance(in.at, trunkHeart + float2(0.03, 0.06)) / 0.17, 2.0)) * saturate(1 - f.state.x);
-        c += f.lamp.rgb * ember * (0.10 + 0.55 * pow(saturate(1 - ridge), 3.0));
-        c += f.lamp.rgb * audio.beat.x * (0.10 + 0.55 * left + 0.35 * right) * shade * exp(-pow(distance(in.at, trunkHeart) / 0.28, 2.0)) * audio.clock.w;
+        float3 inner = mix(f.lamp.rgb, f.body[1].rgb, 0.55);
+        c += inner * ember * (0.05 + 0.75 * pow(saturate(1 - ridge), 4.0));
+        c += inner * audio.beat.x * (0.04 + 0.40 * left + 0.25 * right) * shade * exp(-pow(distance(in.at, trunkHeart) / 0.28, 2.0)) * audio.clock.w;
         return float4(softClip(c), 1) * a;
     }
 

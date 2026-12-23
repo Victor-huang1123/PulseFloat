@@ -45,12 +45,12 @@ enum BlossomFlightShaders {
         float s1 = b.look.w, s2 = b.more.y, s3 = fract(s1 * 7.31 + s2 * 3.17);
         float wide = 0.10 + 1.12 * pow(s2, 0.6);
         float spread = fract(s1 * 3) - 0.5;
-        float arm = floor(s1 * 3) / 3 * TAU + spread * (0.35 + 5.0 * spread * spread);
+        float arm = floor(s1 * 3) / 3 * TAU + spread * (0.22 + 3.4 * spread * spread);
         float turn = arm - wide * 3.4 + 6.6 * age - 1.4 * age * age + 1.0 * age / (0.35 + wide);
         float grow = 0.55 + 0.45 * smoothstep(0.0, 0.45, age);
         float x = cos(turn) * wide * grow * 1.12, z = sin(turn) * wide * grow;
         float near = 1 / (1 - 0.34 * z);
-        float y = z * 0.33 + (s3 - 0.5) * (0.10 + 0.14 * wide) - x * 0.12 + 0.05 * sin(turn * 2 + s3 * 6);
+        float y = z * 0.25 + (s3 - 0.5) * (0.07 + 0.11 * wide) - x * 0.21 + 0.05 * sin(turn * 2 + s3 * 6);
         return float3(1.30 + x * near, 0.46 + y * near, z);
     }
 
@@ -81,11 +81,16 @@ enum BlossomFlightShaders {
         float stormSize = (0.0105 + 0.016 * other * other * other) / (1 - 0.50 * storm.z);
         float tumbling = (1 - inForm) * f.loose;
         float roll = age * (5 + 6 * seed) + seed * TAU;
+        // 風暴裡的花瓣順著氣流拉長，看得出往哪裡捲。
+        float2 wind = stormAt(b, age + 0.02).xy - storm.xy;
+        float rush = tumbling * away * smoothstep(0.30, 0.0, back);
         f.size = mix(mix(b.look.x, stormSize, smoothstep(0.0, 0.6, away)), b.tone.w * 0.475 / (1 - 0.24 * giant.z), inForm);
         f.size = mix(f.size, b.look.x, smoothstep(0.55, 1.0, back));
         float spin = 0.30 + 0.42 * (age - 1.2);
         f.angle = mix(b.look.y + tumbling * roll * 0.5, b.form.w + spin, inForm);
+        f.angle = mix(f.angle, atan2(wind.y, wind.x) + PI / 2, rush * 0.8);
         f.flip = mix(float2(1), float2(0.35 + 0.65 * abs(cos(roll)), 0.55 + 0.45 * abs(sin(roll * 0.7 + other * 6))), tumbling);
+        f.flip.y *= 1 + 0.75 * rush * smoothstep(0.02, 0.06, length(wind));
         float stormLight = 0.46 + 0.26 * storm.z + 0.24 * (fract(other * 9.7) - 0.3);
         // 光從花的背後透過來：瓣緣最亮，隨花轉動慢慢移動。
         float formLight = b.tone.x * 0.95 + 0.10 * dot(normalize(b.form.xy + 1e-4), float2(cos(age), -0.8)) + 0.10 * smoothstep(1.3, 1.6, age);
