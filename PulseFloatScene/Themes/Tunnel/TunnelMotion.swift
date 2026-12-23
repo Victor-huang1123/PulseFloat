@@ -20,6 +20,10 @@ struct TunnelMotion {
     /// 飛行距離（Double：播放數小時後相位仍然精確）。
     private(set) var travel = 23.0
     private(set) var speed: Float = 0
+    /// 躍遷與張力（`TunnelDrop`）；平常都是 0。
+    var warp: Float = 0, hush: Float = 0
+    /// 躍遷時一幀飛過的距離，給 shader 當作快門的模糊。
+    private(set) var blur: Float = 0
     /// 靜止 0...演奏 1。
     private(set) var presence: Float = 0
     /// 視野推近量（彈簧，會略為回彈到負值）。
@@ -65,7 +69,16 @@ struct TunnelMotion {
         let cruise = active * (1.5 + 3.4 * beat.energy)
         speed = approach(speed, cruise, dt: dt, attack: 0.45, release: 0.40, snap: 0.01)
         // 每一下大鼓都往前竄一小步。
-        travel += Double((speed + beat.kick * beat.kick * 7 * amount * min(1, speed)) * dt)
+        let forward = speed + beat.kick * beat.kick * 7 * amount * min(1, speed)
+        if warp > 0 || hush > 0 {
+            // 張力讓飛行慢下來，躍遷衝到平常的五倍以上；速度是 warp 的函數，減速完自然接回平常。
+            let rush = warp * warp * 24 * min(1.25, 0.6 + 0.4 * amount)
+            travel += Double((forward * (1 - 0.72 * hush) + rush) * dt)
+            blur = rush * dt * 0.9
+        } else {
+            travel += Double(forward * dt)
+            blur = 0
+        }
 
         var sum: Float = 0, mean: Float = 0
         var lane = 0
@@ -150,7 +163,9 @@ struct TunnelMotion {
                     let past = history[source + lane]
                     // 每塊面板固定的個性：同一條頻道上也有高有低。
                     let vary = 0.72 + 0.42 * Self.variation(row: first + row, lane: lane, side: side)
-                    let level = (past * (1 - now * presence) + live[lane] * now * presence) * rest * vary
+                    var level = (past * (1 - now * presence) + live[lane] * now * presence) * rest * vary
+                    // 躍遷太快，一格一格的面板會閃：整條頻道連成一道與聲音同步的光軌。
+                    if warp > 0 { level += ((0.30 + 0.62 * live[lane]) * (lane % 2 == 0 ? 1 : 0.8) - level) * min(1, warp * 1.5) }
                     let push = nudge[nudgeBase + lane]
                     let height = min(1, max(0.02, level * level * (1.5 - 0.5 * level) + push * 0.45)) * Self.relief
                     cells[base + lane] = SIMD2(height, min(1.4, level * level * 1.05 + push * 1.2))

@@ -36,6 +36,7 @@ final class CityTheme: GPUTheme {
     private var colors = Colors()
     private var beat = BeatField()
     private(set) var show = CityFireworks()
+    private(set) var drop = CityDrop()
 
     private var levels = [Float](repeating: 0, count: CityTheme.bandCount)
     private var peaks = [Float](repeating: 0, count: CityTheme.bandCount)
@@ -55,7 +56,7 @@ final class CityTheme: GPUTheme {
     }
 
     var isAtRest: Bool {
-        guard beat.isAtRest, show.isEmpty, tower == 0, crown == 0 else { return false }
+        guard beat.isAtRest, show.isEmpty, drop.dark == 0, tower == 0, crown == 0 else { return false }
         var i = 0
         while i < Self.bandCount {
             if levels[i] != 0 || peaks[i] != 0 { return false }
@@ -63,6 +64,8 @@ final class CityTheme: GPUTheme {
         }
         return true
     }
+
+    var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings
@@ -83,7 +86,9 @@ final class CityTheme: GPUTheme {
         tower = approach(tower, min(1, 0.25 * beat.level + 0.85 * beat.bass), dt: step, attack: 0.02, release: 0.16)
         crown = max(approach(crown, 0, dt: step, attack: 0.02, release: 0.18), beat.kickNow)
         if let hit = beat.snapHit { snapSeed = hit.seed }
-        show.update(beat: beat, amount: settings.effects.amount)
+        drop.update(beat: beat)
+        // 張力與爆點的開頭不再有新的煙火升空；打擊仍然會開花。
+        show.update(beat: beat, amount: settings.effects.amount, holding: drop.holdsLaunches)
     }
 
     func encode(_ pass: GPUPass) {
@@ -109,7 +114,8 @@ final class CityTheme: GPUTheme {
             encoder.endEncoding()
         }
         if let encoder = pass.encoder(to: cityTexture, label: "city skyline") {
-            if let pipeline = context.renderPipeline(CityShaders.source, vertex: "city_tower_vertex", fragment: "city_tower_fragment", blend: .premultiplied) {
+            let look = drop.isStaged ? "city_tower_staged" : "city_tower_fragment"
+            if let pipeline = context.renderPipeline(CityShaders.source, vertex: "city_tower_vertex", fragment: look, blend: .premultiplied) {
                 encoder.setRenderPipelineState(pipeline)
                 encoder.setVertexBuffer(towerBuffer, offset: 0, index: 0)
                 bindView(encoder, index: 1)
@@ -117,14 +123,14 @@ final class CityTheme: GPUTheme {
             }
             encoder.endEncoding()
         }
-        pass.fullscreen(context.renderPipeline(CityShaders.source, fragment: "city_lights", format: .rgba16Float), to: lightTexture, label: "city lights") {
+        pass.fullscreen(context.renderPipeline(CityShaders.source, fragment: drop.isStaged ? "city_lights_staged" : "city_lights", format: .rgba16Float), to: lightTexture, label: "city lights") {
             $0.setFragmentTexture(sparkTexture, index: 0)
             $0.setFragmentTexture(cityTexture, index: 1)
             bindView($0, index: 0)
         }
         let levels = switch settings.quality { case .low: 3; case .medium: 4; case .high: 5 }
         let soft = glow.blur(lightTexture, commandBuffer: pass.commandBuffer, levels: levels, spread: 0.55) ?? lightTexture
-        pass.fullscreen(context.renderPipeline(CityShaders.source, fragment: "city_composite"), label: "city composite") {
+        pass.fullscreen(context.renderPipeline(CityShaders.source, fragment: drop.isStaged ? "city_composite_staged" : "city_composite"), label: "city composite") {
             $0.setFragmentTexture(sparkTexture, index: 0)
             $0.setFragmentTexture(cityTexture, index: 1)
             $0.setFragmentTexture(lightTexture, index: 2)
@@ -170,11 +176,13 @@ final class CityTheme: GPUTheme {
         view.append(SIMD4(colors.warm, 1))
         view.append(SIMD4(colors.cool, 1))
         view.append(SIMD4(colors.body, colors.neutral))
-        view.append(SIMD4(colors.haze, 0.80 + 0.30 * beat.activity * beat.energy))
+        view.append(SIMD4(colors.haze, (0.80 + 0.30 * beat.activity * beat.energy) * (1 - 0.45 * drop.dark)))
         // 每一發爆炸都是一盞燈，引爆的那一幀最亮。
         let amount = 0.55 + 0.45 * settings.effects.amount
         var lights = 0
         let mark = view.count
+        while drop.isActive, lights <= CityDrop.willowCount { view.append(dropLight(lights, size: size, surface: surface, amount: amount)); lights += 1 }
+        let staged = lights
         i = show.bursts.count - 1
         while i >= 0, lights < Self.lightCount - 1 {
             let burst = show.bursts[i]
@@ -188,6 +196,7 @@ final class CityTheme: GPUTheme {
             lights += 1
         }
         while view.count < mark + Self.lightCount { view.append(.zero) }
+        while view.count < mark + Self.lightCount + staged { view.append(SIMD4(colors.gold, 1)) }
         i = show.bursts.count - 1
         while i >= 0, view.count < mark + Self.lightCount + Self.lightCount - 1 {
             view.append(SIMD4(tint(show.bursts[i]).first, 1))
@@ -195,6 +204,9 @@ final class CityTheme: GPUTheme {
         }
         if show.jets != nil { view.append(SIMD4(colors.gold, 1)) }
         while view.count < mark + 2 * Self.lightCount { view.append(.zero) }
+        let tower = size.x * CityLayout.landmark
+        view.append(SIMD4(drop.pulse.age, drop.pulse.strength, beat.tension, drop.pulse.seed))
+        view.append(SIMD4(drop.dark, drop.held, tower, max(1, tower, size.x - tower)))
     }
 
     private func fillTowers() {
@@ -245,6 +257,41 @@ final class CityTheme: GPUTheme {
         i = 0
         while i < show.crackles.count { draw(encoder, packed(show.crackles[i], sparks: sparks * 0.2, points: 3)); i += 1 }
         if let jets = show.jets { draw(encoder, packed(jets, sparks: sparks * 0.55, points: points)) }
+        if drop.isActive { drawDrop(encoder, points: points) }
+    }
+
+    /// 爆點的火花：地標、河岸、三朵金柳，各是一次 instanced draw，位置全在 shader 裡解析計算。
+    private func drawDrop(_ encoder: any MTLRenderCommandEncoder, points: Float) {
+        guard let pipeline = context.renderPipeline(CityShaders.source, vertex: "city_drop_vertex", fragment: "city_drop_fragment",
+                                                    format: .rgba16Float, blend: .additive) else { return }
+        encoder.setRenderPipelineState(pipeline)
+        let rich: Float = switch settings.quality { case .low: 0.5; case .medium: 0.75; case .high: 1 }
+        let bank = CityDrop.mortars(width: view[0].x), gold = SIMD4(colors.gold, 1)
+        let tones = (SIMD4(colors.tones[1], 1), SIMD4(colors.tones[2], 1))
+        func draw(_ group: Float, _ count: Float, _ place: SIMD4<Float>) {
+            let call = CityDropCall(call: SIMD4(group, count, points, 0), place: place, first: gold, second: tones.0, third: tones.1)
+            encoder.setUniforms(call, index: 0, fragment: false)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 2 * Int(points), instanceCount: Int(count))
+        }
+        let shrink = min(1, view[0].x / 402)
+        var i = 0
+        while i < CityDrop.willowCount {
+            draw(2, (190 * rich).rounded(), drop.willow(i, size: SIMD2(view[0].x, view[0].y), amount: settings.effects.amount))
+            i += 1
+        }
+        draw(0, 176 * (6 * rich).rounded(), SIMD4(0, CityLayout.landmarkHeight, 88 * (0.55 + 0.45 * shrink), 0))
+        draw(1, Float(bank.count) * 5 * 6 * 2, SIMD4(Float(bank.count), bank.gap, 98, 0))
+    }
+
+    /// 爆點打在城市與空氣上的光：0 是沿著塔身往上爬的火光，其餘是金柳。
+    private func dropLight(_ index: Int, size: SIMD2<Float>, surface: Float, amount: Float) -> SIMD4<Float> {
+        let age = drop.pulse.age, power = drop.pulse.strength * amount
+        if index == 0 {
+            let rise = min(1, 0.15 + age / CityDrop.climb), glow = 0.5 * max(0, 1 - age / 1.9) + 0.5 * exp(-age / 0.2)
+            return SIMD4(size.x * CityLayout.landmark, surface - CityLayout.landmarkHeight * 0.75 * rise, power * glow, 62)
+        }
+        let w = drop.willow(index - 1, size: size, amount: settings.effects.amount), since = age - w.w
+        return since > 0 ? SIMD4(w.x, w.y, power * (0.7 * exp(-since / 0.2) + 0.40 * max(0, 1 - since / 1.6)), w.z) : .zero
     }
 
     private func packed(_ burst: CityFireworks.Burst, sparks: Float, points: Float) -> Burst {

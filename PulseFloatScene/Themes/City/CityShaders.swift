@@ -1,6 +1,7 @@
 /// 城市煙火的 MSL（自動接在 `GPUShaders.common` 後面）：共用結構、煙火、大樓、合成四段組成一份。
 enum CityShaders {
-    static let source = GPUShader(types + CityFireworkShader.source + CityBuildingShader.source + CityCompositeShader.source)
+    static let source = GPUShader(types + CityDropShader.lights + CityFireworkShader.source + CityDropShader.sparks
+        + CityBuildingShader.source + CityCompositeShader.source)
 
     /// 與 `CityTheme` 填入的 float4 陣列逐位元相同。長度單位是設計點（畫面高 155）。
     private static let types = """
@@ -17,6 +18,8 @@ enum CityShaders {
         float4 haze;    // 城市上空的光害；a 是強度
         float4 lights[CITY_LIGHTS];      // 爆炸的光：x、y、強度、半徑
         float4 lightColors[CITY_LIGHTS];
+        float4 drop;    // 爆點：經過秒數、強度（0 表示沒有）、張力、種子
+        float4 calm;    // 熄燈的程度、爆點那一刻熄燈的程度、地標 x、地標到最遠邊緣的距離
     };
     """
 }
@@ -43,7 +46,25 @@ enum CityFireworkShader {
         float4 position [[position]];
         float4 color;                 // rgb 光、a 寬度（px）
         float across;                 // 離中心線的 px
+        float front [[flat]];         // 在大樓前面的比例；只有爆點的火花使用
     };
+
+    // 光跡帶上的一個頂點：at 是這一點、ahead 是同一顆火花稍後的位置（決定帶子的方向）。
+    inline SparkOut spark_ribbon(float2 at, float2 ahead, float3 color, float light, float width, uint vid, constant CityView &view) {
+        float px = view.frame.z, sigma = width * pow(px * 0.5, 0.55) * 1.1, fine = max(sigma, 0.55);
+        light *= sigma / fine;
+        float2 along = ahead - at;
+        float len = length(along);
+        along = len > 1e-4 ? along / len : float2(0, 1);
+        float reach = fine * 2.2 + 0.5, side = (vid & 1) ? 1.0 : -1.0;
+        float2 pixel = at * px + float2(-along.y, along.x) * side * reach;
+        SparkOut out;
+        out.position = float4(pixel / (view.frame.xy * px) * float2(2, -2) + float2(-1, 1), 0, 1);
+        out.color = float4(color * light, fine);
+        out.across = side * reach;
+        out.front = 0;
+        return out;
+    }
 
     inline float2 shell_at(constant CityBurst &b, float t) {
         float s = t / max(b.path.z, 0.01), rise = 1 - (1 - s) * (1 - s);
@@ -155,18 +176,7 @@ enum CityFireworkShader {
             light *= 1.05 + 0.60 * b.look.z;
             if (kind == KIND_CROSSETTE && t < life * 0.20) light *= 0.45;
         }
-        float px = view.frame.z, sigma = width * pow(px * 0.5, 0.55) * 1.1, fine = max(sigma, 0.55);
-        light *= sigma / fine;
-        float2 along = ahead - at;
-        float len = length(along);
-        along = len > 1e-4 ? along / len : float2(0, 1);
-        float reach = fine * 2.2 + 0.5, side = (vid & 1) ? 1.0 : -1.0;
-        float2 pixel = at * px + float2(-along.y, along.x) * side * reach;
-        SparkOut out;
-        out.position = float4(pixel / (view.frame.xy * px) * float2(2, -2) + float2(-1, 1), 0, 1);
-        out.color = float4(color * light, fine);
-        out.across = side * reach;
-        return out;
+        return spark_ribbon(at, ahead, color, light, width, vid, view);
     }
 
     fragment float4 city_spark_fragment(SparkOut in [[stage_in]]) {

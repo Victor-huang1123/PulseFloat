@@ -30,6 +30,40 @@ final class PrismThemeTests: XCTestCase {
         }
     }
 
+    /// 爆點時稜鏡轉一整圈：白光一直落在朝向它的那一面上，轉完之後回到原本的光路，不會跳。
+    func testBeamFollowsTheSpinningPrismAndReturnsToRest() {
+        var rest = PrismOptics(), optics = PrismOptics()
+        rest.update(yaw: -0.36, spread: 1.36)
+        for step in 1..<72 {
+            let roll = Float(step) / 72 * 2 * .pi
+            optics.update(yaw: -0.36, spread: 1.36, roll: roll)
+            let depths = optics.planes[0..<3].map { $0.x * optics.entry.x + $0.y * optics.entry.y - $0.w }
+            XCTAssertEqual(depths.max() ?? 1, 0, accuracy: 1e-3, "入射點在玻璃表面（\(roll)）")
+            XCTAssertTrue(optics.angles.x.isFinite && optics.angles.y.isFinite && optics.focus.x.isFinite && optics.focus.y.isFinite)
+        }
+        for roll: Float in [1e-4, 2 * .pi - 1e-4] {
+            optics.update(yaw: -0.36, spread: 1.36, roll: roll)
+            XCTAssertLessThan(simd_distance(optics.entry, rest.entry), 2e-3)
+            XCTAssertLessThan(simd_distance(optics.angles, rest.angles), 5e-3)
+        }
+
+        var beat = BeatField(), drop = PrismDrop(), last: Float = 0
+        for index in 0..<160 {
+            var features = AudioFeatures()
+            features.activity = 1
+            if index == 10 { (features.kick, features.drop) = (1, 1) }
+            beat.update(frame: SpectrumFrame(values: [0.4], peaks: [0.4], bass: 0.5, features: features), dt: dt)
+            drop.update(beat: beat)
+            if index > 150 { XCTAssertEqual(drop.roll, 0, accuracy: 1e-3) } else if index > 100 {
+                // 轉角差一整圈是同一個姿勢。
+                let change = abs(drop.roll - last)
+                XCTAssertLessThan(min(change, abs(change - 2 * .pi)), 0.04, "收尾時不會跳（第 \(index) 幀）")
+            }
+            last = drop.roll
+        }
+        XCTAssertFalse(drop.isStaged)
+    }
+
     func testKickWavefrontTravelsOutThroughTheFan() throws {
         let renderer = try XCTUnwrap(SceneRenderer())
         renderer.setTheme(.prism, settings: SceneSettings(palette: .glacier, quality: .medium))

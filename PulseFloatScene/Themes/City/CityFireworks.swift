@@ -61,7 +61,8 @@ struct CityFireworks {
     /// 畫面的設計尺寸；只影響之後發射的煙火。
     mutating func resize(_ size: SIMD2<Float>) { self.size = size }
 
-    mutating func update(beat: BeatField, amount: Float) {
+    /// holding：張力與爆點的開頭不發射新的煙火；打擊仍然會開花。
+    mutating func update(beat: BeatField, amount: Float, holding: Bool = false) {
         // activity 一往下掉就停止發射，尾音裡不再有新的煙火。
         let dt = beat.dt, playing = beat.activity > 0.6
         advance(dt, playing: playing)
@@ -69,12 +70,12 @@ struct CityFireworks {
             kick(hit, amount: amount)
         } else if beat.onset > 0.45, onsetWasLow, sinceHit > 0.55, playing {
             // 沒有鼓的安靜段落：由鋼琴、吉他的起音輕輕點開。
-            detonate(strength: 0.16 + 0.2 * beat.onset, amount: amount, gentle: true)
+            detonate(strength: (0.16 + 0.2 * beat.onset) * (1 - 0.35 * beat.tension), amount: amount, gentle: true)
             sinceHit = 0
         }
         onsetWasLow = beat.onset < 0.25
         if let hit = beat.snapHit, hit.strength > 0.45 { crackle(hit, amount: amount) }
-        launch(dt, playing: playing, energy: beat.energy)
+        launch(dt, playing: playing && !holding, energy: beat.energy)
     }
 
     private mutating func advance(_ dt: Float, playing: Bool) {

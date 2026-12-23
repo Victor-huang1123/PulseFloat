@@ -49,7 +49,7 @@ enum CityBuildingShader {
         return mix(0.11, 0.03, (h - 0.82) / 0.18);
     }
 
-    inline float4 landmark(TowerOut in, constant CityView &view) {
+    template <bool staged> inline float4 landmark(TowerOut in, constant CityView &view) {
         float px = view.frame.z, half0 = (in.rect.y - in.rect.x) * 0.5;
         float2 p = float2(in.position.x - (in.rect.x + in.rect.y) * 0.5, in.rect.z - in.position.y);
         float h = p.y / in.rect.w, hw = max(0.6, landmark_half(h) * half0);
@@ -78,6 +78,18 @@ enum CityBuildingShader {
             lit = 0.30 + 1.0 * view.level.z * (1 - 0.6 * (h - 0.82) / 0.18);
             tint = mix(accent, float3(1), 0.25);
         }
+        if (staged) {
+            // 張力：塔身暗下來，光收進皇冠。爆點：亮帶由下往上衝過塔身，整座塔燒到尾聲。
+            float hush = view.calm.x;
+            lit *= h < 0.70 ? 1 - 0.62 * hush : 1 + 0.25 * hush;
+            if (h >= 0.70) lit += 0.85 * hush * round3;
+            if (view.drop.y > 0) {
+                float t = view.drop.x + 0.08 - h * DROP_CLIMB;
+                float heat = view.drop.y * smoothstep(0.0, 0.03, t) * (0.9 * exp(-max(t, 0.0) / 0.14) + 0.75 * (1 - smoothstep(0.7, 2.0, view.drop.x)));
+                lit += heat * round3 * (h < 0.70 ? 0.55 + 0.45 * f : 0.9);
+                tint = mix(tint, mix(view.warm.rgb, float3(1), 0.25), saturate(heat) * 0.7);
+            }
+        }
         // 沒有音樂時整座塔維持平日的點燈。
         c += tint * lit * (1 + 0.55 * (1 - view.level.x));
         float rim = smoothstep(1.8, 0.4, hw - abs(p.x));
@@ -86,25 +98,27 @@ enum CityBuildingShader {
     }
 
     // 河岸：一道深色的堤防與一排路燈。
-    inline float4 quay(TowerOut in, constant CityView &view) {
+    template <bool staged> inline float4 quay(TowerOut in, constant CityView &view) {
         float px = view.frame.z;
         float2 p = float2(in.position.x / px, (in.rect.z - in.position.y) / px);
         float bank = step(p.y, 1.3);
         float gap = 8.5, id = floor(p.x / gap), x = (fract(p.x / gap) - 0.5) * gap;
         float r = max(0.55, 0.75 / px);
         float lamp = exp(-(x * x + (p.y - 2.3) * (p.y - 2.3)) / (r * r)) * (0.65 + 0.35 * hash11(id + 4.0));
+        if (staged) lamp *= (1 - 0.72 * city_dark(view, p.x, 0.5)) * (1 + 0.6 * city_lift(view, p.x, 0));
         float3 c = view.body.rgb * 0.75 * bank + view.warm.rgb * lamp * 1.15;
         return float4(c, max(bank, saturate(lamp * 1.1)));
     }
 
-    fragment float4 city_tower_fragment(TowerOut in [[stage_in]], constant CityView &view [[buffer(1)]]) {
+    // staged：張力或爆點。分成兩支，平常的畫面與成本才完全不變。
+    template <bool staged> inline float4 tower_color(TowerOut in, constant CityView &view) {
         int roof = int(in.look.x), facade = int(in.look.y);
         float px = view.frame.z, seed = in.look.z, layer = in.state.w;
         float4 result;
         if (roof == ROOF_LANDMARK) {
-            result = landmark(in, view);
+            result = landmark<staged>(in, view);
         } else if (roof == ROOF_QUAY) {
-            result = quay(in, view);
+            result = quay<staged>(in, view);
         } else {
             float half0 = (in.rect.y - in.rect.x) * 0.5, tall = in.rect.w;
             float2 p = float2(in.position.x - (in.rect.x + in.rect.y) * 0.5, in.rect.z - in.position.y);
@@ -168,6 +182,16 @@ enum CityBuildingShader {
             light += mix(view.cool.rgb, float3(1), 0.4) * glint * 1.1;
             // 帷幕亮起的樓面本身也泛著光，遠看是一整段光柱。
             float3 wash = palette3(view.tone, in.state.z) * meter * (0.08 + 0.18 * crest) * (layer < 0.5 ? 0.6 : 1.0);
+            if (staged) {
+                // 一間一間關燈；屋頂的峰值燈不關，黑暗裡仍看得到音樂。
+                float center = (in.rect.x + in.rect.y) * 0.5 / px, dark = city_dark(view, center, seed), lift = city_lift(view, center, row);
+                float off = smoothstep(dice.y * 0.75, dice.y * 0.75 + 0.25, dark);
+                light *= 1 - 0.95 * off;
+                wash *= 1 - 0.90 * dark;
+                c *= 1 - 0.30 * dark;
+                light += mix(program, view.warm.rgb, 0.45) * lift * (0.30 + 0.85 * dice.z) * step(dice.x, 0.93);
+                wash += palette3(view.tone, in.state.z) * lift * 0.10;
+            }
             light *= pane * mix(1.0, face, 0.45) * (layer < 0.5 ? 0.62 : layer < 1.5 ? 0.88 : 1.0);
 
             float roofline = top - p.y, side = hw - abs(p.x);
@@ -186,5 +210,8 @@ enum CityBuildingShader {
         float x = in.position.x / px, far = min(x, view.frame.x - x);
         return result * smoothstep(1.0, min(26.0, view.frame.x * 0.12), far);
     }
+
+    fragment float4 city_tower_fragment(TowerOut in [[stage_in]], constant CityView &view [[buffer(1)]]) { return tower_color<false>(in, view); }
+    fragment float4 city_tower_staged(TowerOut in [[stage_in]], constant CityView &view [[buffer(1)]]) { return tower_color<true>(in, view); }
     """
 }
