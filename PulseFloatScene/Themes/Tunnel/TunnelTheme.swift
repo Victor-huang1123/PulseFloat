@@ -1,5 +1,11 @@
 import Metal
 import PulseFloatCore
+import simd
+
+/// 與 MSL 的 `TunnelUniforms` 逐位元相同；欄位說明見 `TunnelShaders`。
+private struct TunnelUniforms: BitwiseCopyable {
+    var shape, bend, look, depth, light, portal, deep: SIMD4<Float>
+}
 
 /// 時空隧道：頻譜歷史捲成隧道，大鼓是迎面衝來的光環（Metal）。
 @MainActor
@@ -7,14 +13,103 @@ final class TunnelTheme: GPUTheme {
     private let context: GPUContext
     private var settings = SceneSettings()
     private var beat = BeatField()
+    private var motion = TunnelMotion()
+    private var colors = Palette(.aurora).simd
+    private var portal = SIMD3<Float>(repeating: 1)
+    private var deep = SIMD3<Float>(repeating: 0)
+    private let cellRing: GPURing
+    private let streakRing: GPURing
+    private let glow: GlowPass
+    private var emission: (any MTLTexture)?
 
-    init(context: GPUContext) { self.context = context }
+    init(context: GPUContext) {
+        self.context = context
+        cellRing = GPURing(device: context.device, label: "tunnel cells")
+        streakRing = GPURing(device: context.device, label: "tunnel streaks")
+        glow = GlowPass(context: context)
+    }
 
-    var isAtRest: Bool { beat.isAtRest }
+    var isAtRest: Bool { beat.isAtRest && motion.isAtRest }
 
-    func apply(_ settings: SceneSettings) { self.settings = settings }
+    func apply(_ settings: SceneSettings) {
+        self.settings = settings
+        colors = luminous(settings.palette, saturation: 0.62, boost: 0.35, light: 0.78)
+        portal = lifted((colors.1 + colors.2) * 0.5, 0.34)
+        let shade = (colors.0 + colors.1) * 0.5
+        deep = shade * shade * 0.25 + SIMD3(0.006, 0.008, 0.016)
+        if settings.quality == .low { emission = nil }
+    }
 
-    func update(frame: SpectrumFrame, dt: Double) { beat.update(frame: frame, dt: dt) }
+    func update(frame: SpectrumFrame, dt: Double) {
+        beat.update(frame: frame, dt: dt)
+        motion.update(values: frame.values, beat: beat, amount: settings.effects.amount)
+    }
 
-    func encode(_ pass: GPUPass) { pass.encoder(label: "tunnel")?.endEncoding() }
+    func encode(_ pass: GPUPass) {
+        let audio = beat.uniforms(pass, colors: colors, effects: settings.effects)
+        let uniforms = makeUniforms(pass)
+        guard let cells = cellRing.upload(motion.cells) else { return }
+        let glowing = settings.quality != .low && !pass.isThumbnail
+        let bloom = glowing ? emissionTexture(pass) : nil
+
+        let descriptor = MTLRenderPassDescriptor()
+        descriptor.colorAttachments[0].texture = pass.target
+        descriptor.colorAttachments[0].loadAction = .clear
+        descriptor.colorAttachments[0].storeAction = .store
+        descriptor.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        if let bloom {
+            descriptor.colorAttachments[1].texture = bloom
+            descriptor.colorAttachments[1].loadAction = .clear
+            descriptor.colorAttachments[1].storeAction = .store
+            descriptor.colorAttachments[1].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        }
+        guard let encoder = pass.commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else { return }
+        encoder.label = "tunnel"
+        let extra: [MTLPixelFormat] = bloom == nil ? [] : [.rgba16Float]
+        let walls = bloom == nil ? "tunnel_low" : (settings.quality == .high ? "tunnel_high" : "tunnel_medium")
+        if let pipeline = context.renderPipeline(TunnelShaders.source, fragment: walls, extraFormats: extra) {
+            encoder.setRenderPipelineState(pipeline)
+            encoder.setUniforms(uniforms, index: 0)
+            encoder.setUniforms(audio, index: 1)
+            encoder.setFragmentBuffer(cells, offset: 0, index: 2)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        }
+        if motion.streaksAlive, !pass.isThumbnail, let streaks = streakRing.upload(motion.streaks),
+           let pipeline = context.renderPipeline(TunnelShaders.source, vertex: "streak_vertex",
+                                                 fragment: bloom == nil ? "streak_flat" : "streak_fragment",
+                                                 extraFormats: extra, blend: .premultiplied) {
+            encoder.setRenderPipelineState(pipeline)
+            encoder.setUniforms(uniforms, index: 0)
+            encoder.setUniforms(audio, index: 1)
+            encoder.setVertexBuffer(streaks, offset: 0, index: 2)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: motion.streaks.count)
+        }
+        encoder.endEncoding()
+
+        if let bloom, let halo = glow.blur(bloom, commandBuffer: pass.commandBuffer, levels: 5, spread: 0.55) {
+            glow.composite(halo, over: pass.target, commandBuffer: pass.commandBuffer, intensity: 0.42, haze: 0.95, edge: 20, scale: pass.scale)
+        }
+    }
+
+    private func makeUniforms(_ pass: GPUPass) -> TunnelUniforms {
+        let aspect = min(5, max(0.6, Float(pass.width) / Float(max(1, pass.height))))
+        // 視窗上緣的視角斜率：略小於 1，視窗邊緣看到的是離鏡頭一點距離的牆。
+        let slope: Float = 0.84
+        let flash = beat.kick * beat.kick * settings.effects.amount
+        let look = motion.gaze()
+        return TunnelUniforms(
+            shape: SIMD4(aspect * 0.98, 1, 0.58, 0),
+            bend: motion.bend(),
+            look: SIMD4(look.x, look.y, motion.punch, TunnelMotion.rowLength),
+            depth: SIMD4(motion.phase, TunnelMotion.exit, TunnelMotion.relief, motion.presence),
+            light: SIMD4(min(1.4, flash), min(1.3, flash), 2 * slope / Float(max(1, pass.height)), 26),
+            portal: SIMD4(portal, motion.rowSeed), deep: SIMD4(deep, 1))
+    }
+
+    private func emissionTexture(_ pass: GPUPass) -> (any MTLTexture)? {
+        if emission?.width != pass.width || emission?.height != pass.height {
+            emission = context.texture(width: pass.width, height: pass.height, label: "tunnel emission")
+        }
+        return emission
+    }
 }
