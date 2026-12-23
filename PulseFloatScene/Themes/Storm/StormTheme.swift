@@ -8,6 +8,7 @@ struct StormUniforms: BitwiseCopyable {
     var view, levels, phase, mood, hole, shock, shade, moon: SIMD4<Float>
     var tint0, tint1, tint2: SIMD4<Float>
     var bands0, bands1, bands2, bands3, bands4, bands5, bands6, bands7: SIMD4<Float>
+    var towers0, towers1: SIMD4<Float>
 }
 
 /// 雲裡的光源；與 MSL 的 `StormLight` 逐位元相同。
@@ -21,8 +22,8 @@ struct StormLight: BitwiseCopyable {
 final class StormTheme: GPUTheme {
     static let strikeLimit = 8
     private static let columns = 32
-    /// 兩道落地閃電至少隔這麼久：密集的鼓點其餘留在雲裡。
-    private static let groundInterval: Float = 0.42
+    /// 兩道落地閃電至少隔這麼久：密集的鼓點其餘留在雲裡；明顯更重的一下可以提早（貝斯起音不能搶走大鼓的閃電）。
+    private static let groundInterval: Float = 0.42, heavierInterval: Float = 0.20
     private static let base: Float = 0.42, ground: Float = 0.105
 
     private let context: GPUContext
@@ -34,8 +35,11 @@ final class StormTheme: GPUTheme {
     private var settings = SceneSettings()
     private var beat = BeatField()
     private(set) var levels = [Float](repeating: StormTheme.calmLevel, count: columns)
+    /// 雲塔長高的程度：比亮度慢得多，相鄰的塔平順相接。
+    private var towers = [Float](repeating: 0, count: 8)
     private var levelsAreCalm = true
     private(set) var strikes: [StormStrike] = []
+    private var lastGround: Float = 0
     private var sinceGround: Float = 1, sinceSpider: Float = 1
     /// 飄移與翻湧（雜訊貼圖的圈數 0...1）、雨的相位（0...64）。
     private var drift: Double = 0, boil: Double = 0, fall: Double = 0
@@ -108,6 +112,14 @@ final class StormTheme: GPUTheme {
             if levels[index] != Self.calmLevel { calm = false }
             index += 1
         }
+        index = 0
+        while index < towers.count {
+            let first = index * 4
+            let mean = (levels[first] + levels[first + 1] + levels[first + 2] + levels[first + 3]) / 4 * beat.activity
+            towers[index] = approach(towers[index], mean, dt: dt, attack: 0.7, release: 0.36, snap: 4e-3)
+            if towers[index] != 0 { calm = false }
+            index += 1
+        }
         levelsAreCalm = calm
     }
 
@@ -133,13 +145,15 @@ final class StormTheme: GPUTheme {
     private func thunder(_ hit: BeatPulse) {
         // 種子是黃金比例序列，相鄰兩下不會落在同一處。
         let x = -0.78 + 1.56 * hit.seed
-        if hit.strength >= 0.55, sinceGround >= Self.groundInterval {
+        let wait = hit.strength > lastGround + 0.15 ? Self.heavierInterval : Self.groundInterval
+        if hit.strength >= 0.55, sinceGround >= wait {
             sinceGround = 0
+            lastGround = hit.strength
             bolt(at: x, strength: hit.strength, seed: hit.seed, delay: 0)
         } else {
             var dice = StormDice(hit.seed)
-            let power = hit.strength * (0.55 + 0.45 * hit.strength) * settings.effects.amount
-            add(StormStrike(kind: .cloud, place: SIMD3(x * 0.9, base + 0.10 + 0.13 * dice.next(), 0.05), radius: 0.12 + 0.12 * hit.strength,
+            let power = hit.strength * (0.75 + 0.55 * hit.strength) * settings.effects.amount
+            add(StormStrike(kind: .cloud, place: SIMD3(x * 0.9, base + 0.10 + 0.13 * dice.next(), 0.05), radius: 0.13 + 0.14 * hit.strength,
                             power: power, foot: x * stretch, age: 0, segments: []))
         }
     }
@@ -157,6 +171,7 @@ final class StormTheme: GPUTheme {
     private func salvo(_ hit: BeatPulse) {
         strikes.removeAll(keepingCapacity: true)
         sinceGround = 0
+        lastGround = 1
         sinceSpider = 0
         var dice = StormDice(hit.seed), index = 0
         while index < StormDrop.boltCount {
@@ -285,7 +300,8 @@ final class StormTheme: GPUTheme {
         let mean = (colors.0 + colors.1 + colors.2) / 3
         let shade = simd_mix(SIMD3<Float>(0.095, 0.115, 0.165), mean * 0.16, SIMD3(repeating: 0.45))
         let moon = simd_mix(SIMD3<Float>(0.76, 0.81, 0.92), mean, SIMD3(repeating: 0.16))
-        func band(_ i: Int) -> SIMD4<Float> { SIMD4(levels[i], levels[i + 1], levels[i + 2], levels[i + 3]) }
+        func smoothed(_ i: Int) -> Float { (levels[max(0, i - 1)] + 2 * levels[i] + levels[min(Self.columns - 1, i + 1)]) / 4 }
+        func band(_ i: Int) -> SIMD4<Float> { SIMD4(smoothed(i), smoothed(i + 1), smoothed(i + 2), smoothed(i + 3)) }
         return StormUniforms(
             view: SIMD4(view, stretch, 1 / height, pass.scale / height),
             levels: SIMD4(base, Self.ground, live, settings.effects.amount),
@@ -294,7 +310,8 @@ final class StormTheme: GPUTheme {
             hole: SIMD4(-0.20, 0.645, drop.hole, drop.light), shock: SIMD4(drop.wave, drop.push, drop.flash, drop.splash),
             shade: SIMD4(shade, 1), moon: SIMD4(moon, hasBolts ? 1 : 0),
             tint0: SIMD4(colors.0, 1), tint1: SIMD4(colors.1, 1), tint2: SIMD4(colors.2, 1),
-            bands0: band(0), bands1: band(4), bands2: band(8), bands3: band(12), bands4: band(16), bands5: band(20), bands6: band(24), bands7: band(28))
+            bands0: band(0), bands1: band(4), bands2: band(8), bands3: band(12), bands4: band(16), bands5: band(20), bands6: band(24), bands7: band(28),
+            towers0: SIMD4(towers[0], towers[1], towers[2], towers[3]), towers1: SIMD4(towers[4], towers[5], towers[6], towers[7]))
     }
 
     // MARK: - 貼圖

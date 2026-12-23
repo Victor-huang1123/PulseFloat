@@ -88,8 +88,9 @@ extension StormShaders {
         float sides = 1.0 - smoothstep(0.80, 1.16, abs(q.x) / u.view.y);
         if (u.phase.w > 0 && q.y < base + 0.06) {
             float veil = fbm(float2((q.x + q.y * 0.16) * 5.0 + u.phase.x * 40.0, q.y * 0.9), 3);
-            float a = under * sides * u.phase.w * (0.10 + 0.42 * veil);
-            result = storm_over(result, float4(u.shade.rgb * 1.15 + near * 0.55, 1) * a);
+            // 夠深的雨幕也讓閃電在淺色桌布上有東西可以襯。
+            float a = under * sides * u.phase.w * (0.34 + 0.62 * veil) * mix(0.55, 1.0, smoothstep(ground, base, q.y));
+            result = storm_over(result, float4(u.shade.rgb * 0.95 + near * 0.55, 1) * a);
         }
 
         // 爆點：洞後面的滿月，與它周圍的光。
@@ -111,7 +112,10 @@ extension StormShaders {
         if (u.moon.w > 0) { strike = bolts.sample(linearClamp, in.uv).rg; haze = halo.sample(linearClamp, in.uv).rg; }
         float3 hot = mix(tint, float3(1), 0.72), cool = cool_glow(tint);
         float core = saturate(strike.x);
-        result = storm_over(result, storm_light(cool * haze.x * 3.0));
+        // 光暈外圈的 alpha 略大於亮度：淺色桌布上閃電周圍是一道深色的光，芯才不會化掉。
+        float4 sheath = storm_light(cool * cool * haze.x * 3.4);
+        sheath.a = min(1.0, sheath.a * 1.35);
+        result = storm_over(result, sheath);
         result = storm_over(result, float4(mix(cool, hot, core), 1) * core);
 
         if (u.phase.w > 0 && under > 0) {

@@ -15,6 +15,7 @@ enum StormShaders {
         float4 moon;      // 月光；w 是否有閃電貼圖
         float4 tint[3];   // 配色低／中／高（適合發光的版本）
         float4 bands[8];  // 32 格頻譜
+        float4 towers[2]; // 雲塔慢慢跟著長高的程度，8 格
     };
     struct StormLight {
         float4 place;     // x、y、z、半徑
@@ -26,6 +27,11 @@ enum StormShaders {
         int i = int(t), j = min(i + 1, 31);
         float f = smoothstep(0.0, 1.0, t - i);
         return mix(u.bands[i >> 2][i & 3], u.bands[j >> 2][j & 3], f);
+    }
+    inline float storm_lift(constant StormUniforms &u, float x) {
+        float t = saturate((x / u.view.y + 1.16) / 2.32) * 7.0;
+        int i = int(t), j = min(i + 1, 7);
+        return mix(u.towers[i >> 2][i & 3], u.towers[j >> 2][j & 3], smoothstep(0.0, 1.0, t - i));
     }
     inline float3 storm_tint(constant StormUniforms &u, float x) {
         return palette3(u.tint, saturate((x / u.view.y + 1.05) / 2.1));

@@ -114,7 +114,7 @@ extension StormShaders {
         float3 dir = normalize(float3(q, 0) - storm_eye);
         // x 依視窗寬高比伸縮，雲永遠鋪滿寬度。
         float3 squeeze = float3(1.0 / u.view.y, 1, 1);
-        float level = storm_band(u, q.x), lift = level * 0.30 * u.levels.z;
+        float lift = storm_lift(u, q.x) * 0.36;
         float3 glowTint = storm_tint(u, q.x);
         glowTint = mix(glowTint, glowTint * glowTint, 0.55);
         const float near = 0.44, far = -0.36;
@@ -127,8 +127,6 @@ extension StormShaders {
         float3 moon = u.moon.rgb * mix(0.86, 0.40, u.levels.z) * (1.0 - 0.6 * u.mood.x), sum = 0;
         float through = 1;
         int lit = int(u.mood.w);
-        // 頻譜的光柱：由雲底往上亮到這一段的高度。
-        float column = u.levels.x + 0.06 + level * 0.50;
         for (int i = 0; i < steps && t < last; i++) {
             float3 p = (storm_eye + dir * t) * squeeze;
             StormAir air = storm_air(p, lift, true, u, lights, noise);
@@ -147,6 +145,9 @@ extension StormShaders {
             float high = saturate((p.y - u.levels.x) / 0.42);
             float3 c = u.shade.rgb * (0.45 + 1.1 * high) * (1.0 - 0.60 * deep);
             c += moon * direct * (0.06 + 0.94 * smoothstep(0.0, 0.55, high));
+            // 頻譜的光柱：由雲底往上亮到這一段的高度，左右邊界跟著雲朵參差。
+            float level = storm_band(u, q.x + (air.grain - 0.5) * 0.22);
+            float column = u.levels.x + 0.06 + level * 0.50;
             float reach = 1.0 - smoothstep(column - 0.13, column + 0.09, p.y);
             c += glowTint * (level * level * 1.9 + level * 0.22) * reach * (0.05 + 0.95 * deep * deep * deep) * (1.0 - 0.5 * u.mood.x);
             for (int k = 0; k < lit; k++) {
