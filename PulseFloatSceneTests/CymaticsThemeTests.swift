@@ -93,7 +93,8 @@ final class CymaticsThemeTests: XCTestCase {
         XCTAssertFalse(held.pixels == changed.pixels, "強拍應該換過圖形")
     }
 
-    /// 爆點一定換成新的圖形（剛換過也一樣），而且沙子還在空中時不再換，落下的地方才會是板面上先亮起來的那一張。
+    /// 爆點一定換成新的圖形（剛換過也一樣），而且沙子還在空中時不再換，落下的地方才會是板面上先亮起來的那一張；
+    /// 節奏回來時音色大變也一樣。
     func testDropPicksOneNewFigureAndKeepsItUntilTheSandHasLanded() {
         var beat = BeatField(), motion = CymaticsMotion()
         let changed = 240, drop = changed + 6
@@ -101,8 +102,9 @@ final class CymaticsThemeTests: XCTestCase {
         while index < drop + 143 {
             var frame = music(index, kick: index == changed || (index >= drop && (index - drop) % 28 == 0) ? 1 : 0)
             frame.features.drop = index == drop ? 1 : 0
+            let values = (0..<64).map { ($0 < 12) == (index >= drop) ? Float(0.9) : 0.1 }
             beat.update(frame: frame, dt: dt)
-            motion.update(beat: beat, values: frame.values)
+            motion.update(beat: beat, values: values)
             figures.append(motion.figure)
             index += 1
         }
