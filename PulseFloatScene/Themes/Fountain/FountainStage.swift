@@ -60,7 +60,7 @@ struct FountainStage {
                 let shot = motion.cannons[k]
                 if shot.strength > 0 {
                     let d = x - shot.x
-                    power += shot.strength * shot.strength * exp(-shot.age / 0.16) * amount * (1.9 * exp(-d * d / 0.006) + 0.45 * exp(-d * d / 0.10))
+                    power += shot.strength * shot.strength * exp(-shot.age / 0.16) * amount * (1.9 * exp(-d * d / 0.006) + 0.65 * exp(-d * d / 0.12))
                 }
                 k += 1
             }

@@ -139,7 +139,7 @@ final class FountainTheme: GPUTheme {
             draw("fountain_arc_vertex", "fountain_water_fragment", vertices: strip, instances: motion.arcs.count * 10)
         }
         if motion.cannons.contains(where: { $0.strength > 0 }) {
-            draw("fountain_cannon_vertex", "fountain_water_fragment", vertices: strip, instances: motion.cannons.count * 11)
+            draw("fountain_cannon_vertex", "fountain_water_fragment", vertices: strip, instances: motion.cannons.count * 17)
         }
         if !pass.isThumbnail {
             var spray = Int32(quality == 0 ? 24 : quality == 1 ? 70 : 160)

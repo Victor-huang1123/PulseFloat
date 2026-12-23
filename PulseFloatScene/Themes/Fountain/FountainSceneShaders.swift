@@ -41,7 +41,7 @@ enum FountainSceneShaders {
         if (v.drop.z > 0) {
             // 點火的那一幀起，第一圈浪貼著池面往外跑；大雨落下時再來一圈更大的。
             float r = length(p), first = 12 + 620 * v.drop.x, thick = 10 + 30 * v.drop.x;
-            slope += p / max(r, 1.0) * sin((r - first) / thick * 3) * exp(-pow((r - first) / thick, 2.0)) * 2.4 * exp(-v.drop.x * 3.0) * v.drop.z;
+            slope += p / max(r, 1.0) * sin((r - first) / thick * 3) * exp(-pow((r - first) / thick, 2.0)) * 1.3 * exp(-v.drop.x * 3.0) * v.drop.z;
             float front = 260 * (v.drop.y - 0.86), width = 26;
             if (front > 0) {
                 float wave = sin((r - front) / width * 3) * exp(-pow((r - front) / width, 2.0));

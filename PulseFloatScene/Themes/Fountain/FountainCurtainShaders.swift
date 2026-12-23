@@ -15,7 +15,8 @@ enum FountainCurtainShaders {
     fragment float4 fountain_curtain_fragment(FullscreenOut in [[stage_in]], constant FountainView &v [[buffer(0)]], const device FountainJet *jets [[buffer(1)]]) {
         float2 p = in.uv * v.frame.xy - float2(v.frame.x * 0.5, v.frame.z);
         float q = p.x / (v.basin.x * 0.93), y = fountainFront(v, p.x) - p.y;
-        float side = smoothstep(1.02, 0.95, abs(q));
+        // 兩端撕開成水絲，不是一條垂直的切線。
+        float side = smoothstep(1.03, 0.93, abs(q) + 0.05 * vnoise(float2(p.x * 0.9, 5)) + 0.05 * vnoise(float2(p.x * 0.25, y * 0.06 + 9 * v.drop.y)));
         if (side <= 0 || y < 0) return 0;
         float t = v.drop.y + 0.034 - fountainFuse(q), g = v.flow.x;
         if (t <= 0) return 0;

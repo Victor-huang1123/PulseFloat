@@ -126,19 +126,29 @@ enum FountainWaterShaders {
 
     vertex FountainWaterOut fountain_cannon_vertex(uint vid [[vertex_id]], uint instance [[instance_id]], constant FountainView &v [[buffer(0)]],
                                                    constant int2 &detail [[buffer(3)]]) {
-        float4 shot = v.cannon[instance / 11];
+        float4 shot = v.cannon[instance / 17];
+        int strand = int(instance % 17);
         if (shot.w < 0) shot.z = 0;
-        float a = (float(instance % 11) - 5) / 5, side = float(vid & 1) * 2 - 1;
+        float a = (float(strand) - 5) / 5, side = float(vid & 1) * 2 - 1;
         // 打下去的那一幀水頭就已經離開水面。
         float age = shot.y + 0.022, tau = max(0.0, age - fountainSlug * float(vid / 2) / float(detail.x));
         float2 at = fountainCannonAt(v, shot, a, tau);
         float speed = v.flow.y * sqrt(mix(0.22, 1.0, smoothstep(0.1, 0.95, shot.z)));
         float head = float(vid / 2) / float(detail.x);
-        float wide = (1.3 + 6.0 * tau) * smoothstep(-0.02, 0.16, head) * (1 - 0.35 * head);
+        float wide = (1.3 + 6.0 * tau) * smoothstep(-0.02, 0.16, head) * (1 - 0.35 * head) * (0.85 + 0.5 * shot.z), shape = 1;
+        if (strand >= 11) {
+            // 出水口四周同時濺起一圈矮矮的水裙，大鼓的重量就在這裡。
+            a = (float(strand) - 13.5) / 2.5;
+            speed = 270 * sqrt(shot.z) * (1 - 0.30 * abs(a));
+            tau = max(0.0, age - 0.05 * head);
+            at = float2(shot.x * v.basin.x * 0.9 + a * 130 * shot.z * tau, speed * tau - 0.5 * v.flow.x * tau * tau);
+            wide = 1.4 + 16 * tau;
+            shape = 1.9 * shot.z * smoothstep(0.17, 0.08, tau);
+        }
         FountainWaterOut out;
         out.position = shot.z <= 0 ? float4(0, 0, -2, 1) : fountainClip(v, float2(at.x + side * wide, fountainFront(v, shot.x * v.basin.x * 0.9) - max(at.y, 0.0)));
         out.a = float4(side, wide, at.y, fract(shot.w * 7) * 20 + 20 - tau);
-        out.b = float3(speed - v.flow.x * tau, tau, step(1e-4, tau) * smoothstep(-1.5, 1.0, at.y) * (0.35 + 0.65 * shot.z) * (0.75 + 0.30 * v.mood.y) * mix(0.26, 1.0, smoothstep(0.35, 1.25, tau * v.flow.x / speed)));
+        out.b = float3(speed - v.flow.x * tau, tau, step(1e-4, tau) * smoothstep(-1.5, 1.0, at.y) * shape * (0.35 + 0.75 * shot.z) * (0.75 + 0.30 * v.mood.y) * mix(0.26, 1.0, smoothstep(0.35, 1.25, tau * v.flow.x / speed)));
         out.color = float4(fountainTone(v, shot.x * 0.45 + 0.5) * 1.25, float(instance) * 13);
         out.kind = float2(1.0, 1.25);
         return out;
@@ -164,12 +174,13 @@ enum FountainWaterShaders {
         float tau = max(0.0, shot.y + 0.016 - emitted);
         float2 velocity, at = fountainArcAt(v, shot, strand, emitted, tau, velocity);
         float2 normal = normalize(float2(velocity.y, velocity.x));
-        float wide = 1.0 + 4.6 * tau, taper = smoothstep(0.0, 0.03, emitted) * smoothstep(fountainSpurt, fountainSpurt * 0.6, emitted);
+        float wide = 0.9 + 6.5 * tau, taper = smoothstep(0.0, 0.03, emitted) * smoothstep(fountainSpurt, fountainSpurt * 0.6, emitted);
         at += normal * side * wide;
         FountainWaterOut out;
         out.position = shot.z <= 0 ? float4(0, 0, -2, 1) : fountainClip(v, float2(at.x, fountainFront(v, at.x) - max(at.y, 0.0)));
         out.a = float4(side, wide, at.y, fract(shot.w * 5) * 20 + 20 + emitted);
-        out.b = float3(length(velocity) * 0.6 + 60, tau, step(1e-4, tau) * taper * smoothstep(-1.0, 2.0, at.y) * (0.5 + 1.5 * shot.z) * (0.8 + 0.35 * v.mood.y));
+        // 飛得越久撕得越碎：後半段換成下落的水那種花紋。
+        out.b = float3(mix(320.0, -130.0, smoothstep(0.10, 0.42, tau)), tau, step(1e-4, tau) * taper * smoothstep(-1.0, 2.0, at.y) * (0.5 + 1.7 * shot.z) * (0.8 + 0.35 * v.mood.y));
         out.color = float4(fountainTone(v, strand < 5 ? 0.12 : 0.88), float(instance) * 17);
         out.kind = float2(0.55, 0.9);
         return out;
@@ -182,8 +193,10 @@ enum FountainWaterShaders {
     inline FountainDotOut fountainDot(constant FountainView &v, uint vid, float2 at, float2 velocity, float size, float3 color) {
         float2 q = float2(float(vid & 1) * 2 - 1, float(vid >> 1) * 2 - 1);
         float speed = length(velocity), least = 0.9 / v.frame.w;
+        // 大視窗裡的水滴不等比放大，才會更細緻而不是更糊。
+        size *= v.frame.w > 2 ? sqrt(2 / v.frame.w) : 1.0;
         float2 along = speed > 1 ? velocity / speed : float2(0, 1);
-        float radius = max(size, least), stretch = radius + min(speed * 0.0065, 4.0);
+        float radius = max(size, least), stretch = radius + min(speed * 0.0060, 3.6) * min(1.0, sqrt(2 / v.frame.w) + 0.2);
         FountainDotOut out;
         out.position = fountainClip(v, at + float2(along.x, -along.y) * q.y * stretch * 1.6 + float2(along.y, along.x) * q.x * radius * 1.6);
         out.q = q * 1.6;
