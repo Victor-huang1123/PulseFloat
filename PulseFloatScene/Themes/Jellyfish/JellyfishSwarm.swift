@@ -14,7 +14,7 @@ struct JellyfishSwarm {
         let size: Float
         /// 0 最近…1 最遠。
         let depth: Float
-        /// 傘頂的方向（弧度，0 朝上、正值偏右）與朝觀眾的俯角。
+        /// 傘頂的方向（弧度，0 朝上、正值偏右）與前後傾（負值：傘口朝向觀眾，看得到裡面）。
         let heading: Float, pitch: Float
         /// 觸手靜止時往哪個方向漂、多長。
         let stream: SIMD2<Float>
@@ -27,17 +27,17 @@ struct JellyfishSwarm {
 
     /// 由左到右（低頻到高頻）。
     static let animals: [Animal] = [
-        Animal(home: SIMD2(-1.03, 0.15), size: 0.082, depth: 0.70, heading: -0.34, pitch: 0.42, stream: SIMD2(0.35, -0.94), reach: 0.42,
+        Animal(home: SIMD2(-1.03, 0.15), size: 0.082, depth: 0.70, heading: -0.34, pitch: -0.42, stream: SIMD2(0.35, -0.94), reach: 0.42,
                low: 0.00, high: 0.12, hue: 0.10, seed: 0.13, tentacles: 14),
-        Animal(home: SIMD2(-0.63, 0.13), size: 0.140, depth: 0.34, heading: 0.30, pitch: 0.55, stream: SIMD2(-0.52, -0.85), reach: 0.62,
+        Animal(home: SIMD2(-0.63, 0.13), size: 0.140, depth: 0.34, heading: 0.30, pitch: -0.55, stream: SIMD2(-0.52, -0.85), reach: 0.62,
                low: 0.12, high: 0.30, hue: 0.28, seed: 0.71, tentacles: 18),
-        Animal(home: SIMD2(-0.17, 0.27), size: 0.052, depth: 0.95, heading: -0.55, pitch: 0.30, stream: SIMD2(0.55, -0.83), reach: 0.24,
+        Animal(home: SIMD2(-0.17, 0.27), size: 0.052, depth: 0.95, heading: -0.55, pitch: -0.30, stream: SIMD2(0.55, -0.83), reach: 0.24,
                low: 0.30, high: 0.40, hue: 0.40, seed: 0.37, tentacles: 10),
-        Animal(home: SIMD2(0.33, 0.135), size: 0.232, depth: 0.00, heading: 0.50, pitch: 0.46, stream: SIMD2(-0.90, -0.44), reach: 1.12,
+        Animal(home: SIMD2(0.33, 0.135), size: 0.232, depth: 0.00, heading: 0.50, pitch: -0.46, stream: SIMD2(-0.90, -0.44), reach: 1.12,
                low: 0.40, high: 0.72, hue: 0.52, seed: 0.55, tentacles: 26),
-        Animal(home: SIMD2(0.86, 0.22), size: 0.088, depth: 0.62, heading: 0.62, pitch: 0.36, stream: SIMD2(-0.42, -0.91), reach: 0.44,
+        Animal(home: SIMD2(0.86, 0.22), size: 0.088, depth: 0.62, heading: 0.62, pitch: -0.36, stream: SIMD2(-0.42, -0.91), reach: 0.44,
                low: 0.72, high: 0.87, hue: 0.74, seed: 0.89, tentacles: 14),
-        Animal(home: SIMD2(1.07, -0.10), size: 0.060, depth: 0.85, heading: -0.22, pitch: 0.50, stream: SIMD2(0.20, -0.98), reach: 0.26,
+        Animal(home: SIMD2(1.07, -0.10), size: 0.060, depth: 0.85, heading: -0.22, pitch: -0.50, stream: SIMD2(0.20, -0.98), reach: 0.26,
                low: 0.87, high: 1.00, hue: 0.92, seed: 0.21, tentacles: 10),
     ]
     static let hero = 3
@@ -76,6 +76,8 @@ struct JellyfishSwarm {
     /// 0 正在游…1 靜止姿勢。
     private(set) var settle: Float = 1
     private(set) var tension: Float = 0
+    /// 鯨魚經過時水母退到背景（1 平常）。
+    private var presence: Float = 1
     /// 交給 shader 的資料。
     private(set) var packed = [SIMD4<Float>](repeating: .zero, count: animals.count * stride)
 
@@ -123,6 +125,7 @@ struct JellyfishSwarm {
         while i < rings.count { rings[i] = Ring(); i += 1 }
         drift = 0
         tension = 0
+        presence = 1
         pack(phase: .zero)
     }
 
@@ -146,6 +149,8 @@ struct JellyfishSwarm {
         var step = 0
         while step < steps { advance(beat, h); step += 1 }
         listen(values, dt: dt, amount: amount)
+        let age = beat.drop.age
+        presence = 1 - 0.62 * beat.drop.strength * simd_smoothstep(0.15, 0.5, age) * (1 - simd_smoothstep(1.45, 2.2, age)) * motion
         pack(phase: SIMD2(Float(beat.angle(0.9)), Float(beat.angle(0.23))))
     }
 
@@ -159,8 +164,9 @@ struct JellyfishSwarm {
                 // 主角每一下都全力，其他的輪流出力，整群才不會像同一個齒輪。
                 let turn = (kick.seed * 3 + animal.seed * 2).truncatingRemainder(dividingBy: 1)
                 let effort = i == Self.hero ? power : power * (0.45 + 0.55 * turn)
-                bodies[i].drive = max(bodies[i].drive, effort)
-                let push = effort * (0.40 + 0.34 * (animal.size / 0.232)) * (1 - 0.6 * bodies[i].squeeze)
+                // 輕的一下只讓傘緣微微一收。
+                bodies[i].drive = max(bodies[i].drive, effort * (0.45 + 0.55 * min(1, effort)))
+                let push = effort * (0.55 + 0.55 * (animal.size / 0.232)) * (1 - 0.5 * bodies[i].squeeze)
                 bodies[i].velocity += Self.axis(bodies[i].heading) * push
                 if blast > 0 { bodies[i].velocity += (animal.home - bodies[i].position) * 2.2 * blast }
                 i += 1
@@ -205,7 +211,7 @@ struct JellyfishSwarm {
             var goal = animal.home + wander * SIMD2(0.030, 0.018) * (0.5 + animal.depth) - SIMD2(0, 0.045)
             let gathered = SIMD2<Float>(0.12, 0.03) + (animal.home - SIMD2(0.12, 0.03)) * 0.60
             goal += (gathered - goal) * tension
-            let pull: Float = 11 * (1 - 0.7 * tension), drag: Float = 3.6
+            let pull: Float = 17 * (1 - 0.7 * tension), drag: Float = 4.2
             body.velocity += ((goal - body.position) * pull - body.velocity * drag) * dt
             body.position += body.velocity * dt
             let lean = min(0.35, max(-0.35, body.velocity.x * 0.35)) + 0.10 * beat.wave(0.27, phase * 1.3)
@@ -213,10 +219,10 @@ struct JellyfishSwarm {
 
             let wave = max(0, beat.wave(1.15 + 0.35 * Double(animal.seed), phase))
             let idle = 0.30 * wave * wave * calm + 0.25 * tension
-            body.drive *= exp(-dt / 0.15)
+            body.drive *= exp(-dt / 0.085)
             let target = max(body.drive, idle)
-            body.squeeze += (target - body.squeeze) * (1 - exp(-dt / (target > body.squeeze ? 0.034 : 0.26)))
-            body.margin += (body.squeeze - body.margin) * (1 - exp(-dt / 0.085))
+            body.squeeze += (target - body.squeeze) * (1 - exp(-dt / (target > body.squeeze ? 0.030 : 0.17)))
+            body.margin += (body.squeeze - body.margin) * (1 - exp(-dt / 0.07))
             if body.spark.strength > 0 {
                 body.spark.age += dt
                 if body.spark.age > 0.8 { body.spark = BeatPulse() }
@@ -264,7 +270,7 @@ struct JellyfishSwarm {
             var b = 0
             while b < Self.rimBands {
                 let at = animal.low + (animal.high - animal.low) * (Float(b) + 0.5) / Float(Self.rimBands)
-                let level = BeatField.sample(values, at: at)
+                let level = pow(BeatField.sample(values, at: at), 1.5)
                 let index = i * Self.rimBands + b
                 bands[index] = approach(bands[index], level, dt: dt, attack: 0.012, release: 0.11)
                 b += 1
@@ -294,7 +300,7 @@ struct JellyfishSwarm {
             packed[start + 2] = SIMD4(body.margin * live + 0.10 * rest, mean, animal.hue, animal.seed)
             packed[start + 3] = SIMD4(phase.x, phase.y, live, animal.reach)
             packed[start + 4] = SIMD4(body.spark.age, body.spark.strength * live, body.spark.seed, Float(animal.tentacles))
-            packed[start + 5] = SIMD4(1 - 0.62 * tension * live, 0, 0, 0)
+            packed[start + 5] = SIMD4(1 - 0.62 * tension * live, presence, 0, 0)
             b = 0
             while b < 4 {
                 let at = bandBase + b * 4

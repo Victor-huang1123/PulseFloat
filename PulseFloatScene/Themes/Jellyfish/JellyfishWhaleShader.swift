@@ -25,11 +25,11 @@ enum JellyfishWhaleShader {
     // 胸鰭：u 根部…1 尖端，v −1 前緣…1 後緣。長度約體長的三分之一，前緣有瘤。
     inline float3 whale_flipper(float u, float v, float side, float flap) {
         float lift = -0.62 - 0.30 * u + flap * (0.4 + u);
-        float3 out = float3(-0.42 - 0.55 * u, lift, 0.80) ;
+        float3 out = float3(-0.42 - 0.50 * u, lift - 0.15, 0.50);
         float3 span = normalize(out) * u * 0.335;
         float chord = 0.040 * (1.0 - 0.50 * u) * pow(saturate(1.0 - pow(u, 5.0)), 0.6) * (0.75 + 0.45 * smoothstep(0.0, 0.25, u));
         float knob = v < 0 ? 0.0045 * sin(u * 34.0) * smoothstep(0.1, 0.3, u) : 0.0;
-        float3 p = float3(0.215, -0.072, 0.072) + span + float3(1.0, 0.10, 0.25) * (-v * chord + knob);
+        float3 p = float3(0.215, -0.072, 0.072) + span + float3(0.86, -0.46, 0.15) * (-v * chord + knob);
         p.z *= side;
         return p;
     }

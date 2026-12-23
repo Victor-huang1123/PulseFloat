@@ -92,7 +92,7 @@ enum JellyfishWaterShader {
         // 往後走的同時起了波紋，最後鬆開。
         radius *= 1.0 + (0.030 * sin(phi * 5.0 + b.w * 30.0) + 0.022 * sin(phi * 8.0 - age * 3.0)) * open * 1.6;
         float tube = 0.085 + 0.20 * open;
-        float back = 0.35 + 2.0 * (1.0 - exp(-age * 1.9)) + 0.05 * sin(phi * 4.0 + b.w * 20.0) * open;
+        float back = 0.50 + 2.1 * (1.0 - exp(-age * 1.9)) + 0.05 * sin(phi * 4.0 + b.w * 20.0) * open;
         float3 p = (U * cos(phi) + V * sin(phi)) * (radius + v * tube) - A * back;
         RingOut o;
         o.position = b.z > 0 ? jelly_place(f, a.xy + float2(sin(th), cos(th)) * b.y * 0.25, p.xy * b.y) : float4(-9, -9, 0, 1);
@@ -104,7 +104,7 @@ enum JellyfishWaterShader {
         float v = in.at.y;
         float roll = 0.5 + 0.5 * sin(in.at.x * 3.0 + v * 5.0 - in.at.z * 9.0);
         float shape = (exp(-v * v * 5.0) * 0.40 + exp(-pow((v - 0.25 * (roll - 0.5)) / 0.13, 2.0)) * 0.55) * smoothstep(1.0, 0.7, abs(v));
-        float3 c = mix(f.tint[1].rgb, f.tint[2].rgb, roll) * shape * in.power * 0.75;
+        float3 c = mix(mix(f.tint[0].rgb, f.tint[1].rgb, roll), float3(1), 0.15) * shape * in.power * 1.15;
         JellyOut o;
         o.color = jelly_solid(c, 0);
         o.light = float4(c * 0.6, 0);
