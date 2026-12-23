@@ -1,0 +1,203 @@
+import Metal
+import PulseFloatCore
+@testable import PulseFloatScene
+import simd
+import XCTest
+
+/// Metal 地基：鼓點狀態、畫布、光暈、火花與轉場。
+@MainActor
+final class GPUFoundationTests: XCTestCase {
+    private let dt = 1.0 / 60
+
+    private func context() throws -> GPUContext { try XCTUnwrap(GPUContext.shared, "這台機器沒有 Metal 裝置") }
+
+    /// 在離屏貼圖上畫一次並讀回像素（B G R A、premultiplied）。
+    private func draw(width: Int = 200, height: Int = 100, scale: Float = 1, _ body: (GPUPass) -> Void) throws -> (_ x: Int, _ y: Int) -> SIMD4<Int> {
+        let context = try context()
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+        descriptor.usage = [.renderTarget, .shaderRead]
+        descriptor.storageMode = .shared
+        let target = try XCTUnwrap(context.device.makeTexture(descriptor: descriptor))
+        let commandBuffer = try XCTUnwrap(context.queue.makeCommandBuffer())
+        body(GPUPass(context: context, commandBuffer: commandBuffer, target: target, scale: scale))
+        commandBuffer.commit()
+        commandBuffer.waitUntilCompleted()
+        XCTAssertNil(commandBuffer.error)
+        XCTAssertNil(context.lastError)
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        pixels.withUnsafeMutableBytes { raw in
+            if let base = raw.baseAddress {
+                target.getBytes(base, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
+            }
+        }
+        return { x, y in
+            let i = (y * width + x) * 4
+            return SIMD4(Int(pixels[i + 2]), Int(pixels[i + 1]), Int(pixels[i]), Int(pixels[i + 3]))
+        }
+    }
+
+    func testBeatFieldTurnsOnsetsIntoPulsesAndComesToRest() {
+        var beat = BeatField()
+        var frame = SpectrumFrame.silent(bandCount: 4)
+        XCTAssertTrue(beat.isAtRest)
+        frame.features.activity = 1
+        frame.features.bass = 0.9
+        frame.features.onset = true
+        frame.features.onsetEnvelope = 0.8
+        beat.update(frame: frame, dt: dt)
+        XCTAssertEqual(beat.strike?.strength, 0.8)
+        XCTAssertGreaterThan(beat.strike?.lowness ?? 0, 0.9, "低音為主的起音是大鼓")
+        XCTAssertGreaterThan(beat.kick, 0.8)
+        XCTAssertFalse(beat.isAtRest)
+
+        frame.features.onset = false
+        beat.update(frame: frame, dt: dt)
+        XCTAssertNil(beat.strike, "strike 只在起音那一幀出現")
+        XCTAssertEqual(beat.pulses.filter { $0.strength > 0 }.count, 1)
+
+        let silent = SpectrumFrame.silent(bandCount: 4)
+        var step = 0
+        while step < 120 { beat.update(frame: silent, dt: dt); step += 1 }
+        XCTAssertTrue(beat.isAtRest)
+        XCTAssertEqual(beat.kick, 0)
+    }
+
+    func testBeatFieldRejectsNonFiniteInput() {
+        var beat = BeatField()
+        var frame = SpectrumFrame(values: [.nan], peaks: [.infinity], bass: .nan)
+        frame.features.bass = .nan
+        frame.features.balance = .infinity
+        frame.features.time = .nan
+        frame.features.onsetEnvelope = .nan
+        frame.features.activity = 1
+        frame.features.onset = true
+        beat.update(frame: frame, dt: .nan)
+        XCTAssertTrue(beat.kick.isFinite && beat.bass == 0 && beat.balance == 0 && beat.time == 0)
+        XCTAssertEqual(BeatField.sample([.nan, 1], at: 1), 1)
+        XCTAssertEqual(BeatField.sample([], at: 0.5), 0)
+    }
+
+    func testCanvasShapesLandWhereExpectedWithPremultipliedAlpha() throws {
+        let canvas = Canvas2D(context: try context())
+        let pixel = try draw { pass in
+            canvas.begin(pass)
+            canvas.rect(x: 10, y: 10, width: 30, height: 20, color: SIMD4(1, 0, 0, 0.5))
+            canvas.circle(center: SIMD2(80, 50), radius: 10, color: SIMD4(0, 1, 0, 1))
+            canvas.circle(center: SIMD2(120, 50), radius: 10, color: SIMD4(0, 0, 1, 1), additive: 1)
+            canvas.mesh([.init(SIMD2(150, 10), color: SIMD4(1, 1, 1, 1)), .init(SIMD2(190, 10), color: SIMD4(1, 1, 1, 1)), .init(SIMD2(150, 90), color: SIMD4(1, 1, 1, 1))])
+            canvas.end(pass)
+        }
+        XCTAssertEqual(pixel(25, 20).x, 128, accuracy: 2, "直 alpha 0.5 的紅色要輸出成 premultiplied")
+        XCTAssertEqual(pixel(25, 20).w, 128, accuracy: 2)
+        XCTAssertEqual(pixel(80, 50), SIMD4(0, 255, 0, 255))
+        XCTAssertEqual(pixel(120, 50), SIMD4(0, 0, 255, 0), "additive 1 是 alpha 0 的加法光")
+        XCTAssertEqual(pixel(155, 20).w, 255)
+        XCTAssertEqual(pixel(100, 90), .zero, "沒有畫到的地方保持透明")
+    }
+
+    func testCanvasGlowSpreadsBeyondTheShapeAndCarriesAlpha() throws {
+        let canvas = Canvas2D(context: try context())
+        func render(glow: Float) throws -> SIMD4<Int> {
+            try draw { pass in
+                canvas.begin(pass)
+                canvas.circle(center: SIMD2(100, 50), radius: 12, color: SIMD4(0.2, 0.8, 1, 1), glow: glow)
+                canvas.end(pass)
+            }(100, 70)
+        }
+        XCTAssertEqual(try render(glow: 0), .zero)
+        let lit = try render(glow: 1.5)
+        XCTAssertGreaterThan(lit.z, 12)
+        XCTAssertGreaterThan(lit.w, 4, "光暈要帶 alpha，淺色桌布才看得到")
+    }
+
+    func testCanvasTextIsReadableAndMeasured() throws {
+        let canvas = Canvas2D(context: try context())
+        var width: Float = 0
+        let pixel = try draw(width: 200, height: 60, scale: 2) { pass in
+            canvas.begin(pass)
+            width = canvas.text("88:88", x: 50, y: 20, size: 14, color: SIMD4(1, 1, 1, 1), align: .center)
+            canvas.end(pass)
+        }
+        XCTAssertGreaterThan(width, 25)
+        var covered = 0, y = 0
+        while y < 60 {
+            var x = 0
+            while x < 200 { if pixel(x, y).w > 128 { covered += 1 }; x += 1 }
+            y += 1
+        }
+        XCTAssertGreaterThan(covered, 120)
+    }
+
+    func testSparksAreDeterministicAndBurnOut() {
+        func positions() -> [SIMD2<Float>] {
+            let pool = SparkPool(capacity: 8)
+            var i = 0
+            while i < 20 { pool.emit(at: .zero, velocity: SIMD2(pool.random(-50, 50), -80), life: 0.6, radius: 1, color: .one); i += 1 }
+            XCTAssertEqual(pool.sparks.count, 8, "超過容量就忽略")
+            pool.update(dt: 0.05, gravity: 200, floor: 10)
+            let result = pool.sparks.map(\.position)
+            var step = 0
+            while step < 20 { pool.update(dt: 0.05, gravity: 200, floor: 10); step += 1 }
+            XCTAssertTrue(pool.isEmpty)
+            return result
+        }
+        XCTAssertEqual(positions(), positions())
+    }
+
+    func testThemeTransitionBlendsThenFinishesExactlyOnTheNewTheme() throws {
+        let audio = DemoAudio(seed: 3)
+        var frames: [SpectrumFrame] = []
+        while frames.count < 60 { frames.append(audio.next(dt: dt)) }
+        let silent = SpectrumFrame.silent(bandCount: 64)
+        func settle(_ renderer: SceneRenderer, seconds: Double) {
+            var t = 0.0
+            while t < seconds { renderer.advance(frame: silent, dt: dt); t += dt }
+        }
+        let renderer = try XCTUnwrap(SceneRenderer())
+        renderer.transitionsEnabled = true
+        renderer.setTheme(.blackHole, settings: SceneSettings())
+        XCTAssertTrue(renderer.isAtRest, "第一個主題沒有舊畫面，不做轉場")
+        let before = try XCTUnwrap(renderer.renderOffscreen(frame: silent, dt: dt, width: 260, height: 100))
+        renderer.setTheme(.terrain, settings: SceneSettings())
+        XCTAssertFalse(renderer.isAtRest, "轉場進行中，即使靜音也要繼續畫")
+        let start = try XCTUnwrap(renderer.renderOffscreen(frame: silent, dt: 0, width: 260, height: 100))
+        var difference = 0, i = 0
+        while i < start.pixels.count { difference += abs(Int(start.pixels[i]) - Int(before.pixels[i])); i += 1 }
+        XCTAssertLessThan(Double(difference) / Double(start.pixels.count), 1.5, "第一格應該幾乎就是舊畫面")
+        settle(renderer, seconds: 1.5)
+        XCTAssertTrue(renderer.isAtRest)
+        let after = try XCTUnwrap(renderer.renderOffscreen(frame: silent, dt: dt, width: 260, height: 100))
+
+        let direct = try XCTUnwrap(SceneRenderer())
+        direct.setTheme(.terrain, settings: SceneSettings())
+        settle(direct, seconds: 1.5)
+        let expected = try XCTUnwrap(direct.renderOffscreen(frame: silent, dt: dt, width: 260, height: 100))
+        XCTAssertTrue(after.pixels == expected.pixels, "轉場結束後與直接切換的畫面完全相同")
+    }
+
+    func testRapidSwitchingAndResizingDuringATransitionIsSafe() throws {
+        let renderer = try XCTUnwrap(SceneRenderer())
+        renderer.transitionsEnabled = true
+        let audio = DemoAudio(seed: 4)
+        var i = 0
+        while i < 40 {
+            renderer.setTheme(ThemeID.selectable[i % ThemeID.selectable.count], settings: SceneSettings(palette: PaletteID.allCases[i % 10]))
+            XCTAssertNotNil(renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: 80 + i * 7, height: 40 + i * 3))
+            i += 1
+        }
+        XCTAssertNil(renderer.context.lastError)
+    }
+
+    func testReducedMotionUsesAShortFade() throws {
+        let renderer = try XCTUnwrap(SceneRenderer())
+        renderer.transitionsEnabled = true
+        renderer.prefersReducedMotion = true
+        let silent = SpectrumFrame.silent(bandCount: 64)
+        renderer.setTheme(.blackHole, settings: SceneSettings())
+        _ = renderer.renderOffscreen(frame: silent, dt: dt, width: 64, height: 32)
+        renderer.setTheme(.terrain, settings: SceneSettings())
+        var t = 0.0
+        while t < 0.36 { renderer.advance(frame: silent, dt: dt); t += dt }
+        XCTAssertTrue(renderer.isAtRest)
+    }
+}

@@ -246,9 +246,22 @@ final class ThemeSelectionTests: XCTestCase {
     }
 
     func testThemeCapabilitiesDriveTheMenu() {
-        XCTAssertTrue(ThemeID.radial.showsCenterArtwork && ThemeID.blackHole.showsCenterArtwork)
+        XCTAssertTrue(ThemeID.radial.showsCenterArtwork && ThemeID.blackHole.showsCenterArtwork && ThemeID.cover.showsCenterArtwork)
         XCTAssertFalse(ThemeID.terrain.showsCenterArtwork || ThemeID.bars.showsCenterArtwork)
         XCTAssertTrue(ThemeID.mobius.usesSculptureStyle && ThemeID.particleSphere.usesSculptureStyle)
         XCTAssertFalse(ThemeID.radial.usesSculptureStyle || ThemeID.orbit.usesSculptureStyle)
+    }
+
+    func testEffectLevelRoundTripsAndUnknownValuesFallBack() throws {
+        var config = VisualizerConfig()
+        config.look.effects = .vivid
+        config.look.theme = .fluid
+        let decoded = try JSONDecoder().decode(VisualizerConfig.self, from: JSONEncoder().encode(config))
+        XCTAssertEqual(decoded, config)
+        // 舊版存的設定沒有 effects；未來版本的未知值也不能讓整份設定作廢。
+        let old = try JSONDecoder().decode(VisualizerConfig.self, from: Data(#"{"look":{"theme":"bars","palette":"glacier","effects":"extreme"}}"#.utf8))
+        XCTAssertEqual(old.look.effects, .standard)
+        XCTAssertEqual(old.look.palette, .glacier)
+        XCTAssertTrue(EffectLevel.calm.amount < EffectLevel.standard.amount && EffectLevel.standard.amount < EffectLevel.vivid.amount)
     }
 }
