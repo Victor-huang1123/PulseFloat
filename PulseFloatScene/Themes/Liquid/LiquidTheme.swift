@@ -37,6 +37,8 @@ final class LiquidTheme: GPUTheme {
     private var look = Look()
     private var beat = BeatField()
     private var pool = LiquidPool()
+    private var scene = LiquidDrop()
+    private var fingers: [SIMD4<Float>] = []
     private var balls: [Ball] = []
     private var highlights: (any MTLTexture)?
     private var highlightsSmall: (any MTLTexture)?
@@ -44,10 +46,12 @@ final class LiquidTheme: GPUTheme {
     init(context: GPUContext) {
         self.context = context
         glow = GlowPass(context: context)
-        balls.reserveCapacity(24)
+        balls.reserveCapacity(32)
+        fingers.reserveCapacity(LiquidDrop.fingerLimit)
     }
 
-    var isAtRest: Bool { beat.isAtRest && pool.isSettled }
+    var isAtRest: Bool { beat.isAtRest && pool.isSettled && scene.isSettled }
+    var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings
@@ -57,11 +61,15 @@ final class LiquidTheme: GPUTheme {
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
         pool.update(beat: beat, values: frame.values, amount: settings.effects.amount)
+        scene.update(beat: beat, amount: settings.effects.amount)
     }
 
     func encode(_ pass: GPUPass) {
         prepareTargets(pass)
-        let pipeline = context.renderPipeline(LiquidShader.source, fragment: "liquid_fragment", extraFormats: [.rgba16Float])
+        // 王冠的 pipeline 每次都要求（有快取）：爆點那一幀才編譯會停頓。
+        let crown = context.renderPipeline(LiquidShader.source, fragment: "liquid_crown", extraFormats: [.rgba16Float])
+        let normal = context.renderPipeline(LiquidShader.source, fragment: "liquid_fragment", extraFormats: [.rgba16Float])
+        let pipeline = scene.isActive ? crown : normal
         guard let highlights, let pipeline else {
             pass.encoder()?.endEncoding()
             return
@@ -77,12 +85,13 @@ final class LiquidTheme: GPUTheme {
         case .medium: 1
         case .high: pass.width * pass.height < 1_000_000 ? 3 : 2
         }
+        let still = 1 - scene.gather
         var uniforms = Uniforms(
             view: SIMD4(width / 2, height / 2, 1 / unit, min(0.09, 10 * pass.scale / unit)),
             surface: SIMD4(cohesion, Float(balls.count), Float(pool.ripples.count), detail),
-            lights: SIMD4(0.30 * beat.wave(0.23), 0.10 * beat.wave(0.17), 0.45 * beat.kick * min(1, settings.effects.amount), look.film),
-            material: SIMD4(look.roughness, look.exposure, look.tint, 0.34),
-            phase0: SIMD4(beat.wave(8.7), beat.wave(10.1, 1.3), beat.wave(11.9, 2.6), 0),
+            lights: SIMD4(0.30 * beat.wave(0.23) * still, 0.10 * beat.wave(0.17) * still, 0.45 * beat.kick * min(1, settings.effects.amount), look.film),
+            material: SIMD4(look.roughness, look.exposure * (1 - 0.26 * scene.gather), look.tint, 0.34),
+            phase0: SIMD4(beat.wave(8.7), beat.wave(10.1, 1.3), beat.wave(11.9, 2.6), 0.9 * scene.gather),
             phase1: SIMD4(beat.wave(14.3), beat.wave(16.9, 0.8), beat.wave(19.1, 2.1), 0),
             key: SIMD4(look.key, 1), fill: SIMD4(look.fill, 1), rim: SIMD4(look.rim, 1), metal: SIMD4(look.metal, 1))
         setRipples(&uniforms, spread: spread)
@@ -102,6 +111,7 @@ final class LiquidTheme: GPUTheme {
         balls.withUnsafeBytes { raw in
             if let base = raw.baseAddress { encoder.setFragmentBytes(base, length: raw.count, index: 1) }
         }
+        if scene.isActive { setCrown(encoder) }
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
 
@@ -119,17 +129,27 @@ final class LiquidTheme: GPUTheme {
     /// 把模擬狀態轉成 shader 的液滴陣列，回傳融合寬度。
     private func gather(spread: Float) -> Float {
         balls.removeAll(keepingCapacity: true)
-        let capillary = 0.085 * pool.motion * (0.6 + 0.4 * settings.effects.amount)
+        // 張力與爆點期間平常的晃動收起來；平常 calm 是 1，算出來的值與沒有這個場面時相同。
+        let calm = scene.calm
+        let capillary = 0.085 * pool.motion * (0.6 + 0.4 * settings.effects.amount) * (1 - 0.72 * scene.gather)
         var index = 0
         while index < pool.bodies.count {
-            let body = pool.bodies[index]
+            let body = pool.bodies[index], shown = scene.place(body, index: index, beat: beat)
             let ripple = capillary * (index == LiquidPool.main ? 0.15 * beat.mid + 0.45 * beat.treble : 0.4 * body.level + 1.25 * beat.treble)
-            append(body.position, z: 0, radius: body.radius, stretch: body.wobble + flow(body.velocity, 0.10), tone: body.tone, ripple: ripple, spread: spread)
+            if shown.radius > 0.004 {
+                append(shown.position, z: 0, radius: shown.radius, stretch: shown.wobble + flow(body.velocity * calm, 0.10), tone: body.tone, ripple: ripple, spread: spread)
+            }
             index += 1
         }
         // 主體內部兩顆副球：有低中頻時沿著慢速軌道探出，讓主體是有機的一團；安靜時完全縮回球內。
-        let core = pool.bodies[LiquidPool.main]
-        let push = core.radius * pool.motion * (0.16 + 0.08 * core.level + 0.22 * core.surge)
+        if scene.isActive {
+            appendDroplets(spread: spread)
+            return 0.0115
+        }
+        var core = pool.bodies[LiquidPool.main]
+        let merged = scene.place(core, index: LiquidPool.main, beat: beat)
+        (core.position, core.radius, core.wobble) = merged
+        let push = core.radius * pool.motion * (0.16 + 0.08 * core.level + 0.22 * core.surge) * calm
         let turn = Float(beat.angle(0.62))
         append(core.position + SIMD2(cos(turn), 0.62 * sin(turn)) * push, z: 0, radius: core.radius * 0.76, stretch: core.wobble,
                tone: core.tone, ripple: capillary * 0.5 * beat.treble, spread: spread)
@@ -138,13 +158,41 @@ final class LiquidTheme: GPUTheme {
         index = 0
         while index < pool.droplets.count {
             let drop = pool.droplets[index], end = pool.bodies[drop.target].position
-            let radius = drop.visibleRadius
+            let radius = drop.visibleRadius * calm
             if radius > 0.002 {
                 append(drop.position(toward: end), z: 0, radius: radius, stretch: flow(drop.velocity(toward: end), 0.16), tone: drop.tone, ripple: 0, spread: spread)
             }
             index += 1
         }
-        return 0.0115 + 0.030 * pool.pull
+        return 0.0115 + 0.030 * pool.pull * (1 - 0.8 * scene.gather)
+    }
+
+    /// 爆點甩出去的水珠。
+    private func appendDroplets(spread: Float) {
+        var index = 0
+        while index < LiquidDrop.droplets, balls.count < 32 {
+            let drop = scene.droplet(index)
+            if drop.radius > 0.003 {
+                append(SIMD2(drop.position.x, drop.position.y), z: drop.position.z, radius: drop.radius, stretch: drop.stretch,
+                       tone: 0.5 + 0.42 * drop.position.x, ripple: 0, spread: spread)
+            }
+            index += 1
+        }
+    }
+
+    private func setCrown(_ encoder: any MTLRenderCommandEncoder) {
+        encoder.setUniforms(scene.crown(beat: beat), index: 2, vertex: false)
+        fingers.removeAll(keepingCapacity: true)
+        let count = scene.fingers
+        while fingers.count < count {
+            fingers.append(scene.finger(fingers.count) { position in
+                // 左低右高：取負責那一段的液滴目前的音量。
+                pool.bodies[min(pool.bodies.count - 1, max(1, 1 + Int(position * 7.99)))].level
+            })
+        }
+        fingers.withUnsafeBytes { raw in
+            if let base = raw.baseAddress { encoder.setFragmentBytes(base, length: raw.count, index: 3) }
+        }
     }
 
     /// 速度方向的拉長（兩倍角表示）。
@@ -164,11 +212,11 @@ final class LiquidTheme: GPUTheme {
     }
 
     private func setRipples(_ uniforms: inout Uniforms, spread: Float) {
-        let list = pool.ripples
+        let list = pool.ripples, calm = 0.25 + 0.75 * scene.calm
         func pack(_ i: Int) -> Ripple {
             guard i < list.count else { return Ripple() }
             let ripple = list[i], t = ripple.age / ripple.life
-            let fade = (1 - t) * (1 - t) * min(1, 0.15 + ripple.age / 0.09)
+            let fade = (1 - t) * (1 - t) * min(1, 0.15 + ripple.age / 0.09) * calm
             return Ripple(ring: SIMD4(ripple.center.x * spread, ripple.center.y, 0.06 + ripple.age * ripple.speed, ripple.strength * fade),
                           wave: SIMD4(ripple.frequency, 8.0 / ripple.frequency, 3.0 / ripple.frequency, 6.5 / ripple.frequency))
         }
