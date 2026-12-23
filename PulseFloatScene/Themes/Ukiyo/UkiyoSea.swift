@@ -136,7 +136,7 @@ enum UkiyoGreatWave {
         func point(_ i: Int) -> SIMD4<Float> {
             // 浪尖比浪底慢一點到，像鞭子一樣甩上去；停住的半秒仍有極慢的前傾。
             let lag = Float(i) * 0.022
-            let up = 1 - pow(1 - min(1, max(0, (age + 0.035 - lag * 0.8) / 0.52)), 3.2)
+            let up = 1 - pow(1 - min(1, max(0, (age + 0.06 - lag * 0.6) / 0.54)), 3.2)
             let creep = 0.05 * UkiyoSea.smooth(0.5, 1.02, age)
             let down = pow(min(1, max(0, (age - 0.96 - (0.154 - lag) * 0.25) / 0.38)), 1.9)
             var p = rise[i] + (hold[i] - rise[i]) * up

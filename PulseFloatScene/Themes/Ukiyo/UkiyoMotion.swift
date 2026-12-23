@@ -54,14 +54,14 @@ struct UkiyoMotion {
         let dt = beat.dt
         self.amount = amount
         kicks = beat.kicks
-        let playing = beat.activity > 0.02
-        life = approach(life, playing ? 1 : 0, dt: dt, attack: 0.35, release: 0.4, snap: 0.004)
-        followSpectrum(frame, dt: dt)
+        let playing = beat.activity > 0.25
+        life = approach(life, playing ? 1 : 0, dt: dt, attack: 0.35, release: 0.26, snap: 0.004)
+        followSpectrum(frame, playing: playing, dt: dt)
         if beat.drop.strength > 0 {
             // 巨浪站著的時候海還是低的，讓出富士山；被白沫蓋住時才放回來。
             draw = approach(draw, 0.9 * (1 - UkiyoSea.smooth(1.25, 1.8, beat.drop.age)), dt: dt, attack: 0.12, release: 0.12, snap: 0.003)
         } else {
-            draw = approach(draw, beat.tension, dt: dt, attack: 0.22, release: 0.35, snap: 0.003)
+            draw = approach(draw, beat.tension, dt: dt, attack: 0.22, release: playing ? 0.35 : 0.2, snap: 0.003)
         }
         drift(playing: playing, dt: dt)
         rideBoats(dt)
@@ -69,12 +69,14 @@ struct UkiyoMotion {
         emitSpray(beat)
     }
 
-    private mutating func followSpectrum(_ frame: SpectrumFrame, dt: Float) {
+    private mutating func followSpectrum(_ frame: SpectrumFrame, playing: Bool, dt: Float) {
+        // 音樂停了就快一點收，整片海才趕得上在三秒內靜下來。
+        let quick: Float = playing ? 0.24 : 0.14, late: Float = playing ? 0.45 : 0.2
         var i = 0
         while i < fast.count {
-            let value = BeatField.resample(frame.values, i, of: fast.count)
-            fast[i] = approach(fast[i], value, dt: dt, attack: 0.035, release: 0.24, snap: 0.002)
-            slow[i] = approach(slow[i], fast[i], dt: dt, attack: 0.28, release: 0.45, snap: 0.002)
+            let value = playing ? BeatField.resample(frame.values, i, of: fast.count) : 0
+            fast[i] = approach(fast[i], value, dt: dt, attack: 0.035, release: quick, snap: 0.002)
+            slow[i] = approach(slow[i], fast[i], dt: dt, attack: 0.28, release: late, snap: 0.002)
             i += 1
         }
     }
@@ -88,7 +90,7 @@ struct UkiyoMotion {
                 phases[i] += speeds[i] * dt * (1 - 1.9 * draw)
                 if phases[i] > 512 { phases[i] -= 512 }
             } else {
-                let next = approach(phases[i], phases[i].rounded(), dt: dt, attack: 0.35, release: 0.35, snap: 0.002)
+                let next = approach(phases[i], phases[i].rounded(), dt: dt, attack: 0.26, release: 0.26, snap: 0.002)
                 phases[i] = next == next.rounded() && life == 0 ? 0 : next
             }
             i += 1
@@ -139,7 +141,7 @@ struct UkiyoMotion {
                 boat.pitch += (min(0.42, max(-0.42, slope * 0.9 + boat.speed * 0.0016)) - boat.pitch) * min(1, step * 13)
                 rest -= step
             }
-            if target == 0, abs(boat.lift) < 0.02, abs(boat.speed) < 0.2, abs(boat.pitch) < 0.002 { boat = Boat() }
+            if target == 0, abs(boat.lift) < 0.04, abs(boat.speed) < 0.5, abs(boat.pitch) < 0.003 { boat = Boat() }
             boats[i] = boat
             i += 1
         }
