@@ -1,5 +1,6 @@
 import PulseFloatCore
 @testable import PulseFloatScene
+import simd
 import XCTest
 
 /// 直條主題的行為：鼓點的波由左往右走、起音位置判定、設定會改變畫面、壞資料不會留在狀態裡。
@@ -145,7 +146,7 @@ final class BarsThemeTests: XCTestCase {
                 drop.update(beat, amount: amount)
                 var last: Float = 0, index = 1
                 while index <= 32 {
-                    let x = Float(index) / 32 * drop.spread(Float(index) / 32)
+                    let x = drop.position(Float(index) / 32)
                     XCTAssertGreaterThan(x, last, "第 \(step) 幀")
                     XCTAssertLessThan(x, 1.1, "衝過頭也不能飛出視窗")
                     last = x
@@ -153,6 +154,53 @@ final class BarsThemeTests: XCTestCase {
                 }
             }
             XCTAssertFalse(drop.isActive)
+        }
+    }
+
+    /// 爆點之後走了 steps 幀的狀態。
+    private func drop(after steps: Int) -> BarsDrop {
+        var beat = BeatField(), drop = BarsDrop(), hit = frame([0.5])
+        hit.features.drop = 1
+        for step in 0...steps {
+            beat.update(frame: step == 0 ? hit : frame([0.5]), dt: dt)
+            drop.update(beat, amount: 1)
+        }
+        return drop
+    }
+
+    func testCrestTearsOpenFromTheCentre() {
+        // 爆點的那一幀中央已經衝上去；最外側的柱子約 0.2 秒時到頂，之後都平順地收回。
+        XCTAssertGreaterThan(drop(after: 0).surge(0), 0.8)
+        var last = -1
+        for d: Float in [0.1, 0.4, 0.7, 1] {
+            let peak = (0..<30).max { drop(after: $0).surge(d) < drop(after: $1).surge(d) } ?? 0
+            XCTAssertGreaterThan(peak, last, "浪頭由中央往外走")
+            XCTAssertGreaterThan(drop(after: peak).surge(d), 0.85)
+            last = peak
+        }
+        XCTAssertTrue((8...13).contains(last), "最外側在第 \(last) 幀到頂")
+        XCTAssertLessThan(abs(drop(after: 90).surge(1)), 0.01)
+    }
+
+    func testCometsStartOnTheCrestAndLandOnTheirBars() {
+        let start = drop(after: 0), H: Float = 155
+        for index in 0..<64 {
+            let side = (Float(index) + 0.5) / 32 - 1
+            var comet = BarsComet(index, side: side, drop: start)
+            let course = BarsComet.Course(from: SIMD2(100 * comet.origin, 24), roof: 60, to: SIMD2(100 * side, 60), height: H)
+            var age: Float = 0
+            while !comet.isAirborne(age) { age += 0.001 }
+            comet.fly(age, course, drop: start)
+            XCTAssertLessThan(simd_distance(comet.position, course.from), 2)
+            while comet.isAirborne(age) {
+                comet.fly(age, course, drop: start)
+                XCTAssertGreaterThan(comet.position.y, 0.02 * H, "不會飛出視窗上緣")
+                XCTAssertGreaterThanOrEqual(comet.trail, 0)
+                age += 0.01
+            }
+            XCTAssertLessThan(simd_distance(comet.position, course.to), 5)
+            XCTAssertNotNil(comet.landed(age))
+            XCTAssertLessThan(age + 0.4, 2.2, "2.4 秒內平靜下來")
         }
     }
 }

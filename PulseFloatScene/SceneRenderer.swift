@@ -248,14 +248,7 @@ public final class SceneRenderer {
     public func renderOffscreen(frame: SpectrumFrame, dt: Double, width: Int, height: Int) -> SceneImage? {
         guard hasTheme, width > 0, height > 0 else { return nil }
         step(frame: frame, dt: dt)
-        if offscreenTarget?.width != width || offscreenTarget?.height != height {
-            let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
-            // 與 App 的 CAMetalLayer（framebufferOnly）一樣不能取樣，主題誤讀輸出畫面時驗證層會抓到。
-            descriptor.usage = .renderTarget
-            descriptor.storageMode = .shared
-            offscreenTarget = device.makeTexture(descriptor: descriptor)
-        }
-        guard let target = offscreenTarget, let commandBuffer = queue.makeCommandBuffer() else { return nil }
+        guard let target = offscreenTexture(width: width, height: height), let commandBuffer = queue.makeCommandBuffer() else { return nil }
         let encodeStart = CACurrentMediaTime()
         encode(commandBuffer, target: target)
         lastLiveSize = (width, height)
@@ -267,6 +260,33 @@ public final class SceneRenderer {
         timing.renderedFrames += 1
         needsRender = false
         renderedAtRest = isAtRest
+        return image(of: target)
+    }
+
+    /// 把目前的狀態離屏畫一次，等待 GPU 時不佔用主執行緒；完成之前不要對同一個 renderer 再畫。狀態由 `advance` 前進，選單的即時縮圖用。
+    public func snapshot(width: Int, height: Int) async -> SceneImage? {
+        guard hasTheme, width > 0, height > 0, let target = offscreenTexture(width: width, height: height),
+              let commandBuffer = queue.makeCommandBuffer() else { return nil }
+        encode(commandBuffer, target: target)
+        await withCheckedContinuation { done in
+            commandBuffer.addCompletedHandler { _ in done.resume() }
+            commandBuffer.commit()
+        }
+        return image(of: target)
+    }
+
+    private func offscreenTexture(width: Int, height: Int) -> (any MTLTexture)? {
+        if let offscreenTarget, offscreenTarget.width == width, offscreenTarget.height == height { return offscreenTarget }
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+        // 與 App 的 CAMetalLayer（framebufferOnly）一樣不能取樣，主題誤讀輸出畫面時驗證層會抓到。
+        descriptor.usage = .renderTarget
+        descriptor.storageMode = .shared
+        offscreenTarget = device.makeTexture(descriptor: descriptor)
+        return offscreenTarget
+    }
+
+    private func image(of target: any MTLTexture) -> SceneImage {
+        let width = target.width, height = target.height
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         pixels.withUnsafeMutableBytes { raw in
             guard let base = raw.baseAddress else { return }

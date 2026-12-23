@@ -5,7 +5,7 @@ import XCTest
 /// 爆點與張力：用合成的鼓、貝斯與鋪底排成段落，檢查只有整個節奏回來（或第一次進場）的那一拍會觸發。
 final class DropDetectorTests: XCTestCase {
     /// 一首歌：每一段的秒數與內容。
-    private enum Part { case beat, pad, riser, light, silence }
+    private enum Part { case beat, pad, riser, light, silence, loud, speech }
 
     private struct Found {
         var drops: [Double] = []
@@ -26,6 +26,15 @@ final class DropDetectorTests: XCTestCase {
 
     private func pad(_ t: Double) -> Double { 0.05 * (sin(2 * .pi * 220 * t) + sin(2 * .pi * 277 * t) + sin(2 * .pi * 330 * t)) }
 
+    /// 像說話的聲音：120 Hz 的嗓音一個音節一個音節地出來，每句之後停頓，句首有一點噴麥的低頻。
+    private func speech(_ t: Double) -> Double {
+        let sentence = t.truncatingRemainder(dividingBy: 3.7), syllable = t.truncatingRemainder(dividingBy: 0.23) / 0.23
+        guard sentence < 2.9 else { return 0 }
+        let voice = 0.25 * (sin(2 * .pi * 120 * t) + 0.7 * sin(2 * .pi * 240 * t) + 0.5 * sin(2 * .pi * 720 * t)) + hat(syllable * 0.1)
+        let pop = 0.4 * sin(2 * .pi * 55 * sentence) * exp(-20 * sentence)
+        return voice * pow(max(0, sin(.pi * syllable * 1.3)), 2) * (0.6 + 0.4 * sin(1.7 * t)) + pop
+    }
+
     /// 120 BPM；local 是段落開始後的秒數。
     private func sample(_ part: Part, _ t: Double, local: Double, length: Double) -> Double {
         let beat = local.truncatingRemainder(dividingBy: 0.5), half = local.truncatingRemainder(dividingBy: 0.25)
@@ -35,6 +44,12 @@ final class DropDetectorTests: XCTestCase {
         case .light: return pad(t) + hat(half)
         case .riser: return pad(t) + hat(local.truncatingRemainder(dividingBy: 0.125)) * pow(local / length, 2) * 2
         case .silence: return 0
+        case .loud:
+            // 和副歌一樣大聲的鋪陳：帶著低頻的小鼓滾奏越來越大聲，和弦的根音也在大鼓的頻段裡；最後半拍停下來。
+            guard local < length - 0.25 else { return 0 }
+            let hit = local.truncatingRemainder(dividingBy: 0.125), swell = 0.25 + 0.75 * local / length
+            return pad(t) * 2 + 0.2 * sin(2 * .pi * 98 * t) + swell * (0.35 * sin(2 * .pi * 170 * hit) * exp(-18 * hit) + 5 * hat(hit))
+        case .speech: return speech(t)
         }
     }
 
@@ -88,6 +103,38 @@ final class DropDetectorTests: XCTestCase {
         XCTAssertEqual(light.drops, [])
         // 一開始就有節奏的新歌也不算。
         XCTAssertEqual(listen([(.beat, 14), (.silence, 2), (.beat, 12)]).drops, [])
+    }
+
+    func testLoudBuildUpWithLowEndFiresWhenTheKickReturns() throws {
+        for length in [4.0, 8] {
+            let found = listen([(.beat, 14), (.loud, length), (.beat, 10)])
+            XCTAssertEqual(found.drops.count, 1, "\(length) 秒：\(found.drops)")
+            XCTAssertEqual(try XCTUnwrap(found.drops.first), 14.03 + length, accuracy: 0.05)
+            XCTAssertGreaterThan(found.tension(at: 13.6 + length), 0.8)
+            XCTAssertEqual(found.tension(at: 14.4 + length), 0, accuracy: 0.01)
+        }
+    }
+
+    func testAShortStopOnlyCountsAfterALongTimeWithoutADrop() throws {
+        // 剛聽不久或剛有過爆點：一小節的停頓不算。
+        XCTAssertEqual(listen([(.beat, 16), (.pad, 2), (.beat, 12)]).drops, [])
+        XCTAssertEqual(listen([(.beat, 14), (.riser, 8), (.beat, 12), (.pad, 2), (.beat, 8)]).drops.count, 1)
+        // 很久沒有爆點：同樣的停頓就是眼前最值得的一刻。
+        let late = listen([(.beat, 80), (.pad, 2), (.beat, 12)])
+        XCTAssertEqual(late.drops.count, 1, "\(late.drops)")
+        XCTAssertEqual(try XCTUnwrap(late.drops.first), 82.03, accuracy: 0.05)
+    }
+
+    func testARepeatingLoopNeverFires() {
+        let found = listen([(.beat, 150)])
+        XCTAssertEqual(found.drops, [])
+        XCTAssertEqual(found.tension.dropFirst(50).max() ?? 1, 0, accuracy: 0.05)
+    }
+
+    func testSpeechNeverFires() {
+        let found = listen([(.speech, 100)])
+        XCTAssertEqual(found.drops, [])
+        XCTAssertEqual(found.tension.dropFirst(50).max() ?? 1, 0, accuracy: 0.2)
     }
 
     func testVolumeDoesNotMatter() {

@@ -3,12 +3,14 @@ import PulseFloatCore
 import PulseFloatScene
 
 /// 主題選單的縮圖：用真正的 renderer 畫一張「副歌拍點」的畫面（合成示範音樂經過真實的特徵引擎），
-/// 疊在深色圓角底上，64×24 pt @2x。只在主執行緒使用；工作切成小段，每用掉幾毫秒就讓出主執行緒，視窗的動畫不會停頓。
+/// 疊在深色圓角底上，128×48 pt @2x。只在主執行緒使用；工作切成小段，每用掉幾毫秒就讓出主執行緒，視窗的動畫不會停頓。
 @MainActor
 final class ThemeThumbnails {
-    static let size = NSSize(width: 64, height: 24)
+    static let size = NSSize(width: 128, height: 48)
+    static let pixels = (width: Int(size.width * scale), height: Int(size.height * scale))
     private static let background = RGB(red: 18, green: 21, blue: 32)
     private static let scale: CGFloat = 2
+    private static let cornerRadius: CGFloat = 7
     /// 跑到副歌拍點的示範音樂（只留最後 4 秒，夠讓所有主題進入穩定狀態）；第一次用到時才算。
     private static var frames: [SpectrumFrame] = []
 
@@ -48,15 +50,11 @@ final class ThemeThumbnails {
         await GPUContext.shared?.prewarmFinished()
         let frames = await music()
         guard let last = frames.last, !Task.isCancelled else { return nil }
-        let width = Int(Self.size.width * Self.scale), height = Int(Self.size.height * Self.scale)
+        let (width, height) = Self.pixels
         guard theme.rendersOnGPU, let renderer else {
             return Self.rounded(Self.drawCoreGraphics(theme, frames: frames, look: look, width: width, height: height, scale: Self.scale))
         }
-        var settings = SceneSettings(look: look, aspect: Double(Self.size.width / Self.size.height))
-        settings.presentation = .compact
-        settings.quality = .medium
-        renderer.contentScale = Float(Self.scale)
-        renderer.setTheme(theme, settings: settings)
+        Self.prepare(renderer, theme: theme, look: look)
         // GPU 模擬類的主題需要真的畫過幾幀才有內容；其他主題只前進狀態。
         var index = 0
         while index < frames.count - 1 {
@@ -69,9 +67,29 @@ final class ThemeThumbnails {
             await breathe()
             if Task.isCancelled { return nil }
         }
-        return Self.rounded(renderer.renderOffscreen(frame: last, dt: 1.0 / 60, width: width, height: height)?
-            .composited(top: Self.background, bottom: Self.background))
+        return renderer.renderOffscreen(frame: last, dt: 1.0 / 60, width: width, height: height).flatMap(Self.framed)
     }
+
+    /// 縮圖用的主題設定：3D 主題填滿畫面，畫質中等。
+    static func prepare(_ renderer: SceneRenderer, theme: ThemeID, look: VisualizerConfig.Look) {
+        var settings = SceneSettings(look: look, aspect: Double(size.width / size.height))
+        settings.presentation = .compact
+        settings.quality = .medium
+        renderer.contentScale = Float(scale)
+        renderer.setTheme(theme, settings: settings)
+    }
+
+    /// 還沒畫好時的空底圖；大小相同，圖片補上時選單的寬度不會跳。
+    static let placeholder = NSImage(size: size, flipped: false) { rect in
+        guard let context = NSGraphicsContext.current?.cgContext else { return false }
+        context.setFillColor(background.cgColor())
+        context.addPath(CGPath(roundedRect: rect, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil))
+        context.fillPath()
+        return true
+    }
+
+    /// 疊上深色底、切圓角。
+    static func framed(_ image: SceneImage) -> NSImage? { rounded(image.composited(top: background, bottom: background)) }
 
     private static func drawCoreGraphics(_ theme: ThemeID, frames: [SpectrumFrame], look: VisualizerConfig.Look,
                                          width: Int, height: Int, scale: CGFloat) -> CGImage? {
@@ -118,7 +136,7 @@ final class ThemeThumbnails {
     private static func rounded(_ image: CGImage?) -> NSImage? {
         guard let image else { return nil }
         return NSImage(size: size, flipped: false) { rect in
-            NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4).addClip()
+            NSBezierPath(roundedRect: rect, xRadius: cornerRadius, yRadius: cornerRadius).addClip()
             NSGraphicsContext.current?.cgContext.draw(image, in: rect)
             return true
         }
