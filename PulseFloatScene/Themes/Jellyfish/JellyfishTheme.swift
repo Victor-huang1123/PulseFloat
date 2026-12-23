@@ -41,6 +41,10 @@ final class JellyfishTheme: GPUTheme {
     private var targets: Targets?
     /// 爆點那一刻波前的中心。
     private var origin = SIMD2<Float>()
+    /// 爆點才用到的 pipeline 平常每幀先備好一個，爆點那一幀才不會全部一起建立。
+    private static let blastPipelines = [("whale_skin_vertex", "whale_skin_fragment"), ("whale_point_vertex", "jelly_snow_fragment"),
+                                         ("fullscreen_vertex", "jelly_front_fragment"), ("jelly_ring_vertex", "jelly_ring_fragment")]
+    private var prepared = 0
 
     private struct Targets {
         let key: SIMD4<Int>
@@ -117,7 +121,7 @@ final class JellyfishTheme: GPUTheme {
         }
         guard let encoder = pass.commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else { return }
         encoder.label = "jellyfish scene"
-        encoder.setFrontFacing(.clockwise)
+        encoder.setFrontFacing(.counterClockwise)
         encoder.setUniforms(audio, index: 0)
         encoder.setUniforms(frame, index: 1)
         encoder.setVertexBuffer(data, offset: 0, index: 2)
@@ -164,6 +168,10 @@ final class JellyfishTheme: GPUTheme {
             draw(pipeline("fullscreen_vertex", "jelly_front_fragment"), .zero, vertices: 3, instances: 1)
         }
         encoder.endEncoding()
+        if prepared < Self.blastPipelines.count, !beat.isAtRest {
+            _ = pipeline(Self.blastPipelines[prepared].0, Self.blastPipelines[prepared].1)
+            prepared += 1
+        }
     }
 
     private func drawWhale(_ encoder: any MTLRenderCommandEncoder, _ detail: Detail,

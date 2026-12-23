@@ -50,7 +50,7 @@ enum JellyfishWaterShader {
             if (since > 0) {
                 float burn = exp(-since * 7.0) * 1.5 + 0.50 * exp(-since * (1.3 + 1.6 * g.x)) * (0.65 + 0.35 * sin(since * (14.0 + 16.0 * g.y) + g.x * TAU));
                 burn *= smoothstep(2.35, 1.7, f.front.w) * f.drop.x;
-                light += burn * (bloom ? 0.30 + 0.9 * g.y * g.y : 0.8);
+                light += burn * (bloom ? 0.30 + 0.9 * g.y * g.y : soft > 0 ? 0.22 : 0.8);
                 p += away / max(d, 1e-3) * 0.050 * (1.0 - exp(-since * 5.0)) * exp(-since * 1.1);
                 p += (curl(p * 3.0, 0.5) * 0.010) * since;
             }
@@ -108,8 +108,8 @@ enum JellyfishWaterShader {
         float2 grid = float2(in.at.x * 150.0 / TAU, v * 5.0 + 9.0), cell = floor(grid);
         float2 dot2 = fract(grid) - 0.3 - 0.4 * hash22(cell + 3.0);
         float speck = exp(-dot(dot2, dot2) * 26.0) * step(0.45, hash21(cell)) * hash21(cell + 9.0);
-        float shape = (exp(-v * v * 4.0) * (0.12 + 0.42 * mist) + exp(-pow((v - 0.3 * (roll - 0.5)) / 0.30, 2.0)) * 0.16 + speck * 0.9 * exp(-v * v * 3.0)) * smoothstep(1.0, 0.7, abs(v));
-        float3 c = mix(mix(f.tint[0].rgb, f.tint[1].rgb, roll), float3(1), 0.15) * shape * in.power * 1.15;
+        float shape = (exp(-v * v * 4.0) * (0.12 + 0.42 * mist) + jelly_bump((v - 0.3 * (roll - 0.5)) / 0.30) * 0.16 + speck * 0.9 * exp(-v * v * 3.0)) * smoothstep(1.0, 0.7, abs(v));
+        float3 c = mix(mix(f.tint[0].rgb, f.tint[1].rgb, 0.4 + 0.6 * roll), float3(1), 0.15) * shape * in.power * 1.15;
         JellyOut o;
         o.color = jelly_solid(c, 0);
         o.light = float4(c * 0.6, 0);
@@ -124,7 +124,7 @@ enum JellyfishWaterShader {
         float warp = (vnoise(float2(cos(th), sin(th)) * 2.6 + f.drop.y * 9.0) - 0.5) * 0.16 * saturate(f.front.z);
         float x = r - f.front.z * (1.0 + warp);
         float veil = 0.55 + 0.9 * vnoise(float2(th * 9.0, x * 5.0 + 20.0));
-        float shell = exp(-pow(x / 0.018, 2.0)) * 0.40 + (x < 0 ? exp(x * 7.5) * 0.22 * veil : exp(-x * 60.0) * 0.22);
+        float shell = jelly_bump(x / 0.018) * 0.40 + (x < 0 ? exp(x * 7.5) * 0.22 * veil : exp(-x * 60.0) * 0.22);
         float power = shell * exp(-f.front.w * 2.6) * f.drop.x * f.view.w * smoothstep(0.0, 0.05, f.front.w + 0.03);
         float3 c = mix(f.tint[1].rgb, f.tint[2].rgb, saturate(0.5 + p.x * 0.5)) * power;
         JellyOut o;

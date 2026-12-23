@@ -39,7 +39,7 @@ enum JellyfishBodyShader {
     inline float3 jelly_bell(Jelly j, float u, float phi) {
         float c = mix(j.squeeze, j.margin, smoothstep(0.25, 1.0, u));
         float a = u * (1.60 + 0.46 * c);
-        float r = pow(max(sin(a), 0.0), 0.88) * (1.07 - 0.47 * c);
+        float r = jelly_pow(max(sin(a), 0.0), 0.88) * (1.07 - 0.47 * c);
         float h = (0.60 + 0.46 * c) * cos(a) - 0.18;
         float skirt = smoothstep(0.72, 1.0, u);
         r += (0.055 * (1.0 - c) + 0.022 * jelly_wave(j, 1, phi * 3.0 + j.seed * 9.0) + 0.016 * sin(phi * 8.0)) * skirt;
@@ -66,11 +66,11 @@ enum JellyfishBodyShader {
             float d = (x - age * 1.45 - 0.02) / (width * (1.0 + age));
             sum += power * exp(-d * d * (d > 0 ? 2.2 : 0.7)) * exp(-age * 1.1);
         }
-        return min(sum, 1.5) * audio.clock.w;
+        return (1.0 - exp(-sum * 1.25)) * 1.2 * audio.clock.w;
     }
     inline float3 jelly_tone(constant JellyFrame &f, Jelly j, float shift) { return palette3(f.tint, j.hue + shift); }
     // 對比色：配色裡離自己最遠的一端，提亮成身體裡的冷光。
-    inline float3 jelly_accent(constant JellyFrame &f, Jelly j, float white) { return mix(j.hue < 0.45 ? f.tint[2].rgb : f.tint[0].rgb, float3(1), white); }
+    inline float3 jelly_accent(constant JellyFrame &f, Jelly j, float white) { return mix(j.hue < 0.45 ? f.tint[2].rgb : mix(f.tint[0].rgb, f.tint[1].rgb, 0.4), float3(1), white); }
     // 遠處的水把顏色拉向深色。
     inline float3 jelly_depth(constant JellyFrame &f, float3 c, float depth) { return mix(c, f.deep.rgb * 1.25, depth * 0.55); }
 
@@ -89,7 +89,7 @@ enum JellyfishBodyShader {
                                      constant JellyFrame &f [[buffer(1)]], constant float4 *data [[buffer(2)]], constant uint4 &draw [[buffer(3)]]) {
         Jelly j = jelly_load(data, draw.x);
         // 傘緣附近的列較密。
-        float u = 1.0 - pow(1.0 - float(row + (vid & 1)) / float(draw.y), 1.25);
+        float u = 1.0 - jelly_pow(1.0 - float(row + (vid & 1)) / float(draw.y), 1.25);
         float phi = float(vid >> 1) / float(draw.z) * TAU;
         float3 p = jelly_bell(j, u, phi);
         const float e = 0.012;
@@ -112,12 +112,12 @@ enum JellyfishBodyShader {
         bool outside = draw.w == 0;
         if (n.z < 0) n = -n;
         float u = in.at.x, phi = in.at.y + j.roll;
-        float graze = 1.0 - n.z;
+        float graze = saturate(1.0 - n.z);
         float detail = saturate(1.0 - fwidth(phi) * 3.0) * (1.0 - 0.5 * j.depth);
 
         // 膠質有厚度：外緣之內還有一圈內壁的輪廓。
-        float wall = exp(-pow((graze - 0.60) / 0.075, 2.0));
-        float dome = 0.20 + 0.66 * pow(graze, 2.0) + 0.10 * wall;
+        float wall = jelly_bump((graze - 0.60) / 0.075);
+        float dome = 0.20 + 0.66 * jelly_pow(graze, 2.0) + 0.10 * wall;
         // 十六條水管，靠近傘緣分岔。
         float wob = 0.10 * sin(u * 17.0 + phi * 3.0);
         float canal = abs(fract(phi * 16.0 / TAU + wob * u) - 0.5) * 2.0;
@@ -129,7 +129,7 @@ enum JellyfishBodyShader {
         float band = smoothstep(0.62 - 0.45 * u, 0.80 - 0.42 * u, 1.0 - sector) * smoothstep(0.30, 0.52, u);
         float grain = vnoise(float2(cos(phi), sin(phi)) * u * 21.0 + j.seed * 40.0);
         float hem = smoothstep(0.86, 0.985, u);
-        float ringCanal = exp(-pow((u - 0.905) / 0.016, 2.0));
+        float ringCanal = jelly_bump((u - 0.905) / 0.016);
 
         float3 main = jelly_depth(f, jelly_tone(f, j, 0), j.depth), high = jelly_depth(f, jelly_tone(f, j, 0.42), j.depth);
         float3 body = mix(main, f.deep.rgb, 0.38 - 0.26 * graze);
@@ -137,8 +137,11 @@ enum JellyfishBodyShader {
         body = mix(body, f.deep.rgb * 1.15, 0.55 * band * detail);
 
         float key = saturate(dot(n, normalize(float3(-0.35, 0.80, 0.48))));
-        float lit = 0.74 + 0.36 * key + 0.24 * pow(graze, 3.0);
+        float lit = 0.74 + 0.36 * key + 0.24 * jelly_pow(graze, 3.0);
+        float pulse = in.flow.x, edge = jelly_pow(graze, 2.6);
         float inner = exp(-u * u * 5.5) * (0.26 + 0.22 * j.level + 0.5 * in.flow.x);
+        // 光流過時膠質變得更透，看得到裡面。
+        dome *= 1.0 - 0.22 * saturate(pulse) * (1.0 - edge);
         float density = dome + 0.16 * lines * detail + 0.24 * band * detail + 0.12 * (grain - 0.5) * detail + 0.22 * hem + 0.10 * inner;
         // 傘緣一片片的小葉。
         float lappet = 0.5 + 0.5 * cos(phi * 32.0);
@@ -146,14 +149,12 @@ enum JellyfishBodyShader {
         density *= mix(1.0, cut, detail);
         if (!outside) density *= 0.62;
 
-        float gloss = outside ? pow(saturate(dot(n, normalize(float3(-0.30, 0.62, 0.72)))), 46.0) * 0.34 + pow(key, 9.0) * 0.10 : 0.0;
-        float pulse = in.flow.x;
-        float edge = pow(graze, 2.6);
+        float gloss = outside ? jelly_pow(saturate(dot(n, normalize(float3(-0.30, 0.62, 0.72)))), 46.0) * 0.34 + jelly_pow(key, 9.0) * 0.10 : 0.0;
         float glow = inner * 0.55 + edge * (0.16 + 0.14 * j.level) + ringCanal * (0.16 + 0.45 * in.flow.y) + lines * detail * (0.14 + 0.85 * pulse) + wall * (0.07 + 0.35 * pulse)
-                   + pulse * (0.34 + 0.45 * edge);
-        glow *= (outside ? 1.0 : 0.55) * mix(1.0, cut, detail) * j.dim * (1.0 - 0.45 * j.depth);
+                   + pulse * (0.15 + 0.60 * edge + 0.12 * (1.0 - band * detail));
+        glow *= (outside ? 1.0 : 0.36) * mix(1.0, cut, detail) * j.dim * (1.0 - 0.45 * j.depth);
 
-        float a = saturate(density * (1.0 - 0.25 * j.depth));
+        float a = saturate(density * (1.0 - 0.14 * j.depth));
         float3 c = body * lit * a * mix(1.0, j.dim, 0.6) + mix(main, accent, saturate(0.26 + 0.35 * lines * detail + 0.3 * inner + 0.45 * pulse)) * glow * 0.66 + mix(main, float3(1), 0.55) * gloss * a * 1.4;
         return jelly_out(j, c, a, mix(main, accent, 0.4) * glow * 0.55, a);
     }
@@ -217,7 +218,7 @@ enum JellyfishBodyShader {
         Jelly j = jelly_load(data, draw.x);
         float h = hash11(float(inst) * 7.31 + j.seed * 91.0), h2 = hash11(float(inst) * 3.77 + j.seed * 57.0 + 9.0);
         float phi = (float(inst) + 0.55 * (h - 0.5)) / float(draw.y) * TAU;
-        float s01 = float(vid >> 1) / float(draw.z), s = pow(s01, 1.12);
+        float s01 = float(vid >> 1) / float(draw.z), s = jelly_pow(s01, 1.12);
         float reach = 0.52 + 0.48 * h2 * h2 + 0.0;
         float3 p = jelly_tentacle(j, phi, s * reach, h, h2);
         float3 q = jelly_tentacle(j, phi, min(1.0, s + 0.02) * reach, h, h2), q0 = jelly_tentacle(j, phi, max(0.0, s - 0.02) * reach, h, h2);
@@ -247,7 +248,7 @@ enum JellyfishBodyShader {
         Jelly j = jelly_load(data, in.id);
         float s = in.at.x, across = saturate(1.0 - in.at.y * in.at.y * 0.72);
         float tail = smoothstep(1.0, 0.55, s);
-        float pearl = 0.74 + 0.42 * pow(0.5 + 0.5 * sin(s * (130.0 + 60.0 * in.look.y) * j.reach + 2.2 * sin(s * 19.0 + in.look.z * 20.0)), 3.0);
+        float pearl = 0.74 + 0.42 * jelly_pow(0.5 + 0.5 * sin(s * (130.0 + 60.0 * in.look.y) * j.reach + 2.2 * sin(s * 19.0 + in.look.z * 20.0)), 3.0);
         float3 main = jelly_depth(f, jelly_tone(f, j, 0.02), j.depth), high = jelly_depth(f, jelly_tone(f, j, 0.40), j.depth);
         float a = in.look.x * across * (0.30 + 0.42 * tail) * tail * pearl * (1.0 - 0.35 * j.depth);
         // 近側的觸手跨過傘口：根部淡一些，才看得到裡面。

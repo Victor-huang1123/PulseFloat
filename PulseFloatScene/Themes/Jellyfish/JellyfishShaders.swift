@@ -21,6 +21,10 @@ enum JellyfishShaders {
         float2 px = center * f.map.xy + local * f.map.z;
         return float4(px / (f.view.xy * 0.5), 0, 1);
     }
+    // 底數為 0 或負時，fast math 的 pow 可能算出 NaN（整片變白）。
+    inline float jelly_pow(float x, float p) { return pow(max(x, 1e-4), p); }
+    // 高斯
+    inline float jelly_bump(float x) { return exp(-x * x); }
     // premultiplied 的顏色：alpha 至少等於最亮的通道，淺色桌布上才是有色的光。
     inline float4 jelly_solid(float3 c, float a) {
         c = softClip(max(c, 0.0));
