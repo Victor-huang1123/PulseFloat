@@ -47,6 +47,7 @@ final class FluidSimulation {
     private var drape: (any MTLTexture)?
     private var settled: (any MTLTexture)?
     private var rayTexture: (any MTLTexture)?
+    private var rayColumns: (any MTLBuffer)?
     private var pressure: (any MTLBuffer)?
     private var rhs: (any MTLBuffer)?
     private var drapeIsStale = true
@@ -74,6 +75,7 @@ final class FluidSimulation {
               let still = make(next.dyeWidth, next.dyeHeight, .rgba16Float, "drape"),
               let mixed = make(next.dyeWidth, next.dyeHeight, .rgba16Float, "settled"),
               let light = make(next.dyeWidth, min(192, max(8, next.dyeHeight / 3)), .rgba16Float, "rays"),
+              let columns = context.device.makeBuffer(length: light.width * light.height * MemoryLayout<SIMD2<Float>>.stride, options: .storageModePrivate),
               let p = context.device.makeBuffer(length: cells, options: .storageModePrivate),
               let r = context.device.makeBuffer(length: cells, options: .storageModePrivate) else { return false }
         velocity = [v0, v1]
@@ -81,6 +83,7 @@ final class FluidSimulation {
         drape = still
         settled = mixed
         rayTexture = light
+        rayColumns = columns
         pressure = p
         rhs = r
         grid = next
@@ -184,6 +187,7 @@ final class FluidSimulation {
         run(encoder, "fluid_rays", width: rayTexture.width, height: 1) {
             $0.setTexture(dye, index: 0)
             $0.setTexture(rayTexture, index: 1)
+            $0.setBuffer(self.rayColumns, offset: 0, index: 1)
             $0.setUniforms(uniforms, index: 0)
         }
     }

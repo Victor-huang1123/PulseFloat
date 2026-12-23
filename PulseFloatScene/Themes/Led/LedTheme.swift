@@ -105,7 +105,7 @@ final class LedTheme: GPUTheme {
         return glow.blur(emission, commandBuffer: pass.commandBuffer, levels: levels, spread: 0.55)
     }
 
-    private static let source = GPUShader(VividPalette.msl + """
+    static let source = GPUShader(VividPalette.msl + """
     struct LedUniforms {
         float4 view;   // 寬、高 px、每 pt 像素數、光暈強度
         float4 grid;   // 左、上 px、間距 px、燈的半寬 px

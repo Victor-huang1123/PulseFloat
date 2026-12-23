@@ -300,7 +300,7 @@ final class RadialTheme: GPUTheme {
         }
     }
 
-    private static let source = GPUShader(VividPalette.msl + """
+    static let source = GPUShader(VividPalette.msl + """
     struct RadialUniforms {
         float4 view;   // 寬、高 pt、每 pt 像素數、音訊時鐘
         float4 disc;   // 中心、半徑 pt、旋轉角

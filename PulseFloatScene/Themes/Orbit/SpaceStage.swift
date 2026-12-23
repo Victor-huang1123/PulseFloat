@@ -115,7 +115,7 @@ final class SpaceStage {
         }
     }
 
-    private static let source = GPUShader("""
+    static let source = GPUShader("""
     struct SpaceGrade { float4 light, frame; };
 
     fragment float4 space_bright(FullscreenOut in [[stage_in]], texture2d<float> scene [[texture(0)]], constant float4 &p [[buffer(0)]]) {

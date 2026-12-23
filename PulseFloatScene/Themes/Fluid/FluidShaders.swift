@@ -313,11 +313,12 @@ enum FluidShaders {
     }
 
     // 極光的光簾：每一欄由下往上累積簾幕光源，指數衰減。x 光量、y 光量 × 離光源的距離、z 往下的倒影。
+    // 一欄的中間結果放在 device 緩衝區：放在執行緒私有陣列裡，驅動程式會替整個行程多保留約 90 MB。
     inline float rayX(float column, float y, float aspect) { return aspect * 0.5 + (column - aspect * 0.5) * (1.0 + 0.16 * (0.62 - y)); }
     kernel void fluid_rays(texture2d<float> dye [[texture(0)]], texture2d<float, access::write> out [[texture(1)]],
-                           constant FluidUniforms &u [[buffer(0)]], uint id [[thread_position_in_grid]]) {
-        int height = min(int(out.get_height()), 192), y = height - 1;
-        float2 rows[192]; // FluidSimulation 保證光簾貼圖不超過 192 列
+                           constant FluidUniforms &u [[buffer(0)]], device float2 *columns [[buffer(1)]], uint id [[thread_position_in_grid]]) {
+        int height = int(out.get_height()), y = height - 1;
+        device float2 *rows = columns + id * uint(height);
         float column = (float(id) + 0.5) / float(out.get_width()) * u.space.x, h = 1.0 / float(height);
         float keep = exp(-h / 0.20);
         float2 sum = 0;

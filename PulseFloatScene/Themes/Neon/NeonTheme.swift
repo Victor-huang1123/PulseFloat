@@ -104,7 +104,7 @@ final class NeonTheme: GPUTheme {
         return glow.blur(emission, commandBuffer: pass.commandBuffer, levels: levels, spread: 0.7)
     }
 
-    private static let source = GPUShader(VividPalette.msl + """
+    static let source = GPUShader(VividPalette.msl + """
     struct NeonUniforms {
         float4 view;    // 寬、高 pt、每 pt 像素數、音訊時鐘
         float4 tube;    // 左界、間距、管半徑、中線到管口
