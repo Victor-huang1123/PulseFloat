@@ -109,7 +109,7 @@ final class FerroThemeTests: XCTestCase {
             XCTAssertLessThanOrEqual(drop.horns.count, 32, "shader 的遮罩只有 32 位元")
             highest = max(highest, drop.tallest)
             for horn in drop.horns {
-                for y in [horn.screen.y, horn.screen.w, horn.tip.y] { XCTAssertLessThan(y - 0.20, 0.50) }
+                for y in [horn.screen.y, horn.screen.w, horn.tip.y] { XCTAssertLessThan(y - 0.20, 0.48) }
                 for x in [horn.screen.x, horn.screen.z, horn.tip.x] { XCTAssertLessThan(abs(x), 1.30) }
             }
             step(tension: 0)

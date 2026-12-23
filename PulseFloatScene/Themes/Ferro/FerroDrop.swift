@@ -20,6 +20,8 @@ struct FerroDrop {
     static let ringCount = 20, waveCount = 12
     /// 王冠完全消失、畫面交還給平常 shader 的時間。
     static let end: Float = 1.9
+    /// 尖端在畫面上的最高位置（視窗上緣是 0.70）。
+    private static let ceiling: Float = 0.655
     /// 相機；與 shader 的 `ferro_ray` 相同。
     private static let pitch: Float = 0.37, distance: Float = 3.4
 
@@ -86,7 +88,7 @@ struct FerroDrop {
 
     // MARK: - 王冠
 
-    private var punch: Float { min(1.12, (0.66 + 0.34 * strength) * (0.86 + 0.14 * amount)) }
+    private var punch: Float { min(1.08, (0.66 + 0.34 * strength) * (0.86 + 0.14 * amount)) }
 
     /// 倒下的波到達的位置（|x|）。
     private static func front(_ age: Float) -> Float { 0.22 + 1.05 * smooth((age - 0.42) / 0.95) }
@@ -134,6 +136,10 @@ struct FerroDrop {
     private mutating func add(root: SIMD2<Float>, direction: SIMD2<Float>, length: Float, bend: Float, width: Float, glint: Float) {
         guard length > 0.05 else { return }
         let base = root * spread, along = simd_normalize(direction), angle = max(0.03, bend)
+        // 尖端不能伸進視窗上緣的淡出區：太高的按比例縮短，衝過頭時也只是貼著那條線。
+        let reach = length / angle * (1 - cos(angle))
+        let top = Self.project(SIMD3(base.x + along.x * reach, length / angle * sin(angle), base.y + along.y * reach)).y
+        let length = length * min(1, Self.ceiling / max(0.1, top))
         var horn = Horn(root: SIMD4(base.x, base.y, length, width * (0.55 + 0.75 * length)), bend: SIMD4(along.x, along.y, angle, glint * Self.ramp(length, 0.12, 0.40)))
         // 圓弧上的點；shader 用同一條曲線。
         func point(_ s: Float) -> SIMD3<Float> {
