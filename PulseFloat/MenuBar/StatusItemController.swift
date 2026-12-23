@@ -86,11 +86,14 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
         let themes = NSMenu()
         themes.autoenablesItems = false
-        for theme in ThemeID.selectable {
-            let item = makeItem(title: Self.title(for: theme), action: #selector(selectTheme(_:)))
-            item.representedObject = theme.rawValue
-            themes.addItem(item)
-            themeItems.append(item)
+        for group in ThemeID.groups {
+            themes.addItem(.sectionHeader(title: group.title))
+            for theme in group.themes {
+                let item = makeItem(title: theme.title, action: #selector(selectTheme(_:)))
+                item.representedObject = theme.rawValue
+                themes.addItem(item)
+                themeItems.append(item)
+            }
         }
         let themeItem = NSMenuItem(title: "主題", action: nil, keyEquivalent: "")
         themeItem.submenu = themes
@@ -417,8 +420,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             return true
         }
     }
-
-    private static func title(for theme: ThemeID) -> String { theme.isScene ? theme.title + "・3D" : theme.title }
 
     @objc private func toggleVisibility() {
         panelController.toggleVisibility()

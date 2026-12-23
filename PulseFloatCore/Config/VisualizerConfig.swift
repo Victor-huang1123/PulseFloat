@@ -77,8 +77,22 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    /// 選單與快速切換列出的主題（「解析」與「無限」是同一個 Möbius，只留一個）。
-    public static let selectable: [ThemeID] = allCases.filter { $0 != .analysis }
+    /// 選單裡的一組主題。
+    public struct Group: Sendable {
+        public let title: String
+        public let themes: [ThemeID]
+    }
+
+    /// 選單的分組與順序（「解析」與「無限」是同一個 Möbius，只留一個）。
+    public static let groups: [Group] = [
+        Group(title: "頻譜", themes: [.bars, .radial, .neon, .led, .hud]),
+        Group(title: "光與太空", themes: [.city, .prism, .tunnel, .orbit, .constellation, .blackHole]),
+        Group(title: "流動", themes: [.fluid, .liquid, .ferro, .ink, .cymatics]),
+        Group(title: "物件與立體", themes: [.vinyl, .cover, .chip, .mobius, .particleSphere, .terrain]),
+    ]
+
+    /// 選單與快速切換列出的主題，順序與選單相同。
+    public static let selectable: [ThemeID] = groups.flatMap(\.themes)
 
     /// 會用到正在播放的封面（圓環放射、黑洞與黑膠唱機放在中央，封面粒子把它打散）。
     public var showsCenterArtwork: Bool { self == .radial || self == .blackHole || self == .cover || self == .vinyl }

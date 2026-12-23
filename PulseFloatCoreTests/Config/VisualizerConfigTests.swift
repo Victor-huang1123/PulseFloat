@@ -243,6 +243,7 @@ final class ThemeSelectionTests: XCTestCase {
         XCTAssertFalse(ThemeID.selectable.contains(.analysis))
         XCTAssertTrue(ThemeID.selectable.contains(.mobius))
         XCTAssertEqual(ThemeID.selectable.count, ThemeID.allCases.count - 1)
+        XCTAssertEqual(Set(ThemeID.selectable).count, ThemeID.selectable.count, "每個主題只屬於一組")
     }
 
     func testThemeCapabilitiesDriveTheMenu() {
