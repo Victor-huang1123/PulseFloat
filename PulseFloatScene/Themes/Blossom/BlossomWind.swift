@@ -39,7 +39,7 @@ struct BlossomWind {
         presence = min(1, max(0, presence + (playing ? dt / 0.4 : -dt / 1.9)))
         hush = approach(hush, beat.tension, dt: dt, attack: 0.10, release: 0.12)
         let dropping = beat.drop.strength > 0 && beat.drop.age < 1.55
-        let wanted: Float = dropping ? 0.10 : (1 - 0.60 * presence) * (1 - 0.94 * hush)
+        let wanted: Float = dropping ? 0.10 : (1 - (playing ? 0.60 * presence : 0)) * (1 - 0.94 * hush)
         lamp = approach(lamp, wanted, dt: dt, attack: 0.22, release: 0.18)
         if settled && !playing && beat.isAtRest { return }
 

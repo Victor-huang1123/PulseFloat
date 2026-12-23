@@ -64,10 +64,10 @@ enum BlossomWaterShaders {
                 crest += ring * 0.75;
             }
             // 倒影在垂直方向壓縮，整棵樹才放得進窄窄的水面。
-            float2 src = float2(p.x + slope.x * 0.020 * (0.4 + d), waterline - (p.y - waterline) * 2.7 - slope.y * 0.035 * (0.25 + d));
+            float2 src = float2(p.x + slope.x * 0.020 * (0.4 + d), waterline - (p.y - waterline) * 2.05 - slope.y * 0.035 * (0.25 + d));
             float2 uv = toPixel(f, src) / f.view.xy;
             float4 image = 0;
-            float spread = (0.004 + 0.016 * d + 0.02 * rough) * f.view.z / f.view.y;
+            float spread = (0.003 + 0.022 * d + 0.02 * rough) * f.view.z / f.view.y;
             int taps = f.state.w > 0.5 ? 5 : 3;
             for (int i = 0; i < taps; i++) image += tree.sample(linearZero, uv + float2(0, (float(i) / float(taps - 1) - 0.5) * 2 * spread));
             image /= float(taps);
@@ -75,7 +75,7 @@ enum BlossomWaterShaders {
             // 池面是一片橢圓：越往下越窄，兩端慢慢化開。
             float bay = length(float2((p.x - 1.33) / 1.30, d * 0.62));
             float sides = smoothstep(1.0, 0.55, bay);
-            float low = 1 - smoothstep(0.35, 1.0, d);
+            float low = 1 - smoothstep(0.42, 0.98, d);
             float body = 0.92 * edge * sides * low * smoothstep(0.0, pixel * 2, p.y - waterline);
             float3 water = f.night.rgb * 0.9 + f.body[1].rgb * (0.045 + 0.05 * (1 - d));
             float mirror = 0.72 - 0.22 * d;

@@ -170,9 +170,12 @@ final class BlossomTheme: GPUTheme {
                 bytes: tree.bark, length: tree.bark.count * MemoryLayout<BlossomTree.Bark>.stride, options: .storageModeShared)
         }
         if atlas == nil { atlas = bakeAtlas(pass) }
-        if canvas?.width != pass.width || canvas?.height != pass.height {
-            canvas = context.texture(width: pass.width, height: pass.height, format: .rgba8Unorm, label: "blossom tree")
-            bright = context.texture(width: max(1, pass.width / 4), height: max(1, pass.height / 4), label: "blossom bright")
+        // 低畫質的樹畫小一點再放大，填色量剩一半。
+        let shrink: Float = settings.quality == .low && !pass.isThumbnail ? 0.72 : 1
+        let width = max(1, Int(Float(pass.width) * shrink)), height = max(1, Int(Float(pass.height) * shrink))
+        if canvas?.width != width || canvas?.height != height {
+            canvas = context.texture(width: width, height: height, format: .rgba8Unorm, label: "blossom tree")
+            bright = context.texture(width: max(1, width / 4), height: max(1, height / 4), label: "blossom bright")
         }
         return true
     }

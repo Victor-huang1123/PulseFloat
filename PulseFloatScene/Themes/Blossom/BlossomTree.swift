@@ -153,7 +153,7 @@ struct BlossomTree: Sendable {
     private mutating func growStrands(_ boughs: [(points: [SIMD2<Float>], from: Float, to: Float)], _ random: inout BlossomRandom) {
         for (layer, count) in [62, 58, 34].enumerated() {
             for index in 0..<count {
-                var x = 0.13 + 2.36 * (Float(index) + random.next(0.1, 0.9)) / Float(count)
+                var x = 0.17 + 2.27 * (Float(index) + random.next(0.1, 0.9)) / Float(count)
                 // 聚成一束一束，中間留出看得到夜色的縫。
                 x += 0.050 * sin(x * 15.5 + Float(layer) * 1.3)
                 let aside = abs(x - 1.60)

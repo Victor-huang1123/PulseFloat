@@ -40,6 +40,11 @@ enum BlossomShaders {
         c = mix(c, body, smoothstep(0.28, 0.66, light));
         return mix(c, mix(body, f.pale.rgb, 0.86), smoothstep(0.52, 1.0, light));
     }
+    // 靠近視窗邊緣的花瓣先淡掉，不會被切成一條直線；margin 是版面單位。
+    inline float nearEdge(constant BlossomFrame &f, float2 px, float margin) {
+        float2 inside = min(px, f.view.xy - px) / (f.view.z * margin);
+        return smoothstep(0.0, 1.0, inside.x) * smoothstep(0.0, 0.55, inside.y);
+    }
     // 地燈照到 p 的量：三盞燈由下往上打。
     inline float lampAt(float2 p) {
         float2 a = p - float2(1.34, 0.86), b = p - float2(0.55, 0.92), c = p - float2(2.18, 0.90);

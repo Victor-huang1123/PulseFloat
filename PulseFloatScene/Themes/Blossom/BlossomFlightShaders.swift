@@ -1,5 +1,5 @@
 /// 爆點「花吹雪」：每一朵花都有一條只由爆點經過秒數決定的路徑——枝頭、風暴、巨大櫻花裡的位置、再飛回枝頭。
-/// 0…0.45 秒離枝，0.62…1.05 聚成花，1.50 起散開，2.32 前全部回到枝上。
+/// 0…0.45 秒離枝，0.62…1.05 聚成花，1.42 起散開，2.32 前全部回到枝上。
 enum BlossomFlightShaders {
     static let source = """
     struct Flight {
@@ -59,8 +59,8 @@ enum BlossomFlightShaders {
         float leave = 0.015 + 0.15 * info.y + 0.05 * (1 - t) + 0.07 * other;
         float away = smoothstep(leave, leave + 0.34, age);
         float gather = 0.58 + 0.20 * seed, formed = smoothstep(gather, gather + 0.42, age);
-        // 由花心往外散開，由樹幹往枝梢重新開花。
-        float start = 1.44 + 0.30 * info.y + 0.10 * t + 0.08 * other;
+        // 巨大的花由瓣尖往花心一層層散開；枝上由樹幹往枝梢重新開花。
+        float start = 1.42 + 0.17 * info.y + 0.20 * (1 - saturate(length(b.form.xy))) + 0.06 * t + 0.04 * other;
         float back = saturate((age - start) / 0.40);
         float3 storm = stormAt(b, age), giant = giantAt(b, age);
         float2 p = mix(seat, storm.xy, away);
@@ -78,7 +78,7 @@ enum BlossomFlightShaders {
         f.at = p;
         f.loose = away * (1 - smoothstep(0.70, 1.0, back));
         float inForm = formed * (1 - smoothstep(0.0, 0.5, back));
-        float stormSize = (0.0105 + 0.016 * other * other * other) / (1 - 0.50 * storm.z);
+        float stormSize = (0.0105 + 0.016 * other * other * other) / (1 - 0.40 * storm.z);
         float tumbling = (1 - inForm) * f.loose;
         float roll = age * (5 + 6 * seed) + seed * TAU;
         // 風暴裡的花瓣順著氣流拉長，看得出往哪裡捲。
