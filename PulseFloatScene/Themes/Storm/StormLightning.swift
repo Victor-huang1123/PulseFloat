@@ -31,6 +31,8 @@ struct StormStrike {
     /// 負的時候還沒開始。
     var age: Float
     let segments: [StormSegment]
+    /// 小於 1 時明滅得慢一些（爆點的五道閃電）。
+    var pace: Float = 1
 
     static let lifetime: Float = 0.62
 

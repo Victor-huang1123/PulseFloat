@@ -40,6 +40,9 @@ final class StormTheme: GPUTheme {
     /// 飄移與翻湧（雜訊貼圖的圈數 0...1）、雨的相位（0...64）。
     private var drift: Double = 0, boil: Double = 0, fall: Double = 0
     private(set) var rain: Float = 0
+    /// 跟著張力的陰沉程度，與雲裡下一個火花的倒數。
+    private var gloom: Float = 0, sparkClock: Float = 0, sparkCount = 0
+    private(set) var drop = StormDrop()
     /// 1 隨音樂起伏、0 靜止。
     private var live: Float = 0
     private var aspect: Float = 2.6
@@ -57,7 +60,7 @@ final class StormTheme: GPUTheme {
         lights.reserveCapacity(Self.strikeLimit)
     }
 
-    var isAtRest: Bool { beat.isAtRest && strikes.isEmpty && levelsAreCalm && rain == 0 && live == 0 }
+    var isAtRest: Bool { beat.isAtRest && strikes.isEmpty && levelsAreCalm && rain == 0 && live == 0 && gloom == 0 }
     var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) {
@@ -70,23 +73,26 @@ final class StormTheme: GPUTheme {
         let dt = beat.dt
         updateLevels(frame.values, dt: dt)
         live = approach(live, beat.activity > 0.02 ? 1 : 0, dt: dt, attack: 0.25, release: 0.30, snap: 4e-3)
-        let wanted = beat.activity * min(1, 0.34 + 0.75 * beat.energy)
+        drop = StormDrop(beat.drop, amount: settings.effects.amount)
+        gloom = approach(gloom, beat.tension * beat.activity, dt: dt, attack: 0.12, release: 0.16, snap: 4e-3)
+        let wanted = beat.activity * min(1, 0.34 + 0.75 * beat.energy + 0.6 * beat.tension)
         rain = approach(rain, wanted, dt: dt, attack: 0.45, release: 0.32, snap: 4e-3)
         // 縮時攝影：有音樂時雲才翻湧，越熱鬧越快。
         let pace = Double(beat.activity * (0.6 + 0.8 * beat.energy) * dt)
         drift = (drift + pace * 0.0045).truncatingRemainder(dividingBy: 1)
         boil = (boil + pace * 0.0130).truncatingRemainder(dividingBy: 1)
-        if rain > 0 { fall = (fall + Double(dt) * 2.6).truncatingRemainder(dividingBy: 64) }
+        if rain > 0 || drop.rain > 0 { fall = (fall + Double(dt * drop.speed) * 2.6).truncatingRemainder(dividingBy: 64) }
 
         var index = 0
         while index < strikes.count {
-            strikes[index].age += dt
+            strikes[index].age += dt * strikes[index].pace
             if strikes[index].age >= StormStrike.lifetime { strikes.remove(at: index) } else { index += 1 }
         }
         sinceGround = min(1, sinceGround + dt)
         sinceSpider = min(1, sinceSpider + dt)
-        if let hit = beat.kickHit { thunder(hit) }
+        if let hit = beat.dropHit { salvo(hit) } else if let hit = beat.kickHit { thunder(hit) }
         if let hit = beat.snapHit { crawl(hit) }
+        spark(dt: dt)
     }
 
     private func updateLevels(_ values: [Float], dt: Float) {
@@ -108,6 +114,8 @@ final class StormTheme: GPUTheme {
     // MARK: - 放電
 
     private var stretch: Float { aspect / 2.6 }
+    /// 張力把雲壓低。
+    private var base: Float { Self.base - 0.05 * gloom }
 
     private func add(_ strike: StormStrike) {
         if strikes.count >= Self.strikeLimit {
@@ -131,18 +139,50 @@ final class StormTheme: GPUTheme {
         } else {
             var dice = StormDice(hit.seed)
             let power = hit.strength * (0.55 + 0.45 * hit.strength) * settings.effects.amount
-            add(StormStrike(kind: .cloud, place: SIMD3(x * 0.9, Self.base + 0.10 + 0.13 * dice.next(), 0.05), radius: 0.12 + 0.12 * hit.strength,
+            add(StormStrike(kind: .cloud, place: SIMD3(x * 0.9, base + 0.10 + 0.13 * dice.next(), 0.05), radius: 0.12 + 0.12 * hit.strength,
                             power: power, foot: x * stretch, age: 0, segments: []))
         }
     }
 
-    private func bolt(at x: Float, strength: Float, seed: Float, delay: Float) {
+    private func bolt(at x: Float, strength: Float, seed: Float, delay: Float, pace: Float = 1) {
         var dice = StormDice(seed)
-        let root = SIMD2(x * stretch, Self.base + 0.05)
+        let root = SIMD2(x * stretch, base + 0.05)
         let foot = SIMD2(root.x + dice.spread(0.16), Self.ground - 0.004)
         let shape = StormChannel.ground(from: root, to: foot, strength: strength, dice: &dice)
-        add(StormStrike(kind: .ground, place: SIMD3(x, Self.base + 0.10, 0.06), radius: 0.20 + 0.06 * strength,
-                        power: strength * settings.effects.amount, foot: foot.x, age: -delay, segments: shape))
+        add(StormStrike(kind: .ground, place: SIMD3(x, base + 0.10, 0.06), radius: 0.20 + 0.06 * strength,
+                        power: strength * settings.effects.amount, foot: foot.x, age: -delay, segments: shape, pace: pace))
+    }
+
+    /// 爆點：五道閃電在 0.1 秒內由左到右落下。
+    private func salvo(_ hit: BeatPulse) {
+        strikes.removeAll(keepingCapacity: true)
+        sinceGround = 0
+        sinceSpider = 0
+        var dice = StormDice(hit.seed), index = 0
+        while index < StormDrop.boltCount {
+            let x = -0.84 + 1.68 * Float(index) / Float(StormDrop.boltCount - 1) + dice.spread(0.06)
+            bolt(at: x, strength: 0.85 + 0.3 * dice.next(), seed: dice.next(), delay: 0.018 * Float(index), pace: 0.62)
+            index += 1
+        }
+    }
+
+    /// 張力：雲裡的靜電越來越密，偶爾沿著雲底竄一小段。
+    private func spark(dt: Float) {
+        guard beat.tension > 0.12, beat.dropHit == nil else { sparkClock = 0; return }
+        sparkClock += dt * (0.4 + beat.tension)
+        guard sparkClock > 0.13 else { return }
+        sparkClock = 0
+        sparkCount = (sparkCount + 1) % 4096
+        var dice = StormDice((Float(sparkCount) * 0.618_034).truncatingRemainder(dividingBy: 1))
+        let x = dice.spread(0.8), power = (0.20 + 0.45 * beat.tension) * (0.5 + 0.5 * dice.next()) * settings.effects.amount
+        if sparkCount % 3 == 0 {
+            let center = SIMD2(x * stretch, base + 0.01)
+            add(StormStrike(kind: .spider, place: SIMD3(x, base + 0.02, 0.18), radius: 0.10, power: power, foot: center.x, age: 0,
+                            segments: StormChannel.spider(at: center, strength: 0, reach: 0.10 + 0.08 * dice.next(), dice: &dice)))
+        } else {
+            add(StormStrike(kind: .cloud, place: SIMD3(x, base + 0.07 + 0.14 * dice.next(), 0.08), radius: 0.09, power: power, foot: x * stretch,
+                            age: 0, segments: []))
+        }
     }
 
     private func crawl(_ hit: BeatPulse) {
@@ -150,9 +190,9 @@ final class StormTheme: GPUTheme {
         sinceSpider = 0
         var dice = StormDice(hit.seed)
         let x = -0.70 + 1.40 * hit.seed
-        let center = SIMD2(x * stretch, Self.base + 0.015 + dice.spread(0.012))
+        let center = SIMD2(x * stretch, base + 0.015 + dice.spread(0.012))
         let shape = StormChannel.spider(at: center, strength: hit.strength, reach: 0.18 + 0.22 * hit.strength, dice: &dice)
-        add(StormStrike(kind: .spider, place: SIMD3(x, Self.base + 0.02, 0.18), radius: 0.15, power: 0.7 * hit.strength * settings.effects.amount,
+        add(StormStrike(kind: .spider, place: SIMD3(x, base + 0.02, 0.18), radius: 0.15, power: 0.7 * hit.strength * settings.effects.amount,
                         foot: center.x, age: 0, segments: shape))
     }
 
@@ -220,7 +260,7 @@ final class StormTheme: GPUTheme {
             guard light > 0.004 else { continue }
             let t = min(1, max(0, (strike.place.x + 1.05) / 2.1)) * 2
             let tint = t < 1 ? simd_mix(colors.0, colors.1, SIMD3(repeating: t)) : simd_mix(colors.1, colors.2, SIMD3(repeating: t - 1))
-            let hot = simd_mix(tint, SIMD3(repeating: 1), SIMD3(repeating: 0.35)) * light * (strike.kind == .spider ? 0.55 : 1.15)
+            let hot = simd_mix(tint, SIMD3(repeating: 1), SIMD3(repeating: 0.35)) * light * (strike.kind == .spider ? 0.55 : 1.9)
             let swell = strike.kind == .spider ? 0 : 0.030 * strike.power * sin(min(1, max(0, strike.age) / 0.34 + 0.16) * .pi)
             lights.append(StormLight(place: SIMD4(strike.place, strike.radius), color: SIMD4(hot, strike.kind.rawValue),
                                      life: SIMD4(max(0, strike.age), strike.power, strike.foot, swell)))
@@ -248,10 +288,10 @@ final class StormTheme: GPUTheme {
         func band(_ i: Int) -> SIMD4<Float> { SIMD4(levels[i], levels[i + 1], levels[i + 2], levels[i + 3]) }
         return StormUniforms(
             view: SIMD4(view, stretch, 1 / height, pass.scale / height),
-            levels: SIMD4(Self.base, Self.ground, live, settings.effects.amount),
-            phase: SIMD4(Float(drift), Float(boil), Float(fall), pass.isThumbnail ? 0 : rain),
-            mood: SIMD4(0, 0, steps, Float(lights.count)),
-            hole: .zero, shock: SIMD4(0, 0, 0, -1),
+            levels: SIMD4(base, Self.ground, live, settings.effects.amount),
+            phase: SIMD4(Float(drift), Float(boil), Float(fall), pass.isThumbnail ? 0 : max(rain, drop.rain)),
+            mood: SIMD4(gloom, drop.bead, steps, Float(lights.count)),
+            hole: SIMD4(-0.20, 0.645, drop.hole, drop.light), shock: SIMD4(drop.wave, drop.push, drop.flash, drop.splash),
             shade: SIMD4(shade, 1), moon: SIMD4(moon, hasBolts ? 1 : 0),
             tint0: SIMD4(colors.0, 1), tint1: SIMD4(colors.1, 1), tint2: SIMD4(colors.2, 1),
             bands0: band(0), bands1: band(4), bands2: band(8), bands3: band(12), bands4: band(16), bands5: band(20), bands6: band(24), bands7: band(28))

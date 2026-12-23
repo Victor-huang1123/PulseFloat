@@ -70,6 +70,12 @@ extension StormShaders {
             float3 q = (p - lights[i].place.xyz) / 0.20;
             swell += lights[i].life.w * exp(-dot(q, q));
         }
+        float gap = length(p.xy - u.hole.xy) - u.hole.z;
+        if (u.hole.z > 0) {
+            // 被推開的雲堆在洞口四周，洞才有一圈完整、厚實的壁。
+            float wall = (gap - 0.055) / 0.075;
+            swell += u.hole.z * 0.42 * exp(-wall * wall);
+        }
         air.body = storm_body(p, lift, u) + swell;
         if (air.body < -0.14) { air.d = air.body + 0.06; return air; }
         // 轉一個角度取樣，雜訊貼圖的重複才不會沿著雲底排成一列。
@@ -85,8 +91,8 @@ extension StormShaders {
         float under = p.y - u.levels.x + (big - 0.5) * 0.045;
         d = smin(d, under * 0.8, 0.03);
         if (u.hole.z > 0) {
-            float gap = length((p.xy - u.hole.xy)) - u.hole.z;
-            d = smin(d, gap + (big - 0.55) * 0.10, 0.04);
+            // 洞口往後收窄一點，看得到裡面的壁。
+            d = smin(d, gap + p.z * 0.10 + (big - 0.55) * 0.085, 0.03);
         }
         air.d = d;
         return air;
@@ -143,7 +149,7 @@ extension StormShaders {
             }
             if (u.hole.w > 0) {
                 float gap = length(p.xy - u.hole.xy) - u.hole.z;
-                c += u.moon.rgb * u.hole.w * exp(-max(0.0, gap) * 16.0) * 0.9;
+                c += (u.moon.rgb * 0.75 + glowTint * 0.25) * u.hole.w * (0.95 * exp(-max(0.0, gap) * 42.0) + 0.16 * exp(-max(0.0, gap) * 9.0) * deep);
             }
             sum += through * a * c;
             through *= 1.0 - a;

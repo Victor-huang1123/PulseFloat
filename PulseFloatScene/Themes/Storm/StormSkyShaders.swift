@@ -37,6 +37,8 @@ extension StormShaders {
     // 有色的光：alpha 等於最亮的通道，淺色桌布上仍看得出顏色。
     inline float4 storm_light(float3 c) { c = 1.0 - exp(-c); return float4(c, max(c.r, max(c.g, c.b))); }
 
+    inline float3 cool_glow(float3 tint) { return mix(tint, tint * tint, 0.4); }
+
     // 一層雨：回傳亮度與被高頻打擊點亮的部分。
     inline float2 storm_rain(float2 q, float columns, float rows, float speed, float key, constant StormUniforms &u, constant GPUAudio &audio) {
         float x = (q.x + q.y * 0.16) * columns, column = floor(x);
@@ -47,7 +49,7 @@ extension StormShaders {
         if (pick > amount * 0.62) return 0;
         float along = fract(y), side = (fract(x) - 0.5 - (shift - 0.5) * 0.5) / columns;
         // 停在半空時雨絲縮成一顆珠子。
-        float bead = u.mood.y, len = mix(0.55 + 0.3 * shift, 0.0, bead) / rows, w = mix(0.0016, 0.0050, bead) * (0.7 + 0.6 * shift) * (14.0 / columns + 0.55);
+        float bead = u.mood.y, len = mix(0.55 + 0.3 * shift, 0.0, bead) / rows, w = mix(0.0016, 0.0080, bead) * (0.7 + 0.6 * shift) * (14.0 / columns + 0.55);
         w = max(w, u.view.z * 0.5);
         float down = along / rows - 0.08 / rows - w * 2.0;
         float tail = saturate(down / max(len, 1e-4));
@@ -90,9 +92,24 @@ extension StormShaders {
             result = storm_over(result, float4(u.shade.rgb * 1.15 + near * 0.55, 1) * a);
         }
 
+        // 爆點：洞後面的滿月，與它周圍的光。
+        float2 moonward = q - float2(u.hole.x * u.view.y, u.hole.y);
+        float away = length(moonward);
+        if (u.hole.w > 0) {
+            float3 pale = mix(tint, float3(1), 0.55);
+            result = storm_over(result, storm_light(cool_glow(tint) * u.hole.w * (1.25 * exp(-max(0.0, away - 0.09) * 26.0) + 0.16 * exp(-away * 3.4))));
+            const float size = 0.092;
+            float disc = smoothstep(u.view.z, -u.view.z, away - size) * smoothstep(0.35, 0.8, u.hole.w);
+            if (disc > 0) {
+                float2 m = moonward / size;
+                float seas = smoothstep(0.36, 0.66, fbm(m * 2.3 + 11.3, 4)), limb = sqrt(max(0.0, 1.0 - dot(m, m)));
+                result = storm_over(result, float4(pale * (1.0 - 0.20 * seas) * (0.78 + 0.22 * limb), 1) * disc);
+            }
+        }
+
         float2 strike = 0, haze = 0;
         if (u.moon.w > 0) { strike = bolts.sample(linearClamp, in.uv).rg; haze = halo.sample(linearClamp, in.uv).rg; }
-        float3 hot = mix(tint, float3(1), 0.72), cool = mix(tint, tint * tint, 0.4);
+        float3 hot = mix(tint, float3(1), 0.72), cool = cool_glow(tint);
         float core = saturate(strike.x);
         result = storm_over(result, storm_light(cool * haze.x * 3.0));
         result = storm_over(result, float4(mix(cool, hot, core), 1) * core);
@@ -103,15 +120,55 @@ extension StormShaders {
             r += storm_rain(q, 96.0, 5.0, 2.0, 3.0, u, audio) * 0.38;
             float a = saturate(r.x) * under * sides;
             float3 c = mix(u.shade.rgb * 2.6 + tint * 0.16, float3(0.8), 0.10) + near * 1.3 + tint * r.y * 1.4;
+            // 停在半空的雨珠映著洞裡的月光。
+            c += mix(tint, float3(1), 0.45) * u.mood.y * (0.22 + 0.80 * u.hole.w * exp(-away * 1.5));
             result = storm_over(result, float4(softClip(c), 1) * a * 0.75);
         }
 
         result = storm_over(result, body * 0.94);
 
+        if (u.hole.w > 0) {
+            // 月光穿過洞口的光束：沿著往月亮的方向累加雲沒有遮住的部分。
+            float2 toward = -moonward / 14.0, at = q + toward * hash21(in.position.xy);
+            float open = 0;
+            for (int i = 0; i < 14; i++) {
+                float2 r = at - float2(u.hole.x * u.view.y, u.hole.y);
+                open += (1.0 - cloud.sample(linearClamp, float2(at.x / u.view.x + 0.5, 1.0 - at.y)).a) * step(length(r), u.hole.z + 0.02) * exp(-i * 0.06);
+                at += toward;
+            }
+            float ray = open / 14.0 * exp(-away * 2.0) * smoothstep(0.04, 0.16, away);
+            result = storm_over(result, storm_light(cool * ray * u.hole.w * 1.5));
+        }
+        if (u.shock.z > 0) {
+            float r = (length(moonward / float2(u.view.y, 1)) - u.shock.x);
+            float rim = exp(-r * r / 0.00016) + 0.35 * exp(-r * r / 0.0030) * step(r, 0.0);
+            result = storm_over(result, storm_light(cool * rim * u.shock.z * 0.8));
+        }
+
         // 雲底爬行的閃電在雲的前面。
         core = saturate(strike.y);
         result = storm_over(result, storm_light(cool * haze.y * 2.2));
         result = storm_over(result, float4(mix(cool, hot, core), 1) * core);
+
+        // 雨珠同時墜地：一整排小水冠。
+        if (u.shock.w >= 0 && q.y < ground + 0.12) {
+            float lit = 0;
+            for (int layer = 0; layer < 2; layer++) {
+                float cells = layer == 0 ? 13.0 : 23.0, x = q.x * cells, cell = floor(x);
+                float2 h = hash22(float2(cell, 5.0 + layer));
+                float age = u.shock.w - h.y * 0.13;
+                if (age < 0) continue;
+                float line = ground - 0.018 - 0.045 * hash21(float2(cell, 9.0 + layer)), life = exp(-age / 0.13);
+                float2 d = float2((fract(x) - 0.3 - 0.4 * h.x) / cells, q.y - line);
+                float ring = length(d * float2(1, 5.0)) - age * 0.11;
+                lit += smoothstep(0.0040, 0.0, abs(ring)) * life * 0.8;
+                for (int k = -2; k <= 2; k++) {
+                    float2 fly = float2(k * 0.045 * age, (0.62 - 0.09 * abs(k)) * (0.7 + 0.5 * h.x) * age - 2.1 * age * age);
+                    lit += smoothstep(0.0042, 0.0012, length(d - fly)) * smoothstep(0.34, 0.16, age);
+                }
+            }
+            result = storm_over(result, float4(mix(tint, float3(1), 0.35), 1) * saturate(lit) * sides * 0.9);
+        }
 
         // 濕的地面：低霧、上下顛倒的倒影、落點的光與漣漪。
         float depth = ground - q.y;
