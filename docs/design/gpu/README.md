@@ -22,6 +22,18 @@ T07 把所有主題搬到 GPU，並加入三個新主題（流體極光、液態
 `GPUContext.library` 失敗時訊息印在 stderr（`PulseFloat GPU: …`）；任何訊息都算沒完成。
 一幀內 `Canvas2D.begin/end` 可以有多個實例（例如背景層與前景層），第二個用 `end(pass, clear: false)`。
 
+容易踩到的地方：
+
+- `GPURing` 輪流使用 4 塊緩衝區：每個 ring 每次 `encode` 只能上傳一次，要傳兩份資料就用兩個 ring。
+- MSL 函式裡不要宣告大陣列（例如 `float2 rows[192]`）：執行緒私有記憶體會讓驅動程式替整個行程多保留約 90 MB。中間結果放 `.storageModePrivate` 的緩衝區。
+- CPU 會寫入的貼圖用 `context.uploadStorageMode`（Apple 晶片共用、其他顯示卡 managed）。
+
+### 新增一個主題
+
+1. `ThemeID` 加 case、`title`、放進 `ThemeID.groups` 的一組（選單與快速切換都照這個順序）。
+2. `PulseFloatScene/Themes/<Name>/` 放主題與著色器，在 `GPUThemeFactory.make` 建立、把 shader 加進 `GPUThemeFactory.shaders`（啟動後在背景先編譯，第一次切過去才不會停頓）。
+3. 中央放封面的主題要加進 `ThemeID.showsCenterArtwork`。
+
 ## 鼓點
 
 `DrumDetector`（Core）直接從聲音樣本偵測，延遲約 20...30 ms，貝斯持續時 hi-hat 不會被當成大鼓。主題不必再自己分類：
@@ -73,6 +85,7 @@ build/DerivedData/Build/Products/Release/PulseFloatLive.app/Contents/MacOS/Pulse
 
 每一段印出每秒更新次數、最長間隔（掉幀）、每幀 CPU／GPU 時間、整個行程的 CPU 使用率與記憶體。
 `occlude` 用不透明視窗把浮動視窗完全蓋住（繪圖應停止，只剩選單列圖示每秒 30 次），`reveal` 拿開。
+選單預覽：`"bars:2,menu:1,hover-fluid:2,leave:1,hover-orbit:1,click:2"` 打開真的選單、滑過、離開、選下。
 `--mono-icon` 用單色選單列圖示，`--icon out.png` 把圖示畫成 PNG，`--hold` 播完不結束。
 
 ## 驗收
