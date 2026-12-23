@@ -17,7 +17,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private var accumulatedTime: TimeInterval = 0
     private var visibilityItem: NSMenuItem?
     private var lockItem: NSMenuItem?
-    private(set) var themeItems: [NSMenuItem] = []
+    /// 主題的子選單與縮圖。
+    private(set) var themeMenu: ThemeMenu?
     private var windowModeItems: [NSMenuItem] = []
     private var paletteItems: [NSMenuItem] = []
     private var coloredIconItem: NSMenuItem?
@@ -34,8 +35,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private var surfaceMenuItem: NSMenuItem?
     private let opacityValueLabel = NSTextField(labelWithString: "100%")
     private let sceneTimingItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    private var thumbnailLook: VisualizerConfig.Look?
-    private var thumbnailTask: Task<Void, Never>?
     private var previewTask: Task<Void, Never>?
     private var isPreviewing = false
     private let opacitySlider = NSSlider(value: 1, minValue: 0.3, maxValue: 1, target: nil, action: nil)
@@ -76,7 +75,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         updateImage(frame: .silent(bandCount: panelController.config.bands.count), isSilent: true)
         // 主題縮圖要跑一小段示範音樂與幾個 renderer，啟動後稍等再產生，避免拖慢啟動或第一次打開選單。
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-            MainActor.assumeIsolated { self?.refreshThumbnails() }
+            MainActor.assumeIsolated { self.map { $0.themeMenu?.refresh(look: $0.panelController.config.look) } }
         }
 
         let menu = NSMenu()
@@ -86,25 +85,19 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         visibilityItem = visibility
         menu.addItem(visibility)
 
-        let themes = NSMenu()
-        themes.autoenablesItems = false
-        for group in ThemeID.groups {
-            themes.addItem(.sectionHeader(title: group.title))
-            for theme in group.themes {
-                let item = makeItem(title: theme.title, action: #selector(selectTheme(_:)))
-                item.representedObject = theme.rawValue
-                themes.addItem(item)
-                themeItems.append(item)
-            }
+        menu.addItem(.sectionHeader(title: "主題"))
+        let themes = ThemeMenu(delegate: self) { theme in
+            let item = makeItem(title: theme.title, action: #selector(selectTheme(_:)))
+            item.representedObject = theme.rawValue
+            return item
         }
-        let themeItem = NSMenuItem(title: "主題", action: nil, keyEquivalent: "")
-        themes.delegate = self
-        themeItem.submenu = themes
-        menu.addItem(themeItem)
+        themes.groupItems.forEach(menu.addItem)
+        themeMenu = themes
+        menu.addItem(.separator())
 
         // 目前主題才用得到的設定（menuNeedsUpdate 依主題顯示／隱藏）。
         let artwork = makeItem(title: "使用歌曲封面", action: #selector(toggleNowPlayingArtwork))
-        artwork.toolTip = "圓環放射與黑洞放在中央，封面粒子把它打散成粒子。"
+        artwork.toolTip = "圓環放射、黑洞與黑膠唱機放在中央，封面粒子把它打散成粒子。"
         nowPlayingArtworkItem = artwork
         menu.addItem(artwork)
 
@@ -206,6 +199,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     /// 只接收 FrameClock 的幀；以約 30 fps 更新，容許 timestamp 的 2 ms 抖動。
     func show(frame: SpectrumFrame, dt: TimeInterval, isSilent: Bool) {
+        themeMenu?.update(frame: frame, dt: dt, isSilent: isSilent)
         accumulatedTime += dt.isFinite ? max(0, dt) : 0
         guard accumulatedTime >= 1.0 / 30 - 0.002 else { return }
         // 不補畫漏掉的幀；60 Hz 下每兩次 callback 更新一次。
@@ -220,7 +214,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         guard menu !== statusItem.menu else { return }
         var look = panelController.config.look
         guard let item, let raw = item.representedObject as? String else { return schedulePreview(nil, after: .milliseconds(250)) }
-        if themeItems.contains(item), let theme = ThemeID(rawValue: raw) {
+        if themeMenu?.items.contains(item) == true, let theme = ThemeID(rawValue: raw) {
             look.theme = theme
         } else if paletteItems.contains(item), let palette = PaletteID(rawValue: raw) {
             look.palette = palette
@@ -235,8 +229,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         schedulePreview(look, after: .milliseconds(160))
     }
 
+    func menuWillOpen(_ menu: NSMenu) { themeMenu?.willOpen(menu) }
+
     func menuDidClose(_ menu: NSMenu) {
         guard menu !== statusItem.menu else { return }
+        themeMenu?.didClose(menu)
         // 選了項目時，動作在選單關閉之後才送出；稍等一下，選到的主題才不會先閃回舊的再重來。
         schedulePreview(nil, after: .milliseconds(150))
     }
@@ -271,9 +268,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         qualityMenuItem?.isHidden = panelController.visualizerView.sceneTiming == nil
         surfaceMenuItem?.isHidden = current.theme != .terrain
         lockItem?.state = panelController.isLocked ? .on : .off
-        for item in themeItems {
-            item.state = (item.representedObject as? String) == panelController.config.look.theme.rawValue ? .on : .off
-        }
+        themeMenu?.select(current.theme)
         for item in paletteItems {
             item.state = (item.representedObject as? String) == panelController.config.look.palette.rawValue ? .on : .off
         }
@@ -292,10 +287,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         } else {
             sceneTimingItem.isHidden = true
         }
-        refreshThumbnails()
+        themeMenu?.refresh(look: look)
         coloredIconItem?.state = panelController.config.menubar.colored ? .on : .off
         opacitySlider.doubleValue = panelController.config.look.opacity
         updateOpacityLabel()
+        alignOpacityRow(indented: menu.items.contains { !$0.isHidden && $0.state != .off })
         for item in windowModeItems {
             item.state = (item.representedObject as? String) == panelController.config.look.windowMode.rawValue ? .on : .off
         }
@@ -395,25 +391,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     private static func truncated(_ text: String, to limit: Int) -> String {
         text.count <= limit ? text : String(text.prefix(limit - 1)) + "…"
-    }
-
-    /// 主題縮圖跟著配色與雕塑色彩；設定沒變就沿用。
-    private func refreshThumbnails() {
-        let look = panelController.config.look
-        guard thumbnailLook?.palette != look.palette || thumbnailLook?.sculptureStyle != look.sculptureStyle
-                || thumbnailLook?.terrainSurface != look.terrainSurface else { return }
-        thumbnailLook = look
-        thumbnailTask?.cancel()
-        let items = themeItems
-        thumbnailTask = Task {
-            let thumbnails = ThemeThumbnails(look: look)
-            for item in items {
-                guard let raw = item.representedObject as? String, let theme = ThemeID(rawValue: raw) else { continue }
-                let image = await thumbnails.image(for: theme)
-                if Task.isCancelled { return }
-                item.image = image
-            }
-        }
     }
 
     @objc private func selectPresentation(_ item: NSMenuItem) {
@@ -527,6 +504,13 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let item = NSMenuItem()
         item.view = container
         return item
+    }
+
+    /// 對齊其他項目的標題：選單裡有打勾的項目時，系統會在左邊多留一欄。
+    private func alignOpacityRow(indented: Bool) {
+        opacityLabel.frame.origin.x = indented ? 28 : 14
+        opacitySlider.frame.origin.x = opacityLabel.frame.maxX + 2
+        opacitySlider.frame.size.width = opacityValueLabel.frame.minX - 2 - opacitySlider.frame.minX
     }
 
     private func updateOpacityLabel() {

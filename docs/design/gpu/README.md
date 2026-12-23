@@ -89,6 +89,7 @@ $B <out> --themes <id> --strip --rest --light --no-sheet --audio <歌.wav> --siz
 - `<id>-strip.png`：從一個重的大鼓起每 50 ms 一格，是判斷動畫好不好的主要依據。每格標出偵測到的打擊（K 大鼓、S 高頻，後面是強度）。
 - `<id>-rest.png`：音樂停止、完全靜止、再重新開始。
 - `<id>-drop.png`（`--drop`）：在 `--at` 之後的大鼓上放一次爆點，從爆點前 1 秒看到後 2.3 秒；不必等音樂裡真的有爆點。
+  加 `--cells` 另外把每一格存成原尺寸；`--song` 是換歌的影格；`--perf --perf-drop` 量爆點進行中的耗時。
 - `<id>-sheet.png`：深色／淺色桌布 × 主歌、副歌拍點、靜音。
 - `--audio` 用真實音樂；合成的示範音樂太規律，**兩種都要看**。
 
@@ -109,8 +110,8 @@ build/DerivedData/Build/Products/Release/PulseFloatLive.app/Contents/MacOS/Pulse
 
 每一段印出每秒更新次數、最長間隔（掉幀）、每幀 CPU／GPU 時間、整個行程的 CPU 使用率與記憶體。
 `occlude` 用不透明視窗把浮動視窗完全蓋住（繪圖應停止，只剩選單列圖示每秒 30 次），`reveal` 拿開。
-`drop` 先累積 1.5 秒張力再放一次爆點。
-選單預覽：`"bars:2,menu:1,hover-fluid:2,leave:1,hover-orbit:1,click:2"` 打開真的選單、滑過、離開、選下。
+`drop` 先累積 1.5 秒張力再放一次爆點，`song` 換到下一首歌。
+選單預覽：`"bars:2,menu:1,hover-fluid:2,leave:1,hover-orbit:1,click:2"` 打開真的選單、滑過、離開、選下；`menu-0` 直接彈出第一組主題的子選單，看跟著音樂動的縮圖。
 `--mono-icon` 用單色選單列圖示，`--icon out.png` 把圖示畫成 PNG，`--hold` 播完不結束。
 
 ## 驗收

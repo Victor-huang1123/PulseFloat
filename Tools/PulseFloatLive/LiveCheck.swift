@@ -9,7 +9,7 @@ import QuartzCore
 ///     PulseFloatLive "bars:4,fluid:4,silence:7,music:2,hide:2,show:2,occlude:2,reveal:2" [--palette glacier] [--style graphite] [--opacity 0.77] [--size 402x155] [--mono-icon] [--icon out.png] [--hold]
 ///
 /// drop 先累積 1.5 秒張力再放一次爆點；song 換到下一首歌。
-/// 選單預覽用 menu（真的打開選單）、hover-fluid（滑過某個主題）、leave（離開選單）、click（選下滑過的主題）檢查。
+/// 選單預覽用 menu（真的打開選單）、menu-0（直接打開第一組主題的子選單，看即時縮圖）、hover-fluid（滑過某個主題）、leave（離開選單）、click（選下滑過的主題）檢查。
 ///
 /// 每一段結束印出：每秒更新次數、最長的更新間隔（掉幀）、每幀 CPU／GPU 時間、行程的 CPU 使用率與記憶體、主題是否已經靜止。
 @main
@@ -24,6 +24,7 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
     private var curtain: NSWindow?
     private var hovered: NSMenuItem?
     private var songs = 0
+    private var group: NSMenu?
 
     static func main() {
         let app = NSApplication.shared
@@ -102,12 +103,13 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
             case "reveal": curtain?.orderOut(nil); curtain = nil
             // 由計時器打開：在 main queue 的工作裡打開會卡住其他工作，和真的點擊不一樣。
             case "menu": statusItem?.statusItem.button?.perform(#selector(NSButton.performClick(_:)), with: nil, afterDelay: 0)
+            case let name where name.hasPrefix("menu-"): openGroup(Int(name.dropFirst(5)) ?? 0)
             case "leave": leaveMenu()
             case "click":
                 leaveMenu()
                 if let item = hovered, let action = item.action { NSApp.sendAction(action, to: item.target, from: item) }
             case let name where name.hasPrefix("hover-"):
-                hovered = statusItem?.themeItems.first { $0.representedObject as? String == String(name.dropFirst(6)) }
+                hovered = statusItem?.themeMenu?.items.first { $0.representedObject as? String == String(name.dropFirst(6)) }
                 if let menu = hovered?.menu { statusItem?.menu(menu, willHighlight: hovered) }
             default: ThemeID(rawValue: step.name).map { panel.setTheme($0) }
             }
@@ -127,6 +129,20 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
     private func leaveMenu() {
         if let menu = hovered?.menu { statusItem?.menuDidClose(menu) }
         statusItem?.statusItem.menu?.cancelTracking()
+        group?.cancelTracking()
+        group = nil
+    }
+
+    /// 子選單要滑鼠停在上面才會打開；檢查時單獨把它彈出來。和 menu 一樣要由計時器打開。
+    private func openGroup(_ index: Int) {
+        guard let items = statusItem?.themeMenu?.groupItems, items.indices.contains(index), let menu = items[index].submenu else { return }
+        group = menu
+        perform(#selector(popUpGroup), with: nil, afterDelay: 0)
+    }
+
+    @objc private func popUpGroup() {
+        guard let screen = NSScreen.main?.visibleFrame else { return }
+        group?.popUp(positioning: nil, at: NSPoint(x: screen.midX, y: screen.maxY - 20), in: nil)
     }
 
     /// 用一個不透明的視窗把浮動視窗完全蓋住，看繪圖有沒有停下來。
