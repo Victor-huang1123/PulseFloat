@@ -143,13 +143,15 @@ extension StormShaders {
             // 光滑外形在縫隙處較深：那裡比較暗，也比較看得到裡面的光。
             float deep = saturate(air.body * 11.0 + 0.35);
             float high = saturate((p.y - u.levels.x) / 0.42);
-            float3 c = u.shade.rgb * (0.45 + 1.1 * high) * (1.0 - 0.60 * deep);
+            float3 c = u.shade.rgb * (0.60 + 0.95 * high) * (1.0 - 0.60 * deep);
+            // 安靜時雲底映著一點地面的微光，才不會融進深色桌布。
+            c += u.shade.rgb * (1.0 - u.levels.z) * (1.0 - deep) * (1.0 - high) * 0.45;
             c += moon * direct * (0.06 + 0.94 * smoothstep(0.0, 0.55, high));
             // 頻譜的光柱：由雲底往上亮到這一段的高度，左右邊界跟著雲朵參差。
-            float level = storm_band(u, q.x + (air.grain - 0.5) * 0.22);
+            float level = storm_band(u, q.x + (air.grain - 0.5) * 0.14);
             float column = u.levels.x + 0.06 + level * 0.50;
             float reach = 1.0 - smoothstep(column - 0.13, column + 0.09, p.y);
-            c += glowTint * (level * level * 1.9 + level * 0.22) * reach * (0.05 + 0.95 * deep * deep * deep) * (1.0 - 0.5 * u.mood.x);
+            c += glowTint * (pow(level, 2.4) * 1.65 + level * 0.20) * reach * (0.05 + 0.95 * deep * deep * deep) * (1.0 - 0.5 * u.mood.x);
             for (int k = 0; k < lit; k++) {
                 float3 to = (p - lights[k].place.xyz) / lights[k].place.w;
                 float r2 = dot(to, to);

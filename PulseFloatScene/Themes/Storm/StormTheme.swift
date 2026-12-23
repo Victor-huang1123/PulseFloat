@@ -53,7 +53,7 @@ final class StormTheme: GPUTheme {
     private var segments: [StormSegment] = []
     private var lights: [StormLight] = []
 
-    private static let calmLevel: Float = 0.20
+    private static let calmLevel: Float = 0.40
 
     init(context: GPUContext) {
         self.context = context
@@ -222,7 +222,7 @@ final class StormTheme: GPUTheme {
             return
         }
         collect()
-        let shown = !segments.isEmpty && !pass.isThumbnail
+        let shown = !segments.isEmpty
         let uniforms = makeUniforms(pass, steps: pass.isThumbnail ? 26 : high ? 56 : low ? 32 : 44, hasBolts: shown)
         if lights.isEmpty { lights.append(StormLight(place: .zero, color: .zero, life: .zero)) }
 

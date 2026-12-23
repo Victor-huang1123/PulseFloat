@@ -85,7 +85,7 @@ extension StormShaders {
 
         // 雨幕：雲底往下掛的一層薄霧，加上三層雨絲。
         float under = smoothstep(ground - 0.05, ground + 0.10, q.y) * (1.0 - smoothstep(base - 0.02, base + 0.05, q.y));
-        float sides = 1.0 - smoothstep(0.80, 1.16, abs(q.x) / u.view.y);
+        float sides = 1.0 - smoothstep(0.62, 1.14, abs(q.x + q.y * 0.16) / u.view.y + (vnoise(float2(q.x * 4.0 + q.y * 1.5, 3.0)) - 0.5) * 0.16);
         if (u.phase.w > 0 && q.y < base + 0.06) {
             float veil = fbm(float2((q.x + q.y * 0.16) * 5.0 + u.phase.x * 40.0, q.y * 0.9), 3);
             // 夠深的雨幕也讓閃電在淺色桌布上有東西可以襯。
@@ -190,7 +190,7 @@ extension StormShaders {
             float3 above = cloud.sample(linearClamp, float2(to.x, 1.0 - (base + mirror * 3.0))).rgb;
             // 雨珠墜地時把霧震起來。
             float burst = u.shock.w >= 0 ? exp(-u.shock.w / 0.22) * saturate(u.shock.w / 0.05) : 0.0;
-            float a = saturate(fade * (0.10 + 0.55 * wisp) * (1.0 + 0.9 * burst));
+            float a = saturate(fade * (0.24 + 0.34 * wisp) * (1.0 + 0.9 * burst));
             result = storm_over(result, float4(u.shade.rgb * 1.1 + u.moon.rgb * 0.10 + near * 0.8 + tint * (storm_band(u, q.x) * 0.30 + burst * 0.45), 1) * a);
             float3 wet = above * 0.30;
             if (u.hole.w > 0) {
