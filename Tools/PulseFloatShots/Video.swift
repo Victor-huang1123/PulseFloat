@@ -105,6 +105,7 @@ func exportVideo(to url: URL, themes: [ThemeID], secondsEach: Double) async -> B
     renderer.setNowPlaying(nowPlaying)
     let audio = makeAudio()
     // 合成音樂從副歌前的主歌尾巴開始，讓每支影片都看得到安靜與熱鬧的部分；真實音樂從頭播。
+    renderer.occasion = occasion(-1)
     while track.isEmpty && audio.seconds < 6 { _ = renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: evenWidth, height: evenHeight) }
     let framesEach = max(1, Int(secondsEach * 60)), total = framesEach * themes.count
     let (frames, chunks) = analyse(audio, frames: total)
@@ -114,6 +115,7 @@ func exportVideo(to url: URL, themes: [ThemeID], secondsEach: Double) async -> B
         let theme = themes[frame / framesEach]
         if theme != renderer.themeID { renderer.setTheme(theme, settings: settings(theme)) }
         if theme == .cover || theme == .vinyl, frame % framesEach == framesEach / 2 { renderer.setNowPlaying(DemoArtwork.artwork(1 + frame / framesEach % 2)) }
+        renderer.occasion = occasion(Double(frame) * dt)
         guard let image = renderer.renderOffscreen(frame: frames[frame], dt: dt, width: evenWidth, height: evenHeight),
               let composited = image.composited(top: darkTop, bottom: darkBottom) else { return false }
         let ok = await film.append { buffer, rowBytes in

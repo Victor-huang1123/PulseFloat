@@ -16,6 +16,8 @@ import UniformTypeIdentifiers
 //   --drop             <theme>-drop.png：在 --at 之後的大鼓上放一次爆點，15 格看完整個大場面（爆點前 1 秒與前 50 ms 各一格，之後到 2.4 秒）。
 //                      爆點前 3 秒張力由 0 升到 1；格子上的毫秒數以爆點為 0，標記 D。
 //   --song             換到下一首歌的動畫。
+//   --step <毫秒>      --strip 每兩格相隔多久（預設 50）；--silence 從頭到尾沒有音樂。
+//   --occasion christmas | newyear:<秒數>  節日（雪夜、城市煙火）；秒數是第一格在午夜之前多久，負的是之後。連續動作、影片與效能都適用。
 //   --light            上面幾種影格改疊在淺色桌布上。--cells 另外把每一格存成原尺寸的 PNG。
 //   --styles           <theme>-styles.png：所有材質色彩（雕塑類主題）或所有配色（其他主題）。
 //   --video <秒數>     <theme>.mp4：60 fps、含示範音樂。--reel <秒數> 把所有 --themes 接成 reel.mp4（含轉場與換封面）。
@@ -38,7 +40,7 @@ if arguments.count == 3, arguments[1] == "--pipelines" {
 }
 guard arguments.count >= 2, !arguments[1].hasPrefix("-") else {
     print("usage: PulseFloatShots <outDir> [--themes a,b|all] [--strip] [--rest] [--drop] [--song] [--light] [--styles] [--video s] [--reel s] [--showcase a:s,b:s] [--transition a,b] [--cells] [--perf] [--perf-drop] [--no-sheet]")
-    print("       [--audio file] [--at s] [--palette id] [--style id] [--effects id] [--quality id] [--size WxH] [--artwork file|app] [--no-artwork]（說明見 main.swift 開頭）")
+    print("       [--audio file] [--at s] [--palette id] [--style id] [--effects id] [--quality id] [--size WxH] [--artwork file|app] [--no-artwork] [--step ms] [--silence] [--occasion christmas|newyear:s]（說明見 main.swift 開頭）")
     print("       PulseFloatShots --pipelines <PipelineCatalog.swift>")
     exit(2)
 }
@@ -158,6 +160,7 @@ func decodeAudio(_ path: String) -> [Float] {
 func makeAudio(seed: UInt32 = 7) -> DemoAudio {
     let audio = DemoAudio(seed: seed)
     audio.track = track
+    if arguments.contains("--silence") { audio.program = .silence }
     return audio
 }
 
@@ -195,7 +198,7 @@ func filmstrip(_ renderer: SceneRenderer, _ audio: DemoAudio, name: String, stri
                before: (Int) -> Void = { _ in }, tune: (inout SpectrumFrame) -> Void = { _ in }) {
     let light = arguments.contains("--light")
     var cells: [[CGImage?]] = [], captions: [[String]] = []
-    var i = 0, elapsed = origin > 0 ? -strides[1...origin].reduce(0, +) : 0
+    var i = 0, elapsed = origin > 0 ? -strides[1...origin].reduce(0, +) : 0, shown = 0
     while i < strides.count {
         if i % 3 == 0 { cells.append([]); captions.append([]) }
         before(i)
@@ -207,7 +210,9 @@ func filmstrip(_ renderer: SceneRenderer, _ audio: DemoAudio, name: String, stri
             if frame.features.drop > 0 { hits += String(format: "  D%.1f", frame.features.drop) }
             if frame.features.kick > 0 { hits += String(format: "  K%.1f", frame.features.kick) }
             if frame.features.snap > 0 { hits += String(format: "  S%.1f", frame.features.snap) }
+            renderer.occasion = occasion(Double(shown) * dt)
             image = renderer.renderOffscreen(frame: frame, dt: dt, width: width, height: height)
+            shown += 1
             k += 1
         }
         if i > 0 { elapsed += strides[i] }
@@ -232,6 +237,7 @@ func capture(_ theme: ThemeID, presentation: ScenePresentation, style: Sculpture
     let audio = makeAudio()
     // GPU 模擬類的主題每一幀都要真的畫，才會和 App 裡看到的一樣；SceneKit 主題只前進狀態就好。
     func step() {
+        renderer.occasion = occasion(audio.seconds)
         if theme.isScene { renderer.advance(frame: audio.next(dt: dt), dt: dt) } else { _ = renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: width, height: height) }
     }
     func advance(to seconds: Double) { while audio.seconds < seconds - 1e-6 { step() } }
@@ -308,6 +314,7 @@ for theme in themes {
             while frame < start {
                 var next = audio.next(dt: dt)
                 tune(&next)
+                renderer.occasion = occasion(Double(frame - start) * dt)
                 _ = renderer.renderOffscreen(frame: next, dt: dt, width: width, height: height)
                 frame += 1
             }
@@ -315,7 +322,8 @@ for theme in themes {
         }
         let suffix = arguments.contains("--light") ? "-light" : ""
         if arguments.contains("--strip"), let (renderer, audio) = warmed(until: start) {
-            filmstrip(renderer, audio, name: "\(theme.rawValue)-strip\(suffix).png", strides: [1] + [Int](repeating: 3, count: 11))
+            let stride = max(1, Int(((option("--step").flatMap(Double.init) ?? 50) * 0.06).rounded()))
+            filmstrip(renderer, audio, name: "\(theme.rawValue)-strip\(suffix).png", strides: [1] + [Int](repeating: stride, count: 11))
         }
         if arguments.contains("--rest"), let (renderer, audio) = warmed(until: start) {
             // 第 2 格開始靜音，第 10 格音樂回來。
@@ -429,6 +437,8 @@ if arguments.contains("--perf") {
                 renderer.setNowPlaying(nowPlaying)
                 let audio = makeAudio(seed: 3)
                 var warm = 0
+                renderer.occasion = occasion(-1)
+                _ = renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: width, height: height)
                 while warm < 180 { renderer.advance(frame: audio.next(dt: dt), dt: dt); warm += 1 }
                 var update: [Double] = [], encode: [Double] = [], total: [Double] = [], gpu: [Double] = []
                 let frames = quick ? 60 : 240, drops = arguments.contains("--perf-drop")
@@ -439,6 +449,7 @@ if arguments.contains("--perf") {
                         (frame.features.drop, frame.features.tension) = (i % 150 == 0 ? 1 : 0, 0)
                         if i % 150 == 0 { frame.features.kick = 1 }
                     }
+                    renderer.occasion = occasion(Double(i) * dt)
                     if let image = renderer.renderOffscreen(frame: frame, dt: dt, width: width, height: height) {
                         update.append(image.timing.cpuUpdateMs)
                         encode.append(image.timing.cpuEncodeMs)

@@ -86,6 +86,13 @@ public final class SceneRenderer {
     public var transitionSpeed: Double = 1
     /// 「減少動態效果」：換主題只做短淡化，歌曲的爆點也不演大場面。
     public var prefersReducedMotion = false
+    /// 今天的節日與倒數；宿主每一幀都從時鐘設定（平常是 nil），換主題後會自動帶到新主題。
+    public var occasion: Occasion? {
+        didSet {
+            // 節日開始或結束時畫面可能正靜止著：重畫一次才會換上（或拿掉）裝飾。
+            if occasion?.isSameDay(as: oldValue) != true, occasion != nil || oldValue != nil { needsRender = true }
+        }
+    }
     public private(set) var settings = SceneSettings()
     public private(set) var timing = SceneTiming()
     private var needsRender = true
@@ -311,6 +318,7 @@ public final class SceneRenderer {
         var frame = frame
         if prefersReducedMotion { (frame.features.drop, frame.features.tension) = (0, 0) }
         theme?.update(frame: frame, dt: dt)
+        gpuTheme?.setOccasion(occasion, calm: prefersReducedMotion)
         gpuTheme?.update(frame: frame, dt: dt)
         lastKick = max(BeatField.unit(frame.features.kick), lastKick * exp(-Float(dt) / 0.11))
         if var active = transition {

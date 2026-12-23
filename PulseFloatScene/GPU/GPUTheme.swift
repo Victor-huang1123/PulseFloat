@@ -28,11 +28,15 @@ public protocol GPUTheme: AnyObject {
     func setArtwork(_ artwork: CenterArtwork?)
     /// 換歌時主題有自己的動畫（封面粒子重組、換唱片）；false 時由 `SceneRenderer` 疊上共用的玻璃波（`SongWavePass`）。
     var ownsSongChange: Bool { get }
+    /// 今天是不是節日（nil 是平常的日子）；每次 `update` 之前呼叫，倒數的秒數每次都不同。主題不能自己讀時鐘。
+    /// calm 是「減少動態效果」：只留安靜的裝飾。預設不做事，平常的日子畫面必須和沒有節日時逐像素相同。
+    func setOccasion(_ occasion: Occasion?, calm: Bool)
 }
 
 extension GPUTheme {
     public func setArtwork(_ artwork: CenterArtwork?) {}
     public var ownsSongChange: Bool { false }
+    public func setOccasion(_ occasion: Occasion?, calm: Bool) {}
 }
 
 /// 依主題建立 Metal 主題；不是 Metal 主題時回傳 nil。

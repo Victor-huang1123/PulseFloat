@@ -40,15 +40,24 @@ final class ThemeMenu {
 
     /// 打勾，並在那一組的名稱後面寫出目前的主題（`badge` 會壓到子選單的箭頭）。
     func select(_ current: ThemeID) {
-        for entry in entries { entry.item.state = entry.theme == current ? .on : .off }
+        let note = Occasion.note(at: Date(), calendar: .autoupdatingCurrent)
+        for entry in entries {
+            entry.item.state = entry.theme == current ? .on : .off
+            // 節日的主題在名稱後面寫一行小字。
+            entry.item.attributedTitle = note?.theme == entry.theme ? Self.title(entry.theme.title, note: note?.text ?? "") : nil
+        }
         for (item, group) in zip(groupItems, ThemeID.groups) {
             guard group.themes.contains(current) else { item.attributedTitle = nil; continue }
-            let title = NSMutableAttributedString(string: group.title, attributes: [.font: NSFont.menuFont(ofSize: 0)])
-            title.append(NSAttributedString(string: "  " + current.title, attributes: [
-                .font: NSFont.menuFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.secondaryLabelColor,
-            ]))
-            item.attributedTitle = title
+            item.attributedTitle = Self.title(group.title, note: current.title)
         }
+    }
+
+    private static func title(_ text: String, note: String) -> NSAttributedString {
+        let title = NSMutableAttributedString(string: text, attributes: [.font: NSFont.menuFont(ofSize: 0)])
+        title.append(NSAttributedString(string: "  " + note, attributes: [
+            .font: NSFont.menuFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.secondaryLabelColor,
+        ]))
+        return title
     }
 
     /// 縮圖跟著配色與雕塑色彩；設定沒變就沿用。

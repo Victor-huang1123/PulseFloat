@@ -69,6 +69,7 @@ func exportShowcase(to url: URL, scenes: [ShowcaseScene]) async -> Bool {
             songs += 1
             renderer.setNowPlaying(DemoArtwork.artwork(songs))
         }
+        renderer.occasion = occasion(time)
         guard let image = renderer.renderOffscreen(frame: frames[frame], dt: dt, width: viewWidth, height: viewHeight) else { return false }
         // 標題淡入，換主題前淡出；影片開頭與結尾整個畫面淡入淡出。
         let inside = time - starts[index], remaining = starts[index + 1] - time
