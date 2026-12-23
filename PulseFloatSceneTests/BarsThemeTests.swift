@@ -145,7 +145,7 @@ final class BarsThemeTests: XCTestCase {
                 drop.update(beat, amount: amount)
                 var last: Float = 0, index = 1
                 while index <= 32 {
-                    let x = Float(index) / 32 * drop.spread(Float(index) / 32)
+                    let x = drop.position(Float(index) / 32)
                     XCTAssertGreaterThan(x, last, "第 \(step) 幀")
                     XCTAssertLessThan(x, 1.1, "衝過頭也不能飛出視窗")
                     last = x
