@@ -161,7 +161,7 @@ final class StormTheme: GPUTheme {
         var dice = StormDice(hit.seed), index = 0
         while index < StormDrop.boltCount {
             let x = -0.84 + 1.68 * Float(index) / Float(StormDrop.boltCount - 1) + dice.spread(0.06)
-            bolt(at: x, strength: 0.85 + 0.3 * dice.next(), seed: dice.next(), delay: 0.018 * Float(index), pace: 0.62)
+            bolt(at: x, strength: 0.85 + 0.3 * dice.next(), seed: dice.next(), delay: 0.015 * Float(index), pace: 0.62)
             index += 1
         }
     }

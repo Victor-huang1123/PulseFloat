@@ -96,14 +96,14 @@ extension StormShaders {
         float2 moonward = q - float2(u.hole.x * u.view.y, u.hole.y);
         float away = length(moonward);
         if (u.hole.w > 0) {
-            float3 pale = mix(tint, float3(1), 0.55);
-            result = storm_over(result, storm_light(cool_glow(tint) * u.hole.w * (1.25 * exp(-max(0.0, away - 0.09) * 26.0) + 0.16 * exp(-away * 3.4))));
-            const float size = 0.092;
+            float3 pale = mix(tint, float3(1), 0.70);
+            result = storm_over(result, storm_light(cool_glow(tint) * u.hole.w * (0.95 * exp(-max(0.0, away - 0.10) * 34.0) + 0.16 * exp(-away * 3.4))));
+            const float size = 0.100;
             float disc = smoothstep(u.view.z, -u.view.z, away - size) * smoothstep(0.35, 0.8, u.hole.w);
             if (disc > 0) {
                 float2 m = moonward / size;
-                float seas = smoothstep(0.36, 0.66, fbm(m * 2.3 + 11.3, 4)), limb = sqrt(max(0.0, 1.0 - dot(m, m)));
-                result = storm_over(result, float4(pale * (1.0 - 0.20 * seas) * (0.78 + 0.22 * limb), 1) * disc);
+                float seas = smoothstep(0.36, 0.66, fbm(m * 1.9 + 7.1, 3)), limb = sqrt(max(0.0, 1.0 - dot(m, m)));
+                result = storm_over(result, float4(pale * (1.0 - 0.16 * seas) * (0.78 + 0.22 * limb), 1) * disc);
             }
         }
 
@@ -122,6 +122,8 @@ extension StormShaders {
             float3 c = mix(u.shade.rgb * 2.6 + tint * 0.16, float3(0.8), 0.10) + near * 1.3 + tint * r.y * 1.4;
             // 停在半空的雨珠映著洞裡的月光。
             c += mix(tint, float3(1), 0.45) * u.mood.y * (0.22 + 0.80 * u.hole.w * exp(-away * 1.5));
+            float front = (length(moonward / float2(u.view.y, 1)) - u.shock.x) / 0.07;
+            c += tint * u.shock.z * 1.6 * exp(-front * front);
             result = storm_over(result, float4(softClip(c), 1) * a * 0.75);
         }
 
@@ -136,12 +138,14 @@ extension StormShaders {
                 open += (1.0 - cloud.sample(linearClamp, float2(at.x / u.view.x + 0.5, 1.0 - at.y)).a) * step(length(r), u.hole.z + 0.02) * exp(-i * 0.06);
                 at += toward;
             }
-            float ray = open / 14.0 * exp(-away * 2.0) * smoothstep(0.04, 0.16, away);
+            float ray = open / 14.0 * exp(-away * 2.0) * smoothstep(u.hole.z * 0.9, u.hole.z + 0.14, away);
             result = storm_over(result, storm_light(cool * ray * u.hole.w * 1.5));
         }
         if (u.shock.z > 0) {
             float r = (length(moonward / float2(u.view.y, 1)) - u.shock.x);
-            float rim = exp(-r * r / 0.00016) + 0.35 * exp(-r * r / 0.0030) * step(r, 0.0);
+            // 前緣是一道斷續的水氣，後面拖著很淡的一片。
+            float torn = 0.25 + 1.1 * smoothstep(0.35, 0.65, fbm(moonward * 6.0 + 3.0, 2));
+            float rim = 0.55 * exp(-r * r / 0.0006) * torn + 0.22 * exp(-r * r / 0.012) * step(r, 0.0);
             result = storm_over(result, storm_light(cool * rim * u.shock.z * 0.8));
         }
 
@@ -153,18 +157,20 @@ extension StormShaders {
         // 雨珠同時墜地：一整排小水冠。
         if (u.shock.w >= 0 && q.y < ground + 0.12) {
             float lit = 0;
-            for (int layer = 0; layer < 2; layer++) {
-                float cells = layer == 0 ? 13.0 : 23.0, x = q.x * cells, cell = floor(x);
+            for (int layer = 0; layer < 3; layer++) {
+                float cells = 9.0 + 7.0 * layer, x = q.x * cells, cell = floor(x);
                 float2 h = hash22(float2(cell, 5.0 + layer));
-                float age = u.shock.w - h.y * 0.13;
+                float age = u.shock.w - h.y * 0.10;
                 if (age < 0) continue;
-                float line = ground - 0.018 - 0.045 * hash21(float2(cell, 9.0 + layer)), life = exp(-age / 0.13);
-                float2 d = float2((fract(x) - 0.3 - 0.4 * h.x) / cells, q.y - line);
-                float ring = length(d * float2(1, 5.0)) - age * 0.11;
-                lit += smoothstep(0.0040, 0.0, abs(ring)) * life * 0.8;
+                float size = 1.25 - 0.3 * layer, line = ground - 0.052 + 0.020 * layer;
+                float2 d = float2((fract(x) - 0.35 - 0.3 * h.x) / cells, q.y - line);
+                float ring = length(d * float2(1, 5.5)) - age * 0.20 * size;
+                lit += smoothstep(0.0055, 0.0, abs(ring)) * exp(-age / 0.12);
+                // 水冠：五滴往外上方拋，再落回來。
                 for (int k = -2; k <= 2; k++) {
-                    float2 fly = float2(k * 0.045 * age, (0.62 - 0.09 * abs(k)) * (0.7 + 0.5 * h.x) * age - 2.1 * age * age);
-                    lit += smoothstep(0.0042, 0.0012, length(d - fly)) * smoothstep(0.34, 0.16, age);
+                    float2 toss = hash22(float2(cell * 7.0 + k, 3.0 + layer));
+                    float2 fly = float2((k + toss.x - 0.5) * 0.11 * age, (0.35 + 0.65 * toss.y) * age - 2.3 * age * age) * size;
+                    lit += smoothstep(0.0058 * size, 0.0018, length(d - fly)) * smoothstep(0.40, 0.20, age);
                 }
             }
             result = storm_over(result, float4(mix(tint, float3(1), 0.35), 1) * saturate(lit) * sides * 0.9);
@@ -178,9 +184,15 @@ extension StormShaders {
             float mirror = max(depth, 0.0);
             float2 to = float2(in.uv.x + (wisp - 0.45) * 0.03, 1.0 - (ground + mirror * 4.2));
             float3 above = cloud.sample(linearClamp, float2(to.x, 1.0 - (base + mirror * 3.0))).rgb;
-            float a = fade * (0.10 + 0.55 * wisp);
-            result = storm_over(result, float4(u.shade.rgb * 1.1 + u.moon.rgb * 0.10 + near * 0.8 + tint * storm_band(u, q.x) * 0.30, 1) * a);
+            // 雨珠墜地時把霧震起來。
+            float burst = u.shock.w >= 0 ? exp(-u.shock.w / 0.22) * saturate(u.shock.w / 0.05) : 0.0;
+            float a = saturate(fade * (0.10 + 0.55 * wisp) * (1.0 + 0.9 * burst));
+            result = storm_over(result, float4(u.shade.rgb * 1.1 + u.moon.rgb * 0.10 + near * 0.8 + tint * (storm_band(u, q.x) * 0.30 + burst * 0.45), 1) * a);
             float3 wet = above * 0.30;
+            if (u.hole.w > 0) {
+                float glade = moonward.x * (9.0 + 26.0 * mirror) + (wisp - 0.45) * 2.2;
+                wet += mix(tint, float3(1), 0.4) * u.hole.w * (0.55 * exp(-glade * glade) + 0.10 * exp(-glade * glade * 0.10));
+            }
             if (u.moon.w > 0 && depth > 0) {
                 float2 m = bolts.sample(linearClamp, to).rg * 0.35 + halo.sample(linearClamp, to).rg;
                 wet += cool * m.x * 0.8;

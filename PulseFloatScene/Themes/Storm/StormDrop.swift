@@ -22,9 +22,9 @@ struct StormDrop {
     init(_ pulse: BeatPulse, amount: Float) {
         guard pulse.strength > 0 else { return }
         let t = pulse.age, power = pulse.strength * (0.55 + 0.45 * min(1.4, amount))
-        let open = Self.overshoot((t - 0.08) / 0.42), close = 1 - Self.smooth(1.02, 2.10, t)
+        let open = Self.overshoot((t - 0.08) / 0.42), close = 1 - Self.smooth(1.02, 2.05, t)
         hole = 0.150 * (0.75 + 0.25 * power) * open * close
-        light = Self.smooth(0.08, 0.26, t) * (1 - Self.smooth(1.05, 1.95, t))
+        light = Self.smooth(0.08, 0.26, t) * (1 - Self.smooth(1.45, 2.05, t))
         wave = max(0, t - 0.05) * 1.75
         push = 0.075 * power * Self.smooth(0.03, 0.10, t) * exp(-t / 0.42) * (1 - Self.smooth(1.4, 2.0, t))
         flash = power * Self.smooth(0.05, 0.12, t) * exp(-t / 0.28) * (1 - Self.smooth(0.8, 1.1, t))

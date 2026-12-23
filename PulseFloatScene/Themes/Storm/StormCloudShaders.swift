@@ -40,6 +40,7 @@ extension StormShaders {
     struct StormAir {
         float body;       // 光滑外形的深度（正值在雲內）
         float d;          // 加上雲朵起伏之後
+        float grain;      // 細節雜訊
     };
     inline float storm_body(float3 p, float lift, constant StormUniforms &u) {
         float e = -1.0;
@@ -53,6 +54,12 @@ extension StormShaders {
         }
         return e;
     }
+    constant float3 storm_eye = float3(0, 0.27, 2.6);
+    // 到洞壁的距離（負的在洞裡）：洞沿著視線打穿整朵雲，往後略為收窄才看得到裡面的壁。
+    inline float storm_gap(float3 p, constant StormUniforms &u) {
+        float2 seen = storm_eye.xy + (p.xy - storm_eye.xy) * storm_eye.z / (storm_eye.z - p.z);
+        return length(seen - u.hole.xy) - u.hole.z * (1.0 + 0.55 * p.z);
+    }
     // 震波把空氣往外推；雲跟著形變。
     inline float3 storm_push(float3 p, constant StormUniforms &u) {
         if (u.shock.y <= 0) return p;
@@ -64,13 +71,14 @@ extension StormShaders {
     inline StormAir storm_air(float3 p, float lift, bool fine, constant StormUniforms &u, constant StormLight *lights, texture3d<float> noise) {
         p = storm_push(p, u);
         StormAir air;
+        air.grain = 0.5;
         float swell = 0;
         int n = int(u.mood.w);
         for (int i = 0; i < n; i++) {
             float3 q = (p - lights[i].place.xyz) / 0.20;
             swell += lights[i].life.w * exp(-dot(q, q));
         }
-        float gap = length(p.xy - u.hole.xy) - u.hole.z;
+        float gap = storm_gap(p, u);
         if (u.hole.z > 0) {
             // 被推開的雲堆在洞口四周，洞才有一圈完整、厚實的壁。
             float wall = (gap - 0.055) / 0.075;
@@ -86,13 +94,13 @@ extension StormShaders {
         if (fine) {
             float small = noise.sample(linearRepeat, at * 3.7 + float3(0.31 + u.phase.x * 2.0, -u.phase.y * 3.0, 0.17)).g;
             d += (small - 0.50) * 0.062;
+            air.grain = small;
         }
         // 雲底是平的，只留一點起伏。
         float under = p.y - u.levels.x + (big - 0.5) * 0.045;
         d = smin(d, under * 0.8, 0.03);
         if (u.hole.z > 0) {
-            // 洞口往後收窄一點，看得到裡面的壁。
-            d = smin(d, gap + p.z * 0.10 + (big - 0.55) * 0.085, 0.03);
+            d = smin(d, gap + (big - 0.55) * 0.085, 0.03);
         }
         air.d = d;
         return air;
@@ -103,15 +111,14 @@ extension StormShaders {
                                 constant StormLight *lights [[buffer(1)]], texture3d<float> noise [[texture(0)]]) {
         float2 q = float2((in.uv.x - 0.5) * u.view.x, 1.0 - in.uv.y);
         if (q.y < u.levels.x - 0.10) return 0;
-        const float3 eye = float3(0, 0.27, 2.6);
-        float3 dir = normalize(float3(q, 0) - eye);
+        float3 dir = normalize(float3(q, 0) - storm_eye);
         // x 依視窗寬高比伸縮，雲永遠鋪滿寬度。
         float3 squeeze = float3(1.0 / u.view.y, 1, 1);
         float level = storm_band(u, q.x), lift = level * 0.30 * u.levels.z;
         float3 glowTint = storm_tint(u, q.x);
         glowTint = mix(glowTint, glowTint * glowTint, 0.55);
         const float near = 0.44, far = -0.36;
-        float t = (near - eye.z) / dir.z, last = (far - eye.z) / dir.z;
+        float t = (near - storm_eye.z) / dir.z, last = (far - storm_eye.z) / dir.z;
         int steps = int(u.mood.z);
         float fine = 0.75 / float(steps);
         t += hash21(in.position.xy) * fine;
@@ -123,7 +130,7 @@ extension StormShaders {
         // 頻譜的光柱：由雲底往上亮到這一段的高度。
         float column = u.levels.x + 0.06 + level * 0.50;
         for (int i = 0; i < steps && t < last; i++) {
-            float3 p = (eye + dir * t) * squeeze;
+            float3 p = (storm_eye + dir * t) * squeeze;
             StormAir air = storm_air(p, lift, true, u, lights, noise);
             if (air.d <= 0) { t += max(fine * 0.8, -air.d * 0.75); continue; }
             // 雲頂紮實、邊緣與兩端鬆散。
@@ -148,8 +155,8 @@ extension StormShaders {
                 c += lights[k].color.rgb * exp(-r2 * 1.8) / (0.35 + r2) * (0.22 + 0.78 * deep);
             }
             if (u.hole.w > 0) {
-                float gap = length(p.xy - u.hole.xy) - u.hole.z;
-                c += (u.moon.rgb * 0.75 + glowTint * 0.25) * u.hole.w * (0.95 * exp(-max(0.0, gap) * 42.0) + 0.16 * exp(-max(0.0, gap) * 9.0) * deep);
+                float gap = storm_gap(p, u);
+                c += (u.moon.rgb * 0.75 + glowTint * 0.25) * u.hole.w * smoothstep(0.30, 0.68, air.grain) * (1.05 * exp(-max(0.0, gap) * 48.0) + 0.10 * exp(-max(0.0, gap) * 9.0) * deep);
             }
             sum += through * a * c;
             through *= 1.0 - a;
