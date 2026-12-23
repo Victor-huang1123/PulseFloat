@@ -70,7 +70,7 @@ enum WatchStreaks {
                     let since = hit.age - max(0, contacts[k].x + 10.6) / 25 * WatchMotion.glintTime
                     if since >= 0, since < 0.26 {
                         spray(from: contacts[k], age: since, life: 0.24, speed: 4 + 5 * hit.strength, count: 9, seed: hit.seed + Float(k) * 0.13, up: 0,
-                              tone: simd_mix(tone, SIMD3(1.0, 0.80, 0.52), SIMD3(repeating: 0.6)) * (1.9 * hit.strength * amount), width: 0.032, into: &out)
+                              tone: simd_mix(tone, SIMD3(1.0, 0.80, 0.52), SIMD3(repeating: 0.6)) * (2.6 * hit.strength * amount), width: 0.042, into: &out)
                     }
                     k += 1
                 }

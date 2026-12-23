@@ -72,7 +72,7 @@ struct WatchMotion {
             levels[i] = approach(levels[i], target, dt: dt, attack: 0.012, release: 0.11, snap: 2e-3)
             let u = Float(i) / Float(count - 1)
             // 爆炸圖展開時音梳壓低一些，讓出後面的零件。
-            bends[i] = 0.05 + 1.36 * pow(levels[i], 1.2) * (1 - 0.45 * aside) + pluck(u, beat) * amount
+            bends[i] = 0.05 + 1.36 * pow(levels[i], 1.45) * (1 - 0.45 * aside) + pluck(u, beat) * amount
             i += 1
         }
     }

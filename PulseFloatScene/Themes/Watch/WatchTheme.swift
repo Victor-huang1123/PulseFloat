@@ -189,7 +189,7 @@ final class WatchTheme: GPUTheme {
         let yaw = shot.yaw + motion.swing * 0.030 * beat.wave(0.31), pitch = 0.245 + shot.pitch + motion.swing * 0.020 * beat.wave(0.23, 1.1)
         let right = SIMD3(cos(yaw), 0, sin(yaw)), up = SIMD3(-sin(yaw) * sin(pitch), cos(pitch), cos(yaw) * sin(pitch))
         let back = SIMD3(-sin(yaw) * cos(pitch), -sin(pitch), cos(yaw) * cos(pitch))
-        let distance = 58 - 21 * shot.close, middle = 0.02 + 0.55 * shot.close
+        let distance = 58 - 21 * shot.close, middle = 0.02 + 1.0 * shot.close
         var unit = min(width / 25.2, height / (small ? 9.4 : 9.75)) * shot.zoom
         unit *= 1 + 0.016 * amount * beat.kick
         let eye = back * distance + up * middle

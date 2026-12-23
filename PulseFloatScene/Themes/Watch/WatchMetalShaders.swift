@@ -71,7 +71,7 @@ enum WatchMetalShaders {
         float2 near = heights.sample(mipClamp, uv, level(2.2)).rg, wide = heights.sample(mipClamp, uv, level(3.9)).rg;
         float z = p.z + 1;
         float o = max(0.0, near.r - z * near.g) * 0.95 + max(0.0, wide.r - z * wide.g) * 0.75;
-        return mix(1.0, exp(-o * 1.25), u.look.w);
+        return mix(1.0, exp(-o * 1.7), u.look.w);
     }
 
     fragment WatchPixel watch_fragment(WatchOut in [[stage_in]], constant GPUAudio &audio [[buffer(0)]], constant WatchScene &u [[buffer(1)]],
@@ -214,7 +214,11 @@ enum WatchMetalShaders {
 
         float peak = max(c.r, max(c.g, c.b));
         float3 over = c * smoothstep(1.1, 3.0, peak) * 0.34 + emit * 0.42;
-        c = toSRGB(1 - exp(-c * 1.35));
+        // 大部分依最亮的通道壓縮：金與藍的高光才不會洗成灰白；再壓一點暗部，讓深處沉下去。
+        float3 even = 1 - exp(-c * 1.12);
+        float3 kept = c * ((1 - exp(-peak * 1.12)) / max(peak, 1e-4));
+        c = mix(even, kept, 0.72);
+        c = toSRGB(c * mix(0.62, 1.0, smoothstep(0.0, 0.34, max(c.r, max(c.g, c.b)))));
         float2 view = audio.view.xy / audio.view.z;
         float m = edge_mask(in.position.xy / audio.view.z, view, 5);
         WatchPixel out;
