@@ -1,0 +1,29 @@
+import PulseFloatCore
+import simd
+
+/// 配色換算成火的溫度：羽根最深、羽身飽和、羽尖明亮、火芯最熱；金色只用在喙、眼與羽軸。
+struct PhoenixTones {
+    let deep, body, bright, hot, gold: SIMD3<Float>
+
+    init(_ id: PaletteID) {
+        let base = luminous(id, saturation: 0.52, boost: 0.35, light: 0.85)
+        switch id {
+        case .mono, .graphite, .lab:
+            // 中性配色是銀鳳凰：靠明暗分層，淺色桌布上羽根要夠深。
+            let tint: SIMD3<Float> = id == .lab ? SIMD3(1.0, 0.955, 0.87) : SIMD3(0.93, 0.965, 1.0)
+            let strength: Float = id == .graphite ? 0.86 : 1
+            deep = tint * 0.17
+            body = tint * 0.54 * strength
+            bright = tint * 0.88 * strength
+            hot = lifted(tint, 0.3)
+            gold = id == .lab ? base.2 : (id == .mono ? SIMD3(0.98, 0.95, 0.88) : SIMD3(0.96, 0.86, 0.68))
+        default:
+            let warm = base.1.x > base.1.z * 1.6
+            deep = (base.2 * 0.74 + base.1 * 0.26) * (warm ? 0.40 : 0.36)
+            body = base.1 * 0.62 + base.2 * 0.34
+            bright = base.0 * 0.80 + base.1 * 0.22
+            hot = lifted(base.0, 0.34)
+            gold = warm ? lifted(base.0, 0.30) : SIMD3(1.0, 0.84, 0.55)
+        }
+    }
+}
