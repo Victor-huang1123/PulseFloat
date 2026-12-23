@@ -4,7 +4,7 @@
 /// 2. `ferro_bound`：粗網格的鄰域最高點，光線在它上方可以大步前進。
 /// 3. `ferro_scene_*`：ray marching＋黑色鏡面的打光。4. `ferro_resolve`：降採樣，疊上背光、接觸陰影與光暈。
 enum FerroShaders {
-    static let source = GPUShader(geometry + shading + resolve)
+    static let source = GPUShader(geometry + shading + FerroCrownShader.source + resolve)
 
     private static let geometry = """
     struct FerroUniforms {
@@ -14,6 +14,8 @@ enum FerroShaders {
         float4 grid;      // 欄、列、曝光、虹彩
         float4 lights;    // 燈位漂移 x、y、背光強度、光暈強度
         float4 low, mid, high, key; // 線性燈光色
+        float4 scene;     // 爆點與張力：中央隆起、同心駐波、王冠最高點、長刺數；平常全是 0
+        float4 drape;     // 背光往上伸展；平常是 0
     };
     struct FerroSite { float4 body, tip; };
 
@@ -64,6 +66,13 @@ enum FerroShaders {
         float2 dome = p / u.pool.xy;
         h += inside * 0.03 * (1 - dot(dome, dome));
         slope -= inside * 0.06 * dome / u.pool.xy;
+        if (u.scene.x > 0) {
+            // 張力：液面繃緊、中央隆起，表面只剩細密的同心駐波。
+            float bulge = u.scene.x * exp(-3.2 * dot(dome, dome)) * inside, far = length(dome);
+            h += bulge;
+            slope -= bulge * 6.4 * dome / u.pool.xy;
+            slope += inside * u.scene.y * sin(far * 46) * smoothstep(0.05, 0.3, far) * dome / max(far, 0.05) / u.pool.xy;
+        }
         float phase = u.lights.x * 6;
         slope += inside * 0.022 * float2(sin(p.x * 4.1 + p.y * 3.0 + phase), cos(p.x * 2.3 - p.y * 5.0 - phase));
         // 大鼓的波前在鏡面上推出一圈漣漪。
@@ -182,54 +191,64 @@ enum FerroShaders {
     inline float3 ferro_normal(float4 surface) { return normalize(float3(-surface.y, 1, -surface.z)); }
     inline float ferro_fresnel(float c) { float k = 1 - saturate(c); float k2 = k * k; return 0.05 + 0.95 * k2 * k2 * k; }
 
-    template <bool FINE>
-    inline float4 ferro_shade(float2 pixel, float2 size, constant GPUAudio &audio, constant FerroUniforms &u, texture2d<float> field, texture2d<float> bound) {
+    // 相機：略為俯視的透視；screen 是池子座標的畫面位置。
+    inline float3 ferro_ray(float2 pixel, float2 size, constant FerroUniforms &u, thread float3 &ro, thread float2 &screen) {
         const float pitch = 0.37, distance = 3.4;
-        float2 screen = (pixel - size * 0.5) / u.frame.x * float2(1, -1) + float2(0, 0.20);
+        screen = (pixel - size * 0.5) / u.frame.x * float2(1, -1) + float2(0, 0.20);
         float3 back = float3(0, sin(pitch), cos(pitch)), up = float3(0, cos(pitch), -sin(pitch));
-        float3 ro = back * distance;
-        float3 rd = normalize(float3(screen.x, 0, 0) + up * screen.y - ro);
-        float start = (u.frame.z + 0.004 - ro.y) / rd.y, end = -ro.y / rd.y + 0.01;
-        if (rd.y >= -1e-3 || start < 0) return 0;
-        FerroHit hit = FINE ? ferro_march<120, 5, 1>(ro, rd, start, end, field, bound) : ferro_march<60, 5, 2>(ro, rd, start, end, field, bound);
-        if (!hit.hit) return 0;
+        ro = back * distance;
+        return normalize(float3(screen.x, 0, 0) + up * screen.y - ro);
+    }
 
-        float3 n = ferro_normal(hit.surface);
+    // 黑色鏡面的打光：at 是表面上的點，surface.w 是亮點。
+    template <bool FINE>
+    inline float4 ferro_light(float3 at, float3 n, float4 surface, float3 rd, constant FerroUniforms &u, texture2d<float> field) {
         float facing = -dot(rd, n);
         if (facing < 0.02) { n = normalize(n - rd * (0.02 - facing)); facing = 0.02; }
         float3 r = reflect(rd, n);
         // 凹處比周圍低：用模糊的高度估計尖刺之間的遮蔽。
-        float2 uv = field_uv(hit.at.xz);
+        float2 uv = field_uv(at.xz);
         float around = field.sample(mipClamp, uv, level(FINE ? 5.0 : 4.0)).x;
-        float open = exp(-max(around - hit.at.y, 0.0) * 9.0);
+        float open = exp(-max(around - at.y, 0.0) * 9.0);
 
-        float3 mirrored = ferro_studio(hit.at, r, u);
+        float3 mirrored = ferro_studio(at, r, u);
         // 側面互相遮住燈光：沿反射方向看模糊的高度場，得到平滑的遮蔽，尖刺之間不會有雜點。
         float clear = 1;
         for (int i = 1; i <= 6; i++) {
             float far = 0.035 * float(i) * (1 + 0.25 * float(i));
-            float3 q = hit.at + n * 0.02 + r * far;
+            float3 q = at + n * 0.02 + r * far;
             float blurred = field.sample(mipClamp, field_uv(q.xz), level(1.6 + 0.5 * float(i))).x;
             clear = min(clear, (q.y - blurred) / (0.6 * far) + 0.75);
         }
         clear = smoothstep(0.0, 1.0, clear);
-        float along = saturate(hit.at.x / 2.3 + 0.5);
+        float along = saturate(at.x / 2.3 + 0.5);
         float3 hue = along < 0.5 ? mix(u.low.rgb, u.mid.rgb, along * 2) : mix(u.mid.rgb, u.high.rgb, along * 2 - 1);
         // 被擋住的方向映出鄰近尖刺的微光，前景的鏡面不會死黑。
         mirrored = mix(hue * 0.35 + mirrored * 0.16, mirrored, clear);
         float fresnel = ferro_fresnel(max(facing, 0.19));
-        float rise = saturate((hit.at.y - u.pool.z) / 0.34);
+        float rise = saturate((at.y - u.pool.z) / 0.34);
         // 尖端的油膜：很淡的虹彩，只染反射光。
         float3 film = 0.5 + 0.5 * cos(TAU * (facing * 1.1 + rise * 0.9 + float3(0.0, 0.33, 0.67)));
         float3 tint = mix(float3(1), film * 1.7, u.grid.w * smoothstep(0.25, 1.0, rise));
         float3 color = mirrored * fresnel * tint * mix(0.25, 1.0, open);
         float rim = 1 - facing;
         color += hue * (0.006 + rise * (0.012 + 0.30 * rim * rim * rim * u.lights.z)) * open;
-        color += (hue + 0.30) * hit.surface.w * 2.6;
+        color += (hue + 0.30) * surface.w * 2.6;
         // 輪廓最外緣收暗，超取樣後才不會有一圈亮暗相間的點。
         color *= mix(0.30, 1.0, smoothstep(0.05, 0.42, facing));
         color = 1 - exp(-color * u.grid.z);
         return float4(toSRGB(color), 1);
+    }
+
+    template <bool FINE>
+    inline float4 ferro_shade(float2 pixel, float2 size, constant GPUAudio &audio, constant FerroUniforms &u, texture2d<float> field, texture2d<float> bound) {
+        float2 screen;
+        float3 ro, rd = ferro_ray(pixel, size, u, ro, screen);
+        float start = (u.frame.z + 0.004 - ro.y) / rd.y, end = -ro.y / rd.y + 0.01;
+        if (rd.y >= -1e-3 || start < 0) return 0;
+        FerroHit hit = FINE ? ferro_march<120, 5, 1>(ro, rd, start, end, field, bound) : ferro_march<60, 5, 2>(ro, rd, start, end, field, bound);
+        if (!hit.hit) return 0;
+        return ferro_light<FINE>(hit.at, ferro_normal(hit.surface), hit.surface, rd, u, field);
     }
 
     fragment float4 ferro_scene_high(FullscreenOut in [[stage_in]], constant GPUAudio &audio [[buffer(0)]], constant FerroUniforms &u [[buffer(1)]],
@@ -261,6 +280,11 @@ enum FerroShaders {
         float along = saturate(p.x / 2.3 + 0.5);
         float3 hue = toSRGB(along < 0.5 ? mix(u.low.rgb, u.mid.rgb, along * 2) : mix(u.mid.rgb, u.high.rgb, along * 2 - 1));
         float halo = exp(-pow(abs(p.x) / 0.88, 3.0)) * exp(-pow((p.y + 0.06) / (p.y > -0.06 ? 0.25 : 0.16), 2)) * u.lights.w;
+        if (u.drape.x > 0) {
+            // 王冠背後升起的光：拱形，上緣與兩側在視窗邊緣之前就散掉。
+            float2 arch = float2(p.x / 1.02, (p.y + 0.10) / (p.y > -0.10 ? 0.50 : 0.18));
+            halo = mix(halo, u.lights.w * 1.05 * exp(-1.8 * dot(arch, arch)), u.drape.x);
+        }
         float4 behind = float4(hue * halo, max(max(hue.r, hue.g), hue.b) * halo);
         behind = behind + float4(0, 0, 0, shade) * (1 - behind.a);
         c += behind * (1 - c.a);

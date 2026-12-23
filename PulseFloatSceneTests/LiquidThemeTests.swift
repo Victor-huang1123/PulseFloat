@@ -149,4 +149,41 @@ final class LiquidThemeTests: XCTestCase {
         XCTAssertLessThan(try chroma(.mono), 16)
         XCTAssertGreaterThan(try chroma(.ember), 35)
     }
+
+    /// 爆點：圓球、水珠、水銀繩一路都是有限而且留在視窗內的形狀，結束時每顆液滴精確回到模擬的位置。
+    func testDropSceneStaysInsideTheWindowAndLandsExactlyOnThePool() {
+        var pool = LiquidPool(), beat = BeatField(), scene = LiquidDrop()
+        func step(tension: Float, drop: Float = 0) {
+            var next = frame(bass: 0.5, onset: drop > 0)
+            (next.features.tension, next.features.drop) = (tension, drop)
+            beat.update(frame: next, dt: dt)
+            pool.update(beat: beat, values: next.values, amount: 1.6)
+            scene.update(beat: beat, amount: 1.6)
+        }
+        for _ in 0..<180 { step(tension: 1) }
+        for index in pool.bodies.indices {
+            let shown = scene.place(pool.bodies[index], index: index, beat: beat)
+            XCTAssertLessThan(simd_length(shown.position) + shown.radius, 0.36, "張力滿時全部收進一顆圓球")
+        }
+        step(tension: 0, drop: 1)
+        var widest: Float = 0
+        while beat.drop.strength > 0 {
+            for index in 0..<LiquidDrop.droplets {
+                let drop = scene.droplet(index)
+                guard drop.radius > 0 else { continue }
+                widest = max(widest, abs(drop.position.x))
+                XCTAssertLessThan(abs(drop.position.x) + drop.radius, 1.28)
+                XCTAssertLessThan(abs(drop.position.y) + drop.radius, 0.5)
+            }
+            for index in 0..<scene.fingers { XCTAssertTrue(scene.finger(index) { _ in 1 }.y.isFinite) }
+            step(tension: 0)
+        }
+        XCTAssertGreaterThan(widest, 0.9, "水珠要鋪滿整個寬度")
+        for index in pool.bodies.indices {
+            let body = pool.bodies[index], shown = scene.place(body, index: index, beat: beat)
+            XCTAssertTrue(shown.position == body.position && shown.radius == body.radius && shown.wobble == body.wobble)
+        }
+        XCTAssertTrue(scene.isSettled)
+        XCTAssertEqual(scene.calm, 1)
+    }
 }

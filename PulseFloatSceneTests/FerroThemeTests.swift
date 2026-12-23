@@ -86,4 +86,36 @@ final class FerroThemeTests: XCTestCase {
         let centre = (height * 7 / 10 * width + width / 2) * 4 + 3
         XCTAssertEqual(rest.pixels[centre], 255, "靜止時池子是完整的鏡面")
     }
+
+    /// 爆點：張力時尖刺伏下、王冠在 0.2 秒內竄到平常的尖刺之上，一路留在視窗內，演完後回到平常的 shader。
+    func testDropCrownTowersOverTheFieldStaysInsideTheWindowAndLetsGo() throws {
+        var beat = BeatField(), drop = FerroDrop(), field = FerroField()
+        func step(tension: Float, hit: Float = 0) {
+            var next = frame(level: 0.5, kick: hit)
+            (next.features.tension, next.features.drop) = (tension, hit)
+            beat.update(frame: next, dt: dt)
+            drop.update(beat: beat, amount: 1.6)
+            field.update(beat: beat, values: next.values, amount: 1.6, drop: drop)
+        }
+        for _ in 0..<60 { step(tension: 0) }
+        let usual = tallest(field, -1.2...1.2)
+        XCTAssertFalse(drop.isActive)
+        for _ in 0..<180 { step(tension: 1) }
+        XCTAssertLessThan(tallest(field, -1.2...1.2), usual * 0.4, "張力時尖刺伏下")
+        step(tension: 0, hit: 1)
+        XCTAssertTrue(drop.isActive, "爆點那一幀王冠就要出現")
+        var highest: Float = 0
+        while beat.drop.strength > 0 {
+            XCTAssertLessThanOrEqual(drop.horns.count, 32, "shader 的遮罩只有 32 位元")
+            highest = max(highest, drop.tallest)
+            for horn in drop.horns {
+                for y in [horn.screen.y, horn.screen.w, horn.tip.y] { XCTAssertLessThan(y - 0.20, 0.48) }
+                for x in [horn.screen.x, horn.screen.z, horn.tip.x] { XCTAssertLessThan(abs(x), 1.30) }
+            }
+            step(tension: 0)
+        }
+        XCTAssertGreaterThan(highest, max(0.5, usual * 1.5))
+        XCTAssertFalse(drop.isActive)
+        XCTAssertTrue(drop.isSettled)
+    }
 }

@@ -16,7 +16,7 @@ enum LiquidShader {
         float4 surface;  // 融合寬度 k、液滴數、漣漪數、畫質（0 低、1 中、2 高、3 高＋4 倍取樣）
         float4 lights;   // 主燈左右擺動、前後擺動、鼓點增亮、薄膜干涉強度
         float4 material; // 粗糙度、曝光、金屬染色、陰影強度
-        float4 phase0;   // 毛細駐波的時間係數（−1…1）
+        float4 phase0;   // 毛細駐波的時間係數（−1…1）；w 是張力讓波紋變細的比例
         float4 phase1;
         float4 key, fill, rim, metal; // 線性色彩：主燈、側燈與地板、背光、金屬本色
         LiquidRipple ripples[8];
@@ -221,7 +221,7 @@ enum LiquidShader {
             // 六個方向的駐波疊加（法拉第波紋），直接用 3D 座標，沒有貼圖接縫。
             const float3 a0 = float3(0.85, 0.53, 0.0), a1 = float3(-0.53, 0.70, 0.48), a2 = float3(0.36, -0.79, 0.50);
             const float3 a3 = float3(-0.93, -0.12, 0.35), a4 = float3(0.10, 0.98, -0.17), a5 = float3(0.60, 0.10, 0.79);
-            const float coarse = 58, dense = 96;
+            const float coarse = 58 * (1 + u.phase0.w), dense = 96 * (1 + u.phase0.w);
             float3 t = a0 * sin(dot(p, a0) * coarse) * u.phase0.x + a1 * sin(dot(p, a1) * coarse) * u.phase0.y
                      + a2 * sin(dot(p, a2) * coarse) * u.phase0.z;
             t += 0.8 * (a3 * sin(dot(p, a3) * dense) * u.phase1.x + a4 * sin(dot(p, a4) * dense) * u.phase1.y
@@ -346,5 +346,5 @@ enum LiquidShader {
         c = min(c * 0.25, 4.0);
         return float4(toSRGB(c / (1 + 0.35 * c)), 0);
     }
-    """)
+    """ + LiquidCrownShader.source)
 }
