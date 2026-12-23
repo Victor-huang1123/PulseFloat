@@ -153,6 +153,14 @@ final class SceneRendererTests: XCTestCase {
         }
     }
 
+    func testUserCameraSurvivesPreviewingAMetalTheme() throws {
+        let renderer = try makeRenderer(.terrain, SceneSettings(presentation: .sculpture))
+        renderer.setUserCamera(yaw: 90, pitch: 20, zoom: 1.5)
+        for theme in [ThemeID.bars, .blackHole] { renderer.setTheme(theme, settings: SceneSettings(presentation: .sculpture)) }
+        let stage = try XCTUnwrap(renderer.theme?.stage)
+        XCTAssertEqual([stage.userYaw, stage.userPitch, stage.userZoom], [90, 20, 1.5])
+    }
+
     /// Debug build 的寬鬆上限；Release 數字由 PulseFloatShots --perf 量。
     func testCPUWorkPerFrameIsBounded() throws {
         for theme in Self.themes {

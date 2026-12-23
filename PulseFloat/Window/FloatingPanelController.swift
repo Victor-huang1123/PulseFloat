@@ -70,6 +70,8 @@ final class FloatingPanelController {
 
     /// 暫時用另一組外觀畫（選單滑過時的預覽），不改設定也不存檔；nil 換回目前的設定。
     func preview(_ look: VisualizerConfig.Look?) {
+        // 視窗隱藏時沒有人看得到，不必建立主題；nil 仍要處理，隱藏前就開始的預覽才換得回來。
+        guard look == nil || isVisible else { return }
         var shown = config
         if let look { shown.look = look }
         visualizerView.isPreviewing = look != nil

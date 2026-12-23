@@ -23,12 +23,20 @@ import UniformTypeIdentifiers
 //   --audio <音檔>     用真實音樂取代合成的示範音樂（總表、影格、影片、效能都適用）。
 //   --palette ember --style amber --effects vivid --quality high --size 804x310
 //   --artwork <圖檔>（預設是程式畫的示範封面；--artwork app 是 App 圖示；--no-artwork 不放）
+//   --pipelines <檔案>  （取代輸出資料夾）重新產生 PipelineCatalog.swift：背景預先編譯的 pipeline 清單。
 // 效能：每個主題 × 畫質 × 呈現方式，量 CPU update、CPU encode、GPU（離屏，等 GPU 完成，精確到該幀）。
 
 let arguments = CommandLine.arguments
+if arguments.count == 3, arguments[1] == "--pipelines" {
+    guard let source = PipelineSurvey.catalogSource() else { print("pipeline 清單產生失敗"); exit(1) }
+    try source.write(toFile: arguments[2], atomically: true, encoding: .utf8)
+    print("wrote \(arguments[2])")
+    exit(0)
+}
 guard arguments.count >= 2, !arguments[1].hasPrefix("-") else {
     print("usage: PulseFloatShots <outDir> [--themes a,b|all] [--strip] [--rest] [--light] [--styles] [--video s] [--reel s] [--showcase a:s,b:s] [--transition a,b] [--perf] [--no-sheet]")
     print("       [--audio file] [--at s] [--palette id] [--style id] [--effects id] [--quality id] [--size WxH] [--artwork file|app] [--no-artwork]（說明見 main.swift 開頭）")
+    print("       PulseFloatShots --pipelines <PipelineCatalog.swift>")
     exit(2)
 }
 let outDir = URL(fileURLWithPath: arguments[1], isDirectory: true)

@@ -44,6 +44,8 @@ final class ThemeThumbnails {
 
     /// 畫一張縮圖；Task 被取消時回傳 nil。
     func image(for theme: ThemeID) async -> NSImage? {
+        // 更新後第一次啟動時 pipeline 還在背景編譯；不等的話會在主執行緒上重新編譯一次，動畫會停頓。
+        await GPUContext.shared?.prewarmFinished()
         let frames = await music()
         guard let last = frames.last, !Task.isCancelled else { return nil }
         let width = Int(Self.size.width * Self.scale), height = Int(Self.size.height * Self.scale)

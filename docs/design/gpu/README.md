@@ -34,6 +34,7 @@ T07 把所有主題搬到 GPU，並加入三個新主題（流體極光、液態
 1. `ThemeID` 加 case、`title`、放進 `ThemeID.groups` 的一組（選單與快速切換都照這個順序）。
 2. `PulseFloatScene/Themes/<Name>/` 放主題與著色器，在 `GPUThemeFactory.make` 建立、把 shader 加進 `GPUThemeFactory.shaders`（啟動後在背景先編譯，第一次切過去才不會停頓）。
 3. 中央放封面的主題要加進 `ThemeID.showsCenterArtwork`。
+4. pipeline 有增減時重新產生背景預先編譯的清單：`scripts/shots.sh --pipelines PulseFloatScene/GPU/PipelineCatalog.swift`（`PipelineCatalogTests` 會檢查）；只涵蓋經由 `GPUContext` 建立的 pipeline。
 
 ## 鼓點
 

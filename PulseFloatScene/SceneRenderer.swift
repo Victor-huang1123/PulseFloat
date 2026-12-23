@@ -133,10 +133,9 @@ public final class SceneRenderer {
         if themeID != id {
             beginTransition(prefersReducedMotion ? .fade : .entering(id))
             themeID = id
-            let previous = theme?.stage
             theme = SceneThemeFactory.make(id)
             gpuTheme = theme == nil ? GPUThemeFactory.make(id, context: context) : nil
-            if let previous { theme?.stage.setUserCamera(yaw: previous.userYaw, pitch: previous.userPitch, zoom: previous.userZoom) }
+            theme?.stage.setUserCamera(yaw: userCamera.yaw, pitch: userCamera.pitch, zoom: userCamera.zoom)
             forwardArtwork()
             self.settings = settings
             theme?.apply(settings)
@@ -189,8 +188,12 @@ public final class SceneRenderer {
         gpuTheme?.setArtwork(artwork)
     }
 
+    /// 使用者設定的鏡頭；中間換過 Metal 主題（例如選單預覽）再換回 3D 主題也要保留。
+    private var userCamera: (yaw: Float, pitch: Float, zoom: Float) = (0, 0, 1)
+
     /// 使用者在雕塑模式旋轉／縮放鏡頭（明確的操作，靜音時也會重繪一次）。
     public func setUserCamera(yaw: Float, pitch: Float, zoom: Float) {
+        userCamera = (yaw, pitch, zoom)
         theme?.stage.setUserCamera(yaw: yaw, pitch: pitch, zoom: zoom)
         needsRender = true
     }
@@ -358,24 +361,9 @@ public final class SceneRenderer {
 
     private func makeTargets(width: Int, height: Int, samples: Int, key: String) {
         targetKey = key
-        if samples > 1 {
-            let color = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
-            color.textureType = .type2DMultisample
-            color.sampleCount = samples
-            color.usage = .renderTarget
-            color.storageMode = .private
-            colorTexture = device.makeTexture(descriptor: color)
-        } else {
-            colorTexture = nil
-        }
-        let depth = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: width, height: height, mipmapped: false)
-        depth.usage = .renderTarget
-        depth.storageMode = .private
-        if samples > 1 {
-            depth.textureType = .type2DMultisample
-            depth.sampleCount = samples
-        }
-        depthTexture = device.makeTexture(descriptor: depth)
+        // 多重取樣的貼圖是 memoryless（見 `GPUContext.texture`）：SCNRenderer 會一直留住最後一次的附件，換成 Metal 主題後也放不掉。
+        colorTexture = samples > 1 ? context.texture(width: width, height: height, format: .bgra8Unorm, samples: samples, label: "scene color") : nil
+        depthTexture = context.texture(width: width, height: height, format: .depth32Float, usage: .renderTarget, samples: samples, label: "scene depth")
     }
 }
 

@@ -45,8 +45,8 @@ public final class GPUContext {
         case additive
     }
 
-    private struct RenderKey: Hashable {
-        let shader: ObjectIdentifier
+    /// 一個繪圖 pipeline 的描述，不含 shader 來源：fragment 名稱在所有來源之間不重複，`PipelineCatalog` 用名稱就能找到。
+    struct RenderVariant: Hashable, Sendable {
         let vertex: String
         let fragment: String
         let format: MTLPixelFormat
@@ -55,10 +55,20 @@ public final class GPUContext {
         let samples: Int
     }
 
+    private struct RenderKey: Hashable {
+        let shader: ObjectIdentifier
+        let variant: RenderVariant
+    }
+
     private struct ComputeKey: Hashable {
         let shader: ObjectIdentifier
         let name: String
     }
+
+    /// 到目前為止真的建立過的 pipeline（產生與檢查 `PipelineCatalog` 用）。
+    var renderVariants: Set<RenderVariant> { Set(renderPipelines.keys.map(\.variant)) }
+    var computeNames: Set<String> { Set(computePipelines.keys.map(\.name)) }
+    func isCompiled(_ shader: GPUShader) -> Bool { libraries[ObjectIdentifier(shader)] != nil }
 
     /// 編譯（或取回）一份 MSL；`GPUShaders.common` 會自動接在前面。
     public func library(_ shader: GPUShader) -> (any MTLLibrary)? {
@@ -73,25 +83,83 @@ public final class GPUContext {
         }
     }
 
-    /// 在背景先編譯好，之後第一次切換主題或產生縮圖時，主執行緒不必等編譯器。
-    /// 編譯失敗在這裡不回報：真的要用時 `library` 會再編譯一次並記錄錯誤。
+    /// 同時在背景編譯的 shader 數；不設上限時會和主執行緒搶資源，更新後第一次啟動量到 26 ms 的停頓（兩個時 3...7 ms）。
+    private static let prewarmWidth = 2
+    private var prewarming: Task<Void, Never>?
+
+    /// 在背景先編譯 shader 與 `PipelineCatalog` 列出的 pipeline，之後第一次切換主題或產生縮圖時，主執行緒不必等編譯器。
+    /// 編譯失敗在這裡不回報：真的要用時會再編譯一次並記錄錯誤。
     public func prewarm(_ shaders: [GPUShader]) {
-        for shader in shaders where libraries[ObjectIdentifier(shader)] == nil {
-            device.makeLibrary(source: Self.completeSource(shader), options: Self.compileOptions()) { [weak self] library, _ in
-                guard let library else { return }
-                Task { @MainActor in self?.adopt(library, for: shader) }
+        prewarming = Task(priority: .utility) {
+            await withTaskGroup(of: Void.self) { group in
+                for (index, shader) in shaders.enumerated() {
+                    if index >= Self.prewarmWidth { await group.next() }
+                    group.addTask { await self.prewarm(shader) }
+                }
             }
         }
     }
 
-    private func adopt(_ library: any MTLLibrary, for shader: GPUShader) {
-        // 主執行緒可能已經等不及自己編譯過；pipeline 都從同一份 library 建立，不要換掉。
-        if libraries[ObjectIdentifier(shader)] == nil { libraries[ObjectIdentifier(shader)] = (shader, library) }
+    /// 等最近一次 `prewarm` 全部完成；沒有呼叫過時立刻返回。
+    public func prewarmFinished() async { await prewarming?.value }
+
+    private func prewarm(_ shader: GPUShader) async {
+        let id = ObjectIdentifier(shader)
+        if libraries[id] == nil, let made = await Self.compile(shader, device: device), libraries[id] == nil {
+            // 等待期間主執行緒可能已經自己編譯過；pipeline 都從同一份 library 建立，不要換掉。
+            libraries[id] = (shader, made)
+        }
+        guard let library = libraries[id]?.library else { return }
+        let names = Set(library.functionNames)
+        for variant in PipelineCatalog.render where names.contains(variant.fragment) && renderPipelines[RenderKey(shader: id, variant: variant)] == nil {
+            await Self.compile(variant, from: library)
+        }
+        for name in PipelineCatalog.compute where names.contains(name) && computePipelines[ComputeKey(shader: id, name: name)] == nil {
+            await Self.compile(name, from: library)
+        }
     }
 
-    private static func completeSource(_ shader: GPUShader) -> String { GPUShaders.common + "\n" + shader.source }
+    private nonisolated static func compile(_ shader: GPUShader, device: any MTLDevice) async -> (any MTLLibrary)? {
+        try? await device.makeLibrary(source: completeSource(shader), options: compileOptions())
+    }
 
-    private static func compileOptions() -> MTLCompileOptions {
+    /// 結果直接丟掉：目的是填滿 Metal 的磁碟快取，之後在主執行緒重建一個主題的 pipeline 只要幾毫秒，不必留著上百個。
+    private nonisolated static func compile(_ variant: RenderVariant, from library: any MTLLibrary) async {
+        guard let descriptor = descriptor(variant, from: library) else { return }
+        _ = try? await library.device.makeRenderPipelineState(descriptor: descriptor)
+    }
+
+    private nonisolated static func compile(_ name: String, from library: any MTLLibrary) async {
+        guard let function = library.makeFunction(name: name) else { return }
+        _ = try? await library.device.makeComputePipelineState(function: function)
+    }
+
+    /// 函式不存在時回傳 nil。
+    private nonisolated static func descriptor(_ variant: RenderVariant, from library: any MTLLibrary) -> MTLRenderPipelineDescriptor? {
+        guard let vertexFunction = library.makeFunction(name: variant.vertex),
+              let fragmentFunction = library.makeFunction(name: variant.fragment) else { return nil }
+        let descriptor = MTLRenderPipelineDescriptor()
+        descriptor.label = "\(variant.vertex)+\(variant.fragment)"
+        descriptor.vertexFunction = vertexFunction
+        descriptor.fragmentFunction = fragmentFunction
+        descriptor.rasterSampleCount = variant.samples
+        for (index, format) in ([variant.format] + variant.extraFormats).enumerated() {
+            guard let attachment = descriptor.colorAttachments[index] else { break }
+            attachment.pixelFormat = format
+            if variant.blend != .none {
+                attachment.isBlendingEnabled = true
+                attachment.sourceRGBBlendFactor = .one
+                attachment.sourceAlphaBlendFactor = .one
+                attachment.destinationRGBBlendFactor = variant.blend == .additive ? .one : .oneMinusSourceAlpha
+                attachment.destinationAlphaBlendFactor = variant.blend == .additive ? .one : .oneMinusSourceAlpha
+            }
+        }
+        return descriptor
+    }
+
+    private nonisolated static func completeSource(_ shader: GPUShader) -> String { GPUShaders.common + "\n" + shader.source }
+
+    private nonisolated static func compileOptions() -> MTLCompileOptions {
         let options = MTLCompileOptions()
         options.languageVersion = .version3_1
         options.mathMode = .fast
@@ -103,33 +171,13 @@ public final class GPUContext {
     public func renderPipeline(_ shader: GPUShader, vertex: String = "fullscreen_vertex", fragment: String,
                                format: MTLPixelFormat = .bgra8Unorm, extraFormats: [MTLPixelFormat] = [],
                                blend: Blend = .none, samples: Int = 1) -> (any MTLRenderPipelineState)? {
-        let key = RenderKey(shader: ObjectIdentifier(shader), vertex: vertex, fragment: fragment, format: format, extraFormats: extraFormats,
-                            blend: blend, samples: samples)
+        let key = RenderKey(shader: ObjectIdentifier(shader), variant: RenderVariant(vertex: vertex, fragment: fragment, format: format,
+                                                                                     extraFormats: extraFormats, blend: blend, samples: samples))
         if let hit = renderPipelines[key] { return hit }
         guard let library = library(shader) else { return nil }
-        let formats = [format] + extraFormats
-        guard let vertexFunction = library.makeFunction(name: vertex),
-              let fragmentFunction = library.makeFunction(name: fragment) else {
+        guard let descriptor = Self.descriptor(key.variant, from: library) else {
             report("找不到 shader 函式：\(vertex) / \(fragment)")
             return nil
-        }
-        let descriptor = MTLRenderPipelineDescriptor()
-        descriptor.label = "\(vertex)+\(fragment)"
-        descriptor.vertexFunction = vertexFunction
-        descriptor.fragmentFunction = fragmentFunction
-        descriptor.rasterSampleCount = samples
-        var index = 0
-        while index < formats.count {
-            guard let attachment = descriptor.colorAttachments[index] else { break }
-            attachment.pixelFormat = formats[index]
-            if blend != .none {
-                attachment.isBlendingEnabled = true
-                attachment.sourceRGBBlendFactor = .one
-                attachment.sourceAlphaBlendFactor = .one
-                attachment.destinationRGBBlendFactor = blend == .additive ? .one : .oneMinusSourceAlpha
-                attachment.destinationAlphaBlendFactor = blend == .additive ? .one : .oneMinusSourceAlpha
-            }
-            index += 1
         }
         do {
             let made = try device.makeRenderPipelineState(descriptor: descriptor)
