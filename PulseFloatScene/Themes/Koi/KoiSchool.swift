@@ -140,14 +140,14 @@ struct KoiSchool {
         fish[index].speed += 9 * hit.strength
         guard hit.strength > 0.5, let drop = lastDrop, fish[index].wary == 0 else { return }
         let away = fish[index].position - drop, distance = simd_length(away)
-        guard distance < 62 else { return }
-        let fear = (1 - distance / 62) * hit.strength * scare
+        guard distance < 78 else { return }
+        let fear = (1 - distance / 78) * hit.strength * scare
         let turn = KoiFishState.wrap(atan2(away.y, away.x) - fish[index].heading)
         let snap = max(-1.3, min(1.3, turn)) * min(1, fear * 1.6)
         fish[index].heading += snap * 0.45
         fish[index].bend = -snap * 0.95
         fish[index].turn = snap * 5
-        fish[index].speed += 175 * fear
+        fish[index].speed += 215 * fear
         fish[index].swing = 0.6
         fish[index].wary = 0.75
     }

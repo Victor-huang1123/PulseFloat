@@ -149,7 +149,7 @@ struct KoiDragon {
                 let hold = 1 - KoiFishState.smooth(0, 0.42, u)
                 q = q * (1 - hold) + (root + across * side * u * 22 - facing * u * reach * 0.8) * hold
             }
-            let width: Float = isWhisker ? 1.15 * (1 - 0.75 * u) : (isTail ? 2.4 : 2.0) * (1 - 0.88 * u)
+            let width: Float = isWhisker ? 1.15 * (1 - 0.95 * u) : (isTail ? 2.4 : 2.0) * (1 - 0.97 * u)
             strandsBuffer[index * Self.strandPoints + i] = SIMD4(q.x, q.y, width, above * (1 - 0.55 * u))
             i += 1
         }

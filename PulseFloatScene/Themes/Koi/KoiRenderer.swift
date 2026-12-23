@@ -95,7 +95,7 @@ final class KoiRenderer {
         let gate = scene.school.gate
         frame.append(SIMD4(gate.x, gate.y, scene.school.gather * scene.live, scene.spin))
         frame.append(SIMD4(drift(0.20), drift(-0.13), drift(-0.17), drift(0.15)))
-        frame.append(SIMD4(scene.isFine ? 1 : 0, pass.isThumbnail ? 1 : 0, hasFront ? 1 : 0, scene.dragon.presence * (1 - scene.dragon.returned) * scene.radiance))
+        frame.append(SIMD4(scene.isFine ? (scene.isRich ? 2 : 1) : 0, pass.isThumbnail ? 1 : 0, hasFront ? 1 : 0, scene.dragon.presence * (1 - scene.dragon.returned) * scene.radiance))
         let origin = scene.dragon.origin
         frame.append(SIMD4(origin.x, origin.y, beat.drop.age, beat.drop.strength * scene.live * scene.radiance))
         var index = 0

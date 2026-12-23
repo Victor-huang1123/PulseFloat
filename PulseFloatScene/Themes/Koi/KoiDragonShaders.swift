@@ -196,18 +196,26 @@ enum KoiDragonShaders {
             // 吻上的橫紋、鼻樑的亮稜。
             c *= 1 - 0.22 * smoothstep(0.55, 1.0, cos(q.x * 68)) * smoothstep(0.38, 0.46, q.x) * smoothstep(0.76, 0.70, q.x) * smoothstep(0.02, 0.05, q.y);
             float ridge = koi_taper(q, float2(0.72, 0), float2(0.02, 0), 0.012, 0.034);
-            c = mix(c, mix(f.glint.rgb, in.tone, 0.35) * 1.05, smoothstep(aa * 2, -aa * 2, ridge) * 0.75);
+            c = mix(c, mix(f.glint.rgb, in.tone, 0.65) * 1.05, smoothstep(aa * 2, -aa * 2, ridge) * 0.6);
             // 額上的珠。
             float pearl = length(q - float2(0.12, 0));
             c = mix(c, f.glint.rgb * 1.5, smoothstep(0.062, 0.040, pearl));
             c *= 1 - 0.80 * (1 - smoothstep(0.5, 1.1, length((q - float2(0.870, 0.088)) / float2(0.036, 0.030))));
-            // 眼：斜的暗眼窩裡一點強光，上面壓著眉。
-            float2 look = q - float2(0.350, 0.168);
-            look = float2(look.x * 0.94 + look.y * 0.34, -look.x * 0.34 + look.y * 0.94) / float2(0.105, 0.058);
-            c = mix(c, f.deep.rgb * 0.35, (1 - smoothstep(0.85, 1.20, length(look))) * 0.95);
-            c = mix(c, f.glint.rgb * 1.9, 1 - smoothstep(0.42, 0.66, length(look)));
-            float brow = koi_taper(q, float2(0.47, 0.095), float2(0.15, 0.255), 0.016, 0.040);
-            c = mix(c, mix(in.tone, f.glint.rgb, 0.45) * 1.1, smoothstep(aa * 1.5, -aa * 1.5, brow));
+            // 眉骨是額頭往兩側斜出的稜，下面一道深影，眼睛在影裡發亮。
+            float brow = koi_taper(q, float2(0.50, 0.085), float2(0.15, 0.225), 0.009, 0.024);
+            c *= 1 - 0.62 * smoothstep(0.085, 0.0, brow) * step(0.0, q.y - 0.10 - 0.40 * (0.45 - q.x));
+            float2 look = q - float2(0.345, 0.182);
+            look = float2(look.x * 0.93 + look.y * 0.37, -look.x * 0.37 + look.y * 0.93) / float2(0.112, 0.056);
+            float lid = length(float2(look.x, look.y * (1 + 0.5 * abs(look.x))));
+            c = mix(c, float3(0.05, 0.02, 0.02), (1 - smoothstep(0.92, 1.18, lid)) * 0.96);
+            float iris = 1 - smoothstep(0.62, 0.80, lid), slit = smoothstep(0.10, 0.22, abs(look.x + 0.05));
+            c = mix(c, mix(f.glint.rgb, f.sky.rgb, 0.45) * 1.7, iris * slit);
+            c = mix(c, in.tone * float3(1.10, 0.98, 0.76) * (0.75 + 0.45 * lit), smoothstep(aa * 1.5, -aa * 2.5, brow));
+            // 臉頰的細鱗與嘴線。
+            float2 g = float2(q.x * 15, q.y * 15 + 0.5 * fmod(floor(q.x * 15), 2.0));
+            float scale = length(fract(g) - float2(0.2, 0.5));
+            c *= 1 - 0.20 * smoothstep(0.45, 0.62, scale) * smoothstep(0.30, 0.20, q.x);
+            c *= 1 - 0.40 * smoothstep(0.016, 0.0, abs(skull + 0.040)) * smoothstep(0.42, 0.55, q.x);
             c *= 1 - 0.55 * smoothstep(0.030, 0.0, abs(skull + 0.008));
             out = float4(c, 1) * cover + out * (1 - cover);
         }

@@ -66,9 +66,11 @@ enum KoiWaterShaders {
                   - koi_height(water, in.uv + float2(0, e.y), f.world.w) - koi_height(water, in.uv - float2(0, e.y), f.world.w);
         }
         float band = koi_band(f, in.uv.x);
-        float gain = f.light.x * (0.45 + 1.30 * band);
+        // 頻譜：每個頻段由上緣往下照亮一段水，越響照得越深。
+        float reach = 14 + 150 * band;
+        float gain = f.light.x * (0.50 + 0.30 * band + 1.55 * band * (1 - smoothstep(reach * 0.35, reach, p.y)) * f.world.w);
         // 波峰像透鏡，把光聚在正下方。
-        float light = net * gain + clamp(focus * 1.5, -0.25, 1.1) * (0.4 + 0.6 * f.look.x);
+        float light = net * gain + clamp(focus * 1.5, -0.25, 1.1) * (0.4 + 0.6 * min(f.look.x, 1.0));
         float3 color = base.rgb * (0.82 + 0.75 * max(light, -0.4) * base.a) + mix(f.glint.rgb, f.gold.rgb, 0.22) * max(light, 0.0) * base.a * 0.13;
         // 龍在場時池子退到暗處，光都留給牠。
         color *= 1 - 0.30 * f.look.w;
@@ -87,14 +89,16 @@ enum KoiWaterShaders {
         float live = f.world.w;
         float2 slope = float2(0), swell = float2(0);
         float3 light = float3(0);
-        float height = 0;
+        float height = 0, lamp = 0;
         if (live > 0) {
             float2 e = 1.0 / f.world.xy;
-            slope = float2(koi_height(water, in.uv + float2(e.x, 0), live) - koi_height(water, in.uv - float2(e.x, 0), live),
+            // 貼著岸的格子沒有水，差分在那裡會斷開，淡掉才不會描出一圈黑邊。
+            float open = smoothstep(0.35, 1.0, edge.g);
+            slope = open * float2(koi_height(water, in.uv + float2(e.x, 0), live) - koi_height(water, in.uv - float2(e.x, 0), live),
                            koi_height(water, in.uv + float2(0, e.y), live) - koi_height(water, in.uv - float2(0, e.y), live)) * 0.5;
             height = koi_height(water, in.uv, live);
             float2 w = 7.0 / f.world.xy;
-            swell = float2(koi_height(water, in.uv + float2(w.x, 0), live) - koi_height(water, in.uv - float2(w.x, 0), live),
+            swell = open * float2(koi_height(water, in.uv + float2(w.x, 0), live) - koi_height(water, in.uv - float2(w.x, 0), live),
                            koi_height(water, in.uv + float2(0, w.y), live) - koi_height(water, in.uv - float2(0, w.y), live));
             // 剛落下的漣漪另外用解析式畫，任何尺寸都是銳利的一圈光。
             for (int i = 0; i < 12; i++) {
@@ -105,16 +109,19 @@ enum KoiWaterShaders {
                 float life = mix(0.42, 1.05, big * o.w), t = o.z / life;
                 if (t >= 1) continue;
                 float radius = 2.0 + 116 * o.z * (1.0 + 0.35 * exp(-o.z * 9));
-                float width = mix(1.0, 1.5, big) + o.z * 3.0;
+                float width = mix(1.1, 1.8, big) + o.z * 3.0;
                 float x = (r - radius) / width;
                 float fade = (1 - t) * (1 - t) * o.w * live;
                 float ring = exp(-x * x), inner = exp(-pow((r - radius * 0.62) / (width * 0.8), 2.0));
                 slope += d / max(r, 0.5) * (-x * ring) * fade * 0.55;
                 // 光從左上來：朝光的那一段比較亮。
                 float facing = 0.62 + 0.38 * dot(d / max(r, 0.5), float2(-0.55, -0.83));
-                light += f.glint.rgb * (ring * facing * 1.15 + inner * 0.30 * big) * fade * mix(0.55, 1.0, big);
-                float core = exp(-r * r / mix(5.0, 34.0, big * o.w)) * exp(-o.z * 13);
-                light += mix(f.glint.rgb, f.gold.rgb, 0.35 * big) * core * o.w * mix(0.8, 1.5, big);
+                light += f.glint.rgb * (ring * facing * 1.5 + inner * 0.38 * big) * fade * mix(0.60, 1.0, big);
+                // 那滴光照亮周圍的池底，隨著水圈散開、變暗。
+                float spread = 17 + 95 * o.z;
+                lamp += big * o.w * live * exp(-r * r / (spread * spread)) * exp(-o.z * 5.5);
+                float core = exp(-r * r / mix(6.0, 34.0, big * o.w)) * exp(-o.z * 11);
+                light += mix(f.glint.rgb, f.gold.rgb, 0.45 * big) * core * o.w * mix(0.9, 2.3, big);
             }
         }
         // 躍出水面的那一下：一圈水冠立起、散開，後面跟著掃過全池的大浪。
@@ -136,20 +143,21 @@ enum KoiWaterShaders {
             float2 d = (p - f.vortex.xy) / float2(1.5, 1);
             float r = length(d) + 0.5, turn = atan2(d.y, d.x);
             float arms = cos(turn * 3 - log(r) * 5.2 + f.vortex.w);
-            float reach = exp(-r * r / 4200.0) * smoothstep(1.0, 9.0, r);
+            float reach = exp(-r * r / 5200.0) * smoothstep(1.0, 9.0, r);
             float2 tangent = float2(-d.y, d.x) / r;
-            slope += (d / r * 0.30 + tangent * 0.10) * arms * reach * f.vortex.z;
+            slope += (d / r * 0.50 + tangent * 0.16) * arms * reach * f.vortex.z;
             slope -= d / r * f.vortex.z * 0.42 * exp(-r * r / 260.0);
-            light += f.glint.rgb * pow(saturate(arms), 9.0) * reach * f.vortex.z * 0.34;
+            light += f.glint.rgb * pow(saturate(arms), 9.0) * reach * f.vortex.z * 0.62;
         }
         float2 bend = clamp(-slope * 10.0, -5.0, 5.0) / f.world.xy;
         float3 color;
-        if (f.look.x > 0) {
+        if (f.look.x > 1.5) {
             // 折射的一點點色散：波前才有虹邊。
             color = float3(under.sample(linearClamp, in.uv + bend * 0.93).r, under.sample(linearClamp, in.uv + bend).g, under.sample(linearClamp, in.uv + bend * 1.08).b);
         } else {
             color = under.sample(linearClamp, in.uv + bend).rgb;
         }
+        color = color * (1 + 2.1 * lamp) + mix(f.glint.rgb, f.gold.rgb, 0.4) * lamp * 0.13;
         // 天光：平靜時是一大片柔和的倒影，波面把它切成明暗的紋。
         float2 look = in.uv + clamp(slope, -0.8, 0.8) * float2(0.16, 0.42);
         float cloud = fbm(look * float2(3.2, 2.1) + 4.0, 3);
@@ -157,7 +165,7 @@ enum KoiWaterShaders {
         color = mix(color, f.sky.rgb, dusk * 0.10);
         // 最後的夕照：左上一抹暖光，跟著波面晃。
         float2 west = (look - float2(0.20, 0.02)) * float2(1.5, 1.0);
-        color += mix(f.gold.rgb, f.lotus.rgb, 0.45) * float3(1.0, 0.75, 0.70) * 0.21 * exp(-dot(west, west) * 5.0) * (0.55 + 0.9 * cloud);
+        color += mix(f.sky.rgb, f.lotus.rgb, 0.60) * 0.15 * exp(-dot(west, west) * 5.0) * (0.55 + 0.9 * cloud);
         float tilt = dot(slope, float2(-0.55, -0.83));
         color += f.sky.rgb * max(tilt, 0.0) * 0.55;
         color *= 1 - 0.30 * saturate(-tilt * 1.5);

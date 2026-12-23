@@ -15,7 +15,9 @@ struct KoiTones {
         chroma = min(1, spread * 1.8)
         tint = hue(mid)
         let water = hue(low * 0.6 + mid * 0.4)
-        let natural = SIMD3<Float>(0.30, 0.78, 0.86), keep = 0.28 * chroma
+        // 暖色的池水會變成泥水：往暮色的紫靠過去，暖意留給光與倒影。
+        let warmth = max(0, water.x - water.z) * chroma
+        let natural = SIMD3<Float>(0.30, 0.78, 0.86) * (1 - warmth) + SIMD3(0.44, 0.36, 0.80) * warmth, keep = 0.28 * chroma + 0.50 * warmth
         let base = water * (1 - keep) + natural * keep
         deep = base * base * SIMD3(0.070, 0.105, 0.135) + SIMD3(0.004, 0.010, 0.016)
         shallow = base * SIMD3(0.36, 0.44, 0.48)
