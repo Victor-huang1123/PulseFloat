@@ -12,8 +12,8 @@ struct UkiyoHorn: BitwiseCopyable {
 
     /// 平靜的浪：對稱、尖而低；單位是半寬與高，y 向上。
     static let calm: [SIMD4<Float>] = [
-        SIMD4(-1.25, 0, 1.25, 0), SIMD4(-0.90, 0.03, 0.88, 0.03), SIMD4(-0.62, 0.11, 0.58, 0.10), SIMD4(-0.40, 0.26, 0.36, 0.24),
-        SIMD4(-0.24, 0.48, 0.20, 0.45), SIMD4(-0.12, 0.72, 0.10, 0.70), SIMD4(-0.04, 0.92, 0.035, 0.91), SIMD4(0, 1, 0, 1),
+        SIMD4(-1.25, 0, 1.25, 0), SIMD4(-1.00, 0.03, 0.94, 0.02), SIMD4(-0.78, 0.11, 0.70, 0.09), SIMD4(-0.57, 0.26, 0.50, 0.21),
+        SIMD4(-0.38, 0.48, 0.33, 0.41), SIMD4(-0.21, 0.73, 0.19, 0.65), SIMD4(-0.07, 0.94, 0.085, 0.89), SIMD4(0.02, 1, 0.02, 1),
     ]
     /// 將碎的浪：往右彎下來，浪腹凹進去。
     static let breaking: [SIMD4<Float>] = [
@@ -38,9 +38,9 @@ struct UkiyoSea {
     }
     static let rows = [
         Row(spacing: 37, base: 111, low: 3.4, high: 8, halfWidth: 26, claw: 0, line: 0.55),
-        Row(spacing: 58, base: 121, low: 6.5, high: 24, halfWidth: 37, claw: 5, line: 0.7),
-        Row(spacing: 51, base: 135, low: 9, high: 60, halfWidth: 35, claw: 9.5, line: 0.95),
-        Row(spacing: 92, base: 158, low: 15, high: 17, halfWidth: 64, claw: 7, line: 1.1),
+        Row(spacing: 58, base: 121, low: 7, high: 20, halfWidth: 36, claw: 5.5, line: 0.7),
+        Row(spacing: 51, base: 135, low: 11, high: 50, halfWidth: 34, claw: 11, line: 0.95),
+        Row(spacing: 92, base: 157, low: 16, high: 12, halfWidth: 64, claw: 7, line: 1.1),
     ]
     /// 主浪那一列在 `rows` 的位置。
     static let main = 2
@@ -70,14 +70,16 @@ struct UkiyoSea {
         crest.x = (Float(index) - 1.5 + phase - whole + (varied - 0.5) * 0.34) * r.spacing
         let u = crest.x / max(1, width), level = motion.level(at: u, row: row)
         let surge = motion.surge(at: crest.x, width: width) * (row == main ? 1 : row == 1 ? 0.35 : row == 3 ? 0.3 : 0.12)
-        let calm = r.low * (0.72 + 0.62 * varied) * (1 - 0.45 * motion.draw)
-        let loud = r.high * level * (0.72 + 0.5 * seed) * (1 - 0.72 * motion.draw)
-        crest.height = calm + loud + 34 * surge
+        let calm = r.low * (0.5 + 0.95 * varied) * (1 - 0.45 * motion.draw)
+        // 富士山前面留一道浪谷，山才看得見；高矮差得多，才不會像一排一樣的浪。
+        let window = (u - 0.625) / 0.085, valley = 1 - (row == main ? 0.5 : 0.25) * exp(-window * window)
+        let loud = r.high * pow(level, 1.35) * (0.5 + 0.85 * seed) * valley * (1 - 0.8 * motion.draw)
+        crest.height = calm + loud + 40 * surge * (0.75 + 0.4 * seed) * (0.45 + 0.55 * valley) * (1 - 0.45 * motion.draw)
         crest.base = r.base + motion.draw * (3 + 5 * Float(row))
-        crest.halfWidth = r.halfWidth * (0.9 + 0.25 * varied) + min(16, crest.height * 0.16)
+        crest.halfWidth = r.halfWidth * (0.9 + 0.25 * varied) * (1.55 - 0.55 * smooth(crest.height / 34)) + min(16, crest.height * 0.16)
         guard row > 0 else { return crest }
-        let steep = row == 3 ? (crest.height - 20) / 22 : (crest.height - r.low * 1.7) / (row == main ? 27 : 17)
-        crest.curl = smooth(steep) * (0.82 + 0.18 * seed)
+        let steep = row == 3 ? (crest.height - 20) / 22 : (crest.height - r.low * 1.75) / (row == main ? 30 : 17)
+        crest.curl = smooth(steep) * (0.66 + 0.34 * seed)
         crest.open = min(1, smooth(steep * 1.1 - 0.12) + 0.5 * surge)
         return crest
     }
@@ -117,31 +119,31 @@ enum UkiyoGreatWave {
     ]
     /// 停在最高點：富士山在浪的懷裡。
     private static let hold: [SIMD4<Float>] = [
-        SIMD4(-96, 172, 338, 166), SIMD4(-88, 122, 246, 150), SIMD4(-66, 72, 176, 130), SIMD4(-26, 32, 134, 103),
-        SIMD4(34, 9, 120, 74), SIMD4(108, 3, 137, 50), SIMD4(178, 14, 176, 39), SIMD4(228, 53, 228, 53),
+        SIMD4(-96, 172, 338, 166), SIMD4(-88, 122, 246, 150), SIMD4(-66, 76, 180, 130), SIMD4(-28, 38, 136, 105),
+        SIMD4(30, 18, 118, 79), SIMD4(100, 13, 131, 57), SIMD4(166, 20, 166, 46), SIMD4(217, 55, 217, 55),
     ]
     /// 砸下來。
     private static let fall: [SIMD4<Float>] = [
         SIMD4(-90, 178, 440, 174), SIMD4(-84, 150, 372, 164), SIMD4(-50, 118, 316, 152), SIMD4(20, 84, 286, 138),
         SIMD4(120, 56, 282, 124), SIMD4(228, 50, 304, 112), SIMD4(318, 74, 340, 112), SIMD4(388, 138, 388, 138),
     ]
-    static let gone: Float = 1.66
+    static let gone: Float = 1.7
 
     static func horn(age: Float, width: Float, lift: Float) -> UkiyoHorn? {
         guard age < gone else { return nil }
-        let stretch = min(1.5, max(0.8, width / 402)), sink = 175 * UkiyoSea.smooth(1.38, gone, age)
+        let stretch = min(1.5, max(0.8, width / 402)), sink = 175 * UkiyoSea.smooth(1.42, gone, age)
         func point(_ i: Int) -> SIMD4<Float> {
             // 浪尖比浪底慢一點到，像鞭子一樣甩上去；停住的半秒仍有極慢的前傾。
             let lag = Float(i) * 0.022
             let up = 1 - pow(1 - min(1, max(0, (age + 0.035 - lag * 0.8) / 0.52)), 3.2)
             let creep = 0.05 * UkiyoSea.smooth(0.5, 1.02, age)
-            let down = pow(min(1, max(0, (age - 0.98 - (0.154 - lag) * 0.25) / 0.37)), 2.1)
+            let down = pow(min(1, max(0, (age - 0.96 - (0.154 - lag) * 0.25) / 0.38)), 1.9)
             var p = rise[i] + (hold[i] - rise[i]) * up
             p += (fall[i] - p) * min(1, creep + down)
             return SIMD4(p.x * stretch, p.y + lift + sink, p.z * stretch, p.w + lift + sink)
         }
-        let open = UkiyoSea.smooth(0.12, 0.62, age)
-        return UkiyoHorn(points: point, look: SIMD4(4, 0.75 + 0.25 * open, open, 0.37),
-                         size: SIMD4(17 * (0.55 + 0.45 * open) * (1 + 0.55 * UkiyoSea.smooth(1.0, 1.32, age)), 1.35, 1, 40))
+        let open = 0.35 + 0.65 * UkiyoSea.smooth(0.04, 0.55, age)
+        return UkiyoHorn(points: point, look: SIMD4(4, 1, open, 0.37),
+                         size: SIMD4(22 * (0.55 + 0.45 * open) * (1 + 0.55 * UkiyoSea.smooth(1.0, 1.32, age)), 1.35, 1, 40))
     }
 }

@@ -40,7 +40,7 @@ enum UkiyoShaders {
     struct UkSeaOut {
         float4 position [[position]];
         float2 p;                      // 畫面座標（單位）
-        float2 st;                     // 浪身：由底到尖、由腹到背；墨線與爪：走到哪裡、哪一側
+        float2 st;                     // 浪身：由底到尖（負值是浪底以下幾個單位）、由腹到背；墨線與爪：走到哪裡、哪一側
         float4 look [[flat]];
         float2 size [[flat]];          // 是否能蓋出畫框、浪高
         int part [[flat]];
@@ -59,7 +59,7 @@ enum UkiyoShaders {
         if (out.part == 0) {
             float2 other;
             p = mix(uk_curve(h, max(m.y, 0.0), -1, tangent), uk_curve(h, max(m.y, 0.0), 1, other), m.z);
-            if (m.y < 0) p.y += h.size.w;
+            if (m.y < 0) { p.y += h.size.w; out.st.x = -h.size.w; }
             // 色版比墨線偏一點點。
             p += float2(0.8, -0.55) * v.mood.w;
         } else if (out.part == 1) {
@@ -105,8 +105,8 @@ enum UkiyoShaders {
     // 兩端收尖的條紋：x 橫過浪身（一格一條），s 沿著浪身。回傳覆蓋率。
     inline float uk_streak(float x, float s, float seed, float wide, float reach) {
         float cell = floor(x), h = hash11(cell * 7.13 + seed * 91.7), g = hash11(cell * 3.71 + seed * 57.3);
-        float from = h * 0.45 - 0.25, to = from + reach * (0.55 + 0.6 * g);
-        float taper = saturate((s - from) * 5) * saturate((to - s) * 3.2);
+        float from = h * 0.42 + 0.015, to = from + reach * (0.55 + 0.6 * g);
+        float taper = saturate((s - from) * 4.5) * saturate((to - s) * 3.2);
         float w = wide * (0.55 + 0.75 * g) * pow(taper, 0.7), aa = max(fwidth(x), 1e-4);
         float d = abs(fract(x) - 0.5 - (h - 0.5) * 0.3) - w;
         return saturate(0.5 - d / aa) * (1 - smoothstep(0.45, 0.9, aa)) * step(0.001, w);
@@ -126,15 +126,25 @@ enum UkiyoShaders {
         float3 deep = v.ink[2].rgb, mid = v.ink[3].rgb, pale = v.ink[4].rgb;
         float3 c = row < 0.5 ? mix(mid, pale, 0.62) : row < 1.5 ? mix(mid, pale, 0.18) : row < 2.5 ? mid : row < 3.5 ? mix(deep, mid, 0.25) : mix(deep, mid, 0.62);
         float body = max(s, 0.0), hand = v.sea.y * 0.37 * v.sea.z;
+        if (s < 0) {
+            // 浪底以下：平塗的水，疊上順著海面起伏的長線。
+            float level = -s / 4.6 + 0.30 * sin(in.p.x * 0.055 + row * 2.1) + 0.12 * sin(in.p.x * 0.13 + row) + 0.35, line = floor(level);
+            float u = (in.p.x + hash11(line + row * 9) * 80) / (34 + 16 * hash11(line * 3 + row)), piece = floor(u), g = hash11(piece * 3.3 + line * 17 + row);
+            float w = 0.15 * sin(saturate((fract(u) - 0.05 - 0.25 * g) / 0.7) * PI);
+            c = mix(c, deep, smoothstep(0.0, 26.0, -s) * 0.55);
+            c = mix(c, g > 0.62 ? foamInk : g > 0.34 ? pale : deep, saturate(0.5 + (w - abs(fract(level) - 0.5)) / max(fwidth(level), 1e-4)) * step(0.015, w));
+            return float4(c, 1) * inside;
+        }
         float bend = t + 0.045 * sin(body * 7 + seed * 30) + 0.008 * sin(body * 31 + hand * 5);
         float n = great ? 11 : row < 0.5 ? 3 : row < 1.5 ? 4 : 5.5;
         if (row > 0.5) {
             // 深色的寬條、淺色的細條交錯，順著浪身往浪尖收攏。
             float x = bend * n + seed * 13;
+            float tall = great ? 1 : smoothstep(5.0, 26.0, in.size.y);
             c = mix(c, deep, uk_streak(x, body, seed, 0.30, 1.25));
-            c = mix(c, pale, uk_streak(x + 0.52, body, seed + 0.3, 0.13, 0.95));
-            c = mix(c, foamInk, uk_streak(x * 1.0 + 0.30, body, seed + 0.7, great ? 0.075 : 0.05, 0.8));
-            if (quality > 0.5) c = mix(c, key, uk_streak(x * 2.0 + 0.2, body, seed + 0.5, 0.045, 0.8) * 0.85);
+            c = mix(c, pale, uk_streak(x + 0.52, body, seed + 0.3, 0.06 + 0.07 * tall, 0.95));
+            c = mix(c, foamInk, uk_streak(x + 0.30, body, seed + 0.7, great ? 0.075 : 0.05, 0.8) * tall);
+            if (quality > 0.5) c = mix(c, key, uk_streak(x * 2.0 + 0.2, body, seed + 0.5, 0.045, 0.8) * 0.85 * tall);
         } else {
             c = mix(c, mid, uk_streak(bend * n + seed * 5, body, seed, 0.14, 1.1));
         }
@@ -147,9 +157,8 @@ enum UkiyoShaders {
             float drip = 0.05 + 0.13 * hash11(cell + seed * 33);
             float edge = 1.02 - foam * ((great ? 0.10 : 0.16) + (great ? 0.30 : 0.24) * smoothstep(0.62, 1.0, t) + (great ? 0.10 : 0.12) * smoothstep(0.30, 0.0, t));
             float f = s - (edge - drip * foam * (1 - k * k * 1.15)), aa = max(fwidth(s), 1e-4);
-            float reach = in.size.y > 0 ? 1 : 0;
             float w = uk_line(0.62, v) * v.frame.z;
-            c = mix(c, key, saturate(0.5 + w - abs(f / aa + w)) * reach);
+            c = mix(c, key, saturate(0.5 + w - abs(f / aa + w)));
             c = mix(c, foamInk, saturate(0.5 + f / aa));
             // 白沫裡再一道淡色的同形線。
             if (quality > 0.5) c = mix(c, mix(mid, pale, 0.6), saturate(0.5 + 0.45 * w - abs((f - 0.045) / aa)) * smoothstep(0.25, 0.75, k));

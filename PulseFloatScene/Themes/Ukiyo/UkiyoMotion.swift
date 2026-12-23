@@ -20,7 +20,7 @@ struct UkiyoMotion {
 
     static let levelCount = 14, sprayLimit = 260
     /// 船的位置（占畫面寬度的比例）與大小。
-    static let boats: [(x: Float, y: Float, scale: Float)] = [(0.335, 137, 1), (0.565, 141, 0.9), (0.83, 135, 0.8)]
+    static let boats: [(x: Float, y: Float, scale: Float)] = [(0.335, 134, 1), (0.58, 139, 0.9), (0.84, 132, 0.78)]
 
     /// 有音樂 0...1。
     private(set) var life: Float = 0
@@ -58,7 +58,8 @@ struct UkiyoMotion {
         life = approach(life, playing ? 1 : 0, dt: dt, attack: 0.35, release: 0.4, snap: 0.004)
         followSpectrum(frame, dt: dt)
         if beat.drop.strength > 0 {
-            draw = min(draw, 1 - UkiyoSea.smooth(0.1, 0.9, beat.drop.age))
+            // 巨浪站著的時候海還是低的，讓出富士山；被白沫蓋住時才放回來。
+            draw = approach(draw, 0.9 * (1 - UkiyoSea.smooth(1.25, 1.8, beat.drop.age)), dt: dt, attack: 0.12, release: 0.12, snap: 0.003)
         } else {
             draw = approach(draw, beat.tension, dt: dt, attack: 0.22, release: 0.35, snap: 0.003)
         }
@@ -188,7 +189,7 @@ struct UkiyoMotion {
         let drop = beat.drop
         if drop.strength > 0, drop.age > 0.28, drop.age < 1.15 {
             // 巨浪停住時，浪爪落下雪一般的白點。
-            let along = random(), x = (110 + 150 * along) * min(1.5, max(0.8, width / 402)), y = 14 + 46 * along * along
+            let along = random(), x = (90 + 140 * along) * min(1.5, max(0.8, width / 402)), y = 22 + 46 * along * along
             throwSpray(from: SIMD2(x, y), count: 2, speed: 26, size: 1.7, spread: 26, weight: 0.3)
         }
     }

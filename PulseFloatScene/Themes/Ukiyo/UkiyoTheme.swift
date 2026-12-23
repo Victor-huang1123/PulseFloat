@@ -115,7 +115,7 @@ final class UkiyoTheme: GPUTheme {
             encoder.setVertexBuffer(drops, offset: 0, index: 1)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: motion.drops.count)
         }
-        if beat.drop.strength > 0, beat.drop.age > 0.95 {
+        if beat.drop.strength > 0, beat.drop.age > 1.0 {
             encoder.setRenderPipelineState(foam)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         }
