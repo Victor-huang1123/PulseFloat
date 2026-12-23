@@ -4,7 +4,7 @@ import PulseFloatCore
 import simd
 
 /// 極簡點陣：一塊實體 LED 面板。燈有螢光粉餘暉、峰值點下墜；
-/// 大鼓從低音那一角送出一圈以像素為單位的漣漪，hi-hat 在高音柱上方灑出單點閃光。
+/// 大鼓從低音那一角送出一圈以像素為單位的漣漪，掃過整塊面板；hi-hat 在高音柱上方灑出單點閃光。
 @MainActor
 final class LedTheme: GPUTheme {
     private struct Uniforms: BitwiseCopyable {
@@ -14,7 +14,9 @@ final class LedTheme: GPUTheme {
         var grid: SIMD4<Float>
         /// 欄、列、圓角（px）、未亮的燈的不透明度
         var cells: SIMD4<Float>
-        var color0, color1, color2: SIMD4<Float>
+        /// 畫質 0...2，其餘保留
+        var look: SIMD4<Float>
+        var color0, color1, color2, color3, color4: SIMD4<Float>
     }
 
     private struct Layout {
@@ -31,6 +33,7 @@ final class LedTheme: GPUTheme {
     private var beat = BeatField()
     private var matrix = LedMatrix()
     private var settings = SceneSettings()
+    private var palette = VividPalette(.aurora)
 
     init(context: GPUContext) {
         self.context = context
@@ -42,7 +45,10 @@ final class LedTheme: GPUTheme {
 
     var isAtRest: Bool { beat.isAtRest && matrix.isSettled }
 
-    func apply(_ settings: SceneSettings) { self.settings = settings }
+    func apply(_ settings: SceneSettings) {
+        self.settings = settings
+        palette = VividPalette(settings.palette)
+    }
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
@@ -64,14 +70,14 @@ final class LedTheme: GPUTheme {
         let layout = Self.layout(pass)
         matrix.resize(columns: layout.columns, rows: layout.rows)
         guard let cells = ring.upload(matrix.cells) else { return }
-        let palette = luminous(settings.palette, saturation: 0.3, boost: 0.4, light: 0.5)
         let gap = max(1, (layout.pitch * 0.17).rounded())
         let half = (layout.pitch - gap) / 2
         let uniforms = Uniforms(
             view: SIMD4(Float(pass.width), Float(pass.height), pass.scale, 0.55 + 0.35 * settings.effects.amount),
             grid: SIMD4(layout.origin.x, layout.origin.y, layout.pitch, half),
             cells: SIMD4(Float(layout.columns), Float(layout.rows), half * 0.42, pass.isThumbnail ? 0.13 : 0.16),
-            color0: SIMD4(palette.0, 1), color1: SIMD4(palette.1, 1), color2: SIMD4(palette.2, 1))
+            look: SIMD4(settings.quality == .low ? 0 : (settings.quality == .medium ? 1 : 2), 0, 0, 0),
+            color0: palette.stops.0, color1: palette.stops.1, color2: palette.stops.2, color3: palette.stops.3, color4: palette.stops.4)
 
         let light = lightMap(pass, uniforms: uniforms, cells: cells)
         let pipeline = context.renderPipeline(Self.source, fragment: "led_panel", format: pass.target.pixelFormat)
@@ -84,7 +90,8 @@ final class LedTheme: GPUTheme {
 
     /// 亮著的燈的光暈；還沒有貼圖時回傳 nil（shader 端由 `is_null_texture` 略過）。
     private func lightMap(_ pass: GPUPass, uniforms: Uniforms, cells: any MTLBuffer) -> (any MTLTexture)? {
-        let width = max(1, pass.width / 2), height = max(1, pass.height / 2)
+        let divisor = settings.quality == .low ? 4 : 2
+        let width = max(1, pass.width / divisor), height = max(1, pass.height / divisor)
         if emission?.width != width || emission?.height != height {
             emission = context.texture(width: width, height: height, format: .rgba16Float, label: "led emission")
         }
@@ -94,19 +101,20 @@ final class LedTheme: GPUTheme {
             encoder.setUniforms(uniforms, index: 0, vertex: false)
             encoder.setFragmentBuffer(cells, offset: 0, index: 1)
         }
-        let levels = settings.quality == .low ? 3 : (settings.quality == .medium ? 4 : 5)
+        let levels = settings.quality == .low ? 2 : (settings.quality == .medium ? 4 : 5)
         return glow.blur(emission, commandBuffer: pass.commandBuffer, levels: levels, spread: 0.55)
     }
 
-    private static let source = GPUShader("""
+    private static let source = GPUShader(VividPalette.msl + """
     struct LedUniforms {
         float4 view;   // 寬、高 px、每 pt 像素數、光暈強度
         float4 grid;   // 左、上 px、間距 px、燈的半寬 px
         float4 cells;  // 欄、列、圓角 px、未亮的燈的不透明度
-        float4 color[3];
+        float4 look;   // 畫質 0…2
+        float4 color[5];
     };
 
-    // 像素落在哪一顆燈；面板外 row < 0。
+    // 像素落在哪一顆燈。
     struct LedCell { float2 center; float4 state; float row; float edge; bool inside; };
     inline LedCell led_cell(float2 p, constant LedUniforms &u, const device float4 *cells) {
         LedCell out;
@@ -123,30 +131,39 @@ final class LedTheme: GPUTheme {
         return out;
     }
 
-    // 這顆燈發出的顏色（xyz）與亮度（w）。
-    inline float4 led_light(LedCell c, constant LedUniforms &u) {
-        float t = u.cells.y > 1 ? c.row / (u.cells.y - 1) : 0;
-        float3 color = palette3(u.color, t);
-        float bar = c.state.x, wash = c.state.y * (0.3 + 0.62 * c.state.y) * c.edge;
-        // 底列永遠留一點電：靜音時是一條安靜的基準線。
-        float standby = c.row < 0.5 ? 0.34 * c.edge : 0.0;
-        float level = max(max(bar, wash), standby);
-        // 漣漪帶著低音端的顏色走。
-        color = mix(color, palette3(u.color, 0.22), smoothstep(0.0, 0.25, wash - bar));
-        // 柱身與餘暉往更飽和的深色走（次方比乘法不容易發灰），柱頂最亮。
-        float bright = bar > wash ? min(smoothstep(0.0, 0.8, level), mix(0.25, 1.0, c.state.w)) : 0.75;
-        float3 deep = mix(pow(color, 1.9) * 0.95, color, bright);
-        return float4(mix(deep, float3(1), c.state.z * 0.35), level);
+    // 一顆燈現在的樣子。
+    struct LedLamp { float3 color; float level; float heat; float crest; };
+    inline LedLamp led_lamp(LedCell c, constant LedUniforms &u) {
+        LedLamp out;
+        float3 base = vivid(u.color, u.cells.y > 1 ? c.row / (u.cells.y - 1) : 0);
+        float bar = c.state.x, wave = c.state.y * c.edge;
+        // 底部永遠留一點電：靜音時是一道貼著地平線的微光，中間高、兩側低。
+        float hill = sin(PI * saturate((c.center.x - u.grid.x) / (u.grid.z * u.cells.x)));
+        float standby = 0.62 * c.edge * exp(-c.row / (0.35 + 1.9 * hill * hill)), steady = max(bar, standby);
+        // 柱身與餘暉往更深更純的顏色走，柱頂最亮；漣漪掃過時才有往上亮的空間。
+        float bright = min(smoothstep(0.0, 0.8, steady), mix(0.2, 1.0, standby > bar ? 1.0 : c.state.w));
+        float3 body = mix(vivid_pure(base, 1.6) * mix(0.72, 0.86, vivid_hue(base)), base, bright);
+        // 漣漪帶著低音端的顏色走：熄著的燈亮成乾淨的配色、尾巴越退越深；亮著的燈只在波前那一兩格被推到最熱。
+        float3 accent = vivid(u.color, 0.08);
+        out.crest = smoothstep(0.5, 0.95, wave);
+        float glowing = wave * (0.5 + 0.5 * wave);
+        float3 woken = vivid_hot(vivid_pure(accent, mix(2.2, 1.2, out.crest)), 0.4 * out.crest);
+        float3 lifted = mix(accent, float3(1), 0.55 * out.crest);
+        out.color = mix(woken, mix(body, lifted, 0.35 * wave + 0.6 * out.crest), smoothstep(0.1, 0.5, steady));
+        out.level = max(steady, glowing);
+        out.heat = c.state.z;
+        out.color = vivid_hot(out.color, out.heat);
+        return out;
     }
 
     fragment float4 led_emission(FullscreenOut in [[stage_in]], constant LedUniforms &u [[buffer(0)]], const device float4 *cells [[buffer(1)]]) {
         float2 p = in.uv * u.view.xy;
         LedCell c = led_cell(p, u, cells);
         if (!c.inside) return 0;
-        float4 light = led_light(c, u);
+        LedLamp lamp = led_lamp(c, u);
         float d = sdBox(p - c.center, float2(u.grid.w), u.cells.z);
-        float power = light.w * light.w * (1 + 2.4 * c.state.z) * (c.state.x > 0 ? mix(0.4, 1.15, c.state.w) : 1.0);
-        return float4(light.rgb * power * saturate(0.5 - d * 0.5), power);
+        float power = lamp.level * lamp.level * (c.state.x > c.state.y ? mix(0.4, 1.15, c.state.w) : 0.8) + 2.2 * lamp.heat + 1.4 * lamp.crest;
+        return float4(vivid_pure(lamp.color, 1.4) * power * saturate(0.5 - d * 0.5), power);
     }
 
     fragment float4 led_panel(FullscreenOut in [[stage_in]], constant LedUniforms &u [[buffer(0)]], const device float4 *cells [[buffer(1)]],
@@ -156,35 +173,39 @@ final class LedTheme: GPUTheme {
         bool lit = !is_null_texture(glow);
         float4 out = 0;
         if (c.inside) {
-            float2 q = (p - c.center) / u.grid.w;
-            float cover = saturate(0.5 - sdBox(p - c.center, float2(u.grid.w), u.cells.z));
+            LedLamp lamp = led_lamp(c, u);
+            // 波前掃過的燈脹滿整格，整圈連成一道清楚的像素弧線。
+            float half_ = u.grid.w + 0.32 * (u.grid.z * 0.5 - u.grid.w) * 2 * max(lamp.crest, lamp.heat * 0.6);
+            float2 q = (p - c.center) / half_;
+            float cover = saturate(0.5 - sdBox(p - c.center, float2(half_), u.cells.z));
             // 未亮的燈罩：上緣亮、下緣暗，深色與淺色桌布都看得出是一顆一顆的實體。
-            float shade = 0.56 - 0.2 * q.y;
             float a = u.cells.w * c.edge;
-            float4 lens = float4(float3(shade) * a, a);
-            // 燈罩接住鄰居的光：在燈的中心取樣，所以光暈也是一格一格的。
-            float3 caught = lit ? glow.sample(linearZero, c.center / u.view.xy).rgb * u.view.w : float3(0);
-            caught = 1 - exp(-caught * 0.85);
-            float ca = max(caught.r, max(caught.g, caught.b)) * 0.8;
-            lens = float4(caught * 0.8, ca) + lens * (1 - ca);
-            // 亮著的燈：中心是晶粒，往邊緣略暗，左上有一點反光。
-            float4 light = led_light(c, u);
+            float4 lens = float4(float3(0.56 - 0.2 * q.y) * a, a);
+            if (lit && u.look.x > 0.5) {
+                // 燈罩接住鄰居的光：在燈的中心取樣，所以光暈也是一格一格的。
+                float4 caught = vivid_light(glow.sample(linearZero, c.center / u.view.xy).rgb * u.view.w, 0.6);
+                lens = float4(caught.rgb * 0.8, caught.a * 0.8) + lens * (1 - caught.a * 0.8);
+                if (u.look.x > 1.5) {
+                    // 高畫質：燈罩是一顆小圓頂，朝著亮處的那一側才有反光。
+                    float2 out_ = q / max(length(q), 1e-3);
+                    float4 side = vivid_light(glow.sample(linearZero, (c.center + out_ * u.grid.z) / u.view.xy).rgb * u.view.w, 1.3);
+                    float rim = smoothstep(0.55, 0.95, max(abs(q.x), abs(q.y))) * side.a * 0.7;
+                    lens = float4(side.rgb / max(side.a, 1e-3) * rim, rim) + lens * (1 - rim);
+                }
+            }
+            // 亮著的燈：整顆都是顏色，中央的晶粒只略亮，邊緣略深。
             float r2 = dot(q, q);
-            float3 body = light.rgb * (1.02 - 0.14 * r2);
-            // 變白只發生在晶粒中央，邊緣保留顏色，淺色桌布上才不會變成一個洞。
-            body = mix(body, float3(1), saturate(0.14 + 0.95 * c.state.z) * light.w * exp(-2.4 * r2));
-            float la = saturate(light.w * 1.08);
-            float4 lamp = float4(softClip(body) * la, la);
-            out = (lamp + lens * (1 - la)) * cover;
+            float3 body = vivid_hot(lamp.color * (1.0 - 0.1 * r2), (0.3 + 0.5 * lamp.heat) * exp(-2.6 * r2));
+            float la = saturate(lamp.level * 1.08);
+            out = (float4(body * la, la) + lens * (1 - saturate(la * 1.6))) * cover;
         }
         if (lit) {
-            float3 halo = glow.sample(linearZero, in.uv).rgb * u.view.w * 0.42;
-            halo = 1 - exp(-halo);
+            float4 halo = vivid_light(glow.sample(linearZero, in.uv).rgb * u.view.w, 0.42);
             halo *= edge_mask(p / u.view.z, u.view.xy / u.view.z, 9) * (1 - out.a * 0.75);
-            float ha = max(halo.r, max(halo.g, halo.b)) * 0.9;
-            out = float4(halo, ha) + out * (1 - ha);
+            halo.a *= 0.9;
+            out = halo + out * (1 - halo.a);
         }
-        return dither(out, p);
+        return dither(min(out, 1.0), p);
     }
     """)
 }

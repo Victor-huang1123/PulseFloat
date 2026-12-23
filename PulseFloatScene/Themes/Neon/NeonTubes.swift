@@ -9,24 +9,31 @@ struct NeonTubes: Sendable {
     static let ghostRows = 40
     /// 電弧從一端跑到另一端的秒數，以及跑完後消散的秒數。
     static let arcTravel: Float = 0.46
-    static let arcFade: Float = 0.34
+    static let arcFade: Float = 0.3
+    static let maxArcs = 4
 
     struct Arc: Sendable, Equatable {
-        var age: Float
+        var age: Float = 0
         var strength: Float
         var seed: Float
         /// +1 由低音端往右，−1 由高音端往左。
         var direction: Float
+        /// 走到全長的幾成就熄滅 0...1：真正的大鼓跑完全程，輕的貝斯與 hi-hat 只在自己那一端閃一下。
+        var reach: Float
 
+        private var travel: Float { NeonTubes.arcTravel * (0.25 + 0.75 * reach) }
         /// 電弧前端走到的位置 0...1（沿行進方向，先快後慢）。
-        var head: Float { 1 - pow(1 - min(1, age / NeonTubes.arcTravel), 1.7) }
-        /// 整道電弧的亮度。
+        var head: Float { reach * (1 - pow(1 - min(1, age / travel), 1.7)) }
+        /// 整道電弧的亮度；跑完之後消散。
         var power: Float {
-            let tail = min(1, max(0, (age - NeonTubes.arcTravel) / NeonTubes.arcFade))
-            return strength * (1 - tail) * (1 - tail)
+            let left = 1 - min(1, max(0, (age - travel) / NeonTubes.arcFade))
+            return strength * left * left
         }
-        /// 前端經過行進方向上 position（0...1）的時刻。
-        static func arrival(_ position: Float) -> Float { NeonTubes.arcTravel * (1 - pow(max(0, 1 - position), 1 / 1.7)) }
+        var isFinished: Bool { age >= travel + NeonTubes.arcFade }
+        /// 前端經過行進方向上 position（0...1）之後過了幾秒；還沒到或到不了是負值。
+        func since(_ position: Float) -> Float {
+            position < reach ? age - travel * (1 - pow(1 - position / reach, 1 / 1.7)) : -1
+        }
     }
 
     private(set) var count = 0
@@ -85,18 +92,29 @@ struct NeonTubes: Sendable {
         var index = 0
         while index < arcs.count {
             arcs[index].age += beat.dt
-            if arcs[index].age >= Self.arcTravel + Self.arcFade { arcs.remove(at: index) } else { index += 1 }
+            if arcs[index].isFinished { arcs.remove(at: index) } else { index += 1 }
         }
-        // 鼓由低音端往右，響弦由高音端往左；只有夠強的起音才放電。
-        if beat.kickNow > 0.5 { launch(strength: beat.kickNow * (0.4 + 0.6 * amount), direction: 1) }
-        if beat.snapNow > 0.72 { launch(strength: beat.snapNow * (0.3 + 0.45 * amount), direction: -1) }
+        // 低頻由低音端往右；強度 0.6 以上的大鼓才跑得完全程。高頻只在高音端短短地閃。
+        if let hit = beat.kickHit {
+            launch(strength: hit.strength * (0.4 + 0.6 * amount), reach: min(1, 0.12 + 1.5 * hit.strength * hit.strength + 0.6 * hit.strength), direction: 1)
+        }
+        if let hit = beat.snapHit {
+            launch(strength: hit.strength * (0.2 + 0.4 * amount), reach: 0.07 + 0.2 * hit.strength, direction: -1)
+        }
     }
 
-    private mutating func launch(strength: Float, direction: Float) {
-        if arcs.count >= 3 { arcs.removeFirst() }
+    /// 滿了就取代目前最暗的一道，全程的大鼓不會被密集的 hi-hat 擠掉。
+    private mutating func launch(strength: Float, reach: Float, direction: Float) {
         arcCount &+= 1
         let seed = (Float(arcCount % 4096) * 0.618_034).truncatingRemainder(dividingBy: 1)
-        arcs.append(Arc(age: 0, strength: strength, seed: seed, direction: direction))
+        let arc = Arc(strength: strength, seed: seed, direction: direction, reach: reach)
+        guard arcs.count >= Self.maxArcs else { return arcs.append(arc) }
+        var faintest = 0, index = 1
+        while index < arcs.count {
+            if arcs[index].power < arcs[faintest].power { faintest = index }
+            index += 1
+        }
+        arcs[faintest] = arc
     }
 
     /// 電弧經過時管子短暫過壓：立即變亮、約 0.15 秒退回，只在波前附近輕微閃爍。
@@ -105,13 +123,14 @@ struct NeonTubes: Sendable {
         var index = 0
         while index < arcs.count {
             let arc = arcs[index]
-            let along = arc.direction > 0 ? position : 1 - position
-            let since = arc.age - Arc.arrival(along)
+            let along = arc.direction > 0 ? position : 1 - position, since = arc.since(along)
             if since > 0 {
                 let step = Float(Int(arc.age * 36))
                 var noise = sin(Float(tube) * 12.989 + step * 78.233 + arc.seed * 37.719) * 43_758.547
                 noise -= noise.rounded(.down)
-                total += arc.strength * exp(-since / 0.14) * (0.72 + 0.28 * noise)
+                // 中途就熄滅的電弧，越接近終點越弱。
+                let left = arc.reach < 1 ? min(1, (arc.reach - along) / 0.12) : 1
+                total += arc.strength * left * exp(-since / 0.14) * (0.72 + 0.28 * noise)
             }
             index += 1
         }

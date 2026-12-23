@@ -4,7 +4,7 @@ import PulseFloatCore
 import simd
 
 /// 圓環放射：繞著封面的頻譜圓環。大鼓把當下的頻譜輪廓變成一圈往外飛散的波環，光線沿著放射方向流到視窗兩端，
-/// 最響的放射線被甩出切線方向的火花；沒有封面時中央是一張黑膠唱片。
+/// 最響的放射線末端飄出幾顆餘燼；沒有封面時中央是一張黑膠唱片。
 @MainActor
 final class RadialTheme: GPUTheme {
     private struct Uniforms: BitwiseCopyable {
@@ -18,10 +18,10 @@ final class RadialTheme: GPUTheme {
         var flow: SIMD4<Float>
         /// 目前封面不透明度、上一張不透明度、目前是 App 圖示（1）、上一張是 App 圖示（1）
         var art: SIMD4<Float>
-        var color0, color1, color2: SIMD4<Float>
-        /// 大面積的光用的深一階配色（淺色配色鋪開才不會像白霧）
-        var deep0, deep1, deep2: SIMD4<Float>
-        /// 波環：前緣半徑（pt）、亮度、尾巴長度（pt）、保留
+        /// 畫質 0...2、半圈的放射線數
+        var look: SIMD4<Float>
+        var color0, color1, color2, color3, color4: SIMD4<Float>
+        /// 波環：前緣半徑（pt）、亮度、尾巴長度（pt）、整圈波環（1）或只有細紋（0）
         var wave0, wave1, wave2, wave3: SIMD4<Float>
     }
 
@@ -39,7 +39,7 @@ final class RadialTheme: GPUTheme {
     private let context: GPUContext
     private let canvas: Canvas2D
     private let artwork: ArtworkTexture
-    private let sparks = SparkPool(capacity: 180, seed: 0x2545_F491_4F6C_DD1D)
+    private let embers = SparkPool(capacity: 140, seed: 0x2545_F491_4F6C_DD1D)
     private let historyRing: GPURing
     private let profileRing: GPURing
     private let blank: (any MTLTexture)?
@@ -49,11 +49,12 @@ final class RadialTheme: GPUTheme {
     private var values: [Float] = []
     private var peaks: [Float] = []
     private var settings = SceneSettings()
-    private var colors = Palette(.aurora).simd
-    private var deep = Palette(.aurora).simd
+    private var palette = VividPalette(.aurora)
+    /// 最近一下 hi-hat 的亂數：決定哪幾顆光點閃。
+    private var glintSeed: Float = 0
     /// 圓盤大小：0 是沒有圖片，1 是有圖片。
     private var artMix: Float = 0
-    /// 最近一次繪製的尺寸；還沒畫過時用常見視窗，火花才有位置。
+    /// 最近一次繪製的尺寸；還沒畫過時用常見視窗，餘燼才有位置。
     private var lastSize = SIMD2<Float>(402, 155)
 
     init(context: GPUContext) {
@@ -66,15 +67,14 @@ final class RadialTheme: GPUTheme {
     }
 
     var isAtRest: Bool {
-        beat.isAtRest && pulse.isSettled && sparks.isEmpty && artwork.isSettled && artMix == artTarget
+        beat.isAtRest && pulse.isSettled && embers.isEmpty && artwork.isSettled && artMix == artTarget
     }
 
     private var artTarget: Float { artwork.current == nil ? 0 : 1 }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings
-        colors = luminous(settings.palette, saturation: 0.38, boost: 0.5, light: 0.5)
-        deep = luminous(settings.palette, saturation: 0.72, boost: 0.6, light: 0.4)
+        palette = VividPalette(settings.palette)
     }
 
     func setArtwork(_ next: CenterArtwork?) { artwork.set(next) }
@@ -86,8 +86,10 @@ final class RadialTheme: GPUTheme {
         pulse.update(frame: frame, beat: beat, amount: settings.effects.amount)
         artwork.update(dt: dt, duration: 0.35)
         artMix = approach(artMix, artTarget, dt: beat.dt, attack: 0.2, release: 0.2)
-        if let hit = beat.kickHit { throwSparks(strength: hit.strength) }
-        sparks.update(dt: beat.dt, gravity: 0, drag: 1.9)
+        if let hit = beat.kickHit { throwEmbers(strength: hit.strength) }
+        if let hit = beat.snapHit { glintSeed = hit.seed }
+        // 熱空氣讓餘燼慢慢往上飄。
+        embers.update(dt: beat.dt, gravity: -16, drag: 2.1)
     }
 
     // MARK: - 幾何
@@ -111,29 +113,33 @@ final class RadialTheme: GPUTheme {
         -.pi / 2 + rotation + side * .pi * (Float(index) + 0.5) / Float(count)
     }
 
-    /// 0...1 位置的顏色（已處理過淺色與暗色端）。
-    private func color(_ t: Float) -> SIMD3<Float> {
-        let x = BeatField.unit(t) * 2
-        return x < 1 ? colors.0 + (colors.1 - colors.0) * x : colors.1 + (colors.2 - colors.1) * (x - 1)
+    /// 這根放射線的長度（pt）。橫向空間比較多：轉到左右兩側的可以長一點。
+    private func spokeLength(_ value: Float, _ direction: SIMD2<Float>, _ g: Geometry) -> Float {
+        let x = abs(direction.x), stretch = 1 + 0.4 * x * x * x * min(1, g.size.x / g.size.y - 1)
+        return max(g.width * 0.4, value * g.reach * stretch)
     }
 
-    /// 從最響的放射線末端，沿旋轉方向的切線甩出去。
-    private func throwSparks(strength: Float) {
+    /// 餘燼從最響的放射線末端脫落：往外、也被圓環的轉動帶向切線方向。重拍一把，輕拍只有一兩顆。
+    private func throwEmbers(strength: Float) {
         let g = geometry(lastSize)
         guard g.size.y >= 60 else { return }
-        let wanted = Int(11 * strength * settings.effects.amount)
+        let plenty: Float = settings.quality == .low ? 6 : (settings.quality == .medium ? 11 : 16)
+        let wanted = Int((plenty * strength * strength * settings.effects.amount + 0.8).rounded())
         var tries = 0, made = 0
         while tries < 80 && made < wanted {
             tries += 1
-            let index = min(g.spokes - 1, Int(sparks.random() * Float(g.spokes)))
+            let index = min(g.spokes - 1, Int(embers.random() * Float(g.spokes)))
             let value = BeatField.resample(values, index, of: g.spokes)
-            guard value > 0.35 + 0.4 * sparks.random() else { continue }
-            let a = angle(index, side: sparks.random() < 0.5 ? -1 : 1, of: g.spokes)
+            guard value > 0.3 + 0.4 * embers.random() else { continue }
+            let a = angle(index, side: embers.random() < 0.5 ? -1 : 1, of: g.spokes)
             let out = SIMD2(cos(a), sin(a)), along = SIMD2(-out.y, out.x)
-            let speed = (95 + 150 * sparks.random()) * (0.6 + 0.5 * strength) * g.size.y / 155
-            let velocity = along * speed * 0.7 + out * speed * sparks.random(0.6, 1.1)
-            sparks.emit(at: g.center + out * (g.base + g.reach * value + 7), velocity: velocity, life: sparks.random(0.5, 1.05),
-                        radius: sparks.random(0.7, 1.25), color: color(Float(index) / Float(g.spokes)))
+            // 正上與正下離視窗邊緣太近，還沒看清楚就飛出去了。
+            guard abs(out.x) > 0.3 else { continue }
+            let speed = (60 + 140 * embers.random()) * (0.45 + 0.55 * strength) * g.size.y / 155
+            embers.emit(at: g.center + out * (g.base + g.width + spokeLength(value, out, g)),
+                        velocity: (out * embers.random(0.75, 1.1) + along * embers.random(0.1, 0.6)) * speed,
+                        life: embers.random(0.6, 1.3), radius: embers.random(0.85, 1.65) * max(0.7, min(2, g.size.y / 155)),
+                        color: palette.color(at: Float(index) / Float(g.spokes)))
             made += 1
         }
     }
@@ -143,12 +149,13 @@ final class RadialTheme: GPUTheme {
     func encode(_ pass: GPUPass) {
         let size = pass.size
         if size != lastSize {
-            sparks.removeAll()
+            embers.removeAll()
             lastSize = size
         }
         let g = geometry(size)
-        if stage?.width != pass.width || stage?.height != pass.height {
-            stage = context.texture(width: pass.width, height: pass.height, format: .rgba16Float, label: "radial stage")
+        let format: MTLPixelFormat = settings.quality == .low ? .bgra8Unorm : .rgba16Float
+        if stage?.width != pass.width || stage?.height != pass.height || stage?.pixelFormat != format {
+            stage = context.texture(width: pass.width, height: pass.height, format: format, label: "radial stage")
         }
         guard let stage, let history = historyRing.upload(pulse.history), let profiles = profileRing.upload(pulse.profiles) else { return }
         let uniforms = makeUniforms(pass, g)
@@ -163,18 +170,17 @@ final class RadialTheme: GPUTheme {
             encoder.setFragmentTexture(art, index: 0)
             encoder.setFragmentTexture(previous, index: 1)
         }
-        // 2 向量層：波環、放射線、火花，帶 bloom。
+        // 2 向量層：波環、放射線、餘燼，帶 bloom；低畫質的光暈由底層直接算，省下整條模糊鏈。
         canvas.begin(pass)
-        if !pass.isThumbnail {
-            drawWaves(g)
-            sparks.draw(on: canvas, stretch: 0.055, glow: 2.2, alpha: 0.95)
-        }
+        if !pass.isThumbnail { drawWaves(g) }
         drawSpokes(g, thumbnail: pass.isThumbnail)
-        canvas.end(pass, to: stage, clear: false, bloom: 0.55 + 0.25 * settings.effects.amount, haze: 0.85, spread: 0.5)
+        if !pass.isThumbnail { drawEmbers(g) }
+        canvas.end(pass, to: stage, clear: false, bloom: settings.quality == .low ? 0 : 0.55 + 0.25 * settings.effects.amount, haze: 0.95, spread: 0.5)
         // 3 往視窗邊緣淡出，再把封面圓盤放在最上面。
         let front = context.renderPipeline(Self.source, fragment: "radial_front", format: pass.target.pixelFormat)
         pass.fullscreen(front, label: "radial front") { encoder in
             encoder.setUniforms(uniforms, index: 0, vertex: false)
+            encoder.setFragmentBuffer(history, offset: 0, index: 1)
             encoder.setFragmentTexture(art, index: 0)
             encoder.setFragmentTexture(previous, index: 1)
             encoder.setFragmentTexture(stage, index: 2)
@@ -185,7 +191,7 @@ final class RadialTheme: GPUTheme {
         func wave(_ index: Int) -> SIMD4<Float> {
             guard index < pulse.waves.count, !pass.isThumbnail else { return .zero }
             let wave = pulse.waves[index], left = 1 - wave.progress
-            return SIMD4(front(wave, g), wave.strength * left * left, 16 + 46 * wave.progress, 0)
+            return SIMD4(front(wave, g), wave.strength * left * left, 16 + 46 * wave.progress, wave.isRing ? 1 : 0)
         }
         let progress = artwork.progress, eased = progress * progress * (3 - 2 * progress)
         return Uniforms(
@@ -195,8 +201,8 @@ final class RadialTheme: GPUTheme {
             flow: SIMD4(pulse.phase, g.size.x * 0.5 / Float(RadialPulse.historyRows), pass.isThumbnail ? 1 : 0, beat.bass),
             art: SIMD4(artwork.current == nil ? 0 : eased, artwork.previous == nil ? 0 : 1 - eased,
                        artwork.kind == .appIcon ? 1 : 0, artwork.previousKind == .appIcon ? 1 : 0),
-            color0: SIMD4(colors.0, 1), color1: SIMD4(colors.1, 1), color2: SIMD4(colors.2, 1),
-            deep0: SIMD4(deep.0, 1), deep1: SIMD4(deep.1, 1), deep2: SIMD4(deep.2, 1),
+            look: SIMD4(settings.quality == .low ? 0 : (settings.quality == .medium ? 1 : 2), Float(g.spokes), 0, 0),
+            color0: palette.stops.0, color1: palette.stops.1, color2: palette.stops.2, color3: palette.stops.3, color4: palette.stops.4,
             wave0: wave(0), wave1: wave(1), wave2: wave(2), wave3: wave(3))
     }
 
@@ -210,6 +216,8 @@ final class RadialTheme: GPUTheme {
         var w = 0
         while w < pulse.waves.count {
             let wave = pulse.waves[w]
+            w += 1
+            guard wave.isRing else { continue }
             let radius = front(wave, g), left = 1 - wave.progress
             let spread = radius / g.base
             var index = 0
@@ -222,7 +230,7 @@ final class RadialTheme: GPUTheme {
                 let alpha = wave.strength * life * (0.2 + 0.8 * height)
                 if alpha > 0.015 {
                     let outer = radius + 9 * height, length = (1.5 + 0.62 * g.reach * height) * (0.45 + 0.55 * life)
-                    let tint = lifted(color(t), 0.12)
+                    let tint = VividPalette.pure(palette.color(at: t), 1.2)
                     var side: Float = -1
                     while side <= 1 {
                         let a = angle(index, side: side, of: g.spokes), direction = SIMD2(cos(a), sin(a))
@@ -230,15 +238,14 @@ final class RadialTheme: GPUTheme {
                         let edge = Self.edge(tip, g.size)
                         if edge > 0.01 {
                             canvas.line(from: g.center + direction * (outer - length), to: tip, width: g.width * 0.5,
-                                        endWidth: g.width * min(1.7, 0.75 + 0.2 * spread), color: SIMD4(tint, 0),
-                                        endColor: SIMD4(tint, alpha * edge * 0.9), glow: 0.9 * edge, additive: 0.15)
+                                        endWidth: g.width * min(1.5, 0.75 + 0.2 * spread), color: SIMD4(tint, 0),
+                                        endColor: SIMD4(tint, min(1, alpha * edge)), glow: 0.9 * edge)
                         }
                         side += 2
                     }
                 }
                 index += 1
             }
-            w += 1
         }
     }
 
@@ -250,26 +257,27 @@ final class RadialTheme: GPUTheme {
     }
 
     private func drawSpokes(_ g: Geometry, thumbnail: Bool) {
+        // hi-hat：高音端外圈的光點輪流閃一下。
+        let glint = beat.snap * min(1.2, settings.effects.amount)
         var index = 0
         while index < g.spokes {
             let t = (Float(index) + 0.5) / Float(g.spokes)
             let value = BeatField.resample(values, index, of: g.spokes), peak = BeatField.resample(peaks, index, of: g.spokes)
-            let base = color(t), tip = lifted(base, 0.08 + 0.4 * value * value)
+            // 根部深、末端亮：不用描邊，在淺色桌布上也分得出一根一根。
+            let base = palette.color(at: t), root = VividPalette.pure(base, 1.7) * (palette.neutral ? 0.6 : 0.82)
+            let tip = lifted(base, (0.08 + 0.26 * value * value) * (palette.neutral ? 0.4 : 1))
+            let order = (Float(index) * 0.618_034 + glintSeed).truncatingRemainder(dividingBy: 1)
+            let spark = glint * min(1, max(0, (t - 0.45) / 0.25)) * (order < 0.4 ? 1 : 0)
             var side: Float = -1
             while side <= 1 {
                 let a = angle(index, side: side, of: g.spokes), direction = SIMD2(cos(a), sin(a))
-                // 橫向空間比較多：轉到左右兩側的放射線可以長一點。
-                let stretch = 1 + 0.4 * abs(direction.x) * abs(direction.x) * abs(direction.x) * min(1, g.size.x / g.size.y - 1)
-                let length = max(g.width * 0.4, value * g.reach * stretch)
+                let length = spokeLength(value, direction, g)
                 let from = g.center + direction * (g.base + g.width * 0.5), to = from + direction * length
+                canvas.line(from: from, to: to, width: g.width, color: SIMD4(root, 0.95), endColor: SIMD4(tip, 1), glow: 0.3 + 0.6 * value)
                 if !thumbnail {
-                    // 細細的深色襯底：淺色桌布上也看得到淡色的放射線。
-                    canvas.line(from: from, to: to, width: g.width + 1.5, color: SIMD4(base * 0.3, 0.16))
-                }
-                canvas.line(from: from, to: to, width: g.width, color: SIMD4(base, 0.82), endColor: SIMD4(tip, 1), glow: 0.3 + 0.6 * value)
-                if !thumbnail {
-                    let dot = g.center + direction * (g.base + g.width * 1.9 + max(length, peak * g.reach * stretch))
-                    canvas.circle(center: dot, radius: g.width * 0.42, color: SIMD4(lifted(base, 0.2), 0.45 + 0.4 * peak), glow: 0.4 * peak)
+                    let dot = g.center + direction * (g.base + g.width * 1.9 + max(length, spokeLength(peak, direction, g)))
+                    canvas.circle(center: dot, radius: g.width * (0.42 + 0.34 * spark), color: SIMD4(lifted(base, 0.5 * spark), min(1, 0.55 + 0.4 * peak + spark)),
+                                  glow: 0.4 * peak + 2.4 * spark)
                 }
                 side += 2
             }
@@ -277,16 +285,31 @@ final class RadialTheme: GPUTheme {
         }
     }
 
-    private static let source = GPUShader("""
+    /// 餘燼：小而圓、帶著光暈，由熱轉冷、越來越小。尾巴只有一兩個像素，看起來是在飄，不是刮痕。
+    private func drawEmbers(_ g: Geometry) {
+        var index = 0
+        while index < embers.sparks.count {
+            let ember = embers.sparks[index]
+            index += 1
+            let left = ember.life / ember.maxLife, fade = ember.brightness(fadeIn: 0.05) * Self.edge(ember.position, g.size)
+            guard fade > 0.01 else { continue }
+            let hot = max(0, left * 2 - 1), cold = max(0, 1 - left * 2)
+            let tint = lifted(VividPalette.pure(ember.color, 1.2 + 0.8 * cold), 0.4 * hot), radius = ember.radius * (0.45 + 0.55 * left)
+            canvas.line(from: ember.position - ember.velocity * min(0.012, ember.maxLife - ember.life), to: ember.position, width: radius, endWidth: radius * 2,
+                        color: SIMD4(ember.color, 0), endColor: SIMD4(tint, fade), glow: 1 + 3 * left)
+        }
+    }
+
+    private static let source = GPUShader(VividPalette.msl + """
     struct RadialUniforms {
         float4 view;   // 寬、高 pt、每 pt 像素數、音訊時鐘
         float4 disc;   // 中心、半徑 pt、旋轉角
         float4 ring;   // 放射線起點半徑、最長長度、脈動、動態強度
         float4 flow;   // 歷史相位、每列 pt、縮圖、低頻
         float4 art;    // 目前／上一張不透明度、目前／上一張是 App 圖示
-        float4 color[3];
-        float4 deep[3];
-        float4 wave[4]; // 前緣半徑、亮度、尾巴長度
+        float4 look;   // 畫質 0…2、半圈的放射線數
+        float4 color[5];
+        float4 wave[4]; // 前緣半徑、亮度、尾巴長度、整圈波環
     };
 
     // 半圈位置：0 是低音（跟著圓環轉），1 是高音，左右對稱。
@@ -319,15 +342,18 @@ final class RadialTheme: GPUTheme {
         return c * (icon > 0.5 ? step(abs(uv.x - 0.5), 0.5) * step(abs(uv.y - 0.5), 0.5) : 1.0);
     }
 
-    // 封面邊緣往外投射的環境光（像電視背後的情境燈）。
+    // 封面邊緣往外投射的環境光（像電視背後的情境燈）。光只取色相：暗色的封面不發光，否則在淺色桌布上會變成一圈髒汙。
+    inline float3 radial_spill(texture2d<float> art, float2 uv, float3 own, float weight) {
+        float level = max(0.0, log2(float(art.get_width())) - 2.6);
+        float3 c = art.sample(mipClamp, uv, metal::level(level)).rgb;
+        float high = max(c.r, max(c.g, c.b));
+        return mix(own, c / max(high, 0.05), weight * smoothstep(0.12, 0.4, high));
+    }
     inline float3 radial_ambient(texture2d<float> art, texture2d<float> previous, float2 dir, constant RadialUniforms &u) {
-        float3 own = palette3(u.color, radial_position(dir, u));
         float2 uv = dir * 0.36 + 0.5;
-        float level = max(0.0, log2(float(art.get_width())) - 2.6), before = max(0.0, log2(float(previous.get_width())) - 2.6);
-        float4 now = art.sample(mipClamp, uv, metal::level(level)), old = previous.sample(mipClamp, uv, metal::level(before));
-        float weight = u.art.x * (1 - u.art.z) * 0.7, weightOld = u.art.y * (1 - u.art.w) * 0.7;
-        float3 c = mix(own, now.rgb, weight);
-        return mix(c, old.rgb, weightOld);
+        float3 own = vivid(u.color, radial_position(dir, u));
+        float3 c = radial_spill(art, uv, own, u.art.x * (1 - u.art.z) * 0.7);
+        return u.art.y > 0.002 ? radial_spill(previous, uv, c, u.art.y * (1 - u.art.w) * 0.7) : c;
     }
 
     fragment float4 radial_backdrop(FullscreenOut in [[stage_in]], constant RadialUniforms &u [[buffer(0)]], const device float *history [[buffer(1)]],
@@ -337,28 +363,38 @@ final class RadialTheme: GPUTheme {
         float r = length(q);
         float2 dir = q / max(r, 1e-3);
         float t = radial_position(q, u);
-        float3 own = palette3(u.color, t);
+        float3 own = vivid(u.color, t), broad = vivid_pure(own, 1.6);
+        float quality = u.look.x;
 
         // 封面的光貼著圓盤，打鼓時往外推一點。
         float outside = max(0.0, r - u.disc.z);
         float width = u.disc.z * (0.42 + 0.16 * max(0.0, u.ring.z) * u.ring.w);
         float ambient = exp(-outside / width) * (0.42 + 0.16 * u.flow.w + 0.2 * max(0.0, u.ring.z) * u.ring.w);
-        float3 light = radial_ambient(art, previous, dir, u) * ambient;
-        float alpha = ambient * 0.8;
-        if (u.flow.z > 0.5) return float4(light, alpha);
+        float4 out = float4(radial_ambient(art, previous, dir, u), 0.92) * ambient;
+        if (u.flow.z > 0.5) return out;
 
         // 大面積的光往上下與兩端都要早早淡出，視窗的矩形才不會顯現。
-        float3 broad = palette3(u.deep, t);
         float beyond = max(0.0, r - u.ring.x);
         float away = smoothstep(0.5, 0.22, abs(q.y) / u.view.y) * smoothstep(0.5, 0.3, abs(q.x) / u.view.x);
-
-        // 光線：每個頻段的強度沿半徑往外流，離圓環越遠看到的是越早之前的聲音。
-        float ray = radial_history(history, t, beyond / u.flow.y - u.flow.x);
-        float fine = vnoise(float2(t * 74, 3.7)), wide = vnoise(float2(t * 19, u.view.w * 0.22));
-        ray *= smoothstep(0.25, 0.95, fine * 0.55 + wide * 0.6) * exp(-beyond / (u.view.x * 0.17)) * (0.5 + 0.5 * u.ring.w) * away;
-        ray = 0.62 * (1 - exp(-ray * 1.15));
-        light = broad * ray + light * (1 - ray);
-        alpha = ray + alpha * (1 - ray);
+        if (quality < 0.5) {
+            // 低畫質沒有 bloom：放射線的光暈直接由此刻的頻譜算出來。
+            float now = radial_history(history, t, 0);
+            float halo = 0.4 * sqrt(now) * exp(-max(0.0, beyond - u.ring.y * sqrt(now)) / (u.ring.y * 0.3)) * away;
+            out = float4(broad, 1) * halo + out * (1 - halo);
+        } else {
+            // 光線：每個頻段的強度沿半徑往外流，離圓環越遠看到的是越早之前的聲音。
+            float ray = radial_history(history, t, beyond / u.flow.y - u.flow.x);
+            float fine = vnoise(float2(t * 74, 3.7)), wide = vnoise(float2(t * 19, u.view.w * 0.22));
+            float shaft = smoothstep(0.25, 0.95, fine * 0.55 + wide * 0.6);
+            if (quality > 1.5) {
+                // 高畫質：每根放射線各自投出一道光柱，貼近圓環時一根一根分得開，走遠了才糊成一片。
+                float comb = 0.5 + 0.5 * cos(TAU * (t * u.look.y - 0.5));
+                shaft *= mix(1.0, 0.2 + 1.9 * comb * comb, exp(-beyond / (u.view.x * 0.16)));
+            }
+            ray *= shaft * exp(-beyond / (u.view.x * 0.17)) * (0.5 + 0.5 * u.ring.w) * away;
+            ray = 0.62 * (1 - exp(-ray * 1.15));
+            out = float4(broad, 1) * ray + out * (1 - ray);
+        }
 
         // 靜止時也在的同心細線；波環掃過時被點亮，像水面。
         float lit = 0, crest = 0;
@@ -369,23 +405,20 @@ final class RadialTheme: GPUTheme {
             float height = radial_profile(profiles, t, k);
             float behind = w.x + 9 * height - r;
             float body = behind > 0 ? exp(-behind / (w.z * (0.35 + 0.9 * height))) : exp(-behind * behind / 5);
-            lit = max(lit, w.y * body * (0.35 + 0.65 * height));
+            lit = max(lit, w.y * body * (0.35 + 0.65 * height) * w.w);
             crest = max(crest, w.y * exp(-behind * behind / 0.55) * (0.25 + 0.75 * height));
         }
         lit *= away;
         float glow = 0.42 * lit;
-        light = broad * glow + light * (1 - glow);
-        alpha = glow + alpha * (1 - glow);
+        out = float4(broad, 1) * glow + out * (1 - glow);
         float orbit = 0;
         for (int k = 0; k < 3; k++) {
             float radius = u.disc.z * (1.95 + 0.92 * k + 0.12 * k * k), off = r - radius;
             orbit = max(orbit, exp(-off * off / 0.18) * (0.2 - 0.045 * k));
         }
         orbit *= away * (1 + 3.2 * lit);
-        float line = saturate(orbit + 0.55 * crest * smoothstep(0.5, 0.36, abs(q.y) / u.view.y) * smoothstep(0.5, 0.36, abs(q.x) / u.view.x));
-        light = mix(own, float3(1), 0.25 * crest) * line + light * (1 - line);
-        alpha = line + alpha * (1 - line);
-        return float4(light, alpha);
+        float line = saturate(orbit + 0.7 * crest * smoothstep(0.5, 0.36, abs(q.y) / u.view.y) * smoothstep(0.5, 0.36, abs(q.x) / u.view.x));
+        return float4(vivid_pure(own, 1.2), 1) * line + out * (1 - line);
     }
 
     // 沒有封面時的黑膠唱片（q 為 −1…1）。
@@ -400,18 +433,18 @@ final class RadialTheme: GPUTheme {
         // 兩道對角的反光隨時鐘微微搖擺。
         float sway = a - 0.75 - 0.22 * sin(u.view.w * 0.7);
         float sheen = pow(abs(cos(sway)), 26.0) + 0.45 * pow(abs(cos(sway + 1.15)), 40.0);
-        float3 tint = palette3(u.color, 0.5 + 0.5 * cos(a - u.disc.w));
+        float3 tint = vivid(u.color, 0.5 + 0.5 * cos(a - u.disc.w));
         base += tint * sheen * smoothstep(0.34, 0.6, r) * (0.34 + 0.05 * groove);
         // 中央標籤。
         float label = 1 - smoothstep(0.36 - px, 0.36 + px, r);
-        float3 paper = palette3(u.color, saturate(0.5 + 0.62 * dot(q / 0.36, float2(cos(u.disc.w), sin(u.disc.w)) * 0.8)));
+        float3 paper = vivid(u.color, saturate(0.5 + 0.62 * dot(q / 0.36, float2(cos(u.disc.w), sin(u.disc.w)) * 0.8)));
         paper *= 0.78 + 0.2 * saturate(1 - r / 0.36) + 0.18 * max(0.0, u.ring.z);
         paper *= 1 - 0.28 * smoothstep(0.018, 0.0, abs(r - 0.25));
         base = mix(base, paper, label);
         return mix(base, float3(0.02), 1 - smoothstep(0.05 - px, 0.05 + px, r));
     }
 
-    fragment float4 radial_front(FullscreenOut in [[stage_in]], constant RadialUniforms &u [[buffer(0)]],
+    fragment float4 radial_front(FullscreenOut in [[stage_in]], constant RadialUniforms &u [[buffer(0)]], const device float *history [[buffer(1)]],
                                  texture2d<float> art [[texture(0)]], texture2d<float> previous [[texture(1)]], texture2d<float> stage [[texture(2)]]) {
         float2 p = in.uv * u.view.xy;
         float4 out = stage.sample(linearClamp, in.uv);
@@ -435,6 +468,15 @@ final class RadialTheme: GPUTheme {
             // 邊緣略暗、左上略亮：像一片有厚度的圓鏡。
             face *= 1 - 0.26 * smoothstep(0.8, 1.0, r / R);
             face += 0.05 * saturate(dot(n, float2(-0.55, -0.83))) * smoothstep(0.2, 1.0, r / R);
+            float t = radial_position(q, u);
+            float3 own = vivid(u.color, t);
+            float near = 0;
+            if (u.look.x > 1.5 && u.flow.z < 0.5) {
+                // 高畫質：放射線的光映在圓鏡的斜邊上，哪一側的聲音大、那一側就亮。
+                near = sqrt(radial_history(history, t, 0));
+                float bevel = smoothstep(0.84, 0.97, r / R) * near * 0.75;
+                face = face * (1 - 0.5 * bevel) + own * bevel;
+            }
             float cover = saturate(0.5 - (r - R) * px);
             out = float4(face, 1) * cover + out * (1 - cover);
             // 金屬細邊與繞行的亮點。
@@ -444,7 +486,7 @@ final class RadialTheme: GPUTheme {
             float lag = a - u.view.w * 0.9;
             lag = -(lag - TAU * ceil(lag / TAU));                  // 亮點後方的角度 0…2π
             float comet = exp(-lag * 1.5) + exp(-(TAU - lag) * 14);
-            float3 rim = mix(palette3(u.color, radial_position(q, u)), float3(1), saturate(comet * 0.85));
+            float3 rim = mix(own, float3(1), saturate(comet * 0.85 + near * 0.3));
             float ra = line * saturate(0.55 + 0.45 * comet);
             out = float4(rim, 1) * ra + out * (1 - ra);
         }

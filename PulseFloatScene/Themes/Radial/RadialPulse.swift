@@ -12,15 +12,21 @@ struct RadialPulse: Sendable {
     static let historyStep: Float = 1.0 / 60
     static let waveLifetime: Float = 1.5
     static let maxWaves = 4
+    /// 這個強度以上才送出整圈波環（大鼓多半接近 1，貝斯的起音多半在 0.5 以下）。
+    static let ringStrength: Float = 0.5
 
     struct Wave: Sendable {
         var age: Float = 0
-        var strength: Float = 0
+        var strength: Float
+        /// 走到全程的幾成 0...1。真正的大鼓才是帶著頻譜的整圈波環；輕的貝斯只是圓環邊上一道很快散掉的細紋。
+        var reach: Float
         var profile: [Float]
+        /// 0 剛出發 → 1 消失。後面有新的大鼓時走得更快，畫面上永遠只有一圈主角。
+        var progress: Float = 0
 
-        var progress: Float { min(1, age / RadialPulse.waveLifetime) }
+        var isRing: Bool { reach >= 1 }
         /// 0...1 的行進距離：打下去衝得最快，之後慢慢散開。
-        var travel: Float { (1 - exp(-2.3 * age)) / (1 - exp(-2.3 * RadialPulse.waveLifetime)) }
+        var travel: Float { reach * (1 - exp(-2.3 * age)) / (1 - exp(-2.3 * RadialPulse.waveLifetime)) }
 
         /// 半圈位置 0...1 的頻譜高度。
         func height(at position: Float) -> Float { BeatField.sample(profile, at: position) }
@@ -44,7 +50,7 @@ struct RadialPulse: Sendable {
         guard dt > 0 else { return }
         if let hit = beat.kickHit {
             velocity += 30 * hit.strength
-            launch(frame: frame, strength: min(1.15, hit.strength * (0.25 + 0.75 * amount)))
+            launch(frame: frame, hit: hit.strength, amount: amount)
         }
         // 欠阻尼彈簧：衝出去、回彈一點、停住。
         let half = dt / 2
@@ -58,15 +64,16 @@ struct RadialPulse: Sendable {
             spring = 0
             velocity = 0
         }
-        var index = 0
-        while index < waves.count {
+        var index = waves.count - 1, crowded = false
+        while index >= 0 {
             waves[index].age += dt
-            if waves[index].age >= Self.waveLifetime {
+            waves[index].progress += dt / Self.waveLifetime * (waves[index].isRing ? (crowded ? 1.9 : 1) : 2.6)
+            if waves[index].isRing { crowded = true }
+            if waves[index].progress >= 1 {
                 waves.remove(at: index)
                 writeProfiles()
-            } else {
-                index += 1
             }
+            index -= 1
         }
 
         var brightest: Float = 0
@@ -97,15 +104,23 @@ struct RadialPulse: Sendable {
         isSettled = brightest == 0 && waves.isEmpty && spring == 0 && velocity == 0
     }
 
-    private mutating func launch(frame: SpectrumFrame, strength: Float) {
-        if waves.count >= Self.maxWaves { waves.removeFirst() }
+    private mutating func launch(frame: SpectrumFrame, hit: Float, amount: Float) {
+        if waves.count >= Self.maxWaves {
+            // 讓位的是最不顯眼的一道，重拍的波環不會被密集的貝斯擠掉。
+            var faintest = 0, index = 1
+            while index < waves.count {
+                if waves[index].strength * (1 - waves[index].progress) < waves[faintest].strength * (1 - waves[faintest].progress) { faintest = index }
+                index += 1
+            }
+            waves.remove(at: faintest)
+        }
         var profile = [Float](repeating: 0, count: Self.angles)
         var index = 0
         while index < Self.angles {
             profile[index] = BeatField.resample(frame.values, index, of: Self.angles)
             index += 1
         }
-        waves.append(Wave(age: 0, strength: strength, profile: profile))
+        waves.append(Wave(strength: min(1.15, hit * (0.25 + 0.75 * amount)), reach: hit >= Self.ringStrength ? 1 : 0.12 + 0.4 * hit, profile: profile))
         writeProfiles()
     }
 
