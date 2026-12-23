@@ -15,6 +15,12 @@ enum FluidShaders {
         float4 light;    // 尚未模擬的餘數（秒）、細節等級 0…2、一個像素的高度、中性配色 0…1
         float4 color[3]; // 墨色（淡色端已加深飽和度，淺色桌布上才看得出色相）
         float4 count;    // 墨柱數、讓位（剛推出一股墨 1…0），其餘保留
+        // 張力與爆點；平常全是 0。
+        float4 stage;    // 張力收攏、大場面的程度、種子
+        float4 orbit;    // 漩渦離中心的位移 x、y，核心半徑、轉速
+        float4 vortexInk; // 漩渦的墨、熱度，兩個漩渦的配色位置
+        float4 jet[2];    // 兩對渦偶極（先飛遠的大頭、慢半拍的小頭）：離中心的距離、軸的傾斜、半徑、力道
+        float4 jetInk[2]; // 前進速度、墨、熱度
     };
     // 鼓點從光帶推出來的一股墨。
     struct FluidPlume {
@@ -90,6 +96,7 @@ enum FluidShaders {
         return smoothstep(0.20, 0.90, fine * 0.62 + hair * 0.38);
     }
 
+    """ + FluidDropShader.source + """
     // MARK: 速度
     kernel void fluid_advect_velocity(texture2d<float> velocity [[texture(0)]], texture2d<float, access::write> out [[texture(1)]],
                                       constant FluidUniforms &u [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
@@ -116,9 +123,10 @@ enum FluidShaders {
     }
 
     // 黏性、浮力、頻譜的上升流、低頻的大渦流、風、鼓點的墨柱與阻尼。
-    kernel void fluid_forces(texture2d<float> velocity [[texture(0)]], texture2d<float, access::write> out [[texture(1)]],
-                             texture2d<float> dye [[texture(2)]], constant FluidUniforms &u [[buffer(0)]],
-                             constant float4 *ribbon [[buffer(2)]], constant FluidPlume *plumes [[buffer(3)]], uint2 id [[thread_position_in_grid]]) {
+    // STAGED 為 true 時才算張力與爆點；平常的 kernel 編譯出來的指令和沒有這個場面時相同，模擬才會逐像素一致。
+    template <bool STAGED>
+    inline void forces(texture2d<float> velocity, texture2d<float, access::write> out, texture2d<float> dye, constant FluidUniforms &u,
+                       constant float4 *ribbon, constant FluidPlume *plumes, uint2 id) {
         int2 size = int2(u.grid.xy), i = int2(id);
         float2 p = (float2(id) + 0.5) / u.grid.y;
         float dt = u.space.y, t = u.space.z, live = u.space.w, amount = u.flow.z;
@@ -146,6 +154,7 @@ enum FluidShaders {
         // 左右平衡整體推、立體聲寬度從中央往兩側拉開；到了視窗邊緣就停，墨才不會被擠出畫面。
         float across = p.x / u.space.x * 6.28318;
         force.x += u.flow.x * 0.8 * sin(across * 0.5) - sin(across) * u.flow.y * 0.45 * u.bands.w;
+        if (STAGED) force *= 1.0 - max(0.80 * u.stage.x, 0.85 * u.stage.y);
         v += force * dt * live;
 
         int count = int(u.count.x), k = 0;
@@ -153,10 +162,24 @@ enum FluidShaders {
 
         // 光帶以下是深而靜的水：渦落在上面會沿著它散開，不會穿到底下打轉。
         float damping = mix(5.0, 0.55, live) + (1.0 - edgeMask(p, u.space.x, 0.16)) * 2.5 + 5.0 * smoothstep(0.0, 0.10, p.y - hem.y);
+        if (STAGED) {
+            damping -= max(u.stage.x, u.stage.y) * 5.0 * smoothstep(0.0, 0.10, p.y - hem.y);
+            v = stageForce(p, v, dt * live, u);
+        }
         v *= exp(-dt * damping);
         float speed = length(v);
         v *= min(1.0, 4.5 / max(speed, 1e-4));
         out.write(float4(finite2(v), 0, 0), id);
+    }
+    kernel void fluid_forces(texture2d<float> velocity [[texture(0)]], texture2d<float, access::write> out [[texture(1)]],
+                             texture2d<float> dye [[texture(2)]], constant FluidUniforms &u [[buffer(0)]],
+                             constant float4 *ribbon [[buffer(2)]], constant FluidPlume *plumes [[buffer(3)]], uint2 id [[thread_position_in_grid]]) {
+        forces<false>(velocity, out, dye, u, ribbon, plumes, id);
+    }
+    kernel void fluid_forces_staged(texture2d<float> velocity [[texture(0)]], texture2d<float, access::write> out [[texture(1)]],
+                                    texture2d<float> dye [[texture(2)]], constant FluidUniforms &u [[buffer(0)]],
+                                    constant float4 *ribbon [[buffer(2)]], constant FluidPlume *plumes [[buffer(3)]], uint2 id [[thread_position_in_grid]]) {
+        forces<true>(velocity, out, dye, u, ribbon, plumes, id);
     }
 
     // MARK: 壓力（紅黑 SOR，保留上一步的解當起點）
@@ -211,13 +234,14 @@ enum FluidShaders {
         return float4(sum.xy * k.feed.y, sum.z * k.feed.z, 0) * 0.25;
     }
 
-    kernel void fluid_advect_dye(texture2d<float> dye [[texture(0)]], texture2d<float, access::write> out [[texture(1)]],
-                                 texture2d<float> velocity [[texture(2)]], constant FluidUniforms &u [[buffer(0)]],
-                                 constant float4 *ribbon [[buffer(2)]], constant FluidPlume *plumes [[buffer(3)]], uint2 id [[thread_position_in_grid]]) {
+    template <bool STAGED>
+    inline void advectDye(texture2d<float> dye, texture2d<float, access::write> out, texture2d<float> velocity, constant FluidUniforms &u,
+                          constant float4 *ribbon, constant FluidPlume *plumes, uint2 id) {
         float2 uv = (float2(id) + 0.5) / u.grid.zw, p = uv * float2(u.space.x, 1);
         float dt = u.space.y;
         float2 v = velocity.sample(linearClamp, uv).xy;
         v = velocity.sample(linearClamp, toUV(p - v * dt * 0.5, u)).xy;
+        if (STAGED) v += stageDrift(p, u);
         float2 origin = toUV(p - v * dt, u);
         float4 c = mix(dye.sample(linearClamp, origin), sampleCubic(dye, origin, u.grid.zw), 0.75);
 
@@ -233,6 +257,14 @@ enum FluidShaders {
         float4 hem = ribbonAt(p.x, u, ribbon);
         float dy = p.y - hem.y, level = hem.x;
         c *= exp(-dt * live * 14.0 * smoothstep(0.006, 0.07, dy)); // 沉到光帶底下的墨很快溶掉
+        if (STAGED) {
+            // 大場面可以蓋過光帶；張力時中央以外慢慢清空。
+            c *= exp(dt * live * 13.0 * max(u.stage.x, u.stage.y) * smoothstep(0.006, 0.07, dy));
+            c.xyz *= exp(-dt * live * 2.6 * u.stage.x * smoothstep(0.30, 0.75, length((p - stageCenter(u)) * float2(0.8, 1.2))));
+            // 爆點的墨留得久一點，高潮的那一刻才是滿的。
+            c *= exp(dt * live * u.stage.y * float4(0.75, 0.75, 1.6, 0));
+            c += stageInk(p, v, dt * live, u);
+        }
         if (abs(dy) < 0.34) {
             float2 from = p - v * dt;
             float before = from.y - ribbonAt(from.x, u, ribbon).y, strand = strandAt(p.x, u.space.z);
@@ -264,6 +296,16 @@ enum FluidShaders {
         c = min(max(finite4(c), 0.0), float4(6.0, 6.0, 4.0, 4.0));
         c.y = min(c.y, c.x);
         out.write(c, id);
+    }
+    kernel void fluid_advect_dye(texture2d<float> dye [[texture(0)]], texture2d<float, access::write> out [[texture(1)]],
+                                 texture2d<float> velocity [[texture(2)]], constant FluidUniforms &u [[buffer(0)]],
+                                 constant float4 *ribbon [[buffer(2)]], constant FluidPlume *plumes [[buffer(3)]], uint2 id [[thread_position_in_grid]]) {
+        advectDye<false>(dye, out, velocity, u, ribbon, plumes, id);
+    }
+    kernel void fluid_advect_dye_staged(texture2d<float> dye [[texture(0)]], texture2d<float, access::write> out [[texture(1)]],
+                                        texture2d<float> velocity [[texture(2)]], constant FluidUniforms &u [[buffer(0)]],
+                                        constant float4 *ribbon [[buffer(2)]], constant FluidPlume *plumes [[buffer(3)]], uint2 id [[thread_position_in_grid]]) {
+        advectDye<true>(dye, out, velocity, u, ribbon, plumes, id);
     }
 
     // MARK: 靜態極光（尺寸的純函數，換尺寸時才算一次）

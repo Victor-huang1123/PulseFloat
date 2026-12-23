@@ -6,6 +6,9 @@ struct FluidUniforms: BitwiseCopyable {
     var grid, space, bands, flow, light: SIMD4<Float>
     var color0, color1, color2: SIMD4<Float>
     var count: SIMD4<Float>
+    /// 張力與爆點（見 `FluidDrop`）；平常全是 0，模擬走原本的 kernel。
+    var isStaged: Bool { stage.x > 0 || stage.y > 0 || jet0.w > 0 }
+    var stage = SIMD4<Float>(), orbit = SIMD4<Float>(), vortexInk = SIMD4<Float>(), jet0 = SIMD4<Float>(), jet1 = SIMD4<Float>(), jetInk0 = SIMD4<Float>(), jetInk1 = SIMD4<Float>()
 }
 
 /// 模擬的格子尺寸：速度格是正方形格子，染料比較細。只由像素尺寸與畫質決定。
@@ -62,6 +65,9 @@ final class FluidSimulation {
     /// 準備好 next 尺寸的貼圖。keepsContent 時把正在播放的模擬搬到新格子；失敗回傳 false。
     func prepare(_ next: FluidGrid, encoder: any MTLComputeCommandEncoder, keepsContent: Bool) -> Bool {
         if grid == next { return true }
+        // 大場面的 kernel 先編譯好，張力升起的那一幀才不會停頓。
+        _ = pipeline("fluid_forces_staged")
+        _ = pipeline("fluid_advect_dye_staged")
         let oldVelocity = velocity.first, oldDye = dye.first
         let usage: MTLTextureUsage = [.shaderRead, .shaderWrite]
         func make(_ width: Int, _ height: Int, _ format: MTLPixelFormat, _ label: String) -> (any MTLTexture)? {
@@ -129,7 +135,7 @@ final class FluidSimulation {
             $0.setTexture(self.velocity[0], index: 0)
             $0.setTexture(self.velocity[1], index: 1)
         }
-        run(encoder, "fluid_forces", width: width, height: height) {
+        run(encoder, uniforms.isStaged ? "fluid_forces_staged" : "fluid_forces", width: width, height: height) {
             $0.setTexture(self.velocity[1], index: 0)
             $0.setTexture(self.velocity[0], index: 1)
             $0.setTexture(self.dye[0], index: 2)
@@ -157,7 +163,7 @@ final class FluidSimulation {
             $0.setBuffer(pressure, offset: 0, index: 1)
         }
         velocity.swapAt(0, 1)
-        run(encoder, "fluid_advect_dye", width: grid.dyeWidth, height: grid.dyeHeight) {
+        run(encoder, uniforms.isStaged ? "fluid_advect_dye_staged" : "fluid_advect_dye", width: grid.dyeWidth, height: grid.dyeHeight) {
             $0.setTexture(self.dye[0], index: 0)
             $0.setTexture(self.dye[1], index: 1)
             $0.setTexture(self.velocity[0], index: 2)

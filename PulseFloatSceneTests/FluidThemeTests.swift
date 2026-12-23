@@ -156,4 +156,34 @@ final class FluidThemeTests: XCTestCase {
             XCTAssertLessThanOrEqual(edge, 2, "視窗的矩形不能被看見")
         }
     }
+
+    /// 爆點的渦偶極要真的由模擬帶到兩端，而且左右都到得了；沒有爆點時那裡是空的水。
+    func testDropCarriesInkToBothEndsOfTheWindow() throws {
+        let width = 402, height = 155, dt = 1.0 / 60
+        func ends(drop: Bool) throws -> (left: Int, right: Int) {
+            let renderer = try XCTUnwrap(SceneRenderer())
+            renderer.setTheme(.fluid, settings: SceneSettings(quality: .low))
+            let audio = DemoAudio(seed: 7)
+            var sum = (left: 0, right: 0)
+            for index in 0..<165 {
+                var frame = audio.next(dt: dt)
+                (frame.features.kick, frame.features.tension, frame.features.drop) = (0, 0, 0)
+                if drop, index < 120 { frame.features.tension = Float(index) / 120 }
+                if index == 120 { frame.features.kick = 1; frame.features.drop = drop ? 1 : 0 }
+                let image = try XCTUnwrap(renderer.renderOffscreen(frame: frame, dt: dt, width: width, height: height))
+                guard index == 164 else { continue }
+                for y in height / 4..<height / 2 {
+                    for x in 0..<width / 4 {
+                        sum.left += Int(image.pixels[(y * width + x) * 4 + 3])
+                        sum.right += Int(image.pixels[(y * width + width - 1 - x) * 4 + 3])
+                    }
+                }
+            }
+            return sum
+        }
+        let with = try ends(drop: true), without = try ends(drop: false)
+        XCTAssertGreaterThan(with.left, without.left * 2)
+        XCTAssertGreaterThan(with.right, without.right * 2)
+        XCTAssertNil(GPUContext.shared?.lastError)
+    }
 }

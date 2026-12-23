@@ -43,6 +43,7 @@ final class FluidTheme: GPUTheme {
     private var emission: (any MTLTexture)?
     private var settings = SceneSettings()
     private var beat = BeatField()
+    private var drop = FluidDrop()
     private var levels: [Float]
     private var levelsAreCalm = true
     /// 目前與靜止時的光帶：x 亮度、y 高度、z 閃光、w 配色位置，從視窗左緣到右緣。
@@ -84,12 +85,14 @@ final class FluidTheme: GPUTheme {
         plumes.reserveCapacity(Self.maxPlumes)
     }
 
-    var isAtRest: Bool { beat.isAtRest && live == 0 && plumes.isEmpty && levelsAreCalm && balance == 0 && width == 0 }
+    var isAtRest: Bool { beat.isAtRest && live == 0 && plumes.isEmpty && levelsAreCalm && balance == 0 && width == 0 && drop.isSettled }
+    var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) { self.settings = settings }
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
+        drop.update(beat: beat)
         let dt = beat.dt
         updateLevels(frame.values, dt: dt)
         balance = approach(balance, beat.balance * beat.activity, dt: dt, attack: 0.25, release: 0.3)
@@ -125,7 +128,12 @@ final class FluidTheme: GPUTheme {
         }
         sinceStrike = min(1, sinceStrike + dt)
         wash = approach(wash, 0, dt: dt, attack: 0, release: 0.30)
-        if let hit = beat.kickHit { strike(hit) }
+        if let hit = beat.dropHit {
+            // 爆點自己推墨，那一下大鼓不再另外冒一股；光帶從中央被撞開，波往兩端跑。
+            wash = 1
+            ripples[nextRipple] = SIMD3(0.5, 0, (0.9 + 0.7 * hit.strength) * settings.effects.amount)
+            nextRipple = (nextRipple + 1) % ripples.count
+        } else if let hit = beat.kickHit { strike(hit) }
         if let hit = beat.snapHit { glint(hit) }
     }
 
@@ -163,17 +171,18 @@ final class FluidTheme: GPUTheme {
         ripples[nextRipple] = SIMD3(site, 0, (0.20 + 0.80 * hit.strength) * settings.effects.amount)
         nextRipple = (nextRipple + 1) % ripples.count
         guard drive > 0 else { return }
+        let push = drop.plumes
         let a = Self.fraction(hit.seed * 7.3), b = Self.fraction(hit.seed * 9.7)
         // 往畫面中央彎，墨才會掃過空的水面，而不是撞上視窗邊緣。
         let turn: Float = site < 0.5 ? 1 : -1, size = 0.054 + 0.022 * drive + 0.012 * a
         let tone = min(1, max(0, site + 0.08))
-        feed(Plume(x: site, halfWidth: size, drive: drive, lean: turn * (0.20 + 0.22 * b) + balance * 0.25, spin: turn * (0.36 + 0.26 * a),
+        feed(Plume(x: site, halfWidth: size, drive: drive * push, lean: turn * (0.20 + 0.22 * b) + balance * 0.25, spin: turn * (0.36 + 0.26 * a),
                    tone: tone, seed: hit.seed, duration: 0.09 + 0.06 * drive))
         // 旁邊慢半拍的一小股：大小不同的兩個頭，才像真的墨。
-        feed(Plume(x: site - turn * size * (1.5 + 0.8 * b) / 2.6, halfWidth: size * (0.50 + 0.15 * b), drive: drive * 0.45, lean: -turn * (0.20 + 0.25 * a),
+        feed(Plume(x: site - turn * size * (1.5 + 0.8 * b) / 2.6, halfWidth: size * (0.50 + 0.15 * b), drive: drive * 0.45 * push, lean: -turn * (0.20 + 0.25 * a),
                    spin: -turn * 0.25, tone: max(0, tone - 0.10), seed: a, age: -0.035 - 0.03 * b, duration: 0.10))
         sinceStrike = 0
-        wash = max(wash, drive)
+        wash = max(wash, drop.isSettled ? drive : drive * push * 0.5)
     }
 
     private func feed(_ plume: Plume) {
@@ -272,7 +281,7 @@ final class FluidTheme: GPUTheme {
         let colors = luminous(settings.palette, saturation: 0.55, boost: 0.1, light: 0.66)
         let neutral: Float = settings.palette == .mono || settings.palette == .graphite || settings.palette == .lab ? 1 : 0
         let detail: Float = pass.isThumbnail || settings.quality == .low ? 0 : settings.quality == .medium ? 1 : 2
-        return FluidUniforms(
+        var uniforms = FluidUniforms(
             grid: SIMD4(Float(grid.velocityWidth), Float(grid.velocityHeight), Float(grid.dyeWidth), Float(grid.dyeHeight)),
             space: SIMD4(grid.aspect, Self.step, Float(beat.time) * moving, live),
             bands: SIMD4(beat.bass, beat.mid, beat.treble, beat.energy) * moving,
@@ -280,6 +289,8 @@ final class FluidTheme: GPUTheme {
             light: SIMD4(pending * live, detail, 1 / Float(max(1, pass.height)), neutral),
             color0: SIMD4(colors.0, 1), color1: SIMD4(colors.1, 1), color2: SIMD4(colors.2, 1),
             count: SIMD4(Float(plumes.count), wash * moving, 0, 0))
+        if live > 0 { drop.write(&uniforms, beat: beat, aspect: grid.aspect, amount: settings.effects.amount) }
+        return uniforms
     }
 
     private func eased(_ value: Float) -> Float { value * value * (3 - 2 * value) }
@@ -290,6 +301,8 @@ final class FluidTheme: GPUTheme {
         // 很窄的視窗把波壓短，仍看得到完整的弧線。
         let stretch = max(1, 2.6 / aspect), time = Float(beat.time), drift = resting ? 0 : eased(sway)
         let lean = resting ? 0 : balance, center = 0.5 + 0.06 * lean, half = 0.43 + (resting ? 0 : 0.06 * width)
+        // 張力：光帶往中央縮短、變暗；爆點：沉到下面，把畫面讓給渦偶極。
+        let gather = resting ? 0 : drop.gather, sink = resting ? 0 : drop.sink
         var index = 0
         while index < Self.points {
             let across = Float(index) / Float(Self.points - 1), x = across * aspect, a = x * stretch
@@ -298,9 +311,11 @@ final class FluidTheme: GPUTheme {
                 let moving = 0.715 + 0.080 * sin(a * 2.1 + time * 0.31) + 0.040 * sin(a * 4.4 - time * 0.47 + 1.7) + 0.012 * sin(a * 9.3 + time * 0.9 + 4)
                 height += (moving - height) * drift
             }
-            let span = (across - center) / (2 * half) + 0.5
+            if sink > 0 { height += (0.86 - height) * 0.62 * sink }
+            let span = (across - center) / (2 * half * (1 - 0.42 * gather)) + 0.5
             var level = resting ? Self.calmLevel(at: span) : BeatField.sample(levels, at: span)
             level *= smoothstep(-0.02, 0.22, span) * (1 - smoothstep(0.74, 1.02, span))
+            if gather > 0 || sink > 0 { level *= 1 - max(0.45 * gather, 0.30 * sink) }
             var crest: Float = 0, spark: Float = 0
             if !resting {
                 var slot = 0
