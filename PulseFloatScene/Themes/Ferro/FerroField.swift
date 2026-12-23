@@ -73,8 +73,8 @@ struct FerroField {
         publish()
     }
 
-    /// 前進一幀；amount 是動態強度（0.5／1／1.6）。
-    mutating func update(beat: BeatField, values: [Float], amount: Float) {
+    /// 前進一幀；amount 是動態強度（0.5／1／1.6）。drop 是張力與爆點的場面（nil 表示平常）。
+    mutating func update(beat: BeatField, values: [Float], amount: Float, drop: FerroDrop? = nil) {
         if let hit = beat.snapHit { strike(hit, amount: amount) }
         let steps = max(1, Int((beat.dt * 120).rounded(.up)))
         let step = beat.dt / Float(steps)
@@ -87,12 +87,14 @@ struct FerroField {
             index += 1
         }
         let average = total / Float(max(1, values.count))
+        let staged = drop.flatMap { $0.isSettled ? nil : $0 }
         var moving = false
         index = 0
         while index < anchors.count {
             let anchor = anchors[index]
             if anchor.weight > 0 {
-                let target = quiet && beat.isAtRest ? 0 : anchor.weight * pull(anchor, beat: beat, values: values, average: average, punch: punch) + needle[index]
+                var target = quiet && beat.isAtRest ? 0 : anchor.weight * pull(anchor, beat: beat, values: values, average: average, punch: punch) + needle[index]
+                if let staged { target = target * staged.spikes + anchor.weight * staged.pull(at: anchor.position, random: anchor.random) }
                 var h = height[index], v = velocity[index], i = 0
                 while i < steps {
                     // 竄起時幾乎沒有阻尼（帶一點過衝），回落時像黏稠的液體。
