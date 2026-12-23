@@ -59,7 +59,7 @@ extension BarsTheme {
                 let course = BarsComet.Course(from: SIMD2(center + 0.5 * grid.width * offset, rail - ceiling * drop.crown(source, abs(offset)) - lid),
                                               roof: rail - bands[source].shape.x - lid, to: SIMD2(grid.left + (Float(index) + 0.5) * grid.pitch, roof), height: size.y)
                 comet.fly(drop.age, course, drop: drop)
-                let mote = Mote(a: SIMD4(lowHalf: comet.position, highHalf: comet.velocity), b: SIMD4(1.6 * unit * comet.size, comet.light, 0.25, 2.8),
+                let mote = Mote(a: SIMD4(lowHalf: comet.position, highHalf: comet.velocity), b: SIMD4(1.6 * unit * comet.size, comet.light * (1 - comet.descent * (1 - band.state.w)), 0.25, 2.8),
                                 c: SIMD4(comet.trail, comet.pull.y, 1, comet.pull.x), hot: SIMD4(repeating: 1), edge: band.wall, glow: band.glow)
                 add(mote, rail: rail)
                 let glitter = comet.glitter(drop.age)

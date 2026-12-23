@@ -204,8 +204,9 @@ extension BarsTheme {
                 cap += (height + (thumbnail ? 1 : 2) - cap) * drop.sink
                 place(index, side: side, home: home, grid)
             }
-            bands[index].shape = SIMD4(height, cap, isFlying ? 0 : BarsWave.smooth(0.01, 0.045, peak), value * value)
-            bands[index].state = SIMD4(bend * min(5, maxHeight * 0.024), min(1, flare), min(1, glint * settings.effects.amount.squareRoot()), 0)
+            let solid = BarsWave.smooth(0.01, 0.045, peak)
+            bands[index].shape = SIMD4(height, cap, isFlying ? 0 : solid, value * value)
+            bands[index].state = SIMD4(bend * min(5, maxHeight * 0.024), min(1, flare), min(1, glint * settings.effects.amount.squareRoot()), solid)
             index += 1
         }
     }

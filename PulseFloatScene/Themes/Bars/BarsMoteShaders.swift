@@ -30,10 +30,20 @@ enum BarsMoteShaders {
             out.q = float2(float(step) / float(moteSteps) * 2 - 1, side);
             out.p = m.a.xy + out.q * m.b.x;
         } else {
-            float half_ = 1.5 * m.b.x + 1.5 / u.view.z, ago = m.c.x * float(max(step - 1, 0)) / float(moteSteps - 1);
+            // 彗星的最後一格留給尾端的圓頭：尾巴收到很短時仍是一顆完整的光點。
+            bool comet = m.b.z > 0;
+            int last = comet ? moteSteps - 1 : moteSteps;
+            float half_ = 1.5 * m.b.x + 1.5 / u.view.z, ago = m.c.x * float(clamp(step - 1, 0, last - 1)) / float(last - 1);
             float2 fall = float2(m.c.w, m.c.y), then = m.a.xy - m.a.zw * ago + 0.5 * fall * ago * ago, v = m.a.zw - fall * ago;
             float2 dir = v / max(length(v), 1e-3);
             float along = distance(then, m.a.xy);
+            if (comet) {
+                // 尾巴比頭還短時整顆用同一個方向，才不會在弧頂扭成一團。
+                float2 chord = m.a.zw - 0.5 * fall * m.c.x;
+                float reach = length(chord) * m.c.x;
+                dir = normalize(mix(chord / max(length(chord), 1e-3), dir, smoothstep(1.0, 5.0, reach / half_)) + float2(0, 1e-4));
+                if (step > last) { then -= dir * half_; along += half_; }
+            }
             if (step == 0) { then += dir * half_; along = -half_; }
             out.p = then + float2(-dir.y, dir.x) * side * half_;
             out.q = float2(along, side * half_);
@@ -70,7 +80,7 @@ enum BarsMoteShaders {
                 // 彗星：一滴光後面拖著一路連回柱頂的細絲。
                 float back = max(in.q.x, 0.0);
                 r = max(m.b.x * (0.2 * (0.35 + 0.65 * t) + 0.8 * exp(-back / (3.2 * m.b.x))), 0.4 / u.view.z);
-                d = length(float2(min(in.q.x, 0.0), in.q.y)) - r;
+                d = length(float2(in.q.x < 0 ? in.q.x : max(in.q.x - in.reach, 0.0), in.q.y)) - r;
                 soft = max(0.5 / u.view.z, 0.3 * r);
                 cover = (1 - smoothstep(-soft, soft, d)) * mix(0.75 * sqrt(t) * smoothstep(0.0, 0.5, t), 1.0, exp(-back / (4 * m.b.x)));
                 tint = mix(m.edge.rgb, m.glow.rgb, 0.5);

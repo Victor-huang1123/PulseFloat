@@ -107,7 +107,7 @@ struct BarsDrop {
     func crown(_ index: Int, _ d: Float) -> Float { 1 - 0.1 * d * d - 0.07 * Self.noise(index, seed + 0.61) }
 
     /// 帽子沉到柱頂上的程度 0...1。爆發後帽子黏在柱頂，直到被浪頭甩出去。
-    var sink: Float { isBursting && age < 0.4 ? 1 : BarsWave.smooth(0.05, 0.9, squeeze) }
+    var sink: Float { max(isBursting ? 1 - BarsWave.smooth(0.2, 0.4, age) : 0, BarsWave.smooth(0.05, 0.9, squeeze)) }
 
     /// 彗星滯空時柱子稍微讓出一點天空；頻譜的起伏一直都在。
     func height(_ d: Float) -> Float {

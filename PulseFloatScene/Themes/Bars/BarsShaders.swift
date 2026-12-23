@@ -5,7 +5,7 @@ enum BarsShaders {
     static let source = GPUShader("""
     struct Band {
         float4 shape;  // 柱高 pt、帽底高 pt、帽子不透明度、響度 0…1
-        float4 state;  // 基線起伏 pt（往上為正）、帽子的亮度、柱頂的亮度、保留
+        float4 state;  // 基線起伏 pt（往上為正）、帽子的亮度、柱頂的亮度、帽子落地後的不透明度
         float4 body, hot, wall, deep, glow;
         float4 place;  // 爆點時柱子自己的位置：中心 x pt、寬度 pt、拖在內側的光 pt（往右飛為正）、熱度 0…1
     };
@@ -181,19 +181,22 @@ enum BarsShaders {
     }
 
     // 爆點的壓力波：貼著地板往兩側衝出去的一道光，加上一圈薄薄的光穹。畫在柱子後面。
-    inline void bars_shock(thread Ink &ink, float2 p, float up, float3 tint, float3 hot, constant Bars &u) {
+    inline void bars_shock(thread Ink &ink, float2 p, float up, const device Band &b, constant Bars &u) {
+        // 中性配色的光是白的，淺色桌布上改用管壁的深色才看得見。
+        float3 tint = b.glow.rgb, ink_ = mix(tint, b.wall.rgb, b.wall.w);
         float across = abs(p.x - u.shock.x), ahead = across - u.shock.y, unit = u.gas.z, power = u.shock.z;
-        float below = u.rail.z == 1 && up < 0 ? 0.35 : 1.0, rise = up < 0 && u.rail.z == 1 ? -up * 2.5 : abs(up);
+        // 有倒影時地板下是壓扁的映像，沒有倒影時光只滲下去一點，鏡像時上下相同。
+        float below = up > 0 || u.rail.z > 1.5 ? 1.0 : (u.rail.z == 1 ? 0.35 : exp(up / (3 * unit))), rise = up < 0 && u.rail.z == 1 ? -up * 2.5 : abs(up);
         // 光穹：橢圓的邊緣，外側銳利、內側拖著餘光。
         float2 r = float2(u.shock.y, max(u.foot.y, 1.0)), q = float2(across, rise);
         float size = length(q / r), d = (size - 1) * size / max(length(q / (r * r)), 1e-4);
         float rim = d > 0 ? exp(-d * d / (1.6 * unit * unit)) : exp(d / (7 * unit)) * 0.6 + 0.4 * exp(-d * d / (3 * unit * unit));
         float dome = rim * power * 0.5 * below * (1 - 0.5 * saturate(rise / r.y));
-        lay(ink, tint, dome, tint * dome * 0.5);
+        lay(ink, ink_, dome, tint * dome * 0.5);
         // 地板上的波頭。
         float body = ahead > 0 ? exp(-ahead * ahead / (9 * unit * unit)) : exp(ahead / (30 * unit));
         float plume = body * exp(-rise / ((3 + 9 * exp(-ahead * ahead / (90 * unit * unit))) * unit)) * power * below;
-        lay(ink, mix(tint, hot, 0.8 * plume * plume), saturate(1.2 * plume), tint * plume * 1.4);
+        lay(ink, mix(ink_, b.hot.rgb, 0.8 * plume * plume), saturate(1.2 * plume), tint * plume * 1.4);
     }
 
     template <int Q, bool W>
@@ -210,7 +213,7 @@ enum BarsShaders {
         float up = u.rail.x - mix(bands[i].state.x, bands[j].state.x, between) - p.y, across = (slot - float(m) - 0.5) * pitch;
         bool mirrored = u.rail.z > 1.5, inside = count > 0 && slot >= 0 && slot < float(count);
         float own = abs(across) < 0.5 * (W ? bands[m].place.y : u.grid.z) + 1 / k ? u.rail.x - bands[m].state.x - p.y : up;
-        if (W && u.shock.z > 0 && count > 0) { bars_shock(ink, p, u.rail.x - p.y, bands[i].glow.rgb, bands[i].hot.rgb, u); }
+        if (W && u.shock.z > 0 && count > 0) { bars_shock(ink, p, u.rail.x - p.y, bands[i], u); }
         float gap = u.rail.w > 0 ? 1.5 : 0.5, y = (mirrored ? abs(own) : own) - gap;
 
         if (inside && y > -1) {

@@ -21,6 +21,8 @@ struct BarsComet {
     private(set) var light: Float = 1
     /// 滯空的程度 0...1。
     private(set) var hang: Float = 0
+    /// 快要落地 0...1：音樂停了、沒有帽子可以接的時候，彗星在這裡熄掉。
+    private(set) var descent: Float = 0
     /// 從哪裡起飛：-1...1（整排的左右端）。
     let origin: Float
 
@@ -84,11 +86,12 @@ struct BarsComet {
         let lasting = (w + 0.3) * (1 - BarsWave.smooth(0.3, 0.78, t)) + 0.16 * BarsWave.smooth(0.4, 0.78, t)
         trail = max(0, w - max(touching, w - lasting))
         // 幾乎直上直下的彗星，弧頂是一個髮夾彎，細帶會自己疊起來：尾巴在弧頂收完，落下時再重新長出來。
-        let turn = w - kick / (2 * weight), loose = BarsWave.smooth(0.08, 0.3, abs(across) / H)
-        trail = min(trail, (turn < 0 ? -4 : 0.8) * turn + loose)
+        let turn = w - kick / (2 * weight), loose = BarsWave.smooth(0.15, 0.45, abs(across) / H)
+        trail = min(trail, (turn < 0 ? -4 : 0.65) * turn + loose)
         let near = BarsWave.smooth(0, 0.35, t) * (1 - BarsWave.smooth(0.6, 1, t))
         size = (0.85 + 0.2 * grain) * (1 + (depth > 0 ? 1.4 : 0.7) * depth * near)
         light = drop.strength * (0.8 + 0.2 * min(1.2, drop.amount)) * (depth < 0 ? 1 + 0.5 * depth * near : 1)
+        descent = BarsWave.smooth(0.75, 1, t)
         hang = BarsWave.smooth(0.2, 0.36, t) * (1 - BarsWave.smooth(0.6, 0.8, t))
     }
 
