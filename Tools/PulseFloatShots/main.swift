@@ -47,7 +47,10 @@ func option(_ name: String) -> String? {
     return arguments[i + 1]
 }
 let themeNames = option("--themes") ?? "all"
-let themes: [ThemeID] = themeNames == "all" ? ThemeID.selectable : themeNames.split(separator: ",").compactMap { ThemeID(rawValue: String($0)) }
+let themes: [ThemeID] = themeNames == "all" ? ThemeID.selectable : themeNames.split(separator: ",").map { name in
+    guard let theme = ThemeID(rawValue: String(name)) else { print("沒有這個主題：\(name)"); exit(2) }
+    return theme
+}
 let palette = option("--palette").flatMap(PaletteID.init(rawValue:)) ?? .aurora
 let effects = option("--effects").flatMap(EffectLevel.init(rawValue:)) ?? .standard
 let baseQuality = option("--quality").flatMap(RenderQuality.init(rawValue:)) ?? .high
@@ -307,6 +310,23 @@ for theme in themes {
             }
         }
     }
+    if arguments.contains("--styles") {
+        // 雕塑類主題列出 8 種材質（4 欄），其他主題列出 10 種配色（5 欄）。
+        let columns = theme.usesSculptureStyle ? 4 : 5
+        let variants: [(String, SculptureStyle, PaletteID)] = theme.usesSculptureStyle
+            ? SculptureStyle.allCases.map { ($0.rawValue, $0, palette) } : PaletteID.allCases.map { ($0.rawValue, style, $0) }
+        var styleCells: [[CGImage?]] = [[], []]
+        var styleCaptions: [[String]] = [[], []]
+        for (index, variant) in variants.enumerated() {
+            let shot = capture(theme, presentation: .compact, style: variant.1, quality: .medium, palette: variant.2)
+            styleCells[index / columns].append(shot.chorus?.composited(top: darkTop, bottom: darkBottom))
+            styleCaptions[index / columns].append(variant.0)
+        }
+        if let image = sheet(styleCells, captions: styleCaptions, cellWidth: width / 2, cellHeight: height / 2) {
+            save(image, "\(theme.rawValue)-styles.png")
+        }
+        print("wrote \(theme.rawValue)-styles.png")
+    }
     guard !arguments.contains("--no-sheet") else { continue }
     for presentation in theme.isScene ? [ScenePresentation.compact, .sculpture] : [.compact] {
         let shot = capture(theme, presentation: presentation, style: style)
@@ -325,24 +345,6 @@ for theme in themes {
         save(image, "\(theme.rawValue)-sheet.png")
     }
     print("wrote \(theme.rawValue)-sheet.png")
-
-    if arguments.contains("--styles") {
-        // 雕塑類主題列出 8 種材質（4 欄），其他主題列出 10 種配色（5 欄）。
-        let columns = theme.usesSculptureStyle ? 4 : 5
-        let variants: [(String, SculptureStyle, PaletteID)] = theme.usesSculptureStyle
-            ? SculptureStyle.allCases.map { ($0.rawValue, $0, palette) } : PaletteID.allCases.map { ($0.rawValue, style, $0) }
-        var styleCells: [[CGImage?]] = [[], []]
-        var styleCaptions: [[String]] = [[], []]
-        for (index, variant) in variants.enumerated() {
-            let shot = capture(theme, presentation: .compact, style: variant.1, quality: .medium, palette: variant.2)
-            styleCells[index / columns].append(shot.chorus?.composited(top: darkTop, bottom: darkBottom))
-            styleCaptions[index / columns].append(variant.0)
-        }
-        if let image = sheet(styleCells, captions: styleCaptions, cellWidth: width / 2, cellHeight: height / 2) {
-            save(image, "\(theme.rawValue)-styles.png")
-        }
-        print("wrote \(theme.rawValue)-styles.png")
-    }
 }
 
 if let pair = option("--transition")?.split(separator: ",").compactMap({ ThemeID(rawValue: String($0)) }), pair.count == 2,
