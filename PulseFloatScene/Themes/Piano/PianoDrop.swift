@@ -42,7 +42,7 @@ enum PianoDrop {
             pose.y = 0.42 * abs(sin(since * 19)) * exp(-since / 0.07) * ending
             // 最後一個鍵落下時整個鍵盤一起亮。
             let all = age - lastLanding
-            pose.flash = 0.8 * exp(-since / 0.09) * ending + (all > 0 ? 1.5 * exp(-all / 0.10) * ending : 0)
+            pose.flash = 0.8 * exp(-since / 0.09) * ending + (all > 0 ? 1.9 * exp(-all / 0.10) * ending : 0)
             return pose
         }
         // 往外：猛然彈起、略微衝過頭；回來：越落越快。

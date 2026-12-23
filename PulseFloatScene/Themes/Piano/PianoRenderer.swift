@@ -185,7 +185,8 @@ struct PianoRenderer {
                 let turn = PianoDrop.phase(age: drop.age, along: key.along, isBlack: false, seed: drop.seed)
                 let arm = SIMD2(cos(turn), sin(turn)) * (PianoDrop.radius - 0.35), axis = PianoDrop.axis
                 let wide = motion.keys[i].glow > 0.05 ? key.halfWidth : 0.10
-                beams.append(Beam(from: SIMD4(key.x, axis.x + arm.x, axis.y + arm.y, wide), to: SIMD4(key.x, axis.x - arm.x, axis.y - arm.y, wide),
+                let x = key.x * 0.925
+                beams.append(Beam(from: SIMD4(x, axis.x + arm.x, axis.y + arm.y, wide), to: SIMD4(x, axis.x - arm.x, axis.y - arm.y, wide),
                                   look: SIMD4(key.tone, power, 0, 0)))
             }
             i += 1

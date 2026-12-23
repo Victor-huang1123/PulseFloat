@@ -54,10 +54,9 @@ enum PianoLightShaders {
         float lit = smoothstep(climb + 0.12, climb - 0.22, v) * level;
         float dusk = piano_dusk(in.b.w, f.state.y) * (1 - 0.65 * f.state.z);
         // 弦自己亮的是燈下的銅與鋼，配色的光留給升起的音；大鼓掃過的光才是配色。
-        float3 warm = mix(float3(0.80, 0.74, 0.66), float3(1.0, 0.50, 0.17), in.a.y);
-        warm = mix(warm, in.tone, 0.22);
-        float3 power = (warm * lit * 0.95 + in.tone * in.b.z * 1.1 * (1 - 0.5 * v)) * dusk;
-        power += (warm * 0.6 + 0.4) * (lit * lit * 0.9 + in.b.z * 0.4) * exp(-v * 6) * dusk;
+        float3 warm = mix(float3(1.0, 0.60, 0.22), float3(1.0, 0.36, 0.055), in.a.y);
+        float3 power = (warm * lit * 0.95 * (1 - 0.92 * saturate(in.b.z * 1.6)) + in.tone * in.b.z * 1.5 * (1 - 0.4 * v)) * dusk;
+        power += (warm * 0.75 + 0.18) * (lit * lit * 0.8 * (1 - saturate(in.b.z))) * exp(-v * 6) * dusk;
         if (glow > 0) return float4(power * cover * 0.9, 0);
         float light = 0.10 + 0.75 * exp(-pow((in.b.w + 9) / 15, 2.0)) * exp(-v * 1.1);
         float3 metal = mix(float3(0.62, 0.64, 0.68), float3(0.78, 0.36, 0.14), in.a.y) * light * (0.30 + 0.9 * smoothstep(0.6, -0.6, in.uv.x / max(radius, pixel)) ) * 0.62;

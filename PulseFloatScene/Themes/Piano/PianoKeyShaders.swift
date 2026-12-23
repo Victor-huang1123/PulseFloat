@@ -50,6 +50,7 @@ enum PianoKeyShaders {
         p.yz = piano_turn(p.yz - centre, turn) + centre + k.pose.xy;
         n.yz = piano_turn(n.yz, turn);
         p.y += k.light.w;
+        if (black) p.x *= 1 + 0.45 * k.light.z;                 // 黑鍵那一股窄而稀疏，在空中寬一點才成帶
         p.x += k.place.x * (1 - 0.075 * k.light.z);        // 往前轉的鍵離鏡頭近，收一點才不會出畫面
         out.lean = piano_turn(cs, turn);
         if (mirror > 0) { p.z = -0.30 - p.z; n.z = -n.z; }
@@ -124,7 +125,7 @@ enum PianoKeyShaders {
             c += around * (0.10 + 0.9 * fresnel) + around * edge * 0.25;
             float inner = 0.06 + 0.9 * exp(-l.z / 1.1);
             c += tone * k.light.x * (inner * 0.55 + edge * 0.7);
-            c += tone * (edge * 1.3 + 0.045) * flight;
+            c += tone * (edge * 1.8 + 0.06 + 0.10 * smoothstep(0.0, 4.0, l.z)) * flight;
         }
         c *= mix(dusk, 1.0, flight);
         c += tone * k.light.y * (black ? 0.10 + 0.8 * edge : 0.42);

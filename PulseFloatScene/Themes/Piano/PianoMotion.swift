@@ -29,7 +29,7 @@ struct PianoMotion {
         var level: Float = 0, swing: Float = 0, flash: Float = 0
     }
 
-    static let capacity = 96
+    static let capacity = 192
     static let fieldCount = 64
     /// 光往上升的速度與淡完的高度（畫面單位）；約 70 pt／秒。
     static let speed: Float = 9.6, reach: Float = 13.4
@@ -47,6 +47,7 @@ struct PianoMotion {
     /// 爆點時琴身讓出舞台的程度。
     private(set) var stage: Float = 0
     private var cursor = 0
+    private var isCurtainDue = false
 
     var isSettled: Bool {
         guard live == 0, tension == 0, stage == 0 else { return false }
@@ -72,6 +73,7 @@ struct PianoMotion {
         play(beat, notes: frame.notes)
         vibrate(beat, values: frame.values, amount: amount)
         fly(beat)
+        raiseCurtain(beat)
         illuminate(tones, amount: amount)
     }
 
@@ -175,6 +177,10 @@ struct PianoMotion {
                 }
                 slot += 1
             }
+            if beat.drop.strength > 0 {
+                let landed = beat.drop.age - PianoDrop.lastLanding
+                wire.flash += 0.9 * exp(-beat.drop.age / 0.16) + (landed > 0 ? 0.8 * exp(-landed / 0.07) : 0)
+            }
             wire.flash = min(1.5, wire.flash) * amount
             wire.swing = swing > 4e-3 ? min(1, swing * amount) : 0
             hops[i] = min(1, hop) * 0.17 * amount
@@ -184,6 +190,22 @@ struct PianoMotion {
     }
 
     // MARK: - 爆點與照明
+
+    /// 最後一個鍵落定：每個鍵同時吐出一小段光，整排一起往上升。
+    private mutating func raiseCurtain(_ beat: BeatField) {
+        if beat.dropHit != nil { isCurtainDue = true }
+        if beat.drop.strength == 0 { isCurtainDue = false }
+        guard isCurtainDue, beat.drop.age >= PianoDrop.lastLanding else { return }
+        isCurtainDue = false
+        // 音樂已經停了就不再放，才來得及在 3 秒內靜下來。
+        guard beat.activity > 0.2 else { return }
+        var i = 0
+        while i < keys.count {
+            ribbons[cursor] = Ribbon(key: i, since: 0.17, gone: 0, strength: 0.9)
+            cursor = (cursor + 1) % Self.capacity
+            i += 1
+        }
+    }
 
     private mutating func fly(_ beat: BeatField) {
         let drop = beat.drop

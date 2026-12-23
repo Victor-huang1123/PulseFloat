@@ -160,7 +160,7 @@ enum PianoBodyShaders {
         }
         // 5. 空的鍵座：琴鍵飛走之後才看得到。
         float3 d = piano_hit(r, -0.95);
-        if (abs(d.x) < 26.3 && d.z > -1.2 && d.z < 6.9) {
+        if (abs(d.x) < half_ && d.z > -1.2 && d.z < 6.9) {
             float3 c = float3(0.075, 0.038, 0.015) * (0.6 + 0.5 * vnoise(float2(d.x * 1.3, d.z * 14)));
             float strip = smoothstep(0.55, 0.45, abs(d.z - 2.9)) + smoothstep(0.5, 0.4, abs(d.z - 5.9));
             c = mix(c, f.felt.rgb * 0.42, saturate(strip));
@@ -168,7 +168,8 @@ enum PianoBodyShaders {
             c = mix(c, float3(0.75, 0.60, 0.34), smoothstep(0.13, 0.07, length(pin)));
             c = mix(c, float3(0.75, 0.60, 0.34), smoothstep(0.11, 0.06, length(float2(pin.x, d.z - 5.9))));
             c *= 0.35 + 0.65 * smoothstep(6.8, 5.6, d.z) * smoothstep(-0.2, 1.5, d.z);
-            s.color = float4(c * piano_lamp(d) * 0.8, 1);
+            c *= smoothstep(26.4, 26.0, abs(d.x));     // 兩側是木塊的內壁
+            s.color = float4(c * piano_lamp(d) * 0.8 + 0.003, 1);
             s.mask = float4(0, 0, 1, 0);
         }
         return s;
@@ -209,7 +210,7 @@ enum PianoBodyShaders {
         float3 tight = mask.w > 0 ? light * 0.05 : light * 0.32 * (1 - up) * (1 - up);
         c += tight * mask.y * base.a * step(2.2, screen.y);
         // 空的鍵座裡透出光。
-        c += (f.mid.rgb * 0.05 * stage + light * 0.30) * mask.z * base.a;
+        c += (f.mid.rgb * 0.04 * stage + light / (1 + luma(light)) * 0.22) * mask.z * base.a;
         return dither(float4(toSRGB(c / max(base.a, 1e-4)) * base.a, base.a), in.position.xy);
     }
 
