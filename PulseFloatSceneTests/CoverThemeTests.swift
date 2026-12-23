@@ -28,7 +28,7 @@ final class CoverThemeTests: XCTestCase {
         features.time = Double(index) * dt
         features.bass = 0.6
         features.mid = 0.4
-        features.onset = onset
+        features.kick = onset ? 1 : 0
         features.onsetEnvelope = onset ? 1 : 0
         let values = [Float](repeating: level, count: 64)
         return SpectrumFrame(values: values, peaks: values, bass: 0.6, features: features)
@@ -112,7 +112,8 @@ final class CoverThemeTests: XCTestCase {
         broken.activity = .nan
         broken.time = .infinity
         broken.bass = .infinity
-        broken.onset = true
+        broken.kick = .infinity
+        broken.snap = .nan
         broken.onsetEnvelope = .nan
         var index = 0
         while index < 30 {

@@ -1,6 +1,6 @@
 /// 無限雕塑的 MSL：鰭片與中央導軌的立體著色、投影陰影、地面接觸陰影與發光來源。
 enum MobiusShaders {
-    static let source = """
+    static let source = GPUShader("""
     struct FinFrame { float4 p, w, n, k, b, q; };
     struct FinState { float4 a, b; }; // a：半長、朝觀者位移、傾倒角、低頻脈衝；b：能量、高頻脈衝、尖端閃光、保留
     struct FinVertex { float4 shape, normal; };
@@ -315,5 +315,5 @@ enum MobiusShaders {
         float3 ground = float3(0.012, 0.014, 0.022) * alpha;
         return dither(float4(spill + ground * (1 - cover), alpha + cover * (1 - alpha)), px);
     }
-    """
+    """)
 }

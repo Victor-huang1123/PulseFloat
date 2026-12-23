@@ -40,7 +40,9 @@ final class ConstellationThemeTests: XCTestCase {
     func testGravitationalWaveTravelsFromTheBassStarToTheRight() throws {
         // 同一段音樂有沒有一記大鼓的差異：先出現在左邊，之後才到右邊。
         func change(after frames: Int, x: ClosedRange<Double>) throws -> Double {
-            let steady = frame(low: 0.30, high: 0), hit = frame(low: 0.62, high: 0)
+            let steady = frame(low: 0.30, high: 0)
+            var hit = frame(low: 0.62, high: 0)
+            hit.features.kick = 1
             func image(_ kick: Bool) throws -> SceneImage {
                 let renderer = try makeRenderer()
                 for _ in 0..<60 { renderer.advance(frame: steady, dt: dt) }
@@ -84,7 +86,8 @@ final class ConstellationThemeTests: XCTestCase {
         features.activity = .nan
         features.bass = .infinity
         features.time = .infinity
-        features.onset = true
+        features.kick = .infinity
+        features.snap = .nan
         let broken = SpectrumFrame(values: [Float](repeating: .nan, count: 64), peaks: [], bass: .nan, features: features)
         for step in [dt, .nan, -1, 9] { renderer.advance(frame: broken, dt: step) }
         for bands in [128, 0, 1, 7, 64] {

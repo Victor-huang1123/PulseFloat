@@ -29,14 +29,15 @@ struct HUDSpectrum {
     /// 歷史全部是平的、沒有熱點：捲動也已經停下。
     var isSettled: Bool { quietRows >= Self.rows && plucks.isEmpty && phase == 0 }
 
-    mutating func update(frame: SpectrumFrame, hit: StrikeSorter.Hit, dt: Float, amount: Float) {
+    mutating func update(frame: SpectrumFrame, beat: BeatField, amount: Float) {
+        let dt = beat.dt
         var i = 0
         while i < plucks.count {
             plucks[i].age += dt
             if plucks[i].age >= plucks[i].duration { plucks.remove(at: i) } else { i += 1 }
         }
-        if hit.kick > 0 { plucks.append(Pluck(strength: hit.kick, isKick: true)) }
-        if hit.spark > 0 { plucks.append(Pluck(strength: hit.spark * 0.7, isKick: false)) }
+        if let hit = beat.kickHit { plucks.append(Pluck(strength: hit.strength, isKick: true)) }
+        if let hit = beat.snapHit { plucks.append(Pluck(strength: hit.strength * 0.7, isKick: false)) }
         while plucks.count > 5 { plucks.removeFirst() }
 
         let live = Self.rows * Self.columns

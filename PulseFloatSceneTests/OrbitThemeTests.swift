@@ -53,7 +53,9 @@ final class OrbitThemeTests: XCTestCase {
     func testKickLightRunsAlongTheHorizonFromTheSunrise() throws {
         // 同一段音樂，差別只在第 60 幀有沒有一記大鼓；比較大鼓後兩個時間點的差異落在哪裡。
         func difference(after frames: Int, x: ClosedRange<Double>) throws -> Double {
-            let steady = frame(low: 0.30, high: 0.05), hit = frame(low: 0.62, high: 0.05)
+            let steady = frame(low: 0.30, high: 0.05)
+            var hit = frame(low: 0.62, high: 0.05)
+            hit.features.kick = 1
             func image(_ kick: Bool) throws -> SceneImage {
                 let renderer = try makeRenderer()
                 for _ in 0..<60 { renderer.advance(frame: steady, dt: dt) }
@@ -89,7 +91,8 @@ final class OrbitThemeTests: XCTestCase {
         features.activity = .nan
         features.bass = .infinity
         features.time = .nan
-        features.onset = true
+        features.kick = .infinity
+        features.snap = .nan
         features.onsetEnvelope = .nan
         let broken = SpectrumFrame(values: [Float](repeating: .nan, count: 64), peaks: [Float](repeating: .infinity, count: 64), bass: .nan, features: features)
         for step in [dt, .nan, -1, 9] { renderer.advance(frame: broken, dt: step) }

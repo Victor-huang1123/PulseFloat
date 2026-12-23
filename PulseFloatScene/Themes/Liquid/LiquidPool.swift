@@ -125,11 +125,6 @@ struct LiquidPool {
     private(set) var isSettled = true
     /// 大鼓的推力包絡。
     private var thump: Float = 0
-    private var lastBass: Float = 0
-    /// 剛發生、還在等低頻是否跟著上升的起音（剩餘秒數與強度）。
-    private var pending: BeatPulse?
-    private var pendingTime: Float = 0
-    private var pendingRise: Float = 0
     private var strikes = 0
     private var throwsRight = false
 
@@ -152,7 +147,11 @@ struct LiquidPool {
         let release: Float = quiet ? 0.10 : 0.26
         motion = approach(motion, beat.activity, dt: dt, attack: 0.25, release: release, snap: 3e-3)
         tilt = approach(tilt, beat.balance * beat.activity, dt: dt, attack: 0.22, release: quiet ? 0.10 : 0.30, snap: 3e-3)
-        detectKick(beat: beat, amount: amount)
+        if let hit = beat.snapHit {
+            strikes &+= 1
+            flick(hit.strength * amount * (0.35 + 0.65 * beat.treble))
+        }
+        if let hit = beat.kickHit { kick(hit, amount: amount) }
         thump = approach(thump, 0, dt: dt, attack: 0.1, release: quiet ? 0.08 : 0.17, snap: 3e-3)
         let wanted = BeatField.unit(0.16 * beat.bass + 0.14 * beat.energy + 0.95 * thump) * beat.activity
         pull = approach(pull, wanted, dt: dt, attack: 0.055, release: quiet ? 0.10 : 0.12, snap: 3e-3)
@@ -160,7 +159,7 @@ struct LiquidPool {
         advanceDroplets(dt: dt)
         advanceRipples(dt: dt)
 
-        var still = quiet && motion == 0 && pull == 0 && tilt == 0 && thump == 0 && pending == nil && droplets.isEmpty && ripples.isEmpty
+        var still = quiet && motion == 0 && pull == 0 && tilt == 0 && thump == 0 && droplets.isEmpty && ripples.isEmpty
         var index = 0
         while index < bodies.count {
             still = move(index, beat: beat, values: values, amount: amount, dt: dt, quiet: quiet) && still
@@ -171,35 +170,8 @@ struct LiquidPool {
 
     // MARK: - 鼓點
 
-    /// 起音當下只有「預備動作」：主體微微收縮，右側小滴彈起。接下來 70 ms 內低頻真的上升才算大鼓，
-    /// 這時才膨脹、送出波前；hi-hat 因此不會被誤認，也自然形成預備 → 擊中 → 餘韻的節奏。
-    private mutating func detectKick(beat: BeatField, amount: Float) {
-        let rise = max(0, beat.bass - lastBass)
-        lastBass = beat.bass
-        if let strike = beat.strike {
-            strikes &+= 1
-            pending = strike
-            pendingTime = 0.07
-            pendingRise = 0
-            let force = strike.strength * amount
-            bodies[Self.main].radiusVelocity -= 0.16 * force * strike.lowness
-            flick(force * (0.35 + 0.65 * beat.treble))
-        }
-        guard let strike = pending else { return }
-        pendingRise += rise
-        pendingTime -= beat.dt
-        if pendingRise > 0.035 {
-            pending = nil
-            kick(strike, weight: strike.strength * min(1, 0.62 + 3.5 * (pendingRise - 0.035)), amount: amount)
-        } else if pendingTime <= 0 {
-            pending = nil
-            // 低頻一直很滿的音樂：仍給一個小的擊打，但不拋水珠。
-            if strike.lowness > 0.5 { kick(strike, weight: strike.strength * 0.26, amount: amount) }
-        }
-    }
-
-    private mutating func kick(_ strike: BeatPulse, weight: Float, amount: Float) {
-        let force = weight * amount
+    private mutating func kick(_ strike: BeatPulse, amount: Float) {
+        let weight = strike.strength, force = weight * amount
         thump = min(1, max(thump, weight) * (0.75 + 0.25 * amount))
         // 大鼓從上方壓下來：主體先壓扁變寬，再由彈簧拉長回彈。
         bodies[Self.main].wobbleVelocity.x += 3.6 * force

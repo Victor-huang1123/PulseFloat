@@ -46,19 +46,19 @@ struct NeonTubes: Sendable {
         ghosts = [Float](repeating: 0, count: wanted * Self.ghostRows)
     }
 
-    mutating func update(frame: SpectrumFrame, beat: BeatField, strikes: StrikeSplitter, amount: Float) {
+    mutating func update(frame: SpectrumFrame, beat: BeatField, amount: Float) {
         guard count > 0 else { return }
         let dt = beat.dt
-        advanceArcs(dt: dt, strikes: strikes, amount: amount)
+        advanceArcs(beat, amount: amount)
         let cool = exp(-dt / 0.1), fade = exp(-dt / 0.13)
         let rows = Float(Self.ghostRows)
         var brightest: Float = 0
         var index = 0
         while index < count {
             // 稍微拉開高低差：大聲時相鄰的管子才不會連成一整塊。
-            let raw = StrikeSplitter.resample(frame.values, index, of: count)
-            let left = StrikeSplitter.resample(frame.values, max(0, index - 2), of: count)
-            let right = StrikeSplitter.resample(frame.values, min(count - 1, index + 2), of: count)
+            let raw = BeatField.resample(frame.values, index, of: count)
+            let left = BeatField.resample(frame.values, max(0, index - 2), of: count)
+            let right = BeatField.resample(frame.values, min(count - 1, index + 2), of: count)
             let shaped = min(1, max(0, raw + 0.5 * (raw - (left + right) / 2))) * (0.5 + 0.5 * raw)
             let height = shaped < 0.002 ? 0 : shaped
             let charge = overvolt(at: (Float(index) + 0.5) / Float(count), tube: index)
@@ -81,15 +81,15 @@ struct NeonTubes: Sendable {
         isSettled = brightest == 0 && arcs.isEmpty
     }
 
-    private mutating func advanceArcs(dt: Float, strikes: StrikeSplitter, amount: Float) {
+    private mutating func advanceArcs(_ beat: BeatField, amount: Float) {
         var index = 0
         while index < arcs.count {
-            arcs[index].age += dt
+            arcs[index].age += beat.dt
             if arcs[index].age >= Self.arcTravel + Self.arcFade { arcs.remove(at: index) } else { index += 1 }
         }
         // 鼓由低音端往右，響弦由高音端往左；只有夠強的起音才放電。
-        if strikes.kick > 0.5 { launch(strength: strikes.kick * (0.4 + 0.6 * amount), direction: 1) }
-        if strikes.snap > 0.72 { launch(strength: strikes.snap * (0.3 + 0.45 * amount), direction: -1) }
+        if beat.kickNow > 0.5 { launch(strength: beat.kickNow * (0.4 + 0.6 * amount), direction: 1) }
+        if beat.snapNow > 0.72 { launch(strength: beat.snapNow * (0.3 + 0.45 * amount), direction: -1) }
     }
 
     private mutating func launch(strength: Float, direction: Float) {

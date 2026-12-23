@@ -128,8 +128,8 @@ struct ConstellationSky: Sendable {
 
     // MARK: - 每幀
 
-    mutating func update(values: [Float], aspect rawAspect: Float, drums: SpaceDrums, dt: Float, amount: Float) {
-        let aspect = min(8, max(0.5, rawAspect))
+    mutating func update(values: [Float], aspect rawAspect: Float, beat: BeatField, amount: Float) {
+        let aspect = min(8, max(0.5, rawAspect)), dt = beat.dt
         if stars.count != values.count || self.aspect != aspect { layOut(count: values.count, aspect: aspect) }
         moving = false
         guard !stars.isEmpty else { return }
@@ -172,8 +172,8 @@ struct ConstellationSky: Sendable {
             index += 1
         }
         choose(top: top, low: low, dt: dt)
-        if let hit = drums.kickHit, let bassStar { stars[bassStar].flash = max(stars[bassStar].flash, min(1.2, hit * (0.55 + 0.45 * amount))) }
-        if let hit = drums.trebleHit { twinkle(hit * (0.4 + 0.5 * amount)) }
+        if let hit = beat.kickHit, let bassStar { stars[bassStar].flash = max(stars[bassStar].flash, min(1.2, hit.strength * (0.55 + 0.45 * amount))) }
+        if let hit = beat.snapHit { twinkle(hit.strength * (0.4 + 0.5 * amount)) }
         if !moving { loudest = nil }
         grow(dt: dt)
         connect()

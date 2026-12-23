@@ -22,6 +22,11 @@ public struct AudioFeatures: Sendable, Equatable {
     public var onsetEnvelope: Float = 0
     /// 起音累計次數（單調遞增）。
     public var onsetCount: Int = 0
+    /// 這一幀打下的大鼓（低頻突然上衝）的強度 0...1；只在該幀大於 0，相對於最近幾秒最重的一下。
+    /// 由 `DrumDetector` 直接從聲音樣本偵測，與小鼓、hi-hat 分開，貝斯持續時也分得出來。
+    public var kick: Float = 0
+    /// 這一幀打下的小鼓、拍手或 hi-hat（高頻突然上衝）的強度 0...1；只在該幀大於 0。可以與 `kick` 同時發生。
+    public var snap: Float = 0
     /// 立體聲寬度：0 單聲道 ... 1 左右完全不相關（更寬也夾在 1）。
     public var stereoWidth: Float = 0
     /// 左右平衡：−1 偏左 ... +1 偏右。

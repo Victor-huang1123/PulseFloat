@@ -88,9 +88,9 @@ final class ConstellationTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        drums.update(values: frame.values, beat: beat)
+        drums.update(beat)
         let step = beat.dt, amount = settings.effects.amount
-        sky.update(values: frame.values, aspect: Float(settings.aspect), drums: drums, dt: step, amount: amount)
+        sky.update(values: frame.values, aspect: Float(settings.aspect), beat: beat, amount: amount)
 
         var index = 0
         while index < waves.count {
@@ -108,12 +108,12 @@ final class ConstellationTheme: GPUTheme {
             }
             index += 1
         }
-        if let hit = drums.kickHit, let star = sky.bassStar, star < sky.stars.count {
-            waves[nextWave] = Wave(source: sky.stars[star].place, age: 0, strength: hit * pow(amount, 0.85))
+        if let hit = beat.kickHit, let star = sky.bassStar, star < sky.stars.count {
+            waves[nextWave] = Wave(source: sky.stars[star].place, age: 0, strength: hit.strength * pow(amount, 0.85))
             nextWave = (nextWave + 1) % waves.count
         }
         sinceMeteor = min(60, sinceMeteor + step * beat.activity)
-        if let hit = drums.trebleHit, hit > 0.55, sinceMeteor > 1.5 / max(0.5, amount) { launchMeteor(hit) }
+        if let hit = beat.snapHit?.strength, hit > 0.55, sinceMeteor > 1.5 / max(0.5, amount) { launchMeteor(hit) }
         moveReticle(dt: step)
     }
 

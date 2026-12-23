@@ -31,11 +31,11 @@ func exportVideo(to url: URL, themes: [ThemeID], secondsEach: Double) async -> B
 
     renderer.transitionsEnabled = true
     renderer.setTheme(first, settings: settings(first))
-    renderer.setArtwork(artworkImage)
-    let audio = DemoAudio(seed: 7)
+    renderer.setNowPlaying(nowPlaying)
+    let audio = makeAudio()
     audio.keepsSamples = true
-    // 從副歌前的主歌尾巴開始，讓每支影片都看得到安靜與熱鬧的部分。
-    while audio.seconds < 6 { _ = renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: evenWidth, height: evenHeight) }
+    // 合成音樂從副歌前的主歌尾巴開始，讓每支影片都看得到安靜與熱鬧的部分；真實音樂從頭播。
+    while track.isEmpty && audio.seconds < 6 { _ = renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: evenWidth, height: evenHeight) }
     let framesEach = max(1, Int(secondsEach * 60)), total = framesEach * themes.count
     // 先把整段音訊算好：寫檔時哪一軌缺資料就補哪一軌，兩軌才不會互相等待。
     var frames: [SpectrumFrame] = []

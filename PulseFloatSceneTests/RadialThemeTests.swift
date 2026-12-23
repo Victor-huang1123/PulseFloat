@@ -22,7 +22,7 @@ final class RadialThemeTests: XCTestCase {
         f.bass = low
         f.treble = high
         f.onsetEnvelope = onset
-        f.onset = onset > 0
+        f.kick = onset
         f.time = time
         return SpectrumFrame(values: values, peaks: values, bass: low, features: f)
     }
@@ -122,7 +122,7 @@ final class RadialThemeTests: XCTestCase {
         let damaged = try makeRenderer(), clean = try makeRenderer()
         var bad = frame(low: .nan, high: .infinity, onset: .nan)
         bad.features.bass = .nan
-        bad.features.onset = true
+        bad.features.snap = .infinity
         for step in [dt, .nan, 5, -1, dt, dt] { damaged.advance(frame: bad, dt: step) }
         let silence = SpectrumFrame.silent(bandCount: 64)
         var i = 0

@@ -36,9 +36,6 @@ final class FluidTheme: GPUTheme {
     private let glow: GlowPass
     private let ring: GPURing
     private var emission: (any MTLTexture)?
-    private var emitPipeline: (any MTLRenderPipelineState)?
-    private var shadePipeline: (any MTLRenderPipelineState)?
-    private var shadeFormat: MTLPixelFormat = .invalid
     private var settings = SceneSettings()
     private var beat = BeatField()
     private var levels = [Float](repeating: 0, count: columns)
@@ -49,9 +46,6 @@ final class FluidTheme: GPUTheme {
     private var nextRipple = 0
     private var balance: Float = 0
     private var width: Float = 0
-    /// 高頻／低頻欄位的慢速平均：瞬間高出很多就是 hi-hat／大鼓。
-    private var airAverage: Float = 0
-    private var lowAverage: Float = 0
     private var sprinkleCooldown: Float = 0
     private var sprinkles = 0
     /// 1 顯示模擬、0 顯示靜態極光。
@@ -106,25 +100,12 @@ final class FluidTheme: GPUTheme {
                 index += 1
             }
         }
-        let low = mean(frame.values, 0, 0.25), air = mean(frame.values, 0.62, 1)
-        if let strike = beat.strike { splash(strike, punch: min(1, max(0, (low - lowAverage) * 6))) }
-        // hi-hat 常常蓋在持續的低頻底下，不會自己成為起音，所以另外看高頻的瞬間上升。
+        if let hit = beat.kickHit { splash(hit) }
         sprinkleCooldown = max(0, sprinkleCooldown - dt)
-        if air - airAverage > 0.10, sprinkleCooldown == 0, beat.activity > 0.5 {
-            sprinkle(strength: min(1, (air - airAverage) * 2.5))
+        if let hit = beat.snapHit, sprinkleCooldown == 0 {
+            sprinkle(strength: hit.strength)
             sprinkleCooldown = 0.11
         }
-        lowAverage = approach(lowAverage, low, dt: dt, attack: 0.30, release: 0.20)
-        airAverage = approach(airAverage, air, dt: dt, attack: 0.10, release: 0.12)
-    }
-
-    /// 頻率位置 from...to 之間的平均高度。
-    private func mean(_ values: [Float], _ from: Float, _ to: Float) -> Float {
-        let start = Int(Float(values.count) * from), end = min(values.count, Int(Float(values.count) * to))
-        guard end > start else { return 0 }
-        var sum: Float = 0, index = start
-        while index < end { sum += BeatField.sample(values, index); index += 1 }
-        return sum / Float(end - start)
     }
 
     private func updateLevels(_ values: [Float], dt: Float) {
@@ -144,18 +125,18 @@ final class FluidTheme: GPUTheme {
 
     private static func fraction(_ value: Float) -> Float { value - value.rounded(.down) }
 
-    /// 起音 → 一滴墨。punch 是低頻的瞬間上升 0...1：真正的大鼓開得最大，其他起音小一號。
-    private func splash(_ pulse: BeatPulse, punch: Float) {
+    /// 大鼓 → 一滴墨；越重開得越大。
+    private func splash(_ pulse: BeatPulse) {
         // seed 本身是黃金比例序列，位置自然錯開，不會連續打在同一處。
         let x = 0.5 + (pulse.seed - 0.5) * 2 * (0.27 + 0.10 * width) + balance * 0.10
-        let weight = (0.45 + 0.55 * punch) * (0.55 + 0.45 * pulse.strength) * (0.4 + 0.6 * pulse.lowness)
+        let weight = 0.25 + 0.75 * pulse.strength
         add(Drop(position: SIMD2(x, 0.44 + 0.16 * (Self.fraction(pulse.seed * 5.3) - 0.5)), radius: (0.055 + 0.070 * weight) * (0.80 + 0.20 * settings.effects.amount),
                  strength: 0.45 + 0.55 * weight, tone: min(1, max(0, x + 0.10)), lowness: 0.3 + 0.7 * weight, seed: pulse.seed, duration: 0.12))
         ripples[nextRipple] = SIMD3(x, 0, weight * settings.effects.amount)
         nextRipple = (nextRipple + 1) % ripples.count
     }
 
-    /// 高頻的瞬間 → 灑幾顆小而亮的水珠。
+    /// 小鼓、hi-hat → 灑幾顆小而亮的水珠。
     private func sprinkle(strength: Float) {
         sprinkles &+= 1
         let seed = Self.fraction(Float(sprinkles % 4096) * 0.754_878)
@@ -216,19 +197,14 @@ final class FluidTheme: GPUTheme {
             emission = context.texture(width: glowWidth, height: glowHeight, format: .rgba16Float, label: "fluid emission")
         }
         guard let emission else { return clear(pass) }
-        if emitPipeline == nil { emitPipeline = context.renderPipeline(FluidShaders.source, fragment: "fluid_emit", format: .rgba16Float) }
-        if shadePipeline == nil || shadeFormat != pass.target.pixelFormat {
-            shadeFormat = pass.target.pixelFormat
-            shadePipeline = context.renderPipeline(FluidShaders.source, fragment: "fluid_shade", format: shadeFormat)
-        }
-        pass.fullscreen(emitPipeline, to: emission, label: "fluid emission") {
+        pass.fullscreen(context.renderPipeline(FluidShaders.source, fragment: "fluid_emit", format: .rgba16Float), to: emission, label: "fluid emission") {
             $0.setFragmentTexture(dye, index: 0)
             $0.setFragmentTexture(velocity, index: 2)
             $0.setUniforms(uniforms, index: 0, vertex: false)
             self.bindLevels($0)
         }
         let bloom = glow.blur(emission, commandBuffer: pass.commandBuffer, levels: settings.quality == .low ? 4 : 5, spread: 0.55) ?? emission
-        pass.fullscreen(shadePipeline, label: "fluid shade") {
+        pass.fullscreen(context.renderPipeline(FluidShaders.source, fragment: "fluid_shade", format: pass.target.pixelFormat), label: "fluid shade") {
             $0.setFragmentTexture(dye, index: 0)
             $0.setFragmentTexture(rays, index: 1)
             $0.setFragmentTexture(velocity, index: 2)

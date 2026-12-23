@@ -15,7 +15,7 @@ final class LiquidThemeTests: XCTestCase {
         f.bass = bass
         f.energy = bass
         f.activity = activity
-        f.onset = onset
+        f.kick = onset ? 1 : 0
         f.onsetEnvelope = onset ? 1 : 0
         f.balance = balance
         f.time = time

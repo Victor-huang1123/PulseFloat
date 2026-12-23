@@ -45,7 +45,6 @@ final class RadialTheme: GPUTheme {
     private let blank: (any MTLTexture)?
     private var stage: (any MTLTexture)?
     private var beat = BeatField()
-    private var strikes = StrikeSplitter()
     private var pulse = RadialPulse()
     private var values: [Float] = []
     private var peaks: [Float] = []
@@ -82,13 +81,12 @@ final class RadialTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        strikes.update(values: frame.values, beat: beat)
         values = frame.values
         peaks = frame.peaks
-        pulse.update(frame: frame, beat: beat, strikes: strikes, amount: settings.effects.amount)
+        pulse.update(frame: frame, beat: beat, amount: settings.effects.amount)
         artwork.update(dt: dt, duration: 0.35)
         artMix = approach(artMix, artTarget, dt: beat.dt, attack: 0.2, release: 0.2)
-        if strikes.kick > 0 { throwSparks(strength: strikes.kick) }
+        if let hit = beat.kickHit { throwSparks(strength: hit.strength) }
         sparks.update(dt: beat.dt, gravity: 0, drag: 1.9)
     }
 
@@ -128,7 +126,7 @@ final class RadialTheme: GPUTheme {
         while tries < 80 && made < wanted {
             tries += 1
             let index = min(g.spokes - 1, Int(sparks.random() * Float(g.spokes)))
-            let value = StrikeSplitter.resample(values, index, of: g.spokes)
+            let value = BeatField.resample(values, index, of: g.spokes)
             guard value > 0.35 + 0.4 * sparks.random() else { continue }
             let a = angle(index, side: sparks.random() < 0.5 ? -1 : 1, of: g.spokes)
             let out = SIMD2(cos(a), sin(a)), along = SIMD2(-out.y, out.x)
@@ -255,7 +253,7 @@ final class RadialTheme: GPUTheme {
         var index = 0
         while index < g.spokes {
             let t = (Float(index) + 0.5) / Float(g.spokes)
-            let value = StrikeSplitter.resample(values, index, of: g.spokes), peak = StrikeSplitter.resample(peaks, index, of: g.spokes)
+            let value = BeatField.resample(values, index, of: g.spokes), peak = BeatField.resample(peaks, index, of: g.spokes)
             let base = color(t), tip = lifted(base, 0.08 + 0.4 * value * value)
             var side: Float = -1
             while side <= 1 {
@@ -279,7 +277,7 @@ final class RadialTheme: GPUTheme {
         }
     }
 
-    private static let source = edgeMaskSource + """
+    private static let source = GPUShader("""
     struct RadialUniforms {
         float4 view;   // 寬、高 pt、每 pt 像素數、音訊時鐘
         float4 disc;   // 中心、半徑 pt、旋轉角
@@ -452,5 +450,5 @@ final class RadialTheme: GPUTheme {
         }
         return dither(out, in.position.xy);
     }
-    """
+    """)
 }

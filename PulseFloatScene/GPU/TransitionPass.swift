@@ -85,7 +85,7 @@ final class TransitionPass {
         encoder.endEncoding()
     }
 
-    private static let source = """
+    private static let source = GPUShader("""
     struct TransitionUniforms { float4 view, grid, motion; };
 
     // 每個位置離開的時刻 0…1：方向掃描＋噪聲，邊緣不會是一條直線。
@@ -160,5 +160,5 @@ final class TransitionPass {
         float r = length(in.local);
         return in.color * (1 - smoothstep(0.85, 1.25, r));
     }
-    """
+    """)
 }

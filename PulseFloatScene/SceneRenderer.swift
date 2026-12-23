@@ -269,7 +269,7 @@ public final class SceneRenderer {
         let dt = Self.clampDT(rawDT)
         theme?.update(frame: frame, dt: dt)
         gpuTheme?.update(frame: frame, dt: dt)
-        lastKick = BeatField.unit(frame.features.onsetEnvelope)
+        lastKick = max(BeatField.unit(frame.features.kick), lastKick * exp(-Float(dt) / 0.11))
         if var active = transition {
             active.elapsed += dt
             transition = active.elapsed < active.style.duration ? active : nil

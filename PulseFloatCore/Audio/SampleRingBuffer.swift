@@ -95,6 +95,22 @@ public final class SampleRingBuffer: @unchecked Sendable {
         writeCount.store(start + frameCount - skip, ordering: .releasing)
     }
 
+    /// 主執行緒：依時間順序複製 position 之後新寫入的 mid 樣本，並把 position 移到讀完的位置；回傳複製的數量。
+    /// 每個樣本剛好讀到一次。落後超過 maxCount 時跳過較舊的部分，只取最新的 maxCount 個。不配置記憶體。
+    public func copyNew(since position: inout Int, into destination: UnsafeMutablePointer<Float>, maxCount: Int) -> Int {
+        let end = writeCount.load(ordering: .acquiring)
+        // 與 copyLatest 相同，保留 capacity/4 給寫到一半的區塊。
+        let count = min(max(0, end - position), max(0, maxCount), capacity - capacity / 4)
+        let start = end - count
+        var index = 0
+        while index < count {
+            destination[index] = storage[(start + index) & mask]
+            index += 1
+        }
+        position = end
+        return count
+    }
+
     /// 主執行緒：把最新的 count 個樣本依時間順序（舊 → 新）複製到 destination。
     /// 可用樣本不足 count 時前面補 0；一次最多讀 capacity × 3/4 個（其餘保留給寫入中的區塊）。
     /// 回傳實際複製的真實樣本數。不配置記憶體。

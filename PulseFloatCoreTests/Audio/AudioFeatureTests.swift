@@ -132,6 +132,29 @@ final class AudioFeatureTests: XCTestCase {
         XCTAssertEqual(late, 0, "穩定的長音在開頭之後不應該再有起音")
     }
 
+    func testDrumHitsReachTheFrameOnceEvenAtLowFrameRates() {
+        // 0.5 秒一下大鼓；60 fps 與 20 fps 都是每下剛好一次，靜音後不再出現。
+        func kicks(everyFrames skip: Int) -> Int {
+            let ring = SampleRingBuffer()
+            let source = LiveSpectrumSource(ring: ring, sampleRate: sampleRate)
+            let perFrame = Int(sampleRate / 60)
+            var chunk = [Float](repeating: 0, count: perFrame * 2), count = 0
+            for step in 0..<240 {
+                for i in 0..<perFrame {
+                    let t = Double(step * perFrame + i) / sampleRate, bt = t.truncatingRemainder(dividingBy: 0.5)
+                    let v = t < 3 ? Float(0.7 * sin(2 * Double.pi * (45 * bt + 2.5 * (1 - exp(-30 * bt)))) * exp(-9 * bt)) : 0
+                    chunk[2 * i] = v
+                    chunk[2 * i + 1] = v
+                }
+                chunk.withUnsafeBufferPointer { ring.writeInterleaved($0.baseAddress!, frameCount: perFrame, channelCount: 2) }
+                if step % skip == skip - 1, source.nextFrame(dt: Double(skip) / 60).features.kick > 0 { count += 1 }
+            }
+            return count
+        }
+        XCTAssertEqual(kicks(everyFrames: 1), 6)
+        XCTAssertEqual(kicks(everyFrames: 3), 6)
+    }
+
     func testFeaturesStayFiniteAndInRange() {
         let ring = SampleRingBuffer()
         let source = LiveSpectrumSource(ring: ring, sampleRate: sampleRate)
@@ -141,7 +164,7 @@ final class AudioFeatureTests: XCTestCase {
         }
         for frame in frames {
             let f = frame.features
-            for v in [f.level, f.peak, f.bass, f.mid, f.treble, f.centroid, f.flux, f.onsetEnvelope, f.stereoWidth, f.energy, f.activity] {
+            for v in [f.level, f.peak, f.bass, f.mid, f.treble, f.centroid, f.flux, f.onsetEnvelope, f.stereoWidth, f.energy, f.activity, f.kick, f.snap] {
                 XCTAssertTrue(v.isFinite && v >= 0 && v <= 1, "\(f)")
             }
             XCTAssertTrue(f.balance >= -1 && f.balance <= 1)
@@ -175,5 +198,29 @@ final class AudioFeatureTests: XCTestCase {
             mid.withUnsafeMutableBufferPointer { m in _ = ring.copyLatest(into: m.baseAddress!, side: s.baseAddress, count: 2) }
         }
         XCTAssertEqual(Array(side.prefix(2)), [0, 0], "單聲道寫入時 side 為 0")
+    }
+
+    func testRingHandsOutEveryNewSampleExactlyOnce() {
+        let ring = SampleRingBuffer(capacity: 1 << 8)
+        var position = 0, next: Float = 0, received: [Float] = []
+        var out = [Float](repeating: 0, count: 256)
+        func write(_ count: Int) {
+            let block = (0..<count).flatMap { i in let v = next + Float(i); return [v, v] }
+            next += Float(count)
+            block.withUnsafeBufferPointer { ring.writeInterleaved($0.baseAddress!, frameCount: count, channelCount: 2) }
+        }
+        for count in [10, 0, 90, 33, 64] {
+            write(count)
+            let got = out.withUnsafeMutableBufferPointer { ring.copyNew(since: &position, into: $0.baseAddress!, maxCount: 128) }
+            XCTAssertEqual(got, count)
+            received += out[0..<got]
+        }
+        XCTAssertEqual(received, (0..<197).map(Float.init))
+        // 落後太多：只給最新的一段，而且之後從最新位置接續。
+        for _ in 0..<4 { write(100) }
+        let got = out.withUnsafeMutableBufferPointer { ring.copyNew(since: &position, into: $0.baseAddress!, maxCount: 128) }
+        XCTAssertEqual(got, 128)
+        XCTAssertEqual(out[got - 1], next - 1)
+        XCTAssertEqual(out.withUnsafeMutableBufferPointer { ring.copyNew(since: &position, into: $0.baseAddress!, maxCount: 128) }, 0)
     }
 }

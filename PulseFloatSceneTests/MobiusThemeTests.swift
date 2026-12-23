@@ -8,7 +8,6 @@ struct ScriptedBeat {
     static let dt = 1.0 / 60
     private var time = 0.0
     private var age = 1.0
-    private var isKick = false
     var values: [Float]
     /// 音訊時鐘的倍率：讓鏡頭在短時間內掃過整個擺動範圍。
     var clockRate = 1.0
@@ -18,17 +17,16 @@ struct ScriptedBeat {
     mutating func next(_ hit: Hit = .none) -> SpectrumFrame {
         time += Self.dt * clockRate
         age += Self.dt
-        if hit != .none { age = 0; isKick = hit == .kick }
+        if hit != .none { age = 0 }
         var f = AudioFeatures()
         f.activity = 1
         f.time = time
         f.level = 0.8
-        f.onset = hit != .none
+        f.kick = hit == .kick ? 1 : 0
+        f.snap = hit == .hat ? 1 : 0
         f.onsetEnvelope = Float(exp(-age / 0.25))
-        // 起音那一幀還在谷底，下一幀才衝上來，和真正的分析器一樣。
-        let rise: Float = age > 0 && age < 0.12 ? 0.25 : 0
-        f.bass = 0.5 + (isKick ? rise : 0)
-        f.treble = 0.3 + (isKick ? 0 : rise)
+        f.bass = 0.5
+        f.treble = 0.3
         return SpectrumFrame(values: values, peaks: values, bass: f.bass, features: f)
     }
 }

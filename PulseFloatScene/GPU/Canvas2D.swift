@@ -209,23 +209,8 @@ public final class Canvas2D {
     public func text(_ string: String, x: Float, y: Float, size fontSize: Float, mono: Bool = true, weight: Weight = .regular,
                      color: SIMD4<Float>, align: Align = .left, halo: SIMD4<Float>? = nil, tracking: Float = 0, glow: Float = 0) -> Float {
         guard !string.isEmpty, fontSize > 0, color.w > 0.002 else { return 0 }
-        let fontWeight: TextAtlas.Font.Weight = switch weight {
-        case .light: .light
-        case .regular: .regular
-        case .bold: .bold
-        }
-        let font = TextAtlas.Font(size: fontSize, mono: mono, weight: fontWeight)
-        // 等寬字或有字距時逐字排；其他整行一次，保留字距調整。
-        let parts = mono || tracking != 0 ? string.map(String.init) : [string]
-        var glyphs: [TextAtlas.Glyph] = []
-        glyphs.reserveCapacity(parts.count)
-        var width: Float = 0
-        for part in parts {
-            let glyph = atlas.glyph(part, font: font, halo: false, scale: scale) ?? TextAtlas.Glyph()
-            glyphs.append(glyph)
-            width += glyph.advance + tracking
-        }
-        width -= tracking
+        let font = Self.font(size: fontSize, mono: mono, weight: weight)
+        let (parts, glyphs, width) = layOut(string, font: font, tracking: tracking)
         let origin: Float = switch align {
         case .left: x
         case .center: x - width / 2
@@ -248,6 +233,35 @@ public final class Canvas2D {
             index += 1
         }
         return width
+    }
+
+    /// 一行文字的寬度（pt），參數同 `text`；`begin` 之後才能呼叫。
+    public func measure(_ string: String, size fontSize: Float, mono: Bool = true, weight: Weight = .regular, tracking: Float = 0) -> Float {
+        guard !string.isEmpty, fontSize > 0 else { return 0 }
+        return layOut(string, font: Self.font(size: fontSize, mono: mono, weight: weight), tracking: tracking).width
+    }
+
+    private static func font(size: Float, mono: Bool, weight: Weight) -> TextAtlas.Font {
+        let fontWeight: TextAtlas.Font.Weight = switch weight {
+        case .light: .light
+        case .regular: .regular
+        case .bold: .bold
+        }
+        return TextAtlas.Font(size: size, mono: mono, weight: fontWeight)
+    }
+
+    private func layOut(_ string: String, font: TextAtlas.Font, tracking: Float) -> (parts: [String], glyphs: [TextAtlas.Glyph], width: Float) {
+        // 等寬字或有字距時逐字排；其他整行一次，保留字距調整。
+        let parts = font.mono || tracking != 0 ? string.map(String.init) : [string]
+        var glyphs: [TextAtlas.Glyph] = []
+        glyphs.reserveCapacity(parts.count)
+        var width: Float = 0
+        for part in parts {
+            let glyph = atlas.glyph(part, font: font, halo: false, scale: scale) ?? TextAtlas.Glyph()
+            glyphs.append(glyph)
+            width += glyph.advance + tracking
+        }
+        return (parts, glyphs, width - tracking)
     }
 
     private func push(glyph: TextAtlas.Glyph, pen: Float, y: Float, color: SIMD4<Float>, glow: Float) {
@@ -278,7 +292,9 @@ public final class Canvas2D {
     ///   - bloom: 光暈強度，0 不算光暈。
     ///   - haze: 光暈自帶的 alpha（見 `GlowPass.composite`）。
     ///   - spread: 光暈寬度 0...1。
-    public func end(_ pass: GPUPass, to texture: (any MTLTexture)? = nil, clear: Bool = true, bloom: Float = 1, haze: Float = 0.45, spread: Float = 0.6) {
+    ///   - edge: 光暈在視窗邊緣內側幾 pt 內淡出（見 `GlowPass.composite`）。
+    public func end(_ pass: GPUPass, to texture: (any MTLTexture)? = nil, clear: Bool = true, bloom: Float = 1, haze: Float = 0.45, spread: Float = 0.6,
+                    edge: Float = 0) {
         let target = texture ?? pass.target
         let samples = multisampled && clear && !vertices.isEmpty ? 4 : 1
         let descriptor = MTLRenderPassDescriptor()
@@ -310,7 +326,7 @@ public final class Canvas2D {
         encode(glowEncoder, itemBuffer: itemBuffer, meshBuffer: meshBuffer, format: source.pixelFormat, samples: 1, glowing: true)
         glowEncoder.endEncoding()
         guard let result = glow.blur(source, commandBuffer: pass.commandBuffer, levels: pass.isThumbnail ? 3 : 5, spread: spread) else { return }
-        glow.composite(result, over: target, commandBuffer: pass.commandBuffer, intensity: bloom, haze: haze)
+        glow.composite(result, over: target, commandBuffer: pass.commandBuffer, intensity: bloom, haze: haze, edge: edge, scale: scale)
     }
 
     private func encode(_ encoder: any MTLRenderCommandEncoder, itemBuffer: (any MTLBuffer)?, meshBuffer: (any MTLBuffer)?,
@@ -358,7 +374,7 @@ public final class Canvas2D {
         return glowSource
     }
 
-    private static let source = """
+    private static let source = GPUShader("""
     struct CanvasItem { float4 a, b, c0, c1, params, misc; };
     struct CanvasUniforms { float4 view; }; // 寬高 pt、每 pt 像素數
     struct CanvasOut {
@@ -509,5 +525,5 @@ public final class Canvas2D {
     fragment float4 mesh_fragment_glow(MeshOut in [[stage_in]]) {
         return float4(in.color.rgb * in.glowAdd.x, in.color.a * (1 - in.glowAdd.y));
     }
-    """
+    """)
 }

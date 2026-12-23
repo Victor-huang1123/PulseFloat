@@ -18,8 +18,8 @@ final class BarsThemeTests: XCTestCase {
         var features = AudioFeatures()
         features.activity = active ? 1 : 0
         features.bass = values.first ?? 0
-        features.onset = onset
         features.onsetEnvelope = onset ? 1 : 0
+        features.kick = onset ? 1 : 0
         return SpectrumFrame(values: values, peaks: values, bass: features.bass, features: features)
     }
 
@@ -66,27 +66,16 @@ final class BarsThemeTests: XCTestCase {
         XCTAssertGreaterThan(centres[2], centres[1] + 0.05, "波要一路走到高音端：\(centres)")
     }
 
-    func testOnsetIsPlacedWhereTheBarsJump() {
-        // 貝斯持續很大聲時的 hi-hat：低頻總量高，但往上跳的是高音柱。
+    func testTrebleHitStartsWhereTheBarsJump() {
+        // 貝斯持續很大聲時的 hi-hat：往上跳的是高音柱，波要從那裡出發。
         var values = [Float](repeating: 0.1, count: 64), index = 0
         while index < 20 { values[index] = 0.8; index += 1 }
-        var locator = BarsOnsetLocator()
+        var locator = BarsOriginLocator()
         for _ in 0..<60 { locator.update(values, dt: Float(dt)) }
         index = 44
         while index < 64 { values[index] = 0.5; index += 1 }
         locator.update(values, dt: Float(dt))
-        var hat = BarsPulse(age: 0, strength: 1)
-        locator.resolve(&hat)
-        XCTAssertLessThan(hat.kick, 0.05)
-        XCTAssertGreaterThan(hat.origin, 0.7)
-
-        for _ in 0..<60 { locator.update(values, dt: Float(dt)) }
-        index = 0
-        while index < 20 { values[index] = 1; index += 1 }
-        locator.update(values, dt: Float(dt))
-        var kick = BarsPulse(age: 0, strength: 1)
-        locator.resolve(&kick)
-        XCTAssertGreaterThan(kick.kick, 0.9)
+        XCTAssertGreaterThan(locator.origin, 0.75)
     }
 
     func testLookSettingsChangeTheImage() throws {

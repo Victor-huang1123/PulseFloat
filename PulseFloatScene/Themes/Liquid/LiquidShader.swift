@@ -1,6 +1,6 @@
 /// 液態金屬的 MSL。幾何、攝影棚與材質都是解析函數，沒有任何貼圖。
 enum LiquidShader {
-    static let source = """
+    static let source = GPUShader("""
     // 與 Swift 的 LiquidBall 逐位元相同。長度單位：視窗高度 = 1，y 向上，z 朝向觀看者。
     struct LiquidBall {
         float4 body;    // x、y、z、半徑
@@ -334,5 +334,5 @@ enum LiquidShader {
         c = min(c * 0.25, 4.0);
         return float4(toSRGB(c / (1 + 0.35 * c)), 0);
     }
-    """
+    """)
 }

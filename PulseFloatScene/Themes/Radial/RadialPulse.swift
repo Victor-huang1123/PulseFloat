@@ -39,12 +39,12 @@ struct RadialPulse: Sendable {
     private(set) var profiles = [Float](repeating: 0, count: maxWaves * angles)
     private(set) var isSettled = true
 
-    mutating func update(frame: SpectrumFrame, beat: BeatField, strikes: StrikeSplitter, amount: Float) {
+    mutating func update(frame: SpectrumFrame, beat: BeatField, amount: Float) {
         let dt = beat.dt
         guard dt > 0 else { return }
-        if strikes.kick > 0 {
-            velocity += 30 * strikes.kick
-            launch(frame: frame, strength: min(1.15, strikes.kick * (0.25 + 0.75 * amount)))
+        if let hit = beat.kickHit {
+            velocity += 30 * hit.strength
+            launch(frame: frame, strength: min(1.15, hit.strength * (0.25 + 0.75 * amount)))
         }
         // 欠阻尼彈簧：衝出去、回彈一點、停住。
         let half = dt / 2
@@ -73,9 +73,9 @@ struct RadialPulse: Sendable {
         index = 0
         while index < Self.angles {
             // 左右各平均一格、上升也有時間常數：往外流的光才有柔和的前緣，不會看到一塊一塊的扇形。
-            let value = (StrikeSplitter.resample(frame.values, max(0, index - 1), of: Self.angles)
-                + 2 * StrikeSplitter.resample(frame.values, index, of: Self.angles)
-                + StrikeSplitter.resample(frame.values, min(Self.angles - 1, index + 1), of: Self.angles)) / 4
+            let value = (BeatField.resample(frame.values, max(0, index - 1), of: Self.angles)
+                + 2 * BeatField.resample(frame.values, index, of: Self.angles)
+                + BeatField.resample(frame.values, min(Self.angles - 1, index + 1), of: Self.angles)) / 4
             // 平方讓安靜的頻段不發光；起音時光最強，所以光是一陣一陣往外走的。
             let target = value * value * (0.3 + 0.9 * beat.onset)
             latest[index] = approach(latest[index], target < 0.002 ? 0 : target, dt: dt, attack: 0.055, release: 0.09, snap: 0.002)
@@ -102,7 +102,7 @@ struct RadialPulse: Sendable {
         var profile = [Float](repeating: 0, count: Self.angles)
         var index = 0
         while index < Self.angles {
-            profile[index] = StrikeSplitter.resample(frame.values, index, of: Self.angles)
+            profile[index] = BeatField.resample(frame.values, index, of: Self.angles)
             index += 1
         }
         waves.append(Wave(age: 0, strength: strength, profile: profile))

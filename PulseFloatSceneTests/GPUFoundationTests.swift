@@ -36,30 +36,46 @@ final class GPUFoundationTests: XCTestCase {
         }
     }
 
-    func testBeatFieldTurnsOnsetsIntoPulsesAndComesToRest() {
+    func testBeatFieldTurnsHitsIntoPulsesAndComesToRest() {
         var beat = BeatField()
         var frame = SpectrumFrame.silent(bandCount: 4)
         XCTAssertTrue(beat.isAtRest)
         frame.features.activity = 1
         frame.features.bass = 0.9
-        frame.features.onset = true
-        frame.features.onsetEnvelope = 0.8
+        frame.features.kick = 0.8
         beat.update(frame: frame, dt: dt)
-        XCTAssertEqual(beat.strike?.strength, 0.8)
-        XCTAssertGreaterThan(beat.strike?.lowness ?? 0, 0.9, "低音為主的起音是大鼓")
-        XCTAssertGreaterThan(beat.kick, 0.8)
+        XCTAssertEqual(beat.kickHit?.strength, 0.8)
+        XCTAssertEqual(beat.kick, 0.8)
+        XCTAssertNil(beat.snapHit, "貝斯與大鼓不會觸發高頻打擊")
         XCTAssertFalse(beat.isAtRest)
 
-        frame.features.onset = false
+        frame.features.kick = 0
+        frame.features.snap = 0.5
         beat.update(frame: frame, dt: dt)
-        XCTAssertNil(beat.strike, "strike 只在起音那一幀出現")
-        XCTAssertEqual(beat.pulses.filter { $0.strength > 0 }.count, 1)
+        XCTAssertNil(beat.kickHit, "只在打下的那一幀出現")
+        XCTAssertEqual(beat.snapHit?.strength, 0.5)
+        XCTAssertEqual(beat.kicks.slots.filter { $0.strength > 0 }.count, 1)
+        XCTAssertEqual(beat.snaps.slots.filter { $0.strength > 0 }.count, 1)
 
         let silent = SpectrumFrame.silent(bandCount: 4)
         var step = 0
         while step < 120 { beat.update(frame: silent, dt: dt); step += 1 }
         XCTAssertTrue(beat.isAtRest)
         XCTAssertEqual(beat.kick, 0)
+        XCTAssertEqual(beat.snap, 0)
+    }
+
+    func testStrongKickSurvivesADenseRunOfWeakOnes() {
+        var beat = BeatField()
+        var frame = SpectrumFrame.silent(bandCount: 4)
+        frame.features.activity = 1
+        frame.features.kick = 1
+        beat.update(frame: frame, dt: dt)
+        for _ in 0..<12 {
+            frame.features.kick = 0.2
+            beat.update(frame: frame, dt: 0.05)
+        }
+        XCTAssertTrue(beat.kicks.slots.contains { $0.strength == 1 }, "重拍的波不能被密集的輕拍擠掉")
     }
 
     func testBeatFieldRejectsNonFiniteInput() {
@@ -69,10 +85,11 @@ final class GPUFoundationTests: XCTestCase {
         frame.features.balance = .infinity
         frame.features.time = .nan
         frame.features.onsetEnvelope = .nan
+        frame.features.kick = .nan
+        frame.features.snap = .infinity
         frame.features.activity = 1
-        frame.features.onset = true
         beat.update(frame: frame, dt: .nan)
-        XCTAssertTrue(beat.kick.isFinite && beat.bass == 0 && beat.balance == 0 && beat.time == 0)
+        XCTAssertTrue(beat.kick == 0 && beat.kickHit == nil && beat.snap == 0 && beat.bass == 0 && beat.balance == 0 && beat.time == 0)
         XCTAssertEqual(BeatField.sample([.nan, 1], at: 1), 1)
         XCTAssertEqual(BeatField.sample([], at: 0.5), 0)
     }

@@ -25,7 +25,7 @@ struct OrbitUniforms: BitwiseCopyable {
 }
 
 enum OrbitShaders {
-    static let source = """
+    static let source = GPUShader("""
     struct OrbitUniforms {
         GPUAudio audio;
         float4 planet, span, sun, motion, orbit, satellite, detail;
@@ -403,5 +403,5 @@ enum OrbitShaders {
         c = over(c, float4(mix(u.audio.color[0].rgb, float3(1), 0.45 + 0.52 * saturate(disc * 1.4)) * light, saturate(light)));
         return c;
     }
-    """
+    """)
 }

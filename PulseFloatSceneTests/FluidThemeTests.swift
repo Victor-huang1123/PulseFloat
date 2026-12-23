@@ -23,7 +23,7 @@ final class FluidThemeTests: XCTestCase {
         f.bass = 0.8
         f.mid = 0.4
         f.energy = 0.5
-        f.onset = onset
+        f.kick = onset ? 1 : 0
         f.onsetEnvelope = onset ? 1 : 0
         let values = [Float](repeating: 0.45, count: 64)
         return SpectrumFrame(values: values, peaks: values, bass: 0.8, features: f)

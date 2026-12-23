@@ -52,7 +52,7 @@ enum Ripple {
 }
 
 enum ConstellationShaders {
-    static let source = """
+    static let source = GPUShader("""
     struct StarUniforms {
         GPUAudio audio;
         float4 field, spine, well;
@@ -319,5 +319,5 @@ enum ConstellationShaders {
         c = over(c, float4(white * power, saturate(core * (0.60 + 0.9 * light + 0.4 * flash))));
         return c;
     }
-    """
+    """)
 }

@@ -46,7 +46,7 @@ final class BarsTheme: GPUTheme {
     private var values: [Float] = []
     private var peaks: [Float] = []
     private var caps: [BarsCap] = []
-    private var locator = BarsOnsetLocator()
+    private var locator = BarsOriginLocator()
     private var pulses: [BarsPulse] = []
     private var waves: [BarsWave] = []
     /// 火花活在高 100 單位、寬 100 × 視窗寬高比的空間裡，繪製時才換算成 pt（update 不知道視窗尺寸）。
@@ -113,7 +113,7 @@ final class BarsTheme: GPUTheme {
     /// 看不見的尾音直接歸零，靜音畫面才會逐像素相同。
     private static func settled(_ value: Float) -> Float { value < 2e-5 ? 0 : value }
 
-    /// 起音變成行進波；波走完就移除，最多同時六道。
+    /// 打擊變成行進波；波走完就移除，最多同時六道。
     private func advancePulses(_ dt: Float) {
         locator.update(values, dt: dt)
         waves.removeAll(keepingCapacity: true)
@@ -121,7 +121,8 @@ final class BarsTheme: GPUTheme {
         while index < pulses.count {
             pulses[index].age += dt
             if !pulses[index].isReady, dt > 0 {
-                locator.resolve(&pulses[index])
+                pulses[index].isReady = true
+                pulses[index].origin = locator.origin
                 react(to: pulses[index])
             }
             if let wave = BarsWave.make(pulses[index], amount: settings.effects.amount) {
@@ -133,10 +134,18 @@ final class BarsTheme: GPUTheme {
                 index += 1
             }
         }
-        if let strike = beat.strike {
-            if pulses.count == 6 { pulses.removeFirst() }
-            pulses.append(BarsPulse(age: 0, strength: strike.strength))
+        if let hit = beat.kickHit {
+            let pulse = BarsPulse(strength: hit.strength, isKick: true, origin: 0, isReady: true)
+            add(pulse)
+            react(to: pulse)
         }
+        if let hit = beat.snapHit { add(BarsPulse(strength: hit.strength, isKick: false, origin: 0.8, isReady: false)) }
+    }
+
+    /// 滿了就擠掉最舊的高頻打擊；大鼓的波一定走完全程。
+    private func add(_ pulse: BarsPulse) {
+        if pulses.count >= 6 { pulses.remove(at: pulses.firstIndex { !$0.isKick } ?? 0) }
+        pulses.append(pulse)
     }
 
     private var railFraction: Float { settings.mirror ? 0.5 : (settings.reflection ? 0.74 : 0.88) }
@@ -170,10 +179,13 @@ final class BarsTheme: GPUTheme {
         }
     }
 
-    /// 起音判定後的反應：hi-hat 之類多點一些閃光，強的大鼓從最高的低音柱噴出幾顆火花。
+    /// 高頻打擊多點一些閃光，強的大鼓從最高的低音柱噴出幾顆火花。
     private func react(to strike: BarsPulse) {
-        twinkleDebt += 3.6 * (1 - strike.kick) * strike.strength * strike.origin * settings.effects.amount
-        guard strike.kick > 0.5, strike.strength > 0.35, !peaks.isEmpty else { return }
+        guard strike.isKick else {
+            twinkleDebt += 3.6 * strike.strength * strike.origin * settings.effects.amount
+            return
+        }
+        guard strike.strength > 0.35, !peaks.isEmpty else { return }
         let last = max(1, peaks.count / 4)
         var tallest = 0, index = 1
         while index < min(last, peaks.count) {

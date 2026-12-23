@@ -110,7 +110,8 @@ struct HUDCircuit {
         return trace.points.first ?? .zero
     }
 
-    mutating func update(hit: StrikeSorter.Hit, dt: Float) {
+    mutating func update(_ beat: BeatField) {
+        let dt = beat.dt
         arrival = 0
         var t = 0
         while t < traces.count {
@@ -143,13 +144,13 @@ struct HUDCircuit {
             }
         }
         guard !traces.isEmpty else { return }
-        if hit.kick > 0 {
+        if let hit = beat.kickHit {
             traces[1].nodes[0].light = 1
             traces[1].nodes[0].ripple = 0
-            packets.append(Packet(trace: 0, duration: 0.80, strength: hit.kick, isReversed: false, isKick: true))
-            packets.append(Packet(trace: 1, duration: 0.95, strength: hit.kick, isReversed: false, isKick: true))
+            packets.append(Packet(trace: 0, duration: 0.80, strength: hit.strength, isReversed: false, isKick: true))
+            packets.append(Packet(trace: 1, duration: 0.95, strength: hit.strength, isReversed: false, isKick: true))
         }
-        if hit.spark > 0 { packets.append(Packet(trace: 1, duration: 0.60, strength: hit.spark * 0.75, isReversed: true, isKick: false)) }
+        if let hit = beat.snapHit { packets.append(Packet(trace: 1, duration: 0.60, strength: hit.strength * 0.75, isReversed: true, isKick: false)) }
         while packets.count > 12 { packets.removeFirst() }
     }
 

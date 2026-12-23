@@ -15,6 +15,14 @@ public final class SparkPool {
         /// 半徑（pt）。
         public var radius: Float
         public var color: SIMD3<Float>
+        /// 已經落地彈起的次數。
+        public var bounces = 0
+
+        /// 0...1 的亮度：fadeIn 秒內亮起（不會在噴出的瞬間劃出一條白線），之後隨壽命熄滅。
+        public func brightness(fadeIn: Float) -> Float {
+            let t = maxLife > 0 ? life / maxLife : 0
+            return t * t * (3 - 2 * t) * (fadeIn > 0 ? min(1, (maxLife - life) / fadeIn) : 1)
+        }
     }
 
     public private(set) var sparks: [Spark] = []
@@ -48,8 +56,9 @@ public final class SparkPool {
 
     public func removeAll() { sparks.removeAll(keepingCapacity: true) }
 
-    /// 前進一幀。gravity 為 pt/s²（正值往下），drag 為每秒速度衰減率。floor 有值時碰到地面會彈起並失去能量。
-    public func update(dt: Float, gravity: Float, drag: Float = 1.2, floor: Float? = nil) {
+    /// 前進一幀。gravity 為 pt/s²（正值往下），drag 為每秒速度衰減率。floor 有值時碰到地面會彈起並失去能量，
+    /// 彈過 maxBounces 次就停在地面上滑行到熄滅。
+    public func update(dt: Float, gravity: Float, drag: Float = 1.2, floor: Float? = nil, maxBounces: Int = 2) {
         let damping = exp(-drag * dt)
         var index = 0
         while index < sparks.count {
@@ -64,22 +73,23 @@ public final class SparkPool {
             sparks[index].position += sparks[index].velocity * dt
             if let floor, sparks[index].position.y > floor, sparks[index].velocity.y > 0 {
                 sparks[index].position.y = floor
-                sparks[index].velocity.y *= -0.38
+                sparks[index].velocity.y *= sparks[index].bounces < maxBounces ? -0.38 : 0
                 sparks[index].velocity.x *= 0.7
+                sparks[index].bounces += 1
             }
             index += 1
         }
     }
 
-    /// 畫成沿速度方向拉長的亮線；越接近熄滅越小、越暗。
-    public func draw(on canvas: Canvas2D, stretch: Float = 0.028, glow: Float = 1.4, alpha: Float = 1) {
+    /// 畫成沿速度方向拉長的亮線；越接近熄滅越小、越暗。尾巴不會長過已經飛過的距離。
+    public func draw(on canvas: Canvas2D, stretch: Float = 0.028, glow: Float = 1.4, alpha: Float = 1, fadeIn: Float = 0.05) {
         var index = 0
         while index < sparks.count {
             let spark = sparks[index]
             let t = spark.life / spark.maxLife
-            let fade = t * t * (3 - 2 * t) * alpha
+            let fade = spark.brightness(fadeIn: fadeIn) * alpha
             let hot = lifted(spark.color, 0.65 * t)
-            let tail = spark.position - spark.velocity * stretch
+            let tail = spark.position - spark.velocity * min(stretch, spark.maxLife - spark.life)
             canvas.line(from: tail, to: spark.position, width: spark.radius * 0.5, endWidth: spark.radius * 2 * (0.4 + 0.6 * t),
                         color: SIMD4(spark.color, 0), endColor: SIMD4(hot, fade), glow: glow * t, additive: 0.35)
             index += 1

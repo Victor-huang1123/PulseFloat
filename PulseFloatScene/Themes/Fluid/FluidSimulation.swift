@@ -51,8 +51,6 @@ final class FluidSimulation {
     private var rhs: (any MTLBuffer)?
     private var curl: (any MTLBuffer)?
     private var ribbonIsStale = true
-    /// 每一步有三十幾個指令；`GPUContext` 的快取以整份原始碼當鍵，雜湊太貴，所以在這裡以短名稱再存一次。
-    private var pipelines: [String: any MTLComputePipelineState] = [:]
 
     init(context: GPUContext) { self.context = context }
 
@@ -216,10 +214,7 @@ final class FluidSimulation {
     }
 
     private func pipeline(_ name: String) -> (any MTLComputePipelineState)? {
-        if let hit = pipelines[name] { return hit }
-        let made = context.computePipeline(FluidShaders.source, name)
-        pipelines[name] = made
-        return made
+        context.computePipeline(FluidShaders.source, name)
     }
 
     private static func dispatch(_ encoder: any MTLComputeCommandEncoder, _ pipeline: any MTLComputePipelineState, width: Int, height: Int) {

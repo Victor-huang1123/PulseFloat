@@ -3,7 +3,7 @@
 /// 每顆粒子的位置都是（編號、音訊時鐘、鼓點經過時間、換圖進度）的純函數：
 /// `coverHome`（排成圖）→ `coverPlaced`（換圖的漩渦）→ `coverShock`（鼓點波前）→ 鏡頭。
 enum CoverShaders {
-    static let source = """
+    static let source = GPUShader("""
     struct CoverUniforms {
         float4 frame;    // x 封面半邊長 px、y 視窗半寬（單位）、z 粒子半徑 px、w 動態強度
         float4 audio;    // bass、mid、treble、activity
@@ -177,10 +177,10 @@ enum CoverShaders {
     inline float2 coverShock(float r, constant CoverUniforms &u, constant GPUAudio &audio, float back) {
         float push = 0, flash = 0;
         for (int i = 0; i < 6; i++) {
-            float4 pulse = audio.pulse[i];
+            float4 pulse = audio.kicks[i];
             if (pulse.y <= 0) continue;
             float tau = pulse.x - back - r / 4.3;
-            float weight = pulse.y * (0.10 + 0.90 * pulse.z) / (1 + 0.55 * r);
+            float weight = pulse.y / (1 + 0.55 * r);
             if (tau < 0) {
                 push -= weight * 0.16 * exp(tau * 26);
             } else {
@@ -462,5 +462,5 @@ enum CoverShaders {
         float a = max(c.r, max(c.g, c.b)) * 0.26;
         return dither(float4(c, a) * coverWindow(in.position.xy, audio), in.position.xy);
     }
-    """
+    """)
 }

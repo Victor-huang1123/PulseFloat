@@ -27,7 +27,6 @@ final class NeonTheme: GPUTheme {
     private let ghostRing: GPURing
     private var emission: (any MTLTexture)?
     private var beat = BeatField()
-    private var strikes = StrikeSplitter()
     private var tubes = NeonTubes()
     private var settings = SceneSettings()
 
@@ -46,8 +45,7 @@ final class NeonTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        strikes.update(values: frame.values, beat: beat)
-        tubes.update(frame: frame, beat: beat, strikes: strikes, amount: settings.effects.amount)
+        tubes.update(frame: frame, beat: beat, amount: settings.effects.amount)
     }
 
     func encode(_ pass: GPUPass) {
@@ -101,7 +99,7 @@ final class NeonTheme: GPUTheme {
         return glow.blur(emission, commandBuffer: pass.commandBuffer, levels: levels, spread: 0.7)
     }
 
-    private static let source = edgeMaskSource + """
+    private static let source = GPUShader("""
     struct NeonUniforms {
         float4 view;    // 寬、高 pt、每 pt 像素數、音訊時鐘
         float4 tube;    // 左界、間距、管半徑、中線到管口
@@ -267,5 +265,5 @@ final class NeonTheme: GPUTheme {
         out = float4(float3(0.97, 0.99, 1.0) * spark, spark) + out * (1 - spark);
         return dither(min(out, 1.0) * edge_mask(p, u.view.xy, 10), in.position.xy);
     }
-    """
+    """)
 }

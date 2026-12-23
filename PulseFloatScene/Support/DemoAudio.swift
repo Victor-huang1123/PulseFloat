@@ -9,6 +9,8 @@ public final class DemoAudio {
     public enum Program: Sendable { case music, silence }
 
     public var program: Program = .music
+    /// 交錯立體聲、48 kHz 的音樂；有值時取代合成的示範音樂（播完接回開頭）。用來看主題在真實音樂上的反應。
+    public var track: [Float] = []
     /// 是否保留樣本給 `lastSamples`。
     public var keepsSamples = false
     nonisolated public static let sampleRate = 48_000.0
@@ -40,7 +42,9 @@ public final class DemoAudio {
             if chunk.count < count * 2 { chunk = [Float](repeating: 0, count: count * 2) }
             var i = 0
             while i < count {
-                let (l, r) = program == .music ? sample(Double(clock + i) / sampleRate) : (0, 0)
+                let (l, r): (Float, Float) = if program != .music { (0, 0) } else if track.count > 1 {
+                    (track[(clock + i) % (track.count / 2) * 2], track[(clock + i) % (track.count / 2) * 2 + 1])
+                } else { sample(Double(clock + i) / sampleRate) }
                 chunk[2 * i] = l
                 chunk[2 * i + 1] = r
                 i += 1

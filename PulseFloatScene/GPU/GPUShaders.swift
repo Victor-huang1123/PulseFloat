@@ -17,10 +17,11 @@ public enum GPUShaders {
         float4 clock;    // x 音訊時鐘（秒，靜音停止）、y dt、z activity 0…1、w 動態強度（0.5 / 1 / 1.6）
         float4 bands;    // bass、mid、treble、energy
         float4 tone;     // level、centroid（0 低沉…1 明亮）、balance（−1 左…+1 右）、立體聲寬度
-        float4 beat;     // kick 包絡、起音包絡、flux、保留
+        float4 beat;     // 大鼓包絡、起音包絡（任何樂器）、flux、高頻打擊包絡
         float4 view;     // 寬 px、高 px、每 pt 像素數、寬高比
         float4 color[3]; // 配色低／中／高（sRGB 編碼、直 alpha 1）
-        float4 pulse[6]; // 每次起音：x 經過秒數、y 強度（0 表示沒有）、z 低頻成分 0…1、w 亂數種子 0…1
+        float4 kicks[6]; // 最近的大鼓：x 經過秒數（最長 1.6）、y 強度（0 表示沒有）、w 亂數種子 0…1
+        float4 snaps[6]; // 最近的小鼓、拍手、hi-hat（最長 0.8 秒）；欄位相同
     };
 
     struct FullscreenOut {
@@ -92,6 +93,12 @@ public enum GPUShaders {
     // MARK: SDF（負值在內部）
     inline float sdBox(float2 p, float2 b, float r) { float2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
     inline float sdSegment(float2 p, float2 a, float2 b) { float2 pa = p - a, ba = b - a; float h = saturate(dot(pa, ba) / max(dot(ba, ba), 1e-6)); return length(pa - ba * h); }
+    // 視窗邊緣（14 pt 圓角）內側的柔和淡出，光暈才不會被切成矩形。p、size、inset 都是 pt；0（邊緣）…1（內部）。
+    inline float edge_mask(float2 p, float2 size, float inset) {
+        float soft = max(0.5, min(inset, size.y * 0.13));
+        float inside = -sdBox(p - size * 0.5, size * 0.5, min(14.0, min(size.x, size.y) * 0.5));
+        return smoothstep(0.0, soft, inside);
+    }
     inline float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * h * k / 6.0; }
     """
 }

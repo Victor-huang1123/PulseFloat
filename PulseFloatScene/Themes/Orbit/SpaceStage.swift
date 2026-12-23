@@ -57,7 +57,7 @@ final class SpaceStage {
         }
     }
 
-    private static let source = """
+    private static let source = GPUShader("""
     struct SpaceGrade { float4 light, frame; };
 
     fragment float4 space_bright(FullscreenOut in [[stage_in]], texture2d<float> scene [[texture(0)]], constant float4 &p [[buffer(0)]]) {
@@ -89,5 +89,5 @@ final class SpaceStage {
         float n = (hash21(in.position.xy) + hash21(in.position.xy + 71.7) - 1.0) / 255.0;
         return max(o + n * step(0.002, max(o.a, max(o.r, max(o.g, o.b)))), 0.0);
     }
-    """
+    """)
 }

@@ -29,7 +29,6 @@ final class LedTheme: GPUTheme {
     private let ring: GPURing
     private var emission: (any MTLTexture)?
     private var beat = BeatField()
-    private var strikes = StrikeSplitter()
     private var matrix = LedMatrix()
     private var settings = SceneSettings()
 
@@ -47,8 +46,7 @@ final class LedTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        strikes.update(values: frame.values, beat: beat)
-        matrix.update(frame: frame, beat: beat, strikes: strikes, amount: settings.effects.amount)
+        matrix.update(frame: frame, beat: beat, amount: settings.effects.amount)
     }
 
     /// 間距取整數像素，每顆燈的邊緣才會一樣銳利。
@@ -100,7 +98,7 @@ final class LedTheme: GPUTheme {
         return glow.blur(emission, commandBuffer: pass.commandBuffer, levels: levels, spread: 0.55)
     }
 
-    private static let source = edgeMaskSource + """
+    private static let source = GPUShader("""
     struct LedUniforms {
         float4 view;   // 寬、高 px、每 pt 像素數、光暈強度
         float4 grid;   // 左、上 px、間距 px、燈的半寬 px
@@ -188,5 +186,5 @@ final class LedTheme: GPUTheme {
         }
         return dither(out, p);
     }
-    """
+    """)
 }

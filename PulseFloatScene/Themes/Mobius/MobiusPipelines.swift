@@ -49,7 +49,7 @@ final class MobiusPipelines {
             do {
                 return try device.makeRenderPipelineState(descriptor: descriptor)
             } catch {
-                FileHandle.standardError.write(Data("PulseFloat GPU: pipeline 建立失敗（\(vertex)）：\(error.localizedDescription)\n".utf8))
+                context.report("pipeline 建立失敗（\(vertex)）：\(error.localizedDescription)")
                 return nil
             }
         }

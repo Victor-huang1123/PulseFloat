@@ -86,7 +86,7 @@ final class OrbitTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        drums.update(values: frame.values, beat: beat)
+        drums.update(beat)
         let step = beat.dt, amount = settings.effects.amount, activity = beat.activity
         moveBands(frame, dt: step, amount: amount)
 
@@ -160,11 +160,10 @@ final class OrbitTheme: GPUTheme {
             index += 1
         }
         sinceMeteor = min(60, sinceMeteor + dt * beat.activity)
-        guard let hit = drums.kickHit else { return }
+        guard let kick = beat.kickHit else { return }
+        let hit = kick.strength, seed = kick.seed
         waves[nextWave] = Wave(age: 0, strength: hit * pow(amount, 0.8))
         nextWave = (nextWave + 1) % waves.count
-        var seed = Float(drums.kickCount) * 0.618_034
-        seed -= seed.rounded(.down)
         // 偶爾有一顆流星：夠強的起音、隔夠久，而且不是每次都有。
         guard hit > 0.6, sinceMeteor > 3.2 / max(0.5, amount), seed > 0.35 else { return }
         sinceMeteor = 0

@@ -4,7 +4,7 @@
 /// 染料貼圖四個通道：x 濃度、y 濃度 × 配色位置（0 低頻色…1 高頻色）、z 熱度（鼓點剛滴下的亮芯，很快冷卻）、w 簾幕（極光下緣的光源）。
 /// 存「配色位置」而不是 RGB：兩股墨混在一起時永遠落在配色的漸層上，不會變成泥色，換配色也立即生效。
 enum FluidShaders {
-    static let source = """
+    static let source = GPUShader("""
     struct FluidUniforms {
         float4 grid;     // 速度格寬、高，染料格寬、高
         float4 space;    // 寬高比、步長（秒）、音訊時鐘（秒）、live（1 模擬…0 靜態極光）
@@ -557,5 +557,5 @@ enum FluidShaders {
         rgb = softClip(rgb);
         return dither(float4(rgb, saturate(alpha)), in.position.xy);
     }
-    """
+    """)
 }

@@ -18,13 +18,7 @@ final class CoverTheme: GPUTheme {
     /// 粒子的 GPU 結構大小（五個 float4）。
     private static let particleStride = 80
 
-    private struct Pipelines {
-        let particles: any MTLComputePipelineState
-        let sprite, ember, shade, bloom: any MTLRenderPipelineState
-    }
-
     private let context: GPUContext
-    private var pipelines: Pipelines?
     private let glow: GlowPass
     private let historyRing: GPURing
     private var particles: (any MTLBuffer)?
@@ -99,7 +93,10 @@ final class CoverTheme: GPUTheme {
         let layout = Layout(pass: pass, quality: settings.quality)
         guard prepare(pass, count: layout.total),
               let particles, let glowSource, let blank,
-              let pipelines = pipelines ?? makePipelines(),
+              let simulate = context.computePipeline(CoverShaders.source, "cover_particles"),
+              let sprite = context.renderPipeline(CoverShaders.source, vertex: "cover_vertex", fragment: "cover_fragment", blend: .premultiplied),
+              let ember = context.renderPipeline(CoverShaders.source, vertex: "cover_vertex", fragment: "cover_glow_fragment", format: .rgba16Float,
+                                                 blend: .premultiplied),
               let history = historyRing.upload(motion.history),
               let encoder = pass.commandBuffer.makeComputeCommandEncoder() else {
             pass.encoder(label: "cover clear")?.endEncoding()
@@ -107,7 +104,7 @@ final class CoverTheme: GPUTheme {
         }
         let uniforms = makeUniforms(layout), audio = beat.uniforms(pass, colors: palette, effects: settings.effects)
         encoder.label = "cover particles"
-        encoder.setComputePipelineState(pipelines.particles)
+        encoder.setComputePipelineState(simulate)
         encoder.setBuffer(particles, offset: 0, index: 0)
         encoder.setUniforms(uniforms, index: 1)
         encoder.setUniforms(audio, index: 2)
@@ -115,38 +112,26 @@ final class CoverTheme: GPUTheme {
         encoder.setTexture(current.texture ?? blank, index: 0)
         encoder.setTexture(next.texture ?? blank, index: 1)
         encoder.dispatchThreads(MTLSize(width: layout.total, height: 1, depth: 1),
-                                threadsPerThreadgroup: MTLSize(width: pipelines.particles.threadExecutionWidth, height: 1, depth: 1))
+                                threadsPerThreadgroup: MTLSize(width: simulate.threadExecutionWidth, height: 1, depth: 1))
         encoder.endEncoding()
 
-        draw(pass, pipelines.ember, to: glowSource, clear: true, underlay: false, layout: layout, particles: particles)
+        draw(pass, ember, to: glowSource, clear: true, underlay: false, layout: layout, particles: particles)
         let blurred = glow.blur(glowSource, commandBuffer: pass.commandBuffer, levels: settings.quality == .low ? 4 : 5, spread: 0.6)
         if let blurred {
-            pass.fullscreen(pipelines.shade, clear: true, label: "cover shade") { encoder in
+            pass.fullscreen(context.renderPipeline(CoverShaders.source, fragment: "cover_shade", blend: .premultiplied), clear: true, label: "cover shade") { encoder in
                 encoder.setFragmentTexture(blurred, index: 0)
                 encoder.setUniforms(uniforms, index: 1, vertex: false)
                 encoder.setUniforms(audio, index: 2, vertex: false)
             }
         }
-        draw(pass, pipelines.sprite, to: pass.target, clear: blurred == nil, underlay: true, layout: layout, particles: particles)
+        draw(pass, sprite, to: pass.target, clear: blurred == nil, underlay: true, layout: layout, particles: particles)
         if let blurred {
-            pass.fullscreen(pipelines.bloom, clear: false, label: "cover bloom") { encoder in
+            pass.fullscreen(context.renderPipeline(CoverShaders.source, fragment: "cover_bloom", blend: .premultiplied), clear: false, label: "cover bloom") { encoder in
                 encoder.setFragmentTexture(blurred, index: 0)
                 encoder.setUniforms(uniforms, index: 1, vertex: false)
                 encoder.setUniforms(audio, index: 2, vertex: false)
             }
         }
-    }
-
-    /// 全部成功才留下；`GPUContext` 的快取以整份 shader 字串為鍵，每幀查詢要花掉大半的 encode 時間。
-    private func makePipelines() -> Pipelines? {
-        let source = CoverShaders.source
-        guard let particles = context.computePipeline(source, "cover_particles"),
-              let sprite = context.renderPipeline(source, vertex: "cover_vertex", fragment: "cover_fragment", blend: .premultiplied),
-              let ember = context.renderPipeline(source, vertex: "cover_vertex", fragment: "cover_glow_fragment", format: .rgba16Float, blend: .premultiplied),
-              let shade = context.renderPipeline(source, fragment: "cover_shade", blend: .premultiplied),
-              let bloom = context.renderPipeline(source, fragment: "cover_bloom", blend: .premultiplied) else { return nil }
-        pipelines = Pipelines(particles: particles, sprite: sprite, ember: ember, shade: shade, bloom: bloom)
-        return pipelines
     }
 
     /// 絲流先畫（在後面），封面蓋在上面；每一組都先畫底色再畫粒子（光暈來源不需要底色）。

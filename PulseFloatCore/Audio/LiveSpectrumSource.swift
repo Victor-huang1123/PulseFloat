@@ -34,6 +34,9 @@ public final class LiveSpectrumSource: SpectrumSource {
     private var scratch: [Float]
     private var sideScratch: [Float]
     private let features = AudioFeatureExtractor()
+    private var drums: DrumDetector
+    private var fresh: [Float]
+    private var readPosition = 0
     private let fftSize = 4096
     private var silentSeconds: Double
     private var staleSeconds: Double = 0
@@ -45,6 +48,8 @@ public final class LiveSpectrumSource: SpectrumSource {
         self.sampleRate = sampleRate
         pipeline = SpectrumPipeline(config: config)
         analyzer = SpectrumAnalyzer(fftSize: fftSize, sampleRate: sampleRate, layout: pipeline.bandLayout)
+        drums = DrumDetector(sampleRate: sampleRate)
+        fresh = [Float](repeating: 0, count: fftSize)
         scratch = [Float](repeating: 0, count: fftSize)
         sideScratch = [Float](repeating: 0, count: fftSize)
         silentSeconds = Self.silenceHoldSeconds
@@ -55,6 +60,7 @@ public final class LiveSpectrumSource: SpectrumSource {
         guard rate.isFinite, rate > 0, rate != sampleRate else { return }
         sampleRate = rate
         analyzer.update(sampleRate: rate, layout: pipeline.bandLayout)
+        drums.setSampleRate(rate)
     }
 
     /// 套用新設定；頻帶改變時同步重建分析對應表。可能配置記憶體。
@@ -112,6 +118,7 @@ public final class LiveSpectrumSource: SpectrumSource {
             }
         }
         var frame = pipeline.process(dt: step)
+        let hits = detectDrums(stale: stale)
         let analyzer = analyzer
         let features = features
         let centers = pipeline.bandLayout.center
@@ -123,6 +130,27 @@ public final class LiveSpectrumSource: SpectrumSource {
                 }
             }
         }
+        if audible {
+            frame.features.kick = hits.kick
+            frame.features.snap = hits.snap
+        }
         return frame
+    }
+
+    /// 把上一幀之後的新樣本（每個剛好一次）交給鼓點偵測；音訊中斷後從頭聽起。
+    private func detectDrums(stale: Bool) -> DrumDetector.Hits {
+        if stale {
+            drums.reset()
+            readPosition = ring.totalWritten
+            return DrumDetector.Hits()
+        }
+        let ring = ring
+        let capacity = fresh.count
+        var position = readPosition
+        let count = fresh.withUnsafeMutableBufferPointer { buffer in
+            buffer.baseAddress.map { ring.copyNew(since: &position, into: $0, maxCount: capacity) } ?? 0
+        }
+        readPosition = position
+        return fresh.withUnsafeBufferPointer { drums.process(UnsafeBufferPointer(rebasing: $0[0..<count])) }
     }
 }

@@ -57,6 +57,31 @@ public enum DemoArtwork {
         return ctx.makeImage()
     }
 
+    /// 程式畫的 App 圖示（圓角方形、透明背景），種類是 `.appIcon`。
+    public static func appIcon(side: Int = 256) -> CenterArtwork? {
+        guard side > 0, let ctx = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: SceneMaterials.sRGB,
+                                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let gradient = CGGradient(colorsSpace: SceneMaterials.sRGB, colors: [RGB(red: 88, green: 214, blue: 141).cgColor(), RGB(red: 16, green: 122, blue: 87).cgColor()] as CFArray,
+                                        locations: nil) else { return nil }
+        let s = CGFloat(side)
+        let body = CGRect(x: s * 0.1, y: s * 0.1, width: s * 0.8, height: s * 0.8)
+        ctx.saveGState()
+        ctx.addPath(CGPath(roundedRect: body, cornerWidth: s * 0.18, cornerHeight: s * 0.18, transform: nil))
+        ctx.clip()
+        ctx.drawLinearGradient(gradient, start: CGPoint(x: 0, y: s), end: .zero, options: [])
+        ctx.restoreGState()
+        // 白色的音符：符頭、符桿與旗。
+        ctx.setFillColor(CGColor(gray: 1, alpha: 1))
+        ctx.fillEllipse(in: CGRect(x: s * 0.33, y: s * 0.27, width: s * 0.19, height: s * 0.15))
+        ctx.fill(CGRect(x: s * 0.485, y: s * 0.34, width: s * 0.035, height: s * 0.38))
+        ctx.move(to: CGPoint(x: s * 0.485, y: s * 0.72))
+        ctx.addQuadCurve(to: CGPoint(x: s * 0.68, y: s * 0.50), control: CGPoint(x: s * 0.66, y: s * 0.66))
+        ctx.addQuadCurve(to: CGPoint(x: s * 0.52, y: s * 0.60), control: CGPoint(x: s * 0.62, y: s * 0.59))
+        ctx.closePath()
+        ctx.fillPath()
+        return ctx.makeImage().map { CenterArtwork(id: "demo-app", image: $0, kind: .appIcon) }
+    }
+
     /// 包成 `CenterArtwork`。
     public static func artwork(_ variant: Int = 0) -> CenterArtwork? {
         image(variant).map { CenterArtwork(id: "demo-\(variant)", image: $0, kind: .cover) }

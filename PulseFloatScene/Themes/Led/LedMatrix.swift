@@ -43,18 +43,18 @@ struct LedMatrix: Sendable {
         sparkles.removeAll(keepingCapacity: true)
     }
 
-    mutating func update(frame: SpectrumFrame, beat: BeatField, strikes: StrikeSplitter, amount: Float) {
+    mutating func update(frame: SpectrumFrame, beat: BeatField, amount: Float) {
         guard columns > 0, rows > 0 else { return }
         let dt = beat.dt
-        advanceRipples(dt: dt, kick: strikes.kick, amount: amount)
+        advanceRipples(dt: dt, kick: beat.kickNow, amount: amount)
         let rise = 1 - exp(-dt / 0.014), fall = exp(-dt / 0.085), wash = exp(-dt / 0.095), cool = exp(-dt / 0.05)
         let full = Float(rows)
         var brightest: Float = 0
         var column = 0
         while column < columns {
-            let raw = StrikeSplitter.resample(frame.values, column, of: columns) * full
+            let raw = BeatField.resample(frame.values, column, of: columns) * full
             let height = raw < 0.01 ? 0 : raw
-            let peak = StrikeSplitter.resample(frame.peaks, column, of: columns) * full
+            let peak = BeatField.resample(frame.peaks, column, of: columns) * full
             // 柱頂往上衝的那一刻比較亮，像剛通電的燈。
             let surge = min(0.45, max(0, height - heights[column]) * 0.2) * min(1.3, amount)
             heights[column] = height
@@ -86,7 +86,7 @@ struct LedMatrix: Sendable {
             }
             column += 1
         }
-        if strikes.snap > 0 { scatter(strength: strikes.snap, amount: amount) }
+        if let hit = beat.snapHit { scatter(strength: hit.strength, amount: amount) }
         lightSparkles(dt: dt)
         isSettled = brightest == 0 && ripples.isEmpty && sparkles.isEmpty
     }

@@ -2,6 +2,13 @@ import Foundation
 import Metal
 import PulseFloatCore
 
+/// 一份 MSL 原始碼。宣告成 `static let` 重複使用：快取以物件本身為鍵，每幀查詢 pipeline 不必雜湊整份原始碼。
+public final class GPUShader: Sendable {
+    public let source: String
+
+    public init(_ source: String) { self.source = source }
+}
+
 /// 所有 Metal 主題共用的裝置、佇列、shader 與 pipeline 快取。只在主執行緒使用。
 ///
 /// Shader 以 MSL 字串在執行時編譯（這個專案不依賴離線的 Metal toolchain）；每份來源會自動接在
@@ -16,9 +23,10 @@ public final class GPUContext {
     /// 最近一次 shader／pipeline 建立失敗的訊息（測試與截圖工具會檢查，正常應為 nil）。
     public private(set) var lastError: String?
 
-    private var libraries: [String: any MTLLibrary] = [:]
+    /// 連同 shader 一起保留，物件識別碼才不會被別的 shader 重複使用。
+    private var libraries: [ObjectIdentifier: (shader: GPUShader, library: any MTLLibrary)] = [:]
     private var renderPipelines: [RenderKey: any MTLRenderPipelineState] = [:]
-    private var computePipelines: [String: any MTLComputePipelineState] = [:]
+    private var computePipelines: [ComputeKey: any MTLComputePipelineState] = [:]
 
     public init?(device: any MTLDevice) {
         guard let queue = device.makeCommandQueue() else { return nil }
@@ -38,43 +46,49 @@ public final class GPUContext {
     }
 
     private struct RenderKey: Hashable {
-        let source: String
+        let shader: ObjectIdentifier
         let vertex: String
         let fragment: String
-        let formats: [UInt]
+        let format: MTLPixelFormat
+        let extraFormats: [MTLPixelFormat]
         let blend: Blend
         let samples: Int
     }
 
+    private struct ComputeKey: Hashable {
+        let shader: ObjectIdentifier
+        let name: String
+    }
+
     /// 編譯（或取回）一份 MSL；`GPUShaders.common` 會自動接在前面。
-    public func library(_ source: String) -> (any MTLLibrary)? {
-        if let hit = libraries[source] { return hit }
+    public func library(_ shader: GPUShader) -> (any MTLLibrary)? {
+        if let hit = libraries[ObjectIdentifier(shader)] { return hit.library }
         let options = MTLCompileOptions()
         options.languageVersion = .version3_1
         options.mathMode = .fast
         do {
-            let made = try device.makeLibrary(source: GPUShaders.common + "\n" + source, options: options)
-            libraries[source] = made
+            let made = try device.makeLibrary(source: GPUShaders.common + "\n" + shader.source, options: options)
+            libraries[ObjectIdentifier(shader)] = (shader, made)
             return made
         } catch {
-            record("shader 編譯失敗：\(error.localizedDescription)")
+            report("shader 編譯失敗：\(error.localizedDescription)")
             return nil
         }
     }
 
     /// 繪圖 pipeline；參數相同時取回快取。vertex 用 "fullscreen_vertex" 即為全畫面三角形。
     /// 失敗回傳 nil 並記錄 `lastError`（呼叫端略過那一層，不當機）。
-    public func renderPipeline(_ source: String, vertex: String = "fullscreen_vertex", fragment: String,
+    public func renderPipeline(_ shader: GPUShader, vertex: String = "fullscreen_vertex", fragment: String,
                                format: MTLPixelFormat = .bgra8Unorm, extraFormats: [MTLPixelFormat] = [],
                                blend: Blend = .none, samples: Int = 1) -> (any MTLRenderPipelineState)? {
-        let formats = [format] + extraFormats
-        let key = RenderKey(source: source, vertex: vertex, fragment: fragment, formats: formats.map(\.rawValue),
+        let key = RenderKey(shader: ObjectIdentifier(shader), vertex: vertex, fragment: fragment, format: format, extraFormats: extraFormats,
                             blend: blend, samples: samples)
         if let hit = renderPipelines[key] { return hit }
-        guard let library = library(source) else { return nil }
+        guard let library = library(shader) else { return nil }
+        let formats = [format] + extraFormats
         guard let vertexFunction = library.makeFunction(name: vertex),
               let fragmentFunction = library.makeFunction(name: fragment) else {
-            record("找不到 shader 函式：\(vertex) / \(fragment)")
+            report("找不到 shader 函式：\(vertex) / \(fragment)")
             return nil
         }
         let descriptor = MTLRenderPipelineDescriptor()
@@ -100,18 +114,18 @@ public final class GPUContext {
             renderPipelines[key] = made
             return made
         } catch {
-            record("pipeline 建立失敗（\(vertex)+\(fragment)）：\(error.localizedDescription)")
+            report("pipeline 建立失敗（\(vertex)+\(fragment)）：\(error.localizedDescription)")
             return nil
         }
     }
 
     /// 運算 pipeline；參數相同時取回快取。
-    public func computePipeline(_ source: String, _ name: String) -> (any MTLComputePipelineState)? {
-        let key = name + "\u{0}" + source
+    public func computePipeline(_ shader: GPUShader, _ name: String) -> (any MTLComputePipelineState)? {
+        let key = ComputeKey(shader: ObjectIdentifier(shader), name: name)
         if let hit = computePipelines[key] { return hit }
-        guard let library = library(source) else { return nil }
+        guard let library = library(shader) else { return nil }
         guard let function = library.makeFunction(name: name) else {
-            record("找不到 shader 函式：\(name)")
+            report("找不到 shader 函式：\(name)")
             return nil
         }
         do {
@@ -119,7 +133,7 @@ public final class GPUContext {
             computePipelines[key] = made
             return made
         } catch {
-            record("compute pipeline 建立失敗（\(name)）：\(error.localizedDescription)")
+            report("compute pipeline 建立失敗（\(name)）：\(error.localizedDescription)")
             return nil
         }
     }
@@ -144,7 +158,8 @@ public final class GPUContext {
         return made
     }
 
-    private func record(_ message: String) {
+    /// 記錄一個繪圖錯誤（主題自己建立 pipeline 或貼圖失敗時也用這個，測試與截圖工具才看得到）。
+    public func report(_ message: String) {
         lastError = message
         FileHandle.standardError.write(Data(("PulseFloat GPU: " + message + "\n").utf8))
     }

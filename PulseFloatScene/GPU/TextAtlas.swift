@@ -93,6 +93,8 @@ final class TextAtlas {
                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue),
               let data = bitmap.data else { return nil }
         bitmap.setShouldSmoothFonts(false)
+        // 外框轉角用圓的，小字的尖角才不會長刺。
+        bitmap.setLineJoin(.round)
         bitmap.scaleBy(x: scale, y: scale)
         bitmap.textPosition = CGPoint(x: pad, y: descent + pad)
         CTLineDraw(line, bitmap)

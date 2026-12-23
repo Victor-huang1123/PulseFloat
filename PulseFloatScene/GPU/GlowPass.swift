@@ -55,12 +55,12 @@ public final class GlowPass {
     }
 
     /// 把光暈疊到 target 現有的內容上。haze 是光暈自帶的 alpha 比例：0 是純加法光，
-    /// 0.3...0.6 讓它在淺色桌布上看得見。
+    /// 0.3...0.6 讓它在淺色桌布上看得見。edge 大於 0 時光暈在視窗邊緣（14 pt 圓角）內側 edge pt 內淡出，不會被切成矩形；scale 是每 pt 的像素數。
     public func composite(_ glow: any MTLTexture, over target: any MTLTexture, commandBuffer: any MTLCommandBuffer,
-                          intensity: Float, haze: Float = 0.45) {
+                          intensity: Float, haze: Float = 0.45, edge: Float = 0, scale: Float = 2) {
         guard intensity > 0, let pipeline = context.renderPipeline(Self.source, fragment: "glow_composite", format: target.pixelFormat,
                                                                    blend: .premultiplied) else { return }
-        draw(commandBuffer, pipeline, from: glow, to: target, clear: false, params: SIMD4(intensity, haze, 0, 0))
+        draw(commandBuffer, pipeline, from: glow, to: target, clear: false, params: SIMD4(intensity, haze, edge, scale))
     }
 
     private func draw(_ commandBuffer: any MTLCommandBuffer, _ pipeline: any MTLRenderPipelineState, from source: any MTLTexture,
@@ -79,7 +79,7 @@ public final class GlowPass {
         encoder.endEncoding()
     }
 
-    private static let source = """
+    private static let source = GPUShader("""
     fragment float4 glow_down(FullscreenOut in [[stage_in]], texture2d<float> src [[texture(0)]], constant float4 &p [[buffer(0)]]) {
         float2 t = 1.0 / float2(src.get_width(), src.get_height());
         float4 c = src.sample(linearZero, in.uv) * 0.125;
@@ -108,7 +108,9 @@ public final class GlowPass {
         float3 c = src.sample(linearZero, in.uv).rgb * p.x;
         c = 1.0 - exp(-c * 1.15);
         float a = saturate(max(c.r, max(c.g, c.b))) * p.y;
-        return dither(float4(c, a), in.position.xy);
+        float2 at = in.position.xy / p.w;
+        float mask = p.z > 0 ? edge_mask(at, at / max(in.uv, 1e-5), p.z) : 1.0;
+        return dither(float4(c, a) * mask, in.position.xy);
     }
-    """
+    """)
 }

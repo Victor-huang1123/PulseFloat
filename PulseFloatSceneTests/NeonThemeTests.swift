@@ -17,7 +17,7 @@ final class NeonThemeTests: XCTestCase {
         var f = AudioFeatures()
         f.activity = 1
         f.onsetEnvelope = onset
-        f.onset = onset > 0
+        f.kick = onset
         return SpectrumFrame(values: values, peaks: values, bass: 0, features: f)
     }
 
@@ -79,7 +79,7 @@ final class NeonThemeTests: XCTestCase {
             while i < count {
                 let next = frame(value)
                 beat.update(frame: next, dt: dt)
-                tubes.update(frame: next, beat: beat, strikes: StrikeSplitter(), amount: 1)
+                tubes.update(frame: next, beat: beat, amount: 1)
                 i += 1
             }
         }

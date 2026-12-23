@@ -1,7 +1,7 @@
 /// 直條主題的 MSL。整個畫面是一個以柱位查表的 fragment shader：
 /// 每個像素只算自己那一柱（倒影再算一次鏡射後的位置），所以柱數不影響成本，倒影也能跟著水波位移。
 enum BarsShaders {
-    static let source = """
+    static let source = GPUShader("""
     struct Band {
         float4 shape;  // 柱高 pt、帽底高 pt、帽子不透明度、響度 0…1
         float4 state;  // 基線起伏 pt（往上為正）、帽子閃光、保留
@@ -242,5 +242,5 @@ enum BarsShaders {
         const device Mote &m = motes[in.id];
         return float4(m.glow.rgb * mote_shade(in, m, u).a * m.b.w, 0);
     }
-    """
+    """)
 }

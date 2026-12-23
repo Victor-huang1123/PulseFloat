@@ -31,7 +31,6 @@ final class HUDTheme: GPUTheme {
     private var palette = Palette(.aurora)
     private var inks = Inks()
     private var beat = BeatField()
-    private var sorter = StrikeSorter()
     private var spectrum = HUDSpectrum()
     private var circuit = HUDCircuit()
     private var layout = HUDLayout()
@@ -76,20 +75,20 @@ final class HUDTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        let dt = beat.dt, amount = settings.effects.amount, hit = sorter.update(beat)
+        let dt = beat.dt, amount = settings.effects.amount
         bandCount = max(1, frame.values.count)
-        spectrum.update(frame: frame, hit: hit, dt: dt, amount: amount)
-        circuit.update(hit: hit, dt: dt)
+        spectrum.update(frame: frame, beat: beat, amount: amount)
+        circuit.update(beat)
         level = approach(level, beat.level, dt: dt, attack: 0.05, release: 0.22, snap: 2e-3)
         let force = min(1.3, 0.4 + 0.6 * amount)
-        flare = approach(max(flare, hit.kick * 0.9 * force, circuit.arrival * 0.7 * force), 0, dt: dt, attack: 0, release: 0.20, snap: 4e-3)
+        flare = approach(max(flare, beat.kickNow * 0.9 * force, circuit.arrival * 0.7 * force), 0, dt: dt, attack: 0, release: 0.20, snap: 4e-3)
         let wanted = SIMD4(energy(frame, 0, 0.18), energy(frame, 0.18, 0.45), energy(frame, 0.45, 0.72), energy(frame, 0.72, 1))
         var g = 0
         while g < 4 { groups[g] = approach(groups[g], wanted[g], dt: dt, attack: 0.03, release: 0.22, snap: 2e-3); g += 1 }
 
         // 指針跟著低音，大鼓時被踢過頭再晃回來；準星每次轉四分之一圈。
-        needleVelocity += SIMD2(9 * hit.kick * min(1.3, amount), 0)
-        if hit.kick > 0.35 { reticleTarget += 1 }
+        needleVelocity += SIMD2(9 * beat.kickNow * min(1.3, amount), 0)
+        if beat.kickNow > 0.35 { reticleTarget += 1 }
         let bass = beat.bass < 0.004 ? 0 : beat.bass
         needle = Self.spring(needle, &needleVelocity, target: SIMD2(bass * 0.86, reticleTarget), omega: SIMD2(24, 21), damping: SIMD2(0.30, 0.42), dt: dt)
         needle.x = min(1.06, max(-0.04, needle.x))
@@ -107,7 +106,7 @@ final class HUDTheme: GPUTheme {
         }
         updateReadouts(frame, dt: dt)
         isSettled = needle == .zero && needleVelocity == .zero && flare == 0 && level == 0 && groups == .zero
-            && sorter.isIdle && spectrum.isSettled && circuit.isSettled
+            && spectrum.isSettled && circuit.isSettled
     }
 
     /// 一段頻率的能量：平均與最大值各半。

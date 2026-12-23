@@ -7,7 +7,7 @@ import XCTest
 final class LedThemeTests: XCTestCase {
     private let dt = 1.0 / 60
 
-    private func frame(low: Float, high: Float, onset: Float = 0) -> SpectrumFrame {
+    private func frame(low: Float, high: Float, kick: Float = 0, snap: Float = 0) -> SpectrumFrame {
         var values = [Float](repeating: 0.05, count: 64)
         var i = 0
         while i < 64 {
@@ -16,8 +16,8 @@ final class LedThemeTests: XCTestCase {
         }
         var f = AudioFeatures()
         f.activity = 1
-        f.onsetEnvelope = onset
-        f.onset = onset > 0
+        f.kick = kick
+        f.snap = snap
         return SpectrumFrame(values: values, peaks: values, bass: 0, features: f)
     }
 
@@ -25,7 +25,6 @@ final class LedThemeTests: XCTestCase {
     private struct Panel {
         var matrix = LedMatrix()
         var beat = BeatField()
-        var strikes = StrikeSplitter()
 
         init(columns: Int = 51, rows: Int = 18) { matrix.resize(columns: columns, rows: rows) }
 
@@ -33,8 +32,7 @@ final class LedThemeTests: XCTestCase {
             var i = 0
             while i < count {
                 beat.update(frame: frame, dt: dt)
-                strikes.update(values: frame.values, beat: beat)
-                matrix.update(frame: frame, beat: beat, strikes: strikes, amount: 1)
+                matrix.update(frame: frame, beat: beat, amount: 1)
                 i += 1
             }
         }
@@ -42,10 +40,9 @@ final class LedThemeTests: XCTestCase {
 
     func testKickSendsAPixelRippleAwayFromTheBassCorner() {
         var panel = Panel()
-        // 從靜音開始播放本身就算一下鼓；等那圈漣漪走完。
         panel.step(frame(low: 0.2, high: 0.1), 100)
         XCTAssertEqual(panel.matrix.cells.map(\.y).max(), 0, "沒有打鼓就沒有漣漪")
-        panel.step(frame(low: 0.5, high: 0.1, onset: 1))
+        panel.step(frame(low: 0.5, high: 0.1, kick: 1))
         /// 漣漪最亮的那一欄（取中間一列）。
         func crest() -> Int {
             let row = 9
@@ -74,7 +71,7 @@ final class LedThemeTests: XCTestCase {
         var sparkles = Set<Int>()
         var i = 0
         while i < 14 {
-            panel.step(frame(low: 0.3, high: 0.3, onset: i == 0 ? 1 : 0))
+            panel.step(frame(low: 0.3, high: 0.3, snap: i == 0 ? 1 : 0))
             let matrix = panel.matrix
             var index = 0
             while index < matrix.cells.count {
@@ -97,7 +94,7 @@ final class LedThemeTests: XCTestCase {
         let fading = panel.matrix.cells[index].x
         XCTAssertTrue(fading > 0.2 && fading < 0.9, "熄滅要有餘暉：\(fading)")
 
-        var bad = frame(low: .nan, high: .infinity, onset: .infinity)
+        var bad = frame(low: .nan, high: .infinity, kick: .infinity, snap: .nan)
         bad.features.activity = 1
         for step in [dt, .nan, 5, -1, dt] { panel.step(bad, dt: step) }
         XCTAssertTrue(panel.matrix.cells.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite && $0.w.isFinite })
@@ -105,7 +102,7 @@ final class LedThemeTests: XCTestCase {
         panel.step(.silent(bandCount: 0), 2)
         panel.step(SpectrumFrame(values: [Float](repeating: 1, count: 128), peaks: [], bass: 1), 2)
         panel.matrix.resize(columns: 1, rows: 1)
-        panel.step(frame(low: 1, high: 1, onset: 1), 5)
+        panel.step(frame(low: 1, high: 1, kick: 1, snap: 1), 5)
         XCTAssertEqual(panel.matrix.cells.count, 1)
     }
 

@@ -1,7 +1,7 @@
 /// 儀表主圖的 MSL：前景是熾熱的頻譜燈絲與掃描線填色，後面是往深處退去的頻譜歷史。
 /// 每個像素由前往後算一次，近的曲面遮住遠的線（隱藏線消除），桌布仍然透得過來。
 enum HUDShaders {
-    static let source = """
+    static let source = GPUShader("""
     struct Plot {
         float4 view;     // 寬高 pt、每 pt 像素數、效果強度
         float4 area;     // x0、x1、基線 y、振幅（pt）
@@ -157,5 +157,5 @@ enum HUDShaders {
         Layers l = plot(in.uv * u.view.xy, in.position.xy, u, data);
         return float4(l.light * u.view.w, l.cover);
     }
-    """
+    """)
 }

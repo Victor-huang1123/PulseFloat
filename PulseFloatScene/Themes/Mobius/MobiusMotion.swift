@@ -44,7 +44,6 @@ struct MobiusMotion {
     private var flashes: [Float]
     private var velocity: [Float]
     private var energies: [Float]
-    private var sorter = StrikeSorter()
     private var recoilVelocity = SIMD2<Float>(0, 0)
     private let positions: [SIMD2<Float>]
 
@@ -62,9 +61,8 @@ struct MobiusMotion {
 
     mutating func update(beat: BeatField, frame: SpectrumFrame, amount: Float) {
         let dt = beat.dt
-        let hit = sorter.update(beat)
-        advanceRunners(hit, dt: dt)
-        recoilVelocity += SIMD2(1.55, 0.42) * hit.kick * amount
+        advanceRunners(beat)
+        recoilVelocity += SIMD2(1.55, 0.42) * beat.kickNow * amount
         recoil.x = Self.spring(recoil.x, &recoilVelocity.x, target: 0, omega: 13, damping: 0.34, dt: dt)
         recoil.y = Self.spring(recoil.y, &recoilVelocity.y, target: 0, omega: 13, damping: 0.34, dt: dt)
         sway = approach(sway, beat.activity > 0.5 ? 1 : 0, dt: dt, attack: 1.4, release: 0.30, snap: 2e-3)
@@ -118,7 +116,7 @@ struct MobiusMotion {
             i += 1
         }
         let recoiling = simd_length(recoil) > 6e-4 || simd_length(recoilVelocity) > 6e-3
-        isSettled = !moving && !recoiling && runners.isEmpty && sway == 0 && !listening && sorter.isIdle && beat.isAtRest
+        isSettled = !moving && !recoiling && runners.isEmpty && sway == 0 && !listening && beat.isAtRest
         if isSettled { settle() }
     }
 
@@ -144,14 +142,14 @@ struct MobiusMotion {
         }
     }
 
-    private mutating func advanceRunners(_ hit: StrikeSorter.Hit, dt: Float) {
+    private mutating func advanceRunners(_ beat: BeatField) {
         var i = 0
         while i < runners.count {
-            runners[i].age += dt
+            runners[i].age += beat.dt
             if runners[i].age >= runners[i].duration { runners.remove(at: i) } else { i += 1 }
         }
-        if hit.kick > 0 { runners.append(MobiusRunner(duration: 1.45, strength: hit.kick, isKick: true)) }
-        if hit.spark > 0 { runners.append(MobiusRunner(duration: 0.75, strength: hit.spark, isKick: false)) }
+        if let hit = beat.kickHit { runners.append(MobiusRunner(duration: 1.45, strength: hit.strength, isKick: true)) }
+        if let hit = beat.snapHit { runners.append(MobiusRunner(duration: 0.75, strength: hit.strength, isKick: false)) }
         while runners.count > 8 { runners.removeFirst() }
     }
 
