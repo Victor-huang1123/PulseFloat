@@ -22,7 +22,7 @@ enum WatchStreaks {
                 let u = WatchMotion.pluckedPosition(hit.seed), tip = motion.toothTip(Int(u * Float(WatchParts.toothCount - 1)))
                 let tone = u < 0.5 ? simd_mix(tones.0, tones.1, SIMD3(repeating: u * 2)) : simd_mix(tones.1, tones.2, SIMD3(repeating: u * 2 - 1))
                 spray(from: tip, age: hit.age, life: 0.40, speed: 7.5 * (0.5 + 0.5 * hit.strength), count: low ? 4 : perSnap, seed: hit.seed,
-                      up: 0.75, tone: tone * (1.5 * hit.strength * amount), width: 0.030, into: &out)
+                      up: 0.75, tone: tone * (2.6 * hit.strength * amount), width: 0.042, into: &out)
             }
             i += 1
         }

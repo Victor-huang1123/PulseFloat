@@ -60,7 +60,7 @@ struct WatchParts {
     // MARK: 夾板
 
     private mutating func plates() {
-        let main = add { $0.plate(WatchOutline.mainPlate, cell: 0.17, top: 0, bottom: -0.42, bevel: 0.10, .plate) }
+        let main = add { $0.plate(WatchOutline.mainPlate, cell: 0.20, top: 0, bottom: -0.42, bevel: 0.10, .plate) }
         place(main, .zero, layer: 0)
         let bridges: [(WatchOutline.Shape, Float, Int)] = [
             (WatchOutline.barrelBridge, 1.52, 5), (WatchOutline.trainBridge, 1.52, 5), (WatchOutline.secondsBridge, 1.46, 5), (WatchOutline.balanceCock, 2.32, 7)]
@@ -81,7 +81,7 @@ struct WatchParts {
             m.lathe([(0.50, 0.20, 0), (2.10, 0.20, 0), (2.90, low - 0.05, 0)], segments: 72, .drum)
         }
         place(barrel, Self.at(.barrel), layer: 1, .turning(.barrel))
-        let spring = add { $0.spiral(segments: 420) }
+        let spring = add { $0.spiral(segments: 330) }
         place(spring, Self.at(.barrel), z: 0.20, layer: 2, .mainspring)
         let arbor = add { $0.lathe([(0, 0.60, 0), (0.46, 0.60, 1), (0.54, 0.52, 2), (0.54, 0.2, 2)], segments: 36, .steel) }
         place(arbor, Self.at(.barrel), layer: 2, .turning(.ratchet))
@@ -167,7 +167,7 @@ struct WatchParts {
         // 擺輪圈上的 18 顆砝碼螺絲，跟著擺輪轉（phase 是它在圈上的角度）。
         for s in 0..<18 { place(weight, Self.at(.balance), z: 1.60, layer: 6, .turning(.balance), phase: (Float(s) + 0.5) / 18 * 2 * .pi, scale: 1) }
         weightMesh = weight
-        let hairspring = add { $0.spiral(segments: 380) }
+        let hairspring = add { $0.spiral(segments: 300) }
         place(hairspring, Self.at(.balance), z: 1.84, layer: 6, .hairspring)
     }
 
@@ -179,9 +179,9 @@ struct WatchParts {
     private mutating func bearings() {
         // 沉孔、金套筒與圓頂紅寶石；軸尖從中間的油杯露出來。
         let jewel = add { m in
-            m.lathe([(0.40, -0.03, 1), (0.47, 0.004, 1)], segments: 40, .bridge)
-            m.lathe([(0.27, 0.0, 2), (0.27, 0.035, 1), (0.30, 0.065, 0), (0.375, 0.065, 1), (0.41, 0.03, 2), (0.41, -0.02, 2)], segments: 40, .gold)
-            m.lathe([(0.06, 0.05, 1), (0.095, 0.12, 1), (0.16, 0.125, 1), (0.23, 0.085, 1), (0.275, 0.02, 1)], segments: 36, .ruby)
+            m.lathe([(0.40, -0.03, 1), (0.47, 0.004, 1)], segments: 28, .bridge)
+            m.lathe([(0.27, 0.0, 2), (0.27, 0.035, 1), (0.30, 0.065, 0), (0.375, 0.065, 1), (0.41, 0.03, 2), (0.41, -0.02, 2)], segments: 32, .gold)
+            m.lathe([(0.06, 0.05, 1), (0.095, 0.12, 1), (0.16, 0.125, 1), (0.23, 0.085, 1), (0.275, 0.02, 1)], segments: 28, .ruby)
             m.lathe([(0.0, 0.125, 1), (0.05, 0.11, 1), (0.075, 0.075, 1)], segments: 16, .steel)
         }
         let list: [(Arbor, Float, Float, Int)] = [(.center, 1.52, 1.20, 7), (.third, 1.52, 1.10, 7), (.fourth, 1.52, 1.0, 7), (.escape, 1.52, 0.78, 7),
@@ -193,8 +193,8 @@ struct WatchParts {
     private mutating func screws() {
         // z = 0 是夾板表面；螺絲頭略高出沉孔。
         let screw = add { m in
-            m.lathe([(0.235, -0.03, 1), (0.29, 0.004, 1)], segments: 28, .bridge)
-            m.lathe([(0, 0.075, 0), (0.175, 0.075, 1), (0.215, 0.035, 2), (0.215, -0.05, 2)], segments: 28, .blued)
+            m.lathe([(0.235, -0.03, 1), (0.29, 0.004, 1)], segments: 24, .bridge)
+            m.lathe([(0, 0.075, 0), (0.175, 0.075, 1), (0.215, 0.035, 2), (0.215, -0.05, 2)], segments: 24, .blued)
             m.lathe([(0.10, -0.05, 2), (0.10, -0.95, 2)], segments: 10, .blued)
         }
         let list: [(Point, Float, Float, Float)] = [
@@ -216,7 +216,7 @@ struct WatchParts {
             m.bar([Point(-11.35, -4.62), Point(-4, -4.62), Point(4, -4.62), Point(11.5, -4.62)], halfWidth: [0.34, 0.32, 0.30, 0.26], top: 1.36, bottom: 0.9, bevel: 0.08, .bridge)
         }
         place(base, .zero, layer: 3)
-        let tooth = add { $0.combTooth(segments: 12) }
+        let tooth = add { $0.combTooth(segments: 9) }
         for i in 0..<Self.toothCount { place(tooth, Point(Self.toothX(i), -4.36), z: 1.12, layer: 3, .tooth(i)) }
     }
 

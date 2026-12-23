@@ -96,7 +96,7 @@ final class WatchTheme: GPUTheme {
             }
         }
         encoder.endEncoding()
-        if let glow, let light = bloom.blur(glow, commandBuffer: pass.commandBuffer, levels: small ? 3 : (settings.quality == .low ? 4 : 5), spread: 0.55) {
+        if settings.quality != .low, let glow, let light = bloom.blur(glow, commandBuffer: pass.commandBuffer, levels: small ? 3 : 5, spread: 0.55) {
             bloom.composite(light, over: pass.target, commandBuffer: pass.commandBuffer, intensity: 0.50, haze: 0.85, edge: 8, scale: pass.scale)
         }
     }
