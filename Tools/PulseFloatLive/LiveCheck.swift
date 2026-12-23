@@ -6,9 +6,9 @@ import QuartzCore
 /// 實機檢查用的 App：真正的浮動視窗、選單列圖示、FrameClock 與 CAMetalLayer，但由示範音樂推動。
 /// 不收系統音訊（不需要錄音權限），bundle id 也和正式 App 不同，不會動到使用者的設定。
 ///
-///     PulseFloatLive "bars:4,fluid:4,silence:7,music:2,hide:2,show:2" [--palette glacier] [--size 402x155] [--mono-icon] [--icon out.png] [--hold]
+///     PulseFloatLive "bars:4,fluid:4,silence:7,music:2,hide:2,show:2,occlude:2,reveal:2" [--palette glacier] [--size 402x155] [--mono-icon] [--icon out.png] [--hold]
 ///
-/// 每一段結束印出：每秒更新次數、最長的更新間隔（掉幀）、每幀 CPU／GPU 時間、主題是否已經靜止、行程的 CPU 使用率。
+/// 每一段結束印出：每秒更新次數、最長的更新間隔（掉幀）、每幀 CPU／GPU 時間、行程的 CPU 使用率與記憶體、主題是否已經靜止。
 @main
 @MainActor
 final class LiveCheck: NSObject, NSApplicationDelegate {
@@ -18,6 +18,7 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
     private let source = DemoSource()
     private var steps: [(name: String, seconds: Double)] = []
     private var iconPath: String?
+    private var curtain: NSWindow?
 
     static func main() {
         let app = NSApplication.shared
@@ -82,6 +83,8 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
             case "music": source.audio.program = .music
             case "hide": panel.hide()
             case "show": panel.show()
+            case "occlude": occlude()
+            case "reveal": curtain?.orderOut(nil); curtain = nil
             default: ThemeID(rawValue: step.name).map { panel.setTheme($0) }
             }
             source.resetStatistics()
@@ -89,12 +92,34 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
             try? await Task.sleep(for: .seconds(step.seconds))
             let elapsed = CACurrentMediaTime() - start
             let timing = panel.visualizerView.sceneTiming
-            print(String(format: "%@  %5.1f fps  最長間隔 %5.1f ms  >25 ms %d 次  CPU %.2f ms  GPU %.2f ms  行程 CPU %.1f%%%@",
+            print(String(format: "%@  %5.1f fps  最長間隔 %5.1f ms  >25 ms %d 次  CPU %.2f ms  GPU %.2f ms  行程 CPU %.1f%%  記憶體 %.0f MB%@",
                          step.name.padding(toLength: 14, withPad: " ", startingAt: 0), Double(source.ticks) / elapsed, source.longestGap * 1000, source.lateTicks,
-                         timing?.cpuMs ?? 0, timing?.gpuMs ?? 0, (Self.cpuSeconds() - cpu) / elapsed * 100,
+                         timing?.cpuMs ?? 0, timing?.gpuMs ?? 0, (Self.cpuSeconds() - cpu) / elapsed * 100, Self.megabytes(),
                          panel.visualizerView.canReduceRefreshRate ? "  （已靜止）" : ""))
         }
         if !hold { NSApp.terminate(nil) }
+    }
+
+    /// 用一個不透明的視窗把浮動視窗完全蓋住，看繪圖有沒有停下來。
+    private func occlude() {
+        guard let frame = NSApp.windows.first(where: { $0 is FloatingPanel })?.frame else { return }
+        let window = NSWindow(contentRect: frame.insetBy(dx: -20, dy: -20), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.isOpaque = true
+        window.backgroundColor = .darkGray
+        window.level = .statusBar
+        window.orderFrontRegardless()
+        curtain = window
+    }
+
+    /// 記憶體用量（活動監視器顯示的那個數字，含 GPU 貼圖）。
+    private static func megabytes() -> Double {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        return result == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
     }
 
     /// 這個行程到目前為止用掉的 CPU 秒數（使用者＋系統）。

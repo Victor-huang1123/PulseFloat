@@ -66,10 +66,11 @@ $B <out> --themes <id> --strip --rest --light --no-sheet --audio <歌.wav> --siz
 
 ```bash
 xcodebuild build -scheme PulseFloatLive -configuration Release -destination 'platform=macOS' -derivedDataPath build/DerivedData -quiet
-build/DerivedData/Build/Products/Release/PulseFloatLive.app/Contents/MacOS/PulseFloatLive "bars:4,fluid:4,silence:7,music:3,hide:2,show:2"
+build/DerivedData/Build/Products/Release/PulseFloatLive.app/Contents/MacOS/PulseFloatLive "bars:4,fluid:4,silence:7,music:3,hide:2,show:2,occlude:3,reveal:2"
 ```
 
-每一段印出每秒更新次數、最長間隔（掉幀）、每幀 CPU／GPU 時間與整個行程的 CPU 使用率。
+每一段印出每秒更新次數、最長間隔（掉幀）、每幀 CPU／GPU 時間、整個行程的 CPU 使用率與記憶體。
+`occlude` 用不透明視窗把浮動視窗完全蓋住（繪圖應停止，只剩選單列圖示每秒 30 次），`reveal` 拿開。
 `--mono-icon` 用單色選單列圖示，`--icon out.png` 把圖示畫成 PNG，`--hold` 播完不結束。
 
 ## 驗收
