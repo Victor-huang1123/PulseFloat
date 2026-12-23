@@ -33,7 +33,7 @@ enum ConcertLightShaders {
         // 往鏡頭照的光束看起來更亮：視線穿過的路徑較長，煙霧也偏向前方散射。
         float3 view = normalize(float3(0, EYE, v.cam.w) - b.from.xyz);
         float facing = dot(view, b.direction.xyz);
-        out.color = b.color.rgb * (0.7 + 0.9 * pow(saturate(facing), 3.0)) / max(sqrt(1 - facing * facing), 0.4);
+        out.color = b.color.rgb * (0.7 + 0.9 * pow(saturate(facing), 3.0)) / max(sqrt(max(0.0, 1 - facing * facing)), 0.4);
         out.shape = float3(b.from.w, b.color.w, b.extra.z);
         return out;
     }

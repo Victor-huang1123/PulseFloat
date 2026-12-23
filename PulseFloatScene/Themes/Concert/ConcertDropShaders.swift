@@ -52,7 +52,7 @@ enum ConcertDropShaders {
         float shade = saturate(0.62 + (d - over) * 0.9);
         float3 white = mix(float3(0.90, 0.93, 0.97), v.tone[3].rgb, 0.25);
         float3 c = white * mix(0.46, 0.97, shade) + in.light * 0.3 * shade;
-        float a = d * in.power * (1 - smoothstep(0.75, 1.75, in.age)) * 0.9;
+        float a = d * in.power * (1 - smoothstep(0.6, 1.6, in.age)) * 0.86;
         a *= edge_mask(in.position.xy / v.frame.z, audio.view.xy / v.frame.z, 14);
         return float4(min(c, 1.0) * a, a);
     }
@@ -82,7 +82,6 @@ enum ConcertDropShaders {
         float4 position [[position]];
         float2 at;
         float4 color;
-        float soft [[flat]];
     };
     inline float3 paper_tone(constant ConcertView &v, float h) {
         return h < 0.34 ? v.tone[0].rgb : h < 0.62 ? v.tone[2].rgb : h < 0.82 ? v.tone[1].rgb : v.tone[3].rgb;
@@ -95,7 +94,6 @@ enum ConcertDropShaders {
         out.position = float4(2, 2, 0, 1);
         out.at = float2(id & 1 ? 1 : -1, id & 2 ? 1 : -1);
         out.color = float4(0);
-        out.soft = 0;
         if (t <= 0) return out;
         float3 from = float3(side * ((g.y < 0.42 ? 5.5 : 12.6) + h.y), 0.2, 4 + 7 * h.x);
         float angle = mix(0.72, 1.45, h.x), push = mix(14.0, 46.0, sqrt(h.z));
@@ -117,7 +115,7 @@ enum ConcertDropShaders {
         float2 corner = (across * out.at.x * 0.62 + along * out.at.y) * size * unit * (0.55 + 0.45 * smoothstep(0.05, 0.35, t));
         corner += streak * (dot(corner, streak) > 0 ? 1 : -1);
         out.position = stage_clip(v, audio, s.xy + corner);
-        float gone = 1 - smoothstep(1.55 + 0.45 * h.z, 1.95 + 0.42 * h.z, v.drop.x);
+        float gone = 1 - smoothstep(1.7 + 0.4 * h.z, 2.02 + 0.36 * h.z, v.drop.x);
         float3 light = stage_tone(glow.sample(linearZero, stage_uv(v, audio, s.xy), level(0)).rgb * 1.6);
         float3 tone = paper_tone(v, g.z);
         float flash = pow(saturate(abs(cos(spin + 0.5))), 14.0);
@@ -150,7 +148,6 @@ enum ConcertDropShaders {
         float unit = v.cam.z / q.z, twist = cos(curl * 0.8 + 0.6);
         PaperOut out;
         out.at = float2(across, 0);
-        out.soft = 0;
         float width = max(0.055 * unit * max(abs(twist), 0.22), 0.55 / v.frame.z);
         // 緞帶的寬度方向大致垂直於飛行的方向。
         float2 lean = normalize(float2(sin(angle), side * cos(angle)) + 0.6 * float2(sin(curl), cos(curl)) * open + 1e-3);

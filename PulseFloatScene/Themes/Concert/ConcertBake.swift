@@ -43,5 +43,5 @@ final class ConcertBake {
 /// 與 MSL 的 `ConcertView` 相同。
 struct ConcertView: BitwiseCopyable {
     var frame, cam, mood, air, wall, drop, crowd, cell: SIMD4<Float>
-    var tone0, tone1, tone2, tone3, dark, laser: SIMD4<Float>
+    var tone0, tone1, tone2, tone3, dark: SIMD4<Float>
 }

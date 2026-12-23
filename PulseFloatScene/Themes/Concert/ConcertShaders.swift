@@ -15,7 +15,6 @@ enum ConcertShaders {
         float4 cell;     // LED 一格的像素數、大鼓、掃描線位置、圖形旋轉
         float4 tone[4];  // 燈色：低、中、高、接近白
         float4 dark;     // 場館暗處的顏色、是否為中性配色
-        float4 laser;
     };
     constant float EYE = 3.0;
 

@@ -137,7 +137,7 @@ final class ConcertTheme: GPUTheme {
             crowd: SIMD4(motion.sway * show, motion.swaySpeed / 7.5 * show, 0.25 * min(1.35, amount) * show, ConcertMotion.smooth(0.05, 0.9, tension)),
             cell: SIMD4(cell, motion.punch, -1.4 + 2.8 * Float(beat.angle(0.7) / (2 * .pi)), Float(beat.angle(0.35)) * (show > 0 ? 1 : 0)),
             tone0: SIMD4(colors.lamps[0], 1), tone1: SIMD4(colors.lamps[1], 1), tone2: SIMD4(colors.lamps[2], 1), tone3: SIMD4(colors.lamps[3], 1),
-            dark: SIMD4(colors.air, colors.neutral ? 1 : 0), laser: SIMD4(colors.laser, 1))
+            dark: SIMD4(colors.air, colors.neutral ? 1 : 0))
     }
 
     private func drawLight(_ pass: GPUPass, to light: any MTLTexture, view: ConcertView, audio: GPUAudio, beams: any MTLBuffer, signal: any MTLBuffer) {

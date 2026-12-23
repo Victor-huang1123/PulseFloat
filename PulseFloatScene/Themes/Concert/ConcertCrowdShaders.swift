@@ -56,9 +56,9 @@ enum ConcertCrowdShaders {
         // 肩膀以下被前後的人擋住：只有頭與舉起的手勾邊，剪影才會連成一片。
         float open = smoothstep(0.64, 0.53, in.uv.y);
         rim *= open;
-        float3 c = v.dark.rgb * mix(0.95, 0.22, in.depth) + in.light * (rim * mix(0.3, 0.85, in.depth) + 0.5 * pow(1 - in.depth, 1.5) * (0.3 + 0.7 * open));
+        float3 c = v.dark.rgb * mix(0.95, 0.22, in.depth) + in.light * (rim * mix(0.3, 0.85, in.depth) + 0.5 * pow(1 - in.depth, 1.5) * (0.1 + 0.9 * open));
         float2 frame = audio.view.xy / v.frame.z;
-        float fade = saturate(stage_body(v, in.pt, 0.5) * 1.7) * edge_mask(in.position.xy / v.frame.z, frame, 12);
+        float fade = saturate(stage_body(v, in.pt, 0.5) * 2.6) * edge_mask(in.position.xy / v.frame.z, frame, 12);
         return float4(min(c, 1.0), 1) * a * fade * 0.97;
     }
 
