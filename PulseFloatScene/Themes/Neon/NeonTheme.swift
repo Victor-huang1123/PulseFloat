@@ -28,6 +28,7 @@ final class NeonTheme: GPUTheme {
     private var emission: (any MTLTexture)?
     private var beat = BeatField()
     private var tubes = NeonTubes()
+    private var drop = NeonDrop()
     private var settings = SceneSettings()
     private var palette = VividPalette(.aurora)
 
@@ -40,7 +41,8 @@ final class NeonTheme: GPUTheme {
         tubes.resize(41)
     }
 
-    var isAtRest: Bool { beat.isAtRest && tubes.isSettled }
+    var isAtRest: Bool { beat.isAtRest && tubes.isSettled && !drop.isActive }
+    var ownsDrop: Bool { true }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings
@@ -49,6 +51,7 @@ final class NeonTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
+        drop.update(beat)
         tubes.update(frame: frame, beat: beat, amount: settings.effects.amount)
     }
 
@@ -77,34 +80,38 @@ final class NeonTheme: GPUTheme {
             color0: palette.stops.0, color1: palette.stops.1, color2: palette.stops.2, color3: palette.stops.3, color4: palette.stops.4,
             arc0: arc(0), arc1: arc(1), arc2: arc(2), arc3: arc(3))
 
-        guard let halo = lightMap(pass, uniforms: uniforms, tubes: tubeBuffer, ghosts: ghostBuffer) else { return }
-        let pipeline = context.renderPipeline(Self.source, fragment: "neon_sign", format: pass.target.pixelFormat)
+        // 張力與爆點用另一組 shader；平常的那一組完全不受影響。
+        let scene = drop.isActive ? drop.uniforms(beat, size: size, amount: amount) : nil
+        guard let halo = lightMap(pass, uniforms: uniforms, scene: scene, tubes: tubeBuffer, ghosts: ghostBuffer) else { return }
+        let pipeline = context.renderPipeline(Self.source, fragment: scene == nil ? "neon_sign" : "neon_sign_drop", format: pass.target.pixelFormat)
         pass.fullscreen(pipeline, label: "neon sign") { encoder in
             encoder.setUniforms(uniforms, index: 0, vertex: false)
             encoder.setFragmentBuffer(tubeBuffer, offset: 0, index: 1)
             encoder.setFragmentBuffer(ghostBuffer, offset: 0, index: 2)
+            if let scene { encoder.setUniforms(scene, index: 3, vertex: false) }
             encoder.setFragmentTexture(halo, index: 0)
         }
     }
 
-    private func lightMap(_ pass: GPUPass, uniforms: Uniforms, tubes: any MTLBuffer, ghosts: any MTLBuffer) -> (any MTLTexture)? {
+    private func lightMap(_ pass: GPUPass, uniforms: Uniforms, scene: NeonDrop.Uniforms?, tubes: any MTLBuffer, ghosts: any MTLBuffer) -> (any MTLTexture)? {
         let divisor = settings.quality == .low ? 3 : 2
         let width = max(1, pass.width / divisor), height = max(1, pass.height / divisor)
         if emission?.width != width || emission?.height != height {
             emission = context.texture(width: width, height: height, format: .rgba16Float, label: "neon emission")
         }
         guard let emission else { return nil }
-        let pipeline = context.renderPipeline(Self.source, fragment: "neon_emission", format: .rgba16Float)
+        let pipeline = context.renderPipeline(Self.source, fragment: scene == nil ? "neon_emission" : "neon_emission_drop", format: .rgba16Float)
         pass.fullscreen(pipeline, to: emission, label: "neon emission") { encoder in
             encoder.setUniforms(uniforms, index: 0, vertex: false)
             encoder.setFragmentBuffer(tubes, offset: 0, index: 1)
             encoder.setFragmentBuffer(ghosts, offset: 0, index: 2)
+            if let scene { encoder.setUniforms(scene, index: 3, vertex: false) }
         }
         let levels = settings.quality == .low ? 3 : (settings.quality == .medium ? 5 : 6)
         return glow.blur(emission, commandBuffer: pass.commandBuffer, levels: levels, spread: 0.7)
     }
 
-    static let source = GPUShader(VividPalette.msl + """
+    static let source = GPUShader(VividPalette.msl + NeonDrop.msl + """
     struct NeonUniforms {
         float4 view;    // 寬、高 pt、每 pt 像素數、音訊時鐘
         float4 tube;    // 左界、間距、管半徑、中線到管口
@@ -132,7 +139,9 @@ final class NeonTheme: GPUTheme {
         return 0.8 + 0.2 * sqrt(sin(PI * (index + 0.5) / u.counts.x));
     }
 
-    inline NeonSample neon_sample(float2 p, constant NeonUniforms &u, const device float4 *tubes, const device float *ghosts) {
+    // 樣板參數 D：張力與爆點期間燈管縮短（shrink）；平常編譯成沒有這些計算的版本。
+    template <bool D>
+    inline NeonSample neon_sample(float2 p, constant NeonUniforms &u, const device float4 *tubes, const device float *ghosts, float shrink) {
         NeonSample s;
         float index = clamp(floor((p.x - u.tube.x) / u.tube.y), 0.0, u.counts.x - 1);
         float4 tube = tubes[uint(index)];
@@ -140,6 +149,7 @@ final class NeonTheme: GPUTheme {
         // 過壓時氣體脹滿整支玻璃管，也多衝出去一點。
         float radius = u.tube.z * (1 + 0.2 * min(1.0, tube.y)), foot = u.tube.w + u.tube.z;
         float whole = u.counts.y * neon_envelope(index, u);
+        if (D) { whole = max(whole * shrink, 0.5); }
         float len = whole * min(1.0, tube.x * (1 + 0.09 * tube.y));
         s.color = vivid(u.color, u.counts.x > 1 ? index / (u.counts.x - 1) : 0);
         s.distance = length(float2(dx, dy - clamp(dy, foot, foot + len))) - radius;
@@ -224,24 +234,57 @@ final class NeonTheme: GPUTheme {
         return ends * exp(-y * y / 0.55);
     }
 
-    fragment float4 neon_emission(FullscreenOut in [[stage_in]], constant NeonUniforms &u [[buffer(0)]],
-                                  const device float4 *tubes [[buffer(1)]], const device float *ghosts [[buffer(2)]]) {
-        float2 p = in.uv * u.view.xy;
-        NeonSample s = neon_sample(p, u, tubes, ghosts);
+    // 這個位置的頻譜（鄰近兩支管子內插），以及正在經過的電弧前端。
+    inline float neon_spectrum(float2 p, constant NeonUniforms &u, const device float4 *tubes) {
+        float slot = clamp((p.x - u.tube.x) / u.tube.y - 0.5, 0.0, u.counts.x - 1), low = floor(slot);
+        return mix(tubes[uint(low)].x, tubes[uint(min(low + 1, u.counts.x - 1))].x, smoothstep(0.0, 1.0, slot - low));
+    }
+    inline float neon_pulse(float2 p, constant NeonUniforms &u) {
+        float x = (p.x - u.tube.x) / (u.tube.y * u.counts.x), sum = 0;
+        for (int i = 0; i < int(u.counts.w + 0.5); i++) {
+            float behind = u.arc[i].x - (u.arc[i].w > 0 ? x : 1 - x);
+            sum += u.arc[i].y * exp(-behind * behind / (behind < 0 ? 0.0006 : 0.008));
+        }
+        return min(sum, 1.0);
+    }
+
+    template <bool D>
+    inline float4 neon_light(float2 p, constant NeonUniforms &u, const device float4 *tubes, const device float *ghosts, constant NeonDrop *d) {
+        float2 rest = 1;
+        if (D) { rest = neon_rest(p.x / u.view.x, *d); }
+        NeonSample s = neon_sample<D>(p, u, tubes, ghosts, rest.x);
         float body = saturate(0.5 - s.distance * u.view.z * 0.5);
         float power = 0.62 + 0.5 * s.surge * u.look.y + 1.5 * s.charge;
         float3 light = s.color * (body * power + s.ghost * 0.34 * (1 - body));
         float2 arc = neon_arc(p, u);
         float3 rail = vivid(u.color, (p.x - u.tube.x) / (u.tube.y * u.counts.x));
+        if (D) {
+            // 光弦張開時電弧離開中線，改沿著每一條弦跑。
+            float2 open = neon_open(p.x / u.view.x, *d);
+            arc *= 1 - open.x * (1 - open.y);
+            light *= rest.y;
+            NeonStrand strands = neon_strands(p, u.view.xy, u.view.z * 0.5, neon_spectrum(p, u, tubes), neon_pulse(p, u), u.color, *d);
+            light += strands.light;
+        }
         light += rail * (arc.x * 3.4 + arc.y * 0.5 + neon_rail(p, u) * 0.4);
         return float4(vivid_pure(light, 1.4), 1);
     }
+    fragment float4 neon_emission(FullscreenOut in [[stage_in]], constant NeonUniforms &u [[buffer(0)]],
+                                  const device float4 *tubes [[buffer(1)]], const device float *ghosts [[buffer(2)]]) {
+        return neon_light<false>(in.uv * u.view.xy, u, tubes, ghosts, nullptr);
+    }
+    fragment float4 neon_emission_drop(FullscreenOut in [[stage_in]], constant NeonUniforms &u [[buffer(0)]], const device float4 *tubes [[buffer(1)]],
+                                       const device float *ghosts [[buffer(2)]], constant NeonDrop &d [[buffer(3)]]) {
+        return neon_light<true>(in.uv * u.view.xy, u, tubes, ghosts, &d);
+    }
 
-    fragment float4 neon_sign(FullscreenOut in [[stage_in]], constant NeonUniforms &u [[buffer(0)]],
-                              const device float4 *tubes [[buffer(1)]], const device float *ghosts [[buffer(2)]],
-                              texture2d<float> glow [[texture(0)]]) {
-        float2 p = in.uv * u.view.xy;
-        NeonSample s = neon_sample(p, u, tubes, ghosts);
+    template <bool D>
+    inline float4 neon_picture(FullscreenOut in, constant NeonUniforms &u, const device float4 *tubes, const device float *ghosts,
+                               texture2d<float> glow, constant NeonDrop *d) {
+        float2 p = in.uv * u.view.xy, rest = 1;
+        if (D) { rest = neon_rest(p.x / u.view.x, *d); }
+        NeonSample s = neon_sample<D>(p, u, tubes, ghosts, rest.x);
+        if (D) { s.inside *= rest.y; }
 
         // 光暈灑在薄霧上：霧只調變光的濃淡，沒有光的地方完全透明。
         float mist = u.look.z < 0.5 ? 1.0 : 0.72 + 0.62 * fbm(p * 0.017 + float2(u.view.w * 0.05, u.view.w * -0.03), int(u.look.z) + 1);
@@ -250,6 +293,7 @@ final class NeonTheme: GPUTheme {
         float4 out = vivid_light(halo, mix(0.66, 0.15, s.inside));
         float haloA = out.a;
         out.a *= 0.92;
+        float4 air = out;
         // 緊貼管壁的一圈亮光：管子在深色桌布上才帶電，在淺色桌布上才像在發光而不是一條色塊。
         float aura = (0.42 + 0.4 * min(1.0, s.charge)) * exp(-max(0.0, s.distance) / 1.5) * saturate(s.height * 6);
         out = float4(vivid_pure(s.color, 1.3) * aura, aura) + out * (1 - aura);
@@ -281,16 +325,37 @@ final class NeonTheme: GPUTheme {
         tube = vivid_hot(tube, (0.08 * exp(-core * 3) + 0.32 * exp(-core * 13) + 0.6 * heat * heat * exp(-core * 7)) * saturate(0.4 + s.height * 6));
         out = float4(tube, 1) * body + out * (1 - body);
 
+        // 燈管轉暗時只留下空氣裡的光。
+        if (D) { out = mix(air, out, rest.y); }
+
         float3 rail = vivid_pure(vivid(u.color, (p.x - u.tube.x) / (u.tube.y * u.counts.x)), 1.4);
         float line = neon_rail(p, u) * 0.75;
         out = float4(rail * line, line) + out * (1 - line);
         // 電弧：外面一層飽和的電漿；光絲剛放電時最熱，拖在後面的冷卻回氣體色，在淺色桌布上仍是一條有色的線。
         float2 arc = neon_arc(p, u);
+        if (D) {
+            float2 open = neon_open(p.x / u.view.x, *d);
+            arc *= 1 - open.x * (1 - open.y);
+        }
+        if (D) { s.charge *= rest.y * rest.y; }
         float strike = u.look.z > 1.5 && u.look.w < 0.5 ? neon_strike(p, s.charge, u) : 0;
         float plasma = saturate(arc.y * 1.35), spark = saturate(arc.x * 1.3 + strike);
         out = float4(rail * plasma, plasma) + out * (1 - plasma);
         out = float4(mix(rail, float3(1), 0.75 * spark * spark) * spark, spark) + out * (1 - spark);
+        if (D) {
+            NeonStrand strands = neon_strands(p, u.view.xy, u.view.z, neon_spectrum(p, u, tubes), neon_pulse(p, u), u.color, *d);
+            out = strands.color + out * (1 - strands.color.a);
+        }
         return dither(min(out, 1.0) * edge_mask(p, u.view.xy, 10), in.position.xy);
+    }
+    fragment float4 neon_sign(FullscreenOut in [[stage_in]], constant NeonUniforms &u [[buffer(0)]],
+                              const device float4 *tubes [[buffer(1)]], const device float *ghosts [[buffer(2)]],
+                              texture2d<float> glow [[texture(0)]]) {
+        return neon_picture<false>(in, u, tubes, ghosts, glow, nullptr);
+    }
+    fragment float4 neon_sign_drop(FullscreenOut in [[stage_in]], constant NeonUniforms &u [[buffer(0)]], const device float4 *tubes [[buffer(1)]],
+                                   const device float *ghosts [[buffer(2)]], constant NeonDrop &d [[buffer(3)]], texture2d<float> glow [[texture(0)]]) {
+        return neon_picture<true>(in, u, tubes, ghosts, glow, &d);
     }
     """)
 }

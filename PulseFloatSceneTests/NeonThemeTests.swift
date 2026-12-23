@@ -131,4 +131,24 @@ final class NeonThemeTests: XCTestCase {
         }
         XCTAssertGreaterThan(crossings, 20, "管子不能糊成一塊")
     }
+
+    func testDropLandsOnTheOrdinaryPicture() throws {
+        // 張力退掉、爆點演完之後，都要和從來沒發生過逐像素相同。
+        let plain = try makeRenderer(), relaxed = try makeRenderer(), dropped = try makeRenderer()
+        var step = 0
+        while step < 420 {
+            var tense = frame(0.5), burst = frame(0.5)
+            if step < 60 { (tense.features.tension, burst.features.tension) = (1, 1) }
+            if step == 60 { burst.features.drop = 1 }
+            plain.advance(frame: frame(0.5), dt: dt)
+            relaxed.advance(frame: tense, dt: dt)
+            dropped.advance(frame: burst, dt: dt)
+            step += 1
+        }
+        let images = try [plain, relaxed, dropped].map {
+            try XCTUnwrap($0.renderOffscreen(frame: frame(0.5), dt: dt, width: width, height: height)).pixels
+        }
+        XCTAssertTrue(images[0] == images[1], "張力退掉之後")
+        XCTAssertTrue(images[0] == images[2], "爆點落地之後")
+    }
 }
