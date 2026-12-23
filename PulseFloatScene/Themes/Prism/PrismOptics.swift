@@ -34,15 +34,19 @@ struct PrismOptics {
     private(set) var angles = SIMD2<Float>(0.1, -0.1)
     /// 看得見的稜角投影到畫面上的位置（星芒的落點）。
     private(set) var corners = [SIMD2<Float>](repeating: .zero, count: 5)
-    /// 底部在畫面上的高度。
+    /// 右面的朝向（弧度）。
+    var bearing: Float { atan2(planes[0].y, planes[0].x) }
+    /// 沒有轉動時底部在畫面上的高度。
     private(set) var floor: Float = -0.25
 
     /// - Parameters:
     ///   - yaw: 繞垂直軸的轉角（弧度）。
     ///   - spread: 色散的誇張倍率。
-    mutating func update(yaw: Float, spread: Float) {
+    ///   - roll: 繞稜鏡自己的軸的轉角（弧度）；只有張力與爆點不是 0。白光的位置不動，入射點沿著它滑到轉過來的那一面。
+    mutating func update(yaw: Float, spread: Float, roll: Float = 0) {
         let pitch: Float = 0.17
-        let turn = simd_float3x3(simd_quatf(angle: pitch, axis: SIMD3(1, 0, 0)) * simd_quatf(angle: yaw, axis: SIMD3(0, 1, 0)))
+        let still = simd_float3x3(simd_quatf(angle: pitch, axis: SIMD3(1, 0, 0)) * simd_quatf(angle: yaw, axis: SIMD3(0, 1, 0)))
+        let turn = roll == 0 ? still : still * simd_float3x3(simd_quatf(angle: roll, axis: SIMD3(0, 0, 1)))
         let inner = Self.radius / 2, side: Float = 0.866_025_4, half = Float(0.5).squareRoot()
         func set(_ index: Int, _ normal: SIMD3<Float>, _ distance: Float) { planes[index] = SIMD4(turn * normal, distance) }
         func face(_ index: Int) -> SIMD3<Float> {
@@ -70,12 +74,26 @@ struct PrismOptics {
         corners[2] = project(0, edge, -depth)
         corners[3] = project(side * edge, -edge / 2, -depth)
         corners[4] = project(-side * edge, -edge / 2, depth)
-        floor = project(0, -inner, Self.halfDepth).y
+        let foot = still * SIMD3(0, -inner, Self.halfDepth)
+        floor = foot.y * (Self.eye / (Self.eye - foot.z))
 
         let elevation: Float = 0.53
         beam = SIMD2(cos(elevation), sin(elevation))
         let left = planes[1], height: Float = 0.085
         entry = SIMD2((left.w - left.y * height) / min(-0.1, left.x), height)
+        if roll != 0 {
+            // 靜止時的入射點決定白光所在的直線，再找它碰到的第一面。
+            let rest = still * face(1)
+            let start = SIMD2((inner - rest.y * height) / min(-0.1, rest.x), height)
+            var reach = -Float.infinity
+            i = 0
+            while i < 3 {
+                let slope = planes[i].x * beam.x + planes[i].y * beam.y
+                if slope < -1e-4 { reach = max(reach, (planes[i].w - planes[i].x * start.x - planes[i].y * start.y) / slope) }
+                i += 1
+            }
+            entry = start + beam * (reach.isFinite ? reach : 0)
+        }
         let low = trace(index: Self.indices.x), high = trace(index: Self.indices.y)
         inside = SIMD2(low.inside, high.inside)
         let middle = (low.outside + high.outside) / 2, opening = (low.outside - high.outside) / 2 * spread

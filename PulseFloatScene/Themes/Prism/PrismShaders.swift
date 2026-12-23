@@ -3,7 +3,7 @@
 /// 全部以線性光計算，最後才編碼成 sRGB。`prism_light` 把 z = 0 平面上的光（白光、扇形、塵埃、桌面焦散）畫進浮點貼圖，
 /// rgb 是光、a 是額外的陰影；`prism_compose` 逐像素追蹤玻璃，玻璃看到的光就從那張貼圖取樣，再疊上光暈。
 enum PrismShaders {
-    static let source = GPUShader(types + light + glass + compose)
+    static let source = GPUShader(types + PrismDropShader.source + inside + light + glass + compose)
 
     private static let types = """
     struct PrismU {
@@ -16,6 +16,10 @@ enum PrismShaders {
         float4 white;   // 白光的顏色（線性）、音樂的存在感 0…1
         float4 body;    // 玻璃的吸收色、光保留多少顏色（中性配色小於 1）
         float4 glint;   // 稜角星芒的位置、強度，w 是白光從左緣到玻璃的長度
+        // 以下只有張力與爆點（staged）使用。
+        float4 stage;   // 張力、三道彩虹的亮度、右面的朝向（弧度）、彩虹取代配色的比例
+        float4 turn;    // 原本扇形的亮度、中心的閃亮、彩虹的半張角、浮起的程度
+        float4 sweep;   // 旋轉的角速度、種子
     };
     struct PrismRay { float4 data; float4 color; };
     constant int PRISM_RAYS = 32;
@@ -31,8 +35,12 @@ enum PrismShaders {
         return r;
     }
 
+    """
+
+    private static let inside = """
+
     // 玻璃裡的光：從入射點的一束白光展開成光譜。p 是 z = 0 平面上的點。
-    inline float3 prism_inside(float2 p, constant PrismU &u, constant PrismRay *rays) {
+    template <bool staged> inline float3 prism_inside(float2 p, constant PrismU &u, constant PrismRay *rays) {
         float2 v = p - u.beam.xy;
         float r = length(v);
         float middle = (u.inner.x + u.inner.y) * 0.5, half_angle = (u.inner.x - u.inner.y) * 0.5;
@@ -49,6 +57,7 @@ enum PrismShaders {
         float2 q = v - axis * clamp(along, 0.0, 0.34);
         float d2 = dot(q, q);
         c += u.drive.x * (tint * 0.75 + 0.40 * u.white.rgb) * 1.7 * exp(-d2 / 0.0011) + u.drive.x * tint * 0.62 * exp(-d2 / 0.012);
+        if (staged) c = c * u.turn.x * (1 - 0.35 * u.stage.x) + prism_heart(p, u, rays);
         return c;
     }
 
@@ -74,8 +83,9 @@ enum PrismShaders {
         return net * (0.25 + 1.3 * vnoise(q * 0.9 + time * 0.11));
     }
 
-    fragment float4 prism_light(FullscreenOut in [[stage_in]], constant GPUAudio &audio [[buffer(0)]], constant PrismU &u [[buffer(1)]],
-                                constant PrismRay *rays [[buffer(2)]], constant float4 *planes [[buffer(3)]]) {
+    // staged：張力或爆點。分成兩支，平常的畫面與成本才完全不變。
+    template <bool staged> inline float4 light_color(FullscreenOut in, constant GPUAudio &audio, constant PrismU &u, constant PrismRay *rays,
+                                                     constant float4 *planes) {
         // 半解析度的低畫質也用同一套 px：由 uv 換算。
         float2 px = in.uv * audio.view.xy;
         float2 p = (px - u.view.xy) / u.view.z * float2(1, -1);
@@ -92,6 +102,8 @@ enum PrismShaders {
         float back = -dot(v, u.beam.zw), across = v.x * u.beam.w - v.y * u.beam.z;
         if (back > -0.03 && abs(across) < 0.12) {
             float w = max(0.0062 + 0.0022 * u.drive.z, 0.75 * pixel);
+            // 張力：白光細成一條線。
+            if (staged) w = max(w * (1 - 0.68 * u.stage.x), 0.60 * pixel);
             float core = exp(-across * across / (w * w)), halo = exp(-abs(across) / 0.018);
             float dust = 0.72 + 0.56 * vnoise(float2(back * 26.0 + time * 9.0, across * 90.0));
             float level = 0.85 + 0.75 * u.drive.z;
@@ -130,6 +142,8 @@ enum PrismShaders {
             // 每道光的長度跟著音量：扇形的外緣就是頻譜。
             float reach = mix(1.15 * u.inner.z, 0.42 + 1.05 * u.inner.z * level, alive);
             float fall = 1.0 - smoothstep(0.25 * reach, reach, s);
+            // 合攏時光譜疊成一束，灰塵的明暗也跟著平下來。
+            if (staged) structure = mix(structure, 1.0, u.stage.x);
             float strength = (0.34 - 0.18 * alive + 2.1 * level * level + 0.25 * level) * fall * fall / (0.55 + 1.05 * s);
             float2 q = float2(s * 7.0 - time * 1.5, t * 30.0);
             float dust = 0.62 + 0.76 * vnoise(q);
@@ -160,6 +174,7 @@ enum PrismShaders {
             float spark = own.data.z * (knot > 0 ? exp(-knot * knot / 0.00012) : exp(knot / 0.07)) * exp(-comb * comb / 0.045);
             glow += 2.6 * spark;
 
+            if (staged) glow *= u.turn.x * (1 - 0.10 * u.stage.x);
             float3 hue = ray.color.rgb;
             float hot = saturate(0.32 * exp(-s / 0.10) + 0.30 * level * level * fall + 0.34 * front + 0.55 * spark);
             c += mix(hue, u.white.rgb, hot) * glow * side * open;
@@ -183,21 +198,38 @@ enum PrismShaders {
             }
         }
 
+        if (staged && u.stage.y > 0) {
+            // 往視窗兩側慢慢淡出，彩虹不會被切成一條直線。
+            float rim = smoothstep(0.0, 0.13, min(in.uv.x, 1.0 - in.uv.x)) * smoothstep(0.0, 0.10, min(in.uv.y, 1.0 - in.uv.y));
+            c += prism_blades(p, pixel, audio, u, rays) * open * rim;
+        }
+
         // MARK: 桌面：接觸陰影與焦散
         float drop = u.inner.w - p.y;
         if (drop > -0.12 && abs(p.x) < 1.1) {
             float2 e = float2((p.x - 0.03) / 0.44, (p.y - u.inner.w - 0.012) / 0.040);
-            shade += 0.42 * exp(-dot(e, e) * 1.1);
+            shade += 0.42 * exp(-dot(e, e) * 1.1) * (staged ? 1 - 0.75 * u.turn.w : 1.0);
             if (drop > -0.06) {
                 float depth = drop / 0.17;
                 float reach = exp(-pow((p.x - 0.10) / (0.27 + 0.14 * depth), 2.0)) * smoothstep(-0.33, 0.25, depth) * pow(saturate(1.0 - depth), 2.0);
                 float ridges = prism_caustic(float2((p.x - 0.1 * depth) * 17.0 / (1.0 + depth), depth * 5.5), time);
                 PrismRay ray = prism_ray(rays, saturate(0.5 + (p.x - 0.08) * 1.3));
                 float power = 0.10 + 0.22 * u.drive.z + 1.5 * u.drive.x;
+                if (staged) power = power * (1 - 0.6 * u.stage.x) + 1.1 * u.stage.y;
                 c += mix(ray.color.rgb, u.white.rgb, 0.15) * reach * power * (0.40 + 0.75 * ridges);
             }
         }
+        if (staged && u.stage.y > 0) c += prism_sparkle(p, drop, audio, u, rays);
         return float4(min(max(c, 0.0), 24.0), saturate(shade));
+    }
+
+    fragment float4 prism_light(FullscreenOut in [[stage_in]], constant GPUAudio &audio [[buffer(0)]], constant PrismU &u [[buffer(1)]],
+                                constant PrismRay *rays [[buffer(2)]], constant float4 *planes [[buffer(3)]]) {
+        return light_color<false>(in, audio, u, rays, planes);
+    }
+    fragment float4 prism_light_staged(FullscreenOut in [[stage_in]], constant GPUAudio &audio [[buffer(0)]], constant PrismU &u [[buffer(1)]],
+                                       constant PrismRay *rays [[buffer(2)]], constant float4 *planes [[buffer(3)]]) {
+        return light_color<true>(in, audio, u, rays, planes);
     }
     """
 }

@@ -63,7 +63,7 @@ extension PrismShaders {
     }
 
     // 一條視線：回傳玻璃的顏色（線性）與不透明度。lane 是 -1…1 的波長位移，讓各個取樣分攤不同波長。
-    inline float4 prism_glass(float3 o, float3 d, PrismHit h, float lane, constant PrismU &u, constant PrismRay *rays, constant float4 *planes,
+    template <bool staged> inline float4 prism_glass(float3 o, float3 d, PrismHit h, float lane, constant PrismU &u, constant PrismRay *rays, constant float4 *planes,
                               float2 size, texture2d<float> light) {
         float3 n = planes[h.first].xyz, a = o + d * h.near;
         float cosine = saturate(-dot(d, n));
@@ -86,7 +86,7 @@ extension PrismShaders {
                 float far = prism_exit(at + dir * 1e-4, dir, planes, last);
                 float cross_z = -at.z / (abs(dir.z) < 1e-4 ? 1e-4 : dir.z);
                 float3 tint = exp(-far * (1.0 - u.body.rgb) * 0.55);
-                if (cross_z > 0 && cross_z < far) got += carry * prism_inside(at.xy + dir.xy * cross_z, u, rays);
+                if (cross_z > 0 && cross_z < far) got += carry * prism_inside<staged>(at.xy + dir.xy * cross_z, u, rays);
                 got += carry * u.drive.x * far * 0.06 * u.body.rgb;
                 carry *= dot(tint, weight) / dot(weight, float3(1));
                 float3 b = at + dir * far, m = planes[last].xyz;
@@ -123,14 +123,23 @@ extension PrismShaders {
     static let compose = """
 
     // 給光暈的來源：外面的光加上玻璃裡的光。
-    fragment float4 prism_glow(FullscreenOut in [[stage_in]], constant GPUAudio &audio [[buffer(0)]], constant PrismU &u [[buffer(1)]],
-                               constant PrismRay *rays [[buffer(2)]], constant float4 *planes [[buffer(3)]], texture2d<float> light [[texture(0)]]) {
+    template <bool staged> inline float4 glow_color(FullscreenOut in, constant GPUAudio &audio, constant PrismU &u, constant PrismRay *rays,
+                                                    constant float4 *planes, texture2d<float> light) {
         float2 p = (in.uv * audio.view.xy - u.view.xy) / u.view.z * float2(1, -1);
         float3 c = light.sample(linearClamp, in.uv).rgb;
         float3 q = float3(p, 0);
         float inside = max(dot(planes[0].xyz, q) - planes[0].w, max(dot(planes[1].xyz, q) - planes[1].w, dot(planes[2].xyz, q) - planes[2].w));
-        if (inside < 0) c += prism_inside(p, u, rays) * 0.6;
+        if (inside < 0) c += prism_inside<staged>(p, u, rays) * 0.6;
         return float4(min(c, 6.0), 1);
+    }
+
+    fragment float4 prism_glow(FullscreenOut in [[stage_in]], constant GPUAudio &audio [[buffer(0)]], constant PrismU &u [[buffer(1)]],
+                               constant PrismRay *rays [[buffer(2)]], constant float4 *planes [[buffer(3)]], texture2d<float> light [[texture(0)]]) {
+        return glow_color<false>(in, audio, u, rays, planes, light);
+    }
+    fragment float4 prism_glow_staged(FullscreenOut in [[stage_in]], constant GPUAudio &audio [[buffer(0)]], constant PrismU &u [[buffer(1)]],
+                                      constant PrismRay *rays [[buffer(2)]], constant float4 *planes [[buffer(3)]], texture2d<float> light [[texture(0)]]) {
+        return glow_color<true>(in, audio, u, rays, planes, light);
     }
 
     // 線性光 → 顯示：亮部柔和壓縮但保留色相，很亮時才稍微偏白。
@@ -142,15 +151,14 @@ extension PrismShaders {
         return toSRGB(mix(c, float3(mapped), 0.38 * smoothstep(1.2, 5.0, m)));
     }
 
-    fragment float4 prism_compose(FullscreenOut in [[stage_in]], constant GPUAudio &audio [[buffer(0)]], constant PrismU &u [[buffer(1)]],
-                                  constant PrismRay *rays [[buffer(2)]], constant float4 *planes [[buffer(3)]],
-                                  texture2d<float> light [[texture(0)]], texture2d<float> bloom [[texture(1)]]) {
+    template <bool staged> inline float4 compose_color(FullscreenOut in, constant GPUAudio &audio, constant PrismU &u, constant PrismRay *rays,
+                                                       constant float4 *planes, texture2d<float> light, texture2d<float> bloom) {
         float2 px = in.position.xy;
         float2 p = (px - u.view.xy) / u.view.z * float2(1, -1);
         float4 plane = light.sample(linearClamp, in.uv);
         float3 add = plane.rgb;
         float4 solid = 0;
-        if (abs(p.x) < 0.60 && p.y < 0.56 && p.y > -0.36) {
+        if (staged ? dot(p, p) < 0.45 : (abs(p.x) < 0.60 && p.y < 0.56 && p.y > -0.36)) {
             int count = int(u.detail.x);
             float3 eye = float3(0, 0, u.view.w);
             float cover = 0, front = 0;
@@ -164,7 +172,7 @@ extension PrismShaders {
                 cover += 1.0;
                 // 光的平面在玻璃前面：光疊在玻璃上。
                 if (h.near > -eye.z / d.z) front += 1.0;
-                solid += prism_glass(eye, d, h, count == 1 ? 0.0 : 2.0 * (float(i) + 0.5) / float(count) - 1.0, u, rays, planes, audio.view.xy, light);
+                solid += prism_glass<staged>(eye, d, h, count == 1 ? 0.0 : 2.0 * (float(i) + 0.5) / float(count) - 1.0, u, rays, planes, audio.view.xy, light);
             }
             solid /= float(count);
             add *= front / float(count);
@@ -180,6 +188,17 @@ extension PrismShaders {
         float4 c = float4(glow + body * (1.0 - a), a + bodyAlpha * (1.0 - a));
         float scale = audio.view.z;
         return dither(c * edge_mask(px / scale, audio.view.xy / scale, 22.0), px);
+    }
+
+    fragment float4 prism_compose(FullscreenOut in [[stage_in]], constant GPUAudio &audio [[buffer(0)]], constant PrismU &u [[buffer(1)]],
+                                  constant PrismRay *rays [[buffer(2)]], constant float4 *planes [[buffer(3)]],
+                                  texture2d<float> light [[texture(0)]], texture2d<float> bloom [[texture(1)]]) {
+        return compose_color<false>(in, audio, u, rays, planes, light, bloom);
+    }
+    fragment float4 prism_compose_staged(FullscreenOut in [[stage_in]], constant GPUAudio &audio [[buffer(0)]], constant PrismU &u [[buffer(1)]],
+                                         constant PrismRay *rays [[buffer(2)]], constant float4 *planes [[buffer(3)]],
+                                         texture2d<float> light [[texture(0)]], texture2d<float> bloom [[texture(1)]]) {
+        return compose_color<true>(in, audio, u, rays, planes, light, bloom);
     }
     """
 }
