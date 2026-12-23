@@ -98,7 +98,8 @@ final class BlossomTheme: GPUTheme {
             encoder.setFragmentTexture(atlas, index: 0)
             let far = tree.farBlossoms, all = tree.blossoms.count, step = pass.isThumbnail ? 3 : (settings.quality == .low ? 2 : 1)
             drawTwigs(encoder, from: 0, to: tree.farStrands)
-            drawBlossoms(encoder, blossomBuffer, from: 0, to: far, step: step)
+            let flying = beat.drop.strength > 0
+            drawBlossoms(encoder, blossomBuffer, from: 0, to: far, step: step, pick: flying ? 1 : 0)
             if let pipeline = pipeline("blossom_bark", vertex: "blossom_bark_vertex") {
                 encoder.setRenderPipelineState(pipeline)
                 encoder.setVertexBuffer(barkBuffer, offset: 0, index: 2)
@@ -109,6 +110,7 @@ final class BlossomTheme: GPUTheme {
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             }
             drawTwigs(encoder, from: tree.farStrands, to: tree.strands.count)
+            if flying { drawBlossoms(encoder, blossomBuffer, from: 0, to: far, step: step, pick: 2) }
             drawBlossoms(encoder, blossomBuffer, from: far, to: all, step: step)
             if !pass.isThumbnail { drawFlakes(encoder, flakes) }
             if !pass.isThumbnail, !beat.snaps.isEmpty, let pipeline = pipeline("blossom_dew", vertex: "blossom_dew_vertex") {
@@ -143,11 +145,11 @@ final class BlossomTheme: GPUTheme {
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 2 * (BlossomTree.segments + 1), instanceCount: to - from)
     }
 
-    private func drawBlossoms(_ encoder: any MTLRenderCommandEncoder, _ buffer: any MTLBuffer, from: Int, to: Int, step: Int) {
+    private func drawBlossoms(_ encoder: any MTLRenderCommandEncoder, _ buffer: any MTLBuffer, from: Int, to: Int, step: Int, pick: UInt32 = 0) {
         guard to > from, let pipeline = pipeline("blossom_fragment", vertex: "blossom_vertex") else { return }
         encoder.setRenderPipelineState(pipeline)
         encoder.setVertexBuffer(buffer, offset: 0, index: 2)
-        encoder.setUniforms(SIMD2<UInt32>(UInt32(from), UInt32(step)), index: 4, fragment: false)
+        encoder.setUniforms(SIMD4<UInt32>(UInt32(from), UInt32(step), pick, 0), index: 4, fragment: false)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: (to - from) / step)
     }
 
@@ -197,7 +199,7 @@ final class BlossomTheme: GPUTheme {
         return Uniforms(
             view: SIMD4(width, height, unit, stretch),
             place: SIMD4((height - unit) * 0.5, pass.scale, pow(step, 0.36), step),
-            state: SIMD4(wind.lamp, wind.hush, presence, detail),
+            state: SIMD4(wind.lamp * 1.45, wind.hush, presence, detail),
             water: SIMD4(Float(beat.angle(0.9)), Float(beat.angle(1.7)), rough, 0),
             tones: tones,
             flash0: flashes[0], flash1: flashes[1], flash2: flashes[2], flash3: flashes[3],

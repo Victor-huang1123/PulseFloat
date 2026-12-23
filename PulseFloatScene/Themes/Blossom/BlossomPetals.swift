@@ -23,7 +23,7 @@ struct BlossomPetals {
 
     static let ringCount = 12
     /// 一直浮在水面上的幾片（靜止時也在）。
-    private static let resting = 64
+    private static let resting = 110
     private static let limit = 900
 
     private(set) var quads: [Quad]
@@ -40,11 +40,19 @@ struct BlossomPetals {
     init() {
         petals.reserveCapacity(Self.limit)
         var random = BlossomRandom(9)
-        for _ in 0..<Self.resting {
+        for index in 0..<Self.resting {
             let depth = pow(random.next(), 1.3), y = 0.815 + 0.145 * depth
             var x = random.next(0.15, 2.45)
             x += 0.10 * sin(x * 8)
-            floating.append(Quad(place: SIMD4(x, y, 0.010 + 0.013 * depth, 0),
+            if index >= 70 {
+                // 落在苔上的花瓣。
+                x = 1.76 + 0.50 * random.next(-1, 1) * random.next(0.4, 1)
+                let hill = 0.055 * pow(1 - pow((x - 1.76) / 0.56, 2), 0.8)
+                floating.append(Quad(place: SIMD4(x, 0.803 - hill * random.next(0.05, 0.9), 0.0085, 0),
+                                     pose: SIMD4(0, 9, random.next(0, 6.28), 0.9)))
+                continue
+            }
+            floating.append(Quad(place: SIMD4(x, y, 0.008 + 0.012 * depth, 0),
                                  pose: SIMD4(random.next(0, 6.28), 9, random.next(0, 6.28), 0.55 + 0.4 * random.next())))
         }
         quads = [Quad](repeating: Quad(), count: Self.resting + Self.limit)
@@ -96,7 +104,7 @@ struct BlossomPetals {
                     let offset = tree.strands[s].root.x - BlossomTree.trunk.x, distance = abs(offset)
                     // 陣風的前緣剛經過的枝條。
                     if distance <= front, distance > last || kick.age == 0 {
-                        var wanted = 0.85 * kick.strength * kick.strength * amount
+                        var wanted = 0.55 * kick.strength * kick.strength * amount
                         while wanted > 0 {
                             if random.next() < wanted {
                                 let power = kick.strength * random.next(0.25, 0.85)
@@ -130,11 +138,11 @@ struct BlossomPetals {
         guard petals.count < room else { return }
         let t = along ?? random.next(0.15, 1)
         let node = wind.nodes[strand * BlossomTree.stride + min(BlossomTree.segments, Int(t * Float(BlossomTree.segments)))]
-        let near = random.next(), close = near > 0.955
+        let near = random.next(), close = near > 0.975
         petals.append(Petal(
             position: SIMD2(node.x + random.next(-0.02, 0.02), node.y + random.next(-0.02, 0.02)), velocity: push,
             phase: random.next(0, 6.28), rate: random.next(2.6, 4.6), angle: random.next(0, 6.28),
-            size: close ? random.next(0.060, 0.105) : 0.0125 + 0.014 * near, near: near,
+            size: close ? random.next(0.060, 0.105) : 0.0075 + 0.0125 * near * near, near: near,
             landing: close ? 1.2 : 0.808 + 0.15 * near))
     }
 
@@ -166,7 +174,7 @@ struct BlossomPetals {
                 p.angle += glide * 1.5 * time * dt
                 if p.position.y >= p.landing {
                     p.afloat = dt
-                    if p.near < 0.955 { ripple(p) }
+                    if p.near < 0.975 { ripple(p) }
                 }
             }
             if p.afloat > 1.8 || p.position.y > 1.1 || p.age > 12 || abs(p.position.x - 1.3) > 1.6 || !p.position.x.isFinite {
@@ -189,13 +197,13 @@ struct BlossomPetals {
         while i < Self.resting {
             quads[i] = floating[i]
             // 只有音樂在時才慢慢漂；乘上 presence，停下來一定回到同一個位置。
-            quads[i].place.x += beat.wave(0.13, Double(i)) * 0.014 * presence
+            if i < 70 { quads[i].place.x += beat.wave(0.13, Double(i)) * 0.014 * presence }
             i += 1
         }
         count = Self.resting + petals.count
         while i < count {
             let p = petals[i - Self.resting]
-            let blur: Float = p.near > 0.955 ? 1 : 0
+            let blur: Float = p.near > 0.975 ? 1 : 0
             let sink = p.afloat > 0 ? 1 - min(1, p.afloat / 1.8) : 1
             quads[i] = Quad(place: SIMD4(p.position.x, p.position.y, p.size, blur),
                             pose: SIMD4(p.phase, p.afloat > 0 ? 9 : p.phase * 1.7 + p.near * 9, p.angle, min(1, p.age * 7) * sink * presence))

@@ -39,7 +39,7 @@ struct BlossomWind {
         presence = min(1, max(0, presence + (playing ? dt / 0.4 : -dt / 1.9)))
         hush = approach(hush, beat.tension, dt: dt, attack: 0.10, release: 0.12)
         let dropping = beat.drop.strength > 0 && beat.drop.age < 1.55
-        let wanted: Float = dropping ? 0.10 : (1 - 0.34 * presence) * (1 - 0.94 * hush)
+        let wanted: Float = dropping ? 0.10 : (1 - 0.42 * presence) * (1 - 0.94 * hush)
         lamp = approach(lamp, wanted, dt: dt, attack: 0.22, release: 0.18)
         if settled && !playing && beat.isAtRest { return }
 
@@ -47,7 +47,7 @@ struct BlossomWind {
         while column < Self.columns {
             let raw = BeatField.resample(values, column, of: Self.columns)
             // 拉開對比：安靜的頻段暗，響的頻段一路亮到枝梢。
-            let target = min(1, raw * (0.55 + 0.60 * raw)) * (playing ? 1 : 0) * (1 - 0.55 * hush)
+            let target = min(1, raw * (0.30 + 0.72 * raw)) * (playing ? 1 : 0) * (1 - 0.88 * hush)
             levels[column] = approach(levels[column], target, dt: dt, attack: 0.035, release: 0.20)
             column += 1
         }
@@ -100,7 +100,7 @@ struct BlossomWind {
                     k += 1
                 }
                 // 屏息時枝梢失去重量，微微張開。
-                var force = push * side * (0.75 + 0.5 * strand.seed) * 74 * amount + hush * side * stiffness * 0.20
+                var force = push * side * (0.75 + 0.5 * strand.seed) * 105 * amount + hush * side * stiffness * 0.20
                 let idle = Float(sin(breath - Double(phase + late * 5))) * 0.030 + Float(sin(rustle + Double(own - late * 9))) * 0.045 * loudness * amount
                 force += idle * stiffness * presence
                 force *= depth

@@ -38,7 +38,7 @@ enum BlossomShaders {
         float3 deep = mix(f.shadow.rgb, body, 0.50);
         float3 c = mix(f.shadow.rgb * 0.75, deep, smoothstep(0.0, 0.34, light));
         c = mix(c, body, smoothstep(0.28, 0.66, light));
-        return mix(c, mix(body, f.pale.rgb, 0.86), smoothstep(0.60, 1.12, light));
+        return mix(c, mix(body, f.pale.rgb, 0.86), smoothstep(0.52, 1.0, light));
     }
     // 地燈照到 p 的量：三盞燈由下往上打。
     inline float lampAt(float2 p) {

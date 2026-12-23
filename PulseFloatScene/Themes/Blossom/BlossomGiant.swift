@@ -18,10 +18,10 @@ enum BlossomGiant {
     static func assign(to blossoms: inout [BlossomTree.Blossom]) {
         var random = BlossomRandom(77)
         let count = blossoms.count, stamens = count / 15, surface = count - stamens
-        var index = 0
+        var index = 0, fill = 0
         while index < count {
             if index < surface {
-                petal(&blossoms[index], k: index * 5 / surface, order: Float(index * 5 % surface) / Float(surface), &random)
+                petal(&blossoms[index], k: index * 5 / surface, order: Float(index * 5 % surface) / Float(surface), fill: &fill, &random)
             } else {
                 stamen(&blossoms[index], index - surface, of: stamens, &random)
             }
@@ -29,7 +29,7 @@ enum BlossomGiant {
         }
     }
 
-    private static func petal(_ blossom: inout BlossomTree.Blossom, k: Int, order: Float, _ random: inout BlossomRandom) {
+    private static func petal(_ blossom: inout BlossomTree.Blossom, k: Int, order: Float, fill: inout Int, _ random: inout BlossomRandom) {
         var u: Float = 0.5, v: Float = 0
         // 最後畫的一批沿著瓣緣排，輪廓才俐落。
         let rim = order > 0.80
@@ -45,10 +45,13 @@ enum BlossomGiant {
                 v = side * min(abs(v), halfWidth(u))
             }
         } else {
+            // 低差異序列：花瓣一片挨一片，不會有破洞也不會擠成一團。
             var tries = 0
             repeat {
-                u = random.next(0.12, 1)
-                v = random.next(-0.43, 0.43)
+                fill += 1
+                let a = Double(fill) * 0.754_877_666, b = Double(fill) * 0.569_840_291
+                u = 0.12 + 0.88 * Float(a - a.rounded(.down))
+                v = 0.86 * (Float(b - b.rounded(.down)) - 0.5)
                 tries += 1
             } while !contains(u, v) && tries < 40
         }
@@ -59,7 +62,7 @@ enum BlossomGiant {
         let vein = pow(abs(sin(across * 8.2 + u * 0.7 * across)), 10) * BlossomTree.smooth(0.16, 0.5, u) * (1 - BlossomTree.smooth(0.75, 0.95, u))
         let tone = 0.34 + 0.42 * BlossomTree.smooth(0.12, 0.85, u) + 0.15 * across - 0.16 * vein + (rim ? 0.22 : 0) + random.next(-0.05, 0.05)
         blossom.form = SIMD4(v * c + u * s, v * s - u * c, height, turn + across * 0.5 + random.next(-0.4, 0.4))
-        blossom.tone = SIMD4(tone, 0.95 * exp(-max(0, u - 0.10) / 0.13), 0, rim ? random.next(0.026, 0.034) : random.next(0.040, 0.056))
+        blossom.tone = SIMD4(tone, 0.95 * exp(-max(0, u - 0.10) / 0.13), 0, rim ? random.next(0.026, 0.034) : random.next(0.050, 0.062))
     }
 
     private static func stamen(_ blossom: inout BlossomTree.Blossom, _ index: Int, of count: Int, _ random: inout BlossomRandom) {

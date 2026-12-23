@@ -32,7 +32,7 @@ enum BlossomWaterShaders {
         }
         // 屏息時只剩樹幹的一點光。
         float2 e = p - trunkHeart - float2(0.02, 0.06);
-        air = air * lamp + f.lamp.rgb * 0.20 * exp(-dot(e, e) * 26) * (1 - lamp);
+        air = air * lamp + f.lamp.rgb * 0.20 * exp(-dot(e, e) * 26) * saturate(1 - lamp);
         float4 back = float4(f.night.rgb * haze, haze);
         back = back + coloured(air * edge * (0.35 + 0.65 * cover)) * float4(float3(1), 1 - back.a);
         float4 result = back;

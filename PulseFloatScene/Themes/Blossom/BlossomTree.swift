@@ -85,7 +85,7 @@ struct BlossomTree: Sendable {
     private static let boughs: [(points: [SIMD2<Float>], from: Float, to: Float)] = [
         ([[1.50, 0.33], [1.40, 0.215], [1.18, 0.165], [0.94, 0.115], [0.70, 0.135], [0.52, 0.12]], 0.026, 0.004),
         ([[1.50, 0.33], [1.56, 0.20], [1.72, 0.135], [1.93, 0.125], [2.12, 0.15], [2.27, 0.14]], 0.024, 0.004),
-        ([[1.505, 0.36], [1.47, 0.22], [1.50, 0.13], [1.46, 0.075]], 0.022, 0.004),
+        ([[1.505, 0.36], [1.47, 0.22], [1.495, 0.15], [1.45, 0.105]], 0.022, 0.004),
         ([[1.55, 0.53], [1.68, 0.40], [1.86, 0.335], [2.05, 0.255], [2.24, 0.25], [2.42, 0.215]], 0.034, 0.005),
         ([[1.53, 0.54], [1.40, 0.425], [1.18, 0.365], [0.96, 0.275], [0.72, 0.265], [0.46, 0.195], [0.20, 0.215]], 0.040, 0.005),
         ([[1.735, 0.835], [1.665, 0.74], [1.615, 0.655], [1.545, 0.565], [1.515, 0.46], [1.525, 0.38], [1.49, 0.29]], 0.078, 0.022),
@@ -110,9 +110,9 @@ struct BlossomTree: Sendable {
                 for _ in 0..<9 {
                     let t = random.next(0.22, 0.98), from = Self.curve(bough.points, t)
                     let side: Float = from.x < Self.trunk.x ? -1 : 1
-                    let reach = random.next(0.05, 0.13), rise = random.next(-0.075, 0.03)
+                    let reach = random.next(0.05, 0.13), rise = random.next(-0.055, 0.02)
                     let elbow = from + SIMD2(side * reach * 0.45, rise * 0.9)
-                    let tip = from + SIMD2(side * reach, rise * 0.7 + random.next(0, 0.03))
+                    let tip = from + SIMD2(side * reach, rise * 1.5 + random.next(0, 0.02))
                     tube([from, elbow, tip], from: 0.006 * (1.3 - t * 0.6), to: 0.0014, steps: 9, wobble: 0.004, &random)
                 }
             }
@@ -151,11 +151,11 @@ struct BlossomTree: Sendable {
     // MARK: - 垂枝
 
     private mutating func growStrands(_ boughs: [(points: [SIMD2<Float>], from: Float, to: Float)], _ random: inout BlossomRandom) {
-        for (layer, count) in [40, 38, 24].enumerated() {
+        for (layer, count) in [62, 58, 34].enumerated() {
             for index in 0..<count {
                 var x = 0.13 + 2.36 * (Float(index) + random.next(0.1, 0.9)) / Float(count)
                 // 聚成一束一束，中間留出看得到夜色的縫。
-                x += 0.042 * sin(x * 13.5 + Float(layer) * 2.1)
+                x += 0.050 * sin(x * 15.5 + Float(layer) * 1.3)
                 let aside = abs(x - 1.60)
                 if layer == 2 && aside < 0.20 { continue }
                 let candidates = boughs.dropLast().filter { bough in
@@ -166,7 +166,7 @@ struct BlossomTree: Sendable {
                 guard !candidates.isEmpty else { continue }
                 let bough = candidates[min(candidates.count - 1, Int(random.next() * Float(candidates.count)))]
                 let reach = Self.nearest(bough.points, x)
-                var tip = 0.60 + 0.115 * sin(x * 5.3 + Float(layer) * 1.9) + 0.05 * sin(x * 12.7 + Float(layer)) + random.next(-0.08, 0.08)
+                var tip = 0.585 + 0.10 * sin(x * 5.3 + Float(layer) * 1.9) + 0.07 * sin(x * 12.7 + Float(layer)) + random.next(-0.14, 0.10)
                 tip += layer == 2 ? 0.06 : 0
                 // 樹幹前面的枝條短，老幹才看得見。
                 if layer > 0 { tip = min(tip, 0.36 + max(0, aside - 0.05) * 1.6) }
@@ -217,22 +217,22 @@ struct BlossomTree: Sendable {
             if index == farStrands { farBlossoms = blossoms.count }
             var made: [Blossom] = []
             let scale: Float = [0.84, 1.0, 1.22][strand.layer]
-            let count = Int(strand.length * [118, 132, 150][strand.layer]) + 6
+            let count = Int(strand.length * [92, 104, 116][strand.layer]) + 6
             let clump = random.next(0, 6.28)
             for i in 0..<count {
                 var t = pow((Float(i) + random.next()) / Float(count), 0.80)
-                t += 0.016 * sin(t * strand.length * 85 + clump)
+                t += 0.011 / strand.length * sin(t * strand.length * 62 + clump)
                 t = min(1, max(0.015, t))
                 let across = random.next(-1, 1), depth = random.next(-1, 1)
                 // 花束的粗細：往下漸粗，末端收尖。
-                let girth = (0.010 + 0.020 * t) * scale * (1 - 0.72 * Self.smooth(0.86, 1, t))
+                let girth = (0.007 + 0.013 * t) * scale * (1 - 0.8 * Self.smooth(0.72, 1, t))
                 let kind = random.next()
                 let sprite: Float, size: Float
-                if kind < 0.50 { sprite = 8 + Float(Int(random.next() * 4.999)); size = random.next(0.048, 0.070) }
-                else if kind < 0.90 || depth < 0 { sprite = Float(Int(random.next() * 5.999)); size = random.next(0.027, 0.040) }
-                else if kind < 0.965 { sprite = 6 + Float(Int(random.next() * 1.999)); size = random.next(0.018, 0.026) }
-                else { sprite = 13; size = random.next(0.026, 0.036) }
-                let taper = 1 - 0.42 * Self.smooth(0.82, 1, t)
+                if kind < 0.34 && t < 0.86 { sprite = 8 + Float(Int(random.next() * 4.999)); size = random.next(0.034, 0.052) }
+                else if kind < 0.90 || depth < 0 { sprite = Float(Int(random.next() * 5.999)); size = random.next(0.021, 0.032) }
+                else if kind < 0.965 { sprite = 6 + Float(Int(random.next() * 1.999)); size = random.next(0.014, 0.020) }
+                else { sprite = 13; size = random.next(0.022, 0.030) }
+                let taper = 1 - 0.38 * Self.smooth(0.70, 1, t)
                 made.append(Blossom(
                     seat: SIMD4(Float(index), t, across * girth, random.next(-0.010, 0.010)),
                     look: SIMD4(size * scale * taper, random.next(0, 6.28), sprite, random.next()),

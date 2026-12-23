@@ -36,20 +36,21 @@ enum BlossomFlightShaders {
         p.yz = float2(p.y * cos(tilt) - p.z * sin(tilt), p.y * sin(tilt) + p.z * cos(tilt));
         p.xz = float2(p.x * cos(yaw) + p.z * sin(yaw), -p.x * sin(yaw) + p.z * cos(yaw));
         float near = 1 / (1 - 0.24 * p.z);
-        float grow = 0.475 * (1 + 0.03 * sin((age - 0.9) * 2.6)) * (1 + 0.35 * leave);
+        float grow = 0.475 * (1 + 0.03 * sin((age - 0.9) * 2.6)) * (1 + 0.10 * leave);
         return float3(float2(1.30, 0.495) + p.xy * grow * near, p.z);
     }
 
     // 橫貫畫面的三臂漩渦，靠近鏡頭的一側比較大、比較亮。
     inline float3 stormAt(constant Blossom &b, float age) {
         float s1 = b.look.w, s2 = b.more.y, s3 = fract(s1 * 7.31 + s2 * 3.17);
-        float wide = 0.20 + 1.30 * sqrt(s2);
-        float arm = floor(s1 * 3) / 3 * TAU + (fract(s1 * 3) - 0.5) * 1.15;
-        float turn = arm - wide * 2.1 + 6.6 * age - 1.4 * age * age + 1.0 * age / (0.35 + wide);
+        float wide = 0.16 + 1.32 * sqrt(s2);
+        float spread = fract(s1 * 3) - 0.5;
+        float arm = floor(s1 * 3) / 3 * TAU + spread * (0.35 + 5.0 * spread * spread);
+        float turn = arm - wide * 2.6 + 6.6 * age - 1.4 * age * age + 1.0 * age / (0.35 + wide);
         float grow = 0.55 + 0.45 * smoothstep(0.0, 0.45, age);
         float x = cos(turn) * wide * grow, z = sin(turn) * wide * grow;
         float near = 1 / (1 - 0.40 * z);
-        float y = z * 0.26 + (s3 - 0.5) * (0.30 + 0.16 * wide) - x * 0.10 + 0.05 * sin(turn * 2 + s3 * 6);
+        float y = z * 0.33 + (s3 - 0.5) * (0.10 + 0.14 * wide) - x * 0.12 + 0.05 * sin(turn * 2 + s3 * 6);
         return float3(1.30 + x * near, 0.46 + y * near, z);
     }
 
@@ -77,7 +78,7 @@ enum BlossomFlightShaders {
         f.at = p;
         f.loose = away * (1 - smoothstep(0.70, 1.0, back));
         float inForm = formed * (1 - smoothstep(0.0, 0.5, back));
-        float stormSize = (0.016 + 0.020 * other) / (1 - 0.40 * storm.z);
+        float stormSize = (0.0105 + 0.016 * other * other * other) / (1 - 0.48 * storm.z);
         float tumbling = (1 - inForm) * f.loose;
         float roll = age * (5 + 6 * seed) + seed * TAU;
         f.size = mix(mix(b.look.x, stormSize, smoothstep(0.0, 0.6, away)), b.tone.w * 0.475 / (1 - 0.24 * giant.z), inForm);
@@ -85,7 +86,7 @@ enum BlossomFlightShaders {
         float spin = 0.30 + 0.42 * (age - 1.2);
         f.angle = mix(b.look.y + tumbling * roll * 0.5, b.form.w + spin, inForm);
         f.flip = mix(float2(1), float2(0.35 + 0.65 * abs(cos(roll)), 0.55 + 0.45 * abs(sin(roll * 0.7 + other * 6))), tumbling);
-        float stormLight = 0.52 + 0.30 * storm.z + 0.22 * other;
+        float stormLight = 0.46 + 0.26 * storm.z + 0.24 * (fract(other * 9.7) - 0.3);
         // 光從花的背後透過來：瓣緣最亮，隨花轉動慢慢移動。
         float formLight = b.tone.x * 0.95 + 0.10 * dot(normalize(b.form.xy + 1e-4), float2(cos(age), -0.8)) + 0.10 * smoothstep(1.3, 1.6, age);
         f.light = mix(stormLight, formLight, inForm);
