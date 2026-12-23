@@ -96,7 +96,7 @@ enum WatchMetalShaders {
                 gain = 0.92 + 0.16 * grain * (vnoise(float2(s * 34, dot(q, float2(-dir.y, dir.x)) * 0.8)) - 0.5);
                 across = float3(dir, 0); spread = 0.10; rough = 0.16;
                 float line = fwidth(s) + 0.03;
-                gain *= 1 - 0.22 * detail * smoothstep(0.5 - line, 0.5, abs(f));
+                gain *= 1 - 0.16 * detail * smoothstep(0.5 - line, 0.5, abs(f));
             } else if (facet == 2) { rough = 0.30; gain = 0.55; }
             else { rough = 0.035; }
             if (mat == MAT_COMB) {
@@ -126,8 +126,8 @@ enum WatchMetalShaders {
                     if (d < radius && rank > order) { order = rank; best = in.local.xy - c; edge = d / radius; }
                 }
                 across = float3(normalize(best + 1e-5), 0);
-                spread = 0.32 * detail; rough = 0.20;
-                gain = 1 - 0.22 * detail * smoothstep(0.80, 1.0, edge);
+                spread = 0.26 * detail; rough = 0.24;
+                gain = 1 - 0.12 * detail * smoothstep(0.86, 1.0, edge);
             } else if (facet == 1) { rough = 0.04; f0 = float3(0.55, 0.56, 0.59); }
             else { rough = 0.30; gain = 0.55; }
         } else if (mat == MAT_GILT || mat == MAT_DRUM) {
@@ -200,11 +200,11 @@ enum WatchMetalShaders {
         // hi-hat：齒輪的齒上零星的一點光，每一點都是柔邊的。
         if (facet != 0 && detail > 0 && (mat == MAT_GILT || mat == MAT_STEEL || mat == MAT_GOLD)) {
             float2 grid = p.xy * 3.2, inCell = fract(grid) - 0.5;
-            float dot_ = exp(-dot(inCell, inCell) * 9);
+            float falloff = exp(-dot(inCell, inCell) * 9);
             for (int k = 0; k < 6; k++) {
                 float e = audio.snaps[k].y * exp(-audio.snaps[k].x / 0.05);
                 if (e < 0.02) continue;
-                float spark = step(0.90, hash21(floor(grid) + audio.snaps[k].w * 91)) * dot_;
+                float spark = step(0.90, hash21(floor(grid) + audio.snaps[k].w * 91)) * falloff;
                 c += spark * e * amount * 4.5 * (f0 + 0.15);
             }
         }

@@ -43,7 +43,7 @@ final class WatchTheme: GPUTheme {
             let linear = color * color, top = max(1e-3, linear.max())
             return simd_mix(SIMD3(repeating: 1), linear / top, SIMD3(repeating: amount))
         }
-        tints = (tint(tones.1, 0.10), tint(tones.0, 0.55), tint(tones.1, 0.8))
+        tints = (tint(tones.1, 0.10), tint(tones.0, 0.28), tint(tones.1, 0.8))
     }
 
     func update(frame: SpectrumFrame, dt: Double) {
