@@ -13,15 +13,15 @@ import UniformTypeIdentifiers
 //   --strip            <theme>-strip.png：從一個重的大鼓開始、每 50 ms 一格的 12 格連續動作（看動畫最重要的一張）。
 //                      每格標出這段時間偵測到的打擊：K 大鼓、S 小鼓／hi-hat，後面是強度。--at <秒數> 從哪裡開始找大鼓。
 //   --rest             <theme>-rest.png：音樂停止到完全靜止、再重新開始的 12 格。
-//   --drop             <theme>-drop.png：在 --at 之後的大鼓上放一次爆點，12 格看完整個大場面（爆點前 1 秒與前 50 ms 各一格，之後到 2.3 秒）。
+//   --drop             <theme>-drop.png：在 --at 之後的大鼓上放一次爆點，15 格看完整個大場面（爆點前 1 秒與前 50 ms 各一格，之後到 2.4 秒）。
 //                      爆點前 3 秒張力由 0 升到 1；格子上的毫秒數以爆點為 0，標記 D。
-//   --light            上面三種影格改疊在淺色桌布上。
+//   --light            上面三種影格改疊在淺色桌布上。--cells 另外把每一格存成原尺寸的 PNG。
 //   --styles           <theme>-styles.png：所有材質色彩（雕塑類主題）或所有配色（其他主題）。
 //   --video <秒數>     <theme>.mp4：60 fps、含示範音樂。--reel <秒數> 把所有 --themes 接成 reel.mp4（含轉場與換封面）。
 //   --showcase "bars:5.6:glacier,mobius:6::amber"  showcase.mp4：1080p 桌布上的示範影片，每段是 主題:秒數[:配色[:材質[:爆點秒數]]]。
 //   --reference        <theme>-reference.png：舊的 Core Graphics 版本在同樣時間點的畫面（移植時對照用）。
 //   --transition a,b   transition-a-b.png：主題 a → b 的 12 格轉場。
-//   --perf             report.md／perf.json：CPU、GPU 每幀時間。--quick 減少取樣。
+//   --perf             report.md／perf.json：CPU、GPU 每幀時間。--quick 減少取樣；--perf-drop 每 2.5 秒放一次爆點，量大場面進行中的時間。
 //   --audio <音檔>     用真實音樂取代合成的示範音樂（總表、影格、影片、效能都適用）。
 //   --palette ember --style amber --effects vivid --quality high --size 804x310
 //   --artwork <圖檔>（預設是程式畫的示範封面；--artwork app 是 App 圖示；--no-artwork 不放）
@@ -36,7 +36,7 @@ if arguments.count == 3, arguments[1] == "--pipelines" {
     exit(0)
 }
 guard arguments.count >= 2, !arguments[1].hasPrefix("-") else {
-    print("usage: PulseFloatShots <outDir> [--themes a,b|all] [--strip] [--rest] [--drop] [--light] [--styles] [--video s] [--reel s] [--showcase a:s,b:s] [--transition a,b] [--perf] [--no-sheet]")
+    print("usage: PulseFloatShots <outDir> [--themes a,b|all] [--strip] [--rest] [--drop] [--light] [--styles] [--video s] [--reel s] [--showcase a:s,b:s] [--transition a,b] [--cells] [--perf] [--perf-drop] [--no-sheet]")
     print("       [--audio file] [--at s] [--palette id] [--style id] [--effects id] [--quality id] [--size WxH] [--artwork file|app] [--no-artwork]（說明見 main.swift 開頭）")
     print("       PulseFloatShots --pipelines <PipelineCatalog.swift>")
     exit(2)
@@ -187,7 +187,7 @@ func settings(_ theme: ThemeID, presentation: ScenePresentation = .compact, styl
                   aspect: Double(width) / Double(height), effects: effects)
 }
 
-/// 12 格連續動作，排成 3 欄 × 4 列。strides[i] 是第 i 格之前要前進幾幀（第一格是 1 就是下一幀）；origin 是標成 0 ms 的那一格；
+/// 一組連續動作，每列 3 格。strides[i] 是第 i 格之前要前進幾幀（第一格是 1 就是下一幀）；origin 是標成 0 ms 的那一格；
 /// before 在每格開始前呼叫，tune 可以改寫每一幀的音訊特徵。
 @MainActor
 func filmstrip(_ renderer: SceneRenderer, _ audio: DemoAudio, name: String, strides: [Int], origin: Int = 0,
@@ -195,7 +195,7 @@ func filmstrip(_ renderer: SceneRenderer, _ audio: DemoAudio, name: String, stri
     let light = arguments.contains("--light")
     var cells: [[CGImage?]] = [], captions: [[String]] = []
     var i = 0, elapsed = origin > 0 ? -strides[1...origin].reduce(0, +) : 0
-    while i < 12 {
+    while i < strides.count {
         if i % 3 == 0 { cells.append([]); captions.append([]) }
         before(i)
         var k = 0, hits = ""
@@ -210,7 +210,9 @@ func filmstrip(_ renderer: SceneRenderer, _ audio: DemoAudio, name: String, stri
             k += 1
         }
         if i > 0 { elapsed += strides[i] }
-        cells[i / 3].append(image?.composited(top: light ? lightTop : darkTop, bottom: light ? lightBottom : darkBottom))
+        let cell = image?.composited(top: light ? lightTop : darkTop, bottom: light ? lightBottom : darkBottom)
+        if arguments.contains("--cells"), let cell { save(cell, name.replacingOccurrences(of: ".png", with: String(format: "-%02d.png", i))) }
+        cells[i / 3].append(cell)
         captions[i / 3].append(String(format: "%.0f ms", Double(elapsed) * dt * 1000) + hits + (light ? " 淺色" : ""))
         i += 1
     }
@@ -330,7 +332,7 @@ for theme in themes {
                 index += 1
             }
             if let (renderer, audio) = warmed(until: max(0, start - 60), tune: tune) {
-                filmstrip(renderer, audio, name: "\(theme.rawValue)-drop\(suffix).png", strides: [1, 57, 3, 3, 3, 6, 9, 12, 15, 18, 24, 44], origin: 2, tune: tune)
+                filmstrip(renderer, audio, name: "\(theme.rawValue)-drop\(suffix).png", strides: [1, 57, 3, 3, 3, 6, 9, 9, 12, 15, 15, 18, 18, 18, 18], origin: 2, tune: tune)
             }
         }
     }
@@ -422,10 +424,15 @@ if arguments.contains("--perf") {
                 var warm = 0
                 while warm < 180 { renderer.advance(frame: audio.next(dt: dt), dt: dt); warm += 1 }
                 var update: [Double] = [], encode: [Double] = [], total: [Double] = [], gpu: [Double] = []
-                let frames = quick ? 60 : 240
+                let frames = quick ? 60 : 240, drops = arguments.contains("--perf-drop")
                 var i = 0
                 while i < frames {
-                    if let image = renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: width, height: height) {
+                    var frame = audio.next(dt: dt)
+                    if drops {
+                        (frame.features.drop, frame.features.tension) = (i % 150 == 0 ? 1 : 0, 0)
+                        if i % 150 == 0 { frame.features.kick = 1 }
+                    }
+                    if let image = renderer.renderOffscreen(frame: frame, dt: dt, width: width, height: height) {
                         update.append(image.timing.cpuUpdateMs)
                         encode.append(image.timing.cpuEncodeMs)
                         total.append(image.timing.cpuMs)
