@@ -7,29 +7,30 @@ import simd
 /// 高頻打擊只在柱頂擦出閃光。每種打擊各用一種動作，音樂再密也看得清楚。
 @MainActor
 final class BarsTheme: GPUTheme {
-    private struct Band: BitwiseCopyable {
+    struct Band: BitwiseCopyable {
         var shape = SIMD4<Float>(), state = SIMD4<Float>()
         var body = SIMD4<Float>(), hot = SIMD4<Float>(), wall = SIMD4<Float>(), deep = SIMD4<Float>(), glow = SIMD4<Float>()
         var place = SIMD4<Float>()
     }
 
-    private struct Uniforms: BitwiseCopyable {
+    struct Uniforms: BitwiseCopyable {
         var view = SIMD4<Float>(), grid = SIMD4<Float>(), rail = SIMD4<Float>(), gas = SIMD4<Float>(), cap = SIMD4<Float>()
         var wave0 = SIMD4<Float>(), wave1 = SIMD4<Float>(), wave2 = SIMD4<Float>()
         var wave3 = SIMD4<Float>(), wave4 = SIMD4<Float>(), wave5 = SIMD4<Float>()
         var tail0 = SIMD4<Float>(), tail1 = SIMD4<Float>(), tail2 = SIMD4<Float>()
         var tail3 = SIMD4<Float>(), tail4 = SIMD4<Float>(), tail5 = SIMD4<Float>()
+        var shock = SIMD4<Float>(), foot = SIMD4<Float>()
     }
 
-    private static let waveSlots: [WritableKeyPath<Uniforms, SIMD4<Float>>] = [\.wave0, \.wave1, \.wave2, \.wave3, \.wave4, \.wave5]
-    private static let tailSlots: [WritableKeyPath<Uniforms, SIMD4<Float>>] = [\.tail0, \.tail1, \.tail2, \.tail3, \.tail4, \.tail5]
+    static let waveSlots: [WritableKeyPath<Uniforms, SIMD4<Float>>] = [\.wave0, \.wave1, \.wave2, \.wave3, \.wave4, \.wave5]
+    static let tailSlots: [WritableKeyPath<Uniforms, SIMD4<Float>>] = [\.tail0, \.tail1, \.tail2, \.tail3, \.tail4, \.tail5]
 
-    private struct Mote: BitwiseCopyable {
+    struct Mote: BitwiseCopyable {
         var a, b, c, hot, edge, glow: SIMD4<Float>
     }
 
     /// 高音柱峰值帽上的一個閃點。
-    private struct Twinkle {
+    struct Twinkle {
         var band: Int
         var age: Float
         var life: Float
@@ -37,43 +38,45 @@ final class BarsTheme: GPUTheme {
     }
 
     /// 柱子的排列（pt）。`group` 個頻段合併成一柱。
-    private struct Grid {
+    struct Grid {
         var left, pitch, barWidth: Float
         var count, group: Int
         var width: Float { pitch * Float(max(1, count)) }
+        /// 第 index 柱在中央的哪一側、離多遠（-1...1）。
+        func side(_ index: Int) -> Float { count > 1 ? ((Float(index) + 0.5) / Float(count) - 0.5) * 2 : 0 }
     }
 
-    private let context: GPUContext
-    private let glow: GlowPass
-    private let bandRing: GPURing
-    private let moteRing: GPURing
-    private var lightTexture: (any MTLTexture)?
-    private var haloTexture: (any MTLTexture)?
+    let context: GPUContext
+    let glow: GlowPass
+    let bandRing: GPURing
+    let moteRing: GPURing
+    var lightTexture: (any MTLTexture)?
+    var haloTexture: (any MTLTexture)?
 
-    private var settings = SceneSettings()
-    private var colors = BarsPalette(.aurora)
-    private var beat = BeatField()
-    private var values: [Float] = []
-    private var peaks: [Float] = []
-    private var caps: [BarsCap] = []
+    var settings = SceneSettings()
+    var colors = BarsPalette(.aurora)
+    var beat = BeatField()
+    var values: [Float] = []
+    var peaks: [Float] = []
+    var caps: [BarsCap] = []
     private var locator = BarsOriginLocator()
     private var kicks: [BarsKick] = []
-    private var waves: [BarsWave] = []
-    private var glints: [BarsGlint] = []
+    var waves: [BarsWave] = []
+    var glints: [BarsGlint] = []
     /// 火花活在高 100 單位的空間裡（x 0 是最左柱的左緣、`stageWidth` 是最右柱的右緣），
     /// 繪製時才換算成 pt：update 不知道視窗尺寸。
-    private let sparks = SparkPool(capacity: 48)
-    private static let gravity: Float = 190
+    let sparks = SparkPool(capacity: 48)
+    static let gravity: Float = 190
     /// 可用的火花額度：隨時間補充，鼓點密集時每一下就少甩幾顆。
     private var sparkBudget: Float = 0
-    private var drop = BarsDrop()
-    private var twinkles: [Twinkle] = []
+    var drop = BarsDrop()
+    var twinkles: [Twinkle] = []
     private var twinkleDebt: Float = 0
 
-    private var bands: [Band] = []
-    private var motes: [Mote] = []
+    var bands: [Band] = []
+    var motes: [Mote] = []
     /// `bands` 裡的顏色是哪一組設定算出來的。
-    private var toneCount = -1
+    var toneCount = -1
 
     init(context: GPUContext) {
         self.context = context
@@ -84,7 +87,7 @@ final class BarsTheme: GPUTheme {
         waves.reserveCapacity(6)
         glints.reserveCapacity(6)
         twinkles.reserveCapacity(12)
-        motes.reserveCapacity(300)
+        motes.reserveCapacity(512)
     }
 
     func apply(_ settings: SceneSettings) {
@@ -223,9 +226,9 @@ final class BarsTheme: GPUTheme {
 
     // MARK: - 火花
 
-    private var railFraction: Float { settings.mirror ? 0.5 : (settings.reflection ? 0.74 : 0.88) }
-    private var heightFraction: Float { settings.mirror ? 0.38 : railFraction - 0.12 }
-    private var stageWidth: Float { 90 * Float(settings.aspect) }
+    var railFraction: Float { settings.mirror ? 0.5 : (settings.reflection ? 0.74 : 0.88) }
+    var heightFraction: Float { settings.mirror ? 0.38 : railFraction - 0.12 }
+    var stageWidth: Float { 90 * Float(settings.aspect) }
 
     /// 從 x（0...1）處的峰值帽拋出一顆：飛過柱頂、畫一道弧線，回到柱頂前熄滅。
     private func throwEmber(at x: Float) {
@@ -240,286 +243,5 @@ final class BarsTheme: GPUTheme {
         let drift = sparks.random() < 0.8 ? sparks.random(38, 84) * flat : -sparks.random(16, 44)
         sparks.emit(at: SIMD2(x * stageWidth, crown), velocity: SIMD2(drift, -speed), life: 2 * speed / Self.gravity * sparks.random(0.95, 1.15),
                     radius: sparks.random(1.7, 2.3), color: .one)
-    }
-
-    // MARK: - 繪製
-
-    /// 間距與柱寬對齊整數像素，每一柱的邊緣和管壁才會一樣銳利；視窗很小、對齊會讓整排縮窄一成以上時就不對齊。
-    private func makeGrid(_ pass: GPUPass) -> Grid {
-        // 縮圖放不下所有柱子時，相鄰的合併成一柱（取最大值）。
-        let room = max(1, Int(Float(pass.width) * 0.9 / (pass.isThumbnail ? 6 : 3.2)))
-        let group = max(1, (values.count + room - 1) / room), count = (values.count + group - 1) / group
-        let slots = Float(max(1, count)), wanted = Float(pass.width) * 0.9 / slots, whole = wanted.rounded(.down)
-        let isAligned = whole >= 3 && whole >= wanted * 0.9
-        let pitch = isAligned ? whole : wanted
-        var bar = max(1, pitch * (1 - Float(settings.barGap))), left = (Float(pass.width) - pitch * slots) / 2
-        if isAligned {
-            bar = min(whole - 1, bar.rounded())
-            left = left.rounded(.down) + ((whole - bar).truncatingRemainder(dividingBy: 2) == 0 ? 0 : 0.5)
-        }
-        return Grid(left: left / pass.scale, pitch: pitch / pass.scale, barWidth: bar / pass.scale, count: count, group: group)
-    }
-
-    func encode(_ pass: GPUPass) {
-        // 縮圖的帽子相對較厚，上方多留一點。
-        let size = pass.size, grid = makeGrid(pass), maxHeight = size.y * heightFraction * (pass.isThumbnail ? 0.9 : 1)
-        // 線條與帽子以 402×155 pt 為準，視窗放大時跟著變粗一點（不是等比）。
-        let unit = pass.isThumbnail ? 1 : min(1.8, max(0.9, (size.y / 155).squareRoot()))
-        let rail = (size.y * railFraction * pass.scale).rounded() / pass.scale
-        // 帽子要維持扁平：柱子很細時跟著變薄，不然會變成一顆圓點。
-        let cap = pass.isThumbnail ? 1.5 : min(2.5 * unit, max(1.2, 0.62 * grid.barWidth))
-
-        var uniforms = Uniforms()
-        let light = lightQuality(pass)
-        uniforms.view = SIMD4(size.x, size.y, pass.scale, (0.5 + 0.4 * settings.effects.amount) * light.gain)
-        uniforms.grid = SIMD4(grid.left, grid.pitch, grid.barWidth, Float(grid.count))
-        uniforms.rail = SIMD4(rail, maxHeight, settings.mirror ? 2 : (settings.reflection ? 1 : 0), pass.isThumbnail ? 0 : 1)
-        uniforms.gas = SIMD4(Float(beat.time), beat.activity, unit, Float(waves.count))
-        let burst = drop.wave
-        uniforms.cap = SIMD4(cap, burst.x, burst.y, 0)
-        var index = 0
-        while index < waves.count {
-            let wave = waves[index]
-            uniforms[keyPath: Self.waveSlots[index]] = SIMD4(wave.front, wave.light, wave.climb, 0)
-            uniforms[keyPath: Self.tailSlots[index]] = SIMD4(1 / wave.lead, 1 / wave.trail, BarsWave.slant, 0)
-            index += 1
-        }
-
-        fillBands(grid, maxHeight: maxHeight, thumbnail: pass.isThumbnail)
-        fillMotes(pass, grid, rail: rail, cap: cap)
-        // 沒有柱子時 shader 只畫基線，但仍要綁一個 buffer。
-        let bandBuffer = bandRing.upload(bands.isEmpty ? [toned(Band(), at: 0.5)] : bands), moteBuffer = moteRing.upload(motes)
-
-        let bloom = encodeLight(pass, light, uniforms: uniforms, bands: bandBuffer, motes: moteBuffer)
-        guard let pipeline = context.renderPipeline(BarsShaders.source, fragment: "bars_main_\(settings.quality.rawValue)\(variant)", format: pass.target.pixelFormat),
-              let encoder = pass.encoder(label: "bars") else { return }
-        encoder.setUniforms(uniforms, index: 0)
-        encoder.setRenderPipelineState(pipeline)
-        encoder.setFragmentBuffer(bandBuffer, offset: 0, index: 1)
-        encoder.setFragmentTexture(bloom, index: 0)
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        drawMotes(encoder, moteBuffer, fragment: "mote_main", format: pass.target.pixelFormat, blend: .premultiplied)
-        encoder.endEncoding()
-    }
-
-    /// 光暈來源的精細程度。低畫質用八分之一解析度、一個 pass 的光暈（render pass 的數量才是 GPU 成本的大宗）；
-    /// 高畫質用完整解析度，亮邊旁多一圈細而乾淨的光。gain 讓三種畫質的光暈總量相近。
-    private struct LightQuality {
-        var divisor: Int, levels: Int, spread: Float, gain: Float
-    }
-
-    private func lightQuality(_ pass: GPUPass) -> LightQuality {
-        if pass.isThumbnail { return LightQuality(divisor: 2, levels: 3, spread: 0.55, gain: 1) }
-        return switch settings.quality {
-        case .low: LightQuality(divisor: 8, levels: 0, spread: 0, gain: 1)
-        case .medium: LightQuality(divisor: 2, levels: 5, spread: 0.55, gain: 1)
-        case .high: LightQuality(divisor: 1, levels: 7, spread: 0.72, gain: 0.8)
-        }
-    }
-
-    /// 柱子離開等距的位置時用另一組 shader；平常的那一組完全不受影響。
-    private var variant: String { drop.isActive ? "_drop" : "" }
-
-    private func encodeLight(_ pass: GPUPass, _ quality: LightQuality, uniforms: Uniforms, bands: (any MTLBuffer)?,
-                             motes: (any MTLBuffer)?) -> (any MTLTexture)? {
-        let width = max(1, pass.width / quality.divisor), height = max(1, pass.height / quality.divisor)
-        if lightTexture?.width != width || lightTexture?.height != height {
-            lightTexture = context.texture(width: width, height: height, label: "bars light")
-            haloTexture = nil
-        }
-        guard let lightTexture, let pipeline = context.renderPipeline(BarsShaders.source, fragment: "bars_light\(variant)", format: .rgba16Float),
-              let encoder = pass.encoder(to: lightTexture, label: "bars light") else { return nil }
-        var small = uniforms
-        small.view.z = pass.scale / Float(quality.divisor)
-        encoder.setUniforms(small, index: 0)
-        encoder.setRenderPipelineState(pipeline)
-        encoder.setFragmentBuffer(bands, offset: 0, index: 1)
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        drawMotes(encoder, motes, fragment: "mote_light", format: .rgba16Float, blend: .additive)
-        encoder.endEncoding()
-        guard quality.levels == 0 else {
-            return glow.blur(lightTexture, commandBuffer: pass.commandBuffer, levels: quality.levels, spread: quality.spread)
-        }
-        if haloTexture == nil { haloTexture = context.texture(width: width, height: height, label: "bars halo") }
-        guard let haloTexture else { return nil }
-        pass.fullscreen(context.renderPipeline(BarsShaders.source, fragment: "bars_halo", format: .rgba16Float), to: haloTexture, label: "bars halo") {
-            $0.setFragmentTexture(lightTexture, index: 0)
-        }
-        return haloTexture
-    }
-
-    private func drawMotes(_ encoder: any MTLRenderCommandEncoder, _ buffer: (any MTLBuffer)?, fragment: String, format: MTLPixelFormat,
-                           blend: GPUContext.Blend) {
-        guard let buffer, !motes.isEmpty,
-              let pipeline = context.renderPipeline(BarsShaders.source, vertex: "mote_vertex", fragment: fragment, format: format, blend: blend)
-        else { return }
-        encoder.setRenderPipelineState(pipeline)
-        encoder.setVertexBuffer(buffer, offset: 0, index: 1)
-        encoder.setFragmentBuffer(buffer, offset: 0, index: 1)
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 18, instanceCount: motes.count)
-    }
-
-    private func toned(_ band: Band, at position: Float) -> Band {
-        let tones = colors.tones(at: position)
-        var band = band
-        band.body = SIMD4(tones.body, 1)
-        band.hot = SIMD4(tones.hot, 1)
-        band.wall = SIMD4(tones.wall, colors.isNeutral ? 1 : 0)
-        band.deep = SIMD4(tones.deep, 1)
-        band.glow = SIMD4(tones.glow, 1)
-        return band
-    }
-
-    private func fillBands(_ grid: Grid, maxHeight: Float, thumbnail: Bool) {
-        let count = grid.count
-        if toneCount != count {
-            toneCount = count
-            bands = [Band](repeating: Band(), count: count)
-            var index = 0
-            while index < count {
-                bands[index] = toned(bands[index], at: count > 1 ? Float(index) / Float(count - 1) : 0)
-                index += 1
-            }
-        }
-        // 靜音時每柱縮成一顆小圓珠。
-        let dot = min(grid.barWidth, thumbnail ? 2 : 4.5)
-        // 抬升與小跳可以用到上方留白的一半，越接近越壓縮，不會撞到視窗邊緣。
-        let headroom = maxHeight / heightFraction * (thumbnail ? 0.03 : 0.055)
-        let limited = { (height: Float) in height <= maxHeight ? height : maxHeight + headroom * (1 - exp((maxHeight - height) / headroom)) }
-        var index = 0
-        while index < count {
-            var value: Float = 0, peak: Float = 0, hop: Float = 0, flare: Float = 0
-            var source = index * grid.group
-            while source < min(values.count, (index + 1) * grid.group) {
-                value = max(value, values[source])
-                peak = max(peak, peaks[source])
-                hop = max(hop, caps[source].hop)
-                flare = max(flare, caps[source].flare)
-                source += 1
-            }
-            let x = (Float(index) + 0.5) / Float(count)
-            var lift: Float = 0, bend: Float = 0, glint: Float = 0
-            var item = 0
-            while item < waves.count {
-                bend += waves[item].lift(at: x)
-                lift += waves[item].lift(at: x, delay: BarsWave.slant * value)
-                item += 1
-            }
-            item = 0
-            while item < glints.count {
-                glint += glints[item].light(at: x, index: index)
-                item += 1
-            }
-            lift = min(1.6, max(-0.6, lift))
-            bend = min(1.6, max(-0.6, bend))
-            let side = count > 1 ? (x - 0.5) * 2 : 0, home = grid.left + (Float(index) + 0.5) * grid.pitch
-            bands[index].place = SIMD4(home, grid.barWidth, 0, 0)
-            if drop.isActive {
-                let scale = drop.height(abs(side))
-                (value, peak) = (value * scale, peak * scale)
-                bend += drop.bend(abs(side))
-            }
-            let height = max(dot * 0.75, limited(dot + value * (maxHeight - dot) + lift * 0.08 * maxHeight))
-            var cap = max(height, limited(dot + peak * (maxHeight - dot) + (max(0, lift) * 0.05 + hop) * maxHeight)) + (thumbnail ? 1 : 2)
-            bands[index].shape = SIMD4(height, cap, BarsWave.smooth(0.01, 0.045, peak), value * value)
-            if drop.isActive {
-                cap += (height + (thumbnail ? 1 : 2) - cap) * drop.sink
-                bands[index].shape.y = cap
-                if !thumbnail, drop.isAirborne(index, side: side) { bands[index].shape.z = 0 }
-                place(index, side: side, home: home, grid)
-            }
-            bands[index].state = SIMD4(bend * min(5, maxHeight * 0.024), min(1, flare), min(1, glint * settings.effects.amount.squareRoot()), 0)
-            index += 1
-        }
-    }
-
-    private func fillMotes(_ pass: GPUPass, _ grid: Grid, rail: Float, cap: Float) {
-        motes.removeAll(keepingCapacity: true)
-        guard !pass.isThumbnail, grid.count > 0 else { return }
-        let size = pass.size, unit = min(2, max(0.7, size.y / 155))
-        // 柱子收攏時火花也跟著擠在一起。
-        let stage = grid.width * drop.spread(1), left = grid.left + (grid.width - stage) / 2, step = stage / Float(grid.count)
-        let toPoints = SIMD2(stage / stageWidth, size.y / 100)
-        var index = 0
-        while index < sparks.sparks.count {
-            let spark = sparks.sparks[index], t = spark.life / spark.maxLife
-            let head = SIMD2(left, 0) + spark.position * toPoints, velocity = spark.velocity * toPoints
-            // 落到柱頂附近就熄掉，不會糊在柱子上。
-            let under = min(grid.count - 1, max(0, Int((head.x - left) / step)))
-            let clear = BarsWave.smooth(0, 5 * unit, rail - bands[under].shape.y - 2 - head.y)
-            let bright = clear * BarsWave.smooth(0, 0.45, t), radius = spark.radius * unit * (0.5 + 0.5 * t)
-            let trail = min(0.13, spark.maxLife - spark.life)
-            add(Mote(a: SIMD4(lowHalf: head, highHalf: velocity), b: SIMD4(radius, bright, 0, 1.5 + 2.5 * t), c: SIMD4(trail, Self.gravity * toPoints.y, 0.4 + 0.6 * t, 0),
-                     hot: SIMD4(repeating: 1), edge: bands[under].wall, glow: bands[under].glow), rail: rail)
-            index += 1
-        }
-        index = 0
-        while index < twinkles.count {
-            let twinkle = twinkles[index], band = twinkle.band / grid.group
-            if band < grid.count {
-                let bright = sin(twinkle.age / twinkle.life * .pi), radius = twinkle.size * unit * (0.7 + 0.5 * bright)
-                let center = SIMD2(bands[band].place.x, rail - bands[band].state.x - bands[band].shape.y - 1.5 - 0.5 * cap)
-                add(Mote(a: SIMD4(lowHalf: center, highHalf: .zero), b: SIMD4(radius, bright, 1, 2.2), c: .zero,
-                         hot: SIMD4(repeating: 1), edge: bands[band].glow, glow: bands[band].glow), rail: rail)
-            }
-            index += 1
-        }
-        if drop.strength > 0 { fillComets(size, grid, rail: rail, cap: cap, unit: unit) }
-    }
-
-    /// 鏡像模式下半部也畫一份。
-    private func add(_ mote: Mote, rail: Float) {
-        motes.append(mote)
-        guard settings.mirror else { return }
-        var below = mote
-        below.a.y = 2 * rail - mote.a.y
-        below.a.w = -mote.a.w
-        below.c.y = -mote.c.y
-        motes.append(below)
-    }
-
-    // MARK: - 爆點
-
-    /// 張力與爆點期間每柱自己的位置、寬度、拖在後面的光與熱度。
-    private func place(_ index: Int, side: Float, home: Float, _ grid: Grid) {
-        let d = abs(side), center = grid.left + 0.5 * grid.width, spread = drop.spread(d)
-        var x = center + (home - center) * spread + drop.tremble(index, beat: beat)
-        // 外側的柱子飛得慢，中央的追上來時仍保留一點間距、順序不變。
-        if index > 0 { x = max(x, bands[index - 1].place.x + 0.25 * grid.pitch) }
-        bands[index].place = SIMD4(x, max(0.6, grid.barWidth * min(1, spread)), (side < 0 ? -1 : 1) * drop.trail(d, reach: 0.5 * grid.width), drop.heat(d))
-    }
-
-    private func fillComets(_ size: SIMD2<Float>, _ grid: Grid, rail: Float, cap: Float, unit: Float) {
-        let center = grid.left + 0.5 * grid.width, sky = SIMD2(0.07, 0.4) * size.y * (settings.mirror ? 0.6 : 1)
-        var index = 0, under = 0
-        while index < grid.count {
-            let band = bands[index], side = grid.count > 1 ? ((Float(index) + 0.5) / Float(grid.count) - 0.5) * 2 : 0
-            let top = rail - band.state.x - band.shape.y - 1.5 - 0.5 * cap, home = grid.left + (Float(index) + 0.5) * grid.pitch
-            if let comet = drop.comet(index, side: side, cap: top, center: center, home: home, sky: sky) {
-                // 柱子已經往外飛、彗星還在路上：從別的柱子後面冒出來才亮，不會糊在柱身上。
-                while under < grid.count - 1, bands[under + 1].place.x < comet.position.x { under += 1 }
-                while under > 0, bands[under].place.x > comet.position.x { under -= 1 }
-                let roof = rail - max(bands[under].shape.x, bands[min(grid.count - 1, under + 1)].shape.x)
-                let radius = 1.6 * unit * comet.size, light = comet.light * BarsWave.smooth(-1, 10 * unit, roof - comet.position.y)
-                let mote = Mote(a: SIMD4(lowHalf: comet.position, highHalf: comet.velocity), b: SIMD4(radius, light, 0.25, 2.8),
-                                c: SIMD4(comet.trail, comet.pull.y, 1, comet.pull.x), hot: SIMD4(repeating: 1), edge: band.wall, glow: band.glow)
-                add(mote, rail: rail)
-                if settings.reflection, !settings.mirror {
-                    // 地板上壓扁的映像。
-                    var image = mote
-                    image.a.y = rail + 0.4 * (rail - mote.a.y)
-                    image.a.w = -0.4 * mote.a.w
-                    image.c.y = -0.4 * mote.c.y
-                    image.b.y = 0.22 * mote.b.y * (1 - BarsWave.smooth(0.3 * size.y, 0.6 * size.y, rail - mote.a.y) * 0.7)
-                    image.b.w = 0.8
-                    motes.append(image)
-                }
-            } else if let t = drop.landing(index, side: side), band.shape.z > 0 {
-                let bright = (1 - t) * (1 - t) * drop.strength
-                add(Mote(a: SIMD4(band.place.x, top, 0, 0), b: SIMD4((5 + 7 * t) * unit, bright, 1, 2.2), c: .zero,
-                         hot: SIMD4(repeating: 1), edge: band.glow, glow: band.glow), rail: rail)
-            }
-            index += 1
-        }
     }
 }
