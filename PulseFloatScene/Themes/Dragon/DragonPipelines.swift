@@ -15,6 +15,8 @@ final class DragonPipelines {
     }
 
     let head, body, spines, tubes, locks, far, near, mist, pearl, gaze, ring, leaves, mask: any MTLRenderPipelineState
+    /// 影子貼圖用的同一組頂點：身體、頭、背鰭、錐管、毛束。
+    let shadowBody, shadowHead, shadowSpines, shadowTubes, shadowLocks: any MTLRenderPipelineState
     let nearest, readOnly, ignore: any MTLDepthStencilState
     let bodyGrid, spineGrid, tubeGrid, lockGrid: Grid
     let tubeData, lockData: any MTLBuffer
@@ -39,6 +41,9 @@ final class DragonPipelines {
         func solid(_ name: String, blend: GPUContext.Blend = .none) -> (any MTLRenderPipelineState)? {
             context.renderPipeline(source, vertex: "dragon_\(name)_vertex", fragment: "dragon_\(name)_fragment", extraFormats: [Self.glowFormat], blend: blend,
                                    samples: Self.samples, depth: Self.depthFormat)
+        }
+        func shade(_ name: String) -> (any MTLRenderPipelineState)? {
+            context.renderPipeline(source, vertex: "dragon_\(name)_vertex", fragment: nil, depth: Self.depthFormat)
         }
         func light(_ name: String) -> (any MTLRenderPipelineState)? {
             context.renderPipeline(source, vertex: "dragon_\(name)_vertex", fragment: "dragon_\(name)_fragment", extraFormats: [Self.glowFormat], blend: .premultiplied)
@@ -68,6 +73,8 @@ final class DragonPipelines {
               let near = context.renderPipeline(source, vertex: "dragon_cloud_vertex", fragment: "dragon_cloud_near_fragment", extraFormats: [Self.glowFormat],
                                                 blend: .premultiplied),
               let mist = light("mist"), let pearl = light("pearl"), let gaze = light("gaze"), let ring = light("ring"), let leaves = light("leaf"),
+              let shadowBody = shade("body"), let shadowHead = shade("head"), let shadowSpines = shade("spine"), let shadowTubes = shade("tube"),
+              let shadowLocks = shade("lock"),
               let mask = context.renderPipeline(source, fragment: "dragon_mask_fragment", blend: .mask),
               let nearest = state(.less, write: true), let readOnly = state(.less, write: false), let ignore = state(.always, write: false),
               let bodyGrid = grid(rows: 225, columns: 21), let spineGrid = grid(rows: 9, columns: 3), let tubeGrid = grid(rows: 21, columns: 9),
@@ -76,6 +83,7 @@ final class DragonPipelines {
         self.context = context
         (self.head, self.body, self.spines, self.tubes, self.locks) = (head, body, spines, tubes, locks)
         (self.far, self.near, self.mist, self.pearl, self.gaze, self.ring, self.leaves, self.mask) = (far, near, mist, pearl, gaze, ring, leaves, mask)
+        (self.shadowBody, self.shadowHead, self.shadowSpines, self.shadowTubes, self.shadowLocks) = (shadowBody, shadowHead, shadowSpines, shadowTubes, shadowLocks)
         (self.nearest, self.readOnly, self.ignore) = (nearest, readOnly, ignore)
         (self.bodyGrid, self.spineGrid, self.tubeGrid, self.lockGrid) = (bodyGrid, spineGrid, tubeGrid, lockGrid)
         (self.tubeData, self.lockData) = (tubeData, lockData)

@@ -83,9 +83,9 @@ struct DragonSky {
                 k += 1
             }
             push = min(0.9, push) * amount * (i < Self.farCount ? 0.35 : 1)
-            p.y -= 0.095 * push
-            p.x += 0.07 * push * (seed > 0.5 ? 1 : -1)
-            half *= 1 + 0.05 * push
+            p.y -= 0.13 * push
+            p.x += 0.11 * push * (seed > 0.5 ? 1 : -1)
+            half *= 1 + 0.07 * push
             if burst > 0 {
                 let away = SIMD2(p.x, p.y + 0.10), far = max(0.2, simd_length(away)), force = burst * (isVeil ? 2.6 : (i < Self.farCount ? 0.45 : 0.95)) / (0.7 + 0.45 * far)
                 p.x += away.x / far * force
@@ -110,7 +110,7 @@ struct DragonSky {
             i += 1
             guard hit.strength > 0.30, hit.age < 0.5 else { continue }
             let t = hit.age, flicker = exp(-t / 0.05) + 0.65 * exp(-abs(t - 0.10) / 0.030) * (t > 0.06 ? 1 : 0)
-            let power = (hit.strength - 0.2) * flicker * 1.5 * amount
+            let power = (hit.strength - 0.2) * flicker * 2.4 * amount
             guard power > 0.004 else { continue }
             let which = choices[min(choices.count - 1, Int(hit.seed * Float(choices.count)))]
             clouds[which].look.w += power

@@ -69,7 +69,7 @@ enum DragonLimbShaders {
         out.position = dragon_project(out.world, s);
         return out;
     }
-    fragment DragonPixel dragon_tube_fragment(DragonTubeOut in [[stage_in]], constant DragonScene &s [[buffer(1)]]) {
+    fragment DragonPixel dragon_tube_fragment(DragonTubeOut in [[stage_in]], constant DragonScene &s [[buffer(1)]], depth2d<float> shadow [[texture(2)]]) {
         float3 n = normalize(in.normal), v = dragon_view(in.world, s);
         float h = in.uv.y, metal = 0.2, gloss = 0.5, ao = 1;
         float3 base;
@@ -102,7 +102,7 @@ enum DragonLimbShaders {
             metal = 0.4;
             ao = 1;
         }
-        float3 c = dragon_shade(in.world, n, v, base, metal, gloss, ao, s);
+        float3 c = dragon_shade(in.world, n, v, base, metal, gloss, ao, dragon_sun(in.world, n, 0.016, s, shadow), s);
         if (in.kind > 3.5) c += s.metal.rgb * 0.12 * s.look.x;
         DragonPixel out;
         out.color = dragon_encode(dragon_haze(c, in.world, s));
@@ -153,16 +153,16 @@ enum DragonLimbShaders {
         out.position = dragon_project(out.world, s);
         return out;
     }
-    fragment DragonPixel dragon_lock_fragment(DragonLockOut in [[stage_in]], constant DragonScene &s [[buffer(1)]]) {
+    fragment DragonPixel dragon_lock_fragment(DragonLockOut in [[stage_in]], constant DragonScene &s [[buffer(1)]], depth2d<float> shadow [[texture(2)]]) {
         float3 v = dragon_view(in.world, s), t = normalize(in.along);
         float x = in.uv.x, h = in.uv.y;
         float3 n = normalize(v * sqrt(max(0.05, 1 - x * x * 0.85)) + normalize(in.side) * x * 0.9);
         float strand = 0.5 + 0.5 * sin((x * 9 + in.seed * 40 + h * 2.2));
         float detail = saturate(1.5 - fwidth(x) * 4);
-        float3 base = mix(mix(s.mane.rgb * 0.5, s.deep.rgb, 0.72), s.mane.rgb * 1.15, smoothstep(0.0, 0.70, h)) * in.shade;
+        float3 base = mix(mix(s.mane.rgb * 0.5, s.deep.rgb, 0.72), s.mane.rgb * 1.35, smoothstep(0.0, 0.70, h)) * in.shade;
         base *= mix(1.0, 0.42 + 0.72 * strand, detail);
         base = mix(base, s.metal.rgb, smoothstep(0.72, 1.0, abs(x)) * 0.28 * detail);
-        float3 c = dragon_shade(in.world, n, v, base, 0.0, 0.2, mix(0.42, 1.0, smoothstep(0.0, 0.45, h)), s);
+        float3 c = dragon_shade(in.world, n, v, base, 0.0, 0.2, mix(0.42, 1.0, smoothstep(0.0, 0.45, h)), dragon_sun(in.world, n, 0.028, s, shadow), s);
         // 沿著毛流的兩道高光。
         float th = dot(t, normalize(DRAGON_KEY + v)), shine = pow(sqrt(max(0.0, 1 - th * th)), 34.0);
         c += (s.mane.rgb * 0.6 + 0.4) * shine * 0.30 * (0.5 + 0.5 * strand) * s.look.x * smoothstep(0.05, 0.4, h);

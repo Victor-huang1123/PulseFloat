@@ -207,7 +207,7 @@ enum DragonHeadShaders {
         return out;
     }
 
-    fragment DragonPixel dragon_head_fragment(DragonHeadOut in [[stage_in]], constant DragonScene &s [[buffer(1)]]) {
+    fragment DragonPixel dragon_head_fragment(DragonHeadOut in [[stage_in]], constant DragonScene &s [[buffer(1)]], depth2d<float> shadow [[texture(2)]]) {
         float3 n = normalize(in.normal), v = dragon_view(in.world, s), p = float3(in.clay.xy, abs(in.clay.z));
         DragonPixel out;
         float3 ball = p - DRAGON_EYE;
@@ -268,9 +268,9 @@ enum DragonHeadShaders {
         albedo = mix(albedo, flesh, in.look.x);
         float ao = in.ao * in.ao * mix(1.0, 0.7, groove);
         if (in.look.x > 0.3) ao *= 0.45 + 0.55 * smoothstep(0.0, 0.75, in.clay.x);
-        float3 c = dragon_shade(in.world, n, v, albedo, (0.22 + 0.65 * metal) * (1 - in.look.x), 0.45 + 0.30 * metal + 0.25 * in.look.x, ao, s);
+        float3 c = dragon_shade(in.world, n, v, albedo, (0.22 + 0.65 * metal) * (1 - in.look.x), 0.45 + 0.30 * metal + 0.25 * in.look.x, ao, dragon_sun(in.world, normalize(in.normal), 0.020, s, shadow), s);
         // 鼻孔與喉嚨在吼叫時透出內裡的火光。
-        float3 inside = s.pearlLight.rgb * s.headP.w * in.look.x * smoothstep(0.42, 0.0, in.clay.x) * 0.9;
+        float3 inside = s.pearlLight.rgb * float3(1.0, 0.42, 0.22) * s.headP.w * in.look.x * smoothstep(0.42, 0.0, in.clay.x) * 0.9;
         c += inside;
         out.color = dragon_encode(dragon_haze(c, in.world, s));
         out.glow = float4(inside * 0.35, 1);

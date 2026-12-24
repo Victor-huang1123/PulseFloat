@@ -57,8 +57,8 @@ struct DragonMotion {
             i += 1
         }
         let kick = beat.kickNow * beat.kickNow
-        squeeze.y += kick * 9.5
-        nod.y += beat.kickNow * 6.5
+        squeeze.y += kick * 14
+        nod.y += beat.kickNow * 10
         whipSpring.y += beat.snapNow * 16
         Self.spring(&squeeze, stiffness: 150, damping: 13, dt: dt)
         Self.spring(&nod, stiffness: 190, damping: 15, dt: dt)
@@ -104,7 +104,7 @@ struct DragonMotion {
     ]
     private static let coiled: [SIMD3<Float>] = [
         SIMD3(-1.75, -0.62, -0.60), SIMD3(-1.35, -0.34, -0.45), SIMD3(-0.95, -0.46, -0.05), SIMD3(-0.40, -0.66, 0.15), SIMD3(0.30, -0.68, 0.10),
-        SIMD3(0.88, -0.46, -0.15), SIMD3(1.02, -0.02, -0.50), SIMD3(0.55, 0.30, -0.85), SIMD3(-0.15, 0.34, -0.95), SIMD3(-0.50, 0.12, -0.80),
+        SIMD3(0.88, -0.48, -0.15), SIMD3(0.98, -0.16, -0.50), SIMD3(0.55, 0.10, -0.85), SIMD3(-0.15, 0.14, -0.95), SIMD3(-0.50, 0.02, -0.80),
         SIMD3(-0.30, -0.06, -0.50)
     ]
 
@@ -146,9 +146,9 @@ struct DragonMotion {
         let lead = DragonDrop.flight.last ?? .zero, idle = 0.05 + 0.09 * swing + min(0.20, 0.16 * max(0, nod.x) * amount)
         var head: Float, forward = home.forward
         var up = SIMD3<Float>(0, 1, 0)
-        let pearlHome = simd_mix(SIMD3<Float>(2.20, 0.00 + swing * 0.035 * beat.wave(1.1, 2) , 0.42), SIMD3(0.62, -0.30, 0.85), SIMD3(repeating: simd_smoothstep(0, 1, coil)))
-        let size: Float = 0.092 * (1 + 0.10 * nod.x * amount)
-        let calm = 0.40 + 0.45 * swing + 0.30 * beat.kick * amount
+        let pearlHome = simd_mix(SIMD3<Float>(2.20, 0.00 + swing * 0.035 * beat.wave(1.1, 2) , 0.42), SIMD3(0.64, -0.22, 1.50), SIMD3(repeating: simd_smoothstep(0, 1, coil)))
+        let size: Float = 0.092 * (1 + 0.16 * nod.x * amount + 0.14 * beat.kick * amount)
+        let calm = 0.40 + 0.45 * swing + 0.75 * beat.kick * amount
         if drop {
             let from = stance(beat: beat, coil: coilFrom, amount: amount)
             append(from, beat: beat, coil: coilFrom, amount: amount)
@@ -164,7 +164,7 @@ struct DragonMotion {
             bite = spine.position(bitten + mouth, &cursor)
             if t < DragonDrop.catchTime {
                 let along = spine.position(DragonDrop.pearl(t, rush: rush, bite: bitten, mouth: mouth), &cursor)
-                pearl = SIMD4(simd_mix(simd_mix(pearlHome, SIMD3(0.62, -0.30, 0.85), SIMD3(repeating: coilFrom)), along, SIMD3(repeating: DragonDrop.step(-0.04, 0.16, t))), 0.092)
+                pearl = SIMD4(simd_mix(simd_mix(pearlHome, SIMD3(0.64, -0.22, 1.50), SIMD3(repeating: coilFrom)), along, SIMD3(repeating: DragonDrop.step(-0.04, 0.16, t))), 0.092)
                 pearlPower = 1.25
             } else {
                 let k = DragonDrop.rekindle(t)
@@ -230,7 +230,7 @@ struct DragonMotion {
             }
             i += 1
         }
-        return 0.055 * min(1.4, sum) * min(1, (1 - s) * 7 + 0.15)
+        return 0.085 * min(1.4, sum) * min(1, (1 - s) * 7 + 0.15)
     }
 
     /// 波前的位置（0 頭…1 尾），約 0.4 秒走完全身。

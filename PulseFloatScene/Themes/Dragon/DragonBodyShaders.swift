@@ -12,7 +12,7 @@ enum DragonBodyShaders {
         int ring = int(id) / (DRAGON_SIDES + 1), side = int(id) % (DRAGON_SIDES + 1);
         float at = float(ring) / float(DRAGON_RINGS), turn = (float(side) / float(DRAGON_SIDES) - 0.5) * TAU;
         DragonFrame f = dragon_station(at, stations);
-        float swell = 1 + 0.10 * dragon_wave(at, s);
+        float swell = 1 + 0.14 * dragon_wave(at, s);
         // 截面略高，背脊收尖。
         float c = cos(turn), sn = sin(turn), high = c > 0 ? 1.10 + 0.10 * pow(c, 8.0) : 0.98;
         float3 out3 = f.n * c * high + f.b * sn * 0.96;
@@ -50,7 +50,7 @@ enum DragonBodyShaders {
     }
 
     fragment DragonPixel dragon_body_fragment(DragonBodyOut in [[stage_in]], constant GPUAudio &audio [[buffer(0)]], constant DragonScene &s [[buffer(1)]],
-                                              constant float4 *levels [[buffer(3)]]) {
+                                              constant float4 *levels [[buffer(3)]], depth2d<float> shadow [[texture(2)]]) {
         float3 n = normalize(in.normal), v = dragon_view(in.world, s), t = normalize(in.along), around = cross(t, n);
         float turn = abs(in.skin.y), wave = dragon_wave(in.at, s), level = dragon_level(in.at, levels);
         float2 lattice = float2(in.skin.x * 4.4, in.skin.y / TAU * 22);
@@ -86,12 +86,12 @@ enum DragonBodyShaders {
 
         float ao = mix(1.0, 0.28, smoothstep(0.9, 2.7, turn)) * mix(1.0, 0.55 + 0.45 * scale.lift, detail * (1 - belly));
         ao *= smoothstep(1.02, 0.86, in.at) * 0.45 + 0.55;
-        float3 c = dragon_shade(in.world, shaped, v, base, saturate(metal), 0.62, ao, s);
+        float3 c = dragon_shade(in.world, shaped, v, base, saturate(metal), 0.62, ao, dragon_sun(in.world, n, 0.022, s, shadow), s);
 
         // 背鰭的光滲進旁邊的鱗片，沿著鱗縫流下來。
         float bleed = level * level * exp(-turn * 2.3) * (0.55 + 0.75 * rim + 0.5 * (1 - scale.lift) * detail);
         float3 emit = s.glow.rgb * bleed * 1.1;
-        emit += mix(s.glow.rgb, s.metal.rgb, 0.4) * wave * (1 - belly * 0.7) * (0.05 + 0.75 * rim * height + 0.55 * pow(scale.seed, 4.0) * smoothstep(0.0, 0.5, scale.edge) * detail);
+        emit += mix(s.glow.rgb, s.metal.rgb, 0.4) * wave * (1 - belly * 0.7) * (0.16 + 0.95 * rim * height + 0.55 * pow(scale.seed, 4.0) * smoothstep(0.0, 0.5, scale.edge) * detail);
         // hi-hat：少數幾片鱗各閃一下。
         float spark = 0;
         for (int i = 0; i < 6; i++) {
@@ -124,7 +124,7 @@ enum DragonBodyShaders {
         DragonFrame f = dragon_station(0.035 + at * 0.925, stations);
         float size = mix(0.45, 1.0, smoothstep(0.0, 0.45, at)) * (0.82 + 0.18 * sin(float(which) * 2.4));
         float wave = dragon_wave(0.035 + at * 0.925, s);
-        float tall = size * (0.060 + 0.40 * level * level * (1.4 - 0.4 * level) + 0.05 * wave);
+        float tall = size * (0.060 + 0.40 * level * level * (1.4 - 0.4 * level) + 0.13 * wave);
         // 往尾巴彎的火焰形；底寬略大於間距，低音量時仍是一整排連續的鰭。
         float sway = 0.10 * sin(s.eye.z * 9 - float(which) * 0.42) * s.eye.w;
         float lean = tall * (0.18 * h + (0.52 + sway) * h * h);
@@ -140,12 +140,12 @@ enum DragonBodyShaders {
         out.position = dragon_project(p, s);
         return out;
     }
-    fragment DragonPixel dragon_spine_fragment(DragonSpineOut in [[stage_in]], bool front [[front_facing]], constant DragonScene &s [[buffer(1)]]) {
+    fragment DragonPixel dragon_spine_fragment(DragonSpineOut in [[stage_in]], constant DragonScene &s [[buffer(1)]], depth2d<float> shadow [[texture(2)]]) {
         float3 v = dragon_view(in.world, s), n = normalize(in.normal);
         if (dot(n, v) < 0) n = -n;
         float h = in.uv.y, rib = exp(-in.uv.x * in.uv.x * 14), side = smoothstep(0.55, 0.98, abs(in.uv.x));
         float3 base = mix(mix(s.main.rgb, s.deep.rgb, 0.35), s.metal.rgb * 0.9, saturate(0.55 * side + 0.75 * h * h * h));
-        float3 c = dragon_shade(in.world, n, v, base, 0.45, 0.6, mix(0.55, 1.0, h), s);
+        float3 c = dragon_shade(in.world, n, v, base, 0.45, 0.6, mix(0.55, 1.0, h), dragon_sun(in.world, n, 0.022, s, shadow), s);
         float power = in.level * in.level;
         float3 hot = mix(s.glow.rgb, s.glow.rgb * 0.45 + 0.55, 0.35 * power);
         float3 emit = hot * power * (1.15 * exp(-h * 3.0) + 0.42 * rib * (1 - 0.6 * h) + 0.22 * side) + s.glow.rgb * 0.05 * (1 - h);

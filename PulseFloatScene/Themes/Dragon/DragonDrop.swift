@@ -47,7 +47,7 @@ enum DragonDrop {
     static func rekindle(_ t: Float) -> Float { step(1.88, 2.32, t) }
     /// 頭的方向由軌道交還給平常姿勢的程度。
     static func homing(_ t: Float) -> Float { step(1.75, 2.28, t) }
-    static func facing(_ t: Float) -> Float { step(-0.05, 0.10, t) * (1 - step(0.44, 0.62, t)) }
+    static func facing(_ t: Float) -> Float { step(-0.20, 0.06, t) * (1 - step(0.44, 0.62, t)) }
 
     /// 單調的三次內插：經過每個關鍵影格，速度連續，兩端停住；不會衝過頭。
     static func track(_ t: Float, _ keys: [(time: Float, value: Float)]) -> Float {

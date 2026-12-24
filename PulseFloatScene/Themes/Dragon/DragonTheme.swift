@@ -26,7 +26,7 @@ final class DragonTheme: GPUTheme {
     private var sky = DragonSky()
     private var rows = [SIMD4<Float>](repeating: .zero, count: DragonMotion.spineCount / 4)
     private var targetSize = SIMD2(0, 0)
-    private var colorMSAA, glowMSAA, depthMSAA, glow, depth: (any MTLTexture)?
+    private var colorMSAA, glowMSAA, depthMSAA, glow, depth, shadow: (any MTLTexture)?
 
     init(context: GPUContext) {
         self.context = context
@@ -58,6 +58,7 @@ final class DragonTheme: GPUTheme {
         }
         let scene = uniforms(pass)
         fillLevels()
+        if scene.burst.w > 0 { encodeShadow(pass, pipelines, scene, stations) }
         encodeDragon(pass, pipelines, scene, stations, clouds)
         encodeAir(pass, pipelines, scene, clouds)
         if settings.quality != .low, let glow,
@@ -90,26 +91,52 @@ final class DragonTheme: GPUTheme {
         bind(encoder, pass, scene)
         encoder.setVertexBuffer(clouds, offset: 0, index: 4)
         encoder.setFragmentTexture(pipelines.atlas, index: 0)
+        encoder.setFragmentTexture(shadow, index: 2)
         encoder.setDepthStencilState(pipelines.ignore)
         encoder.setRenderPipelineState(pipelines.far)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: DragonSky.farCount)
 
         encoder.setDepthStencilState(pipelines.nearest)
         encoder.setVertexBuffer(stations, offset: 0, index: 2)
+        drawParts(encoder, pipelines, (pipelines.body, pipelines.spines, pipelines.tubes, pipelines.locks, pipelines.head))
+        encoder.endEncoding()
+    }
+
+    private typealias PartStates = (body: any MTLRenderPipelineState, spines: any MTLRenderPipelineState, tubes: any MTLRenderPipelineState,
+                                    locks: any MTLRenderPipelineState, head: any MTLRenderPipelineState)
+
+    /// 畫整條龍；彩色與影子兩趟用同樣的零件。
+    private func drawParts(_ encoder: any MTLRenderCommandEncoder, _ pipelines: DragonPipelines, _ states: PartStates) {
         func draw(_ pipeline: any MTLRenderPipelineState, _ grid: DragonPipelines.Grid, _ instances: Int) {
             encoder.setRenderPipelineState(pipeline)
             encoder.drawIndexedPrimitives(type: .triangle, indexCount: grid.count, indexType: .uint16, indexBuffer: grid.indices, indexBufferOffset: 0, instanceCount: instances)
         }
-        draw(pipelines.body, pipelines.bodyGrid, 1)
-        draw(pipelines.spines, pipelines.spineGrid, DragonMotion.spineCount)
+        draw(states.body, pipelines.bodyGrid, 1)
+        draw(states.spines, pipelines.spineGrid, DragonMotion.spineCount)
         encoder.setVertexBuffer(pipelines.tubeData, offset: 0, index: 4)
-        draw(pipelines.tubes, pipelines.tubeGrid, pipelines.tubeCount)
+        draw(states.tubes, pipelines.tubeGrid, pipelines.tubeCount)
         encoder.setVertexBuffer(pipelines.lockData, offset: 0, index: 4)
-        draw(pipelines.locks, pipelines.lockGrid, pipelines.lockCount)
-        encoder.setRenderPipelineState(pipelines.head)
+        draw(states.locks, pipelines.lockGrid, pipelines.lockCount)
+        encoder.setRenderPipelineState(states.head)
         encoder.setVertexBuffer(pipelines.headVertices, offset: 0, index: 0)
         encoder.drawIndexedPrimitives(type: .triangle, indexType: .uint32, indexBuffer: pipelines.headIndices, indexBufferOffset: 0,
                                       indirectBuffer: pipelines.headDraw, indirectBufferOffset: 0)
+    }
+
+    private func encodeShadow(_ pass: GPUPass, _ pipelines: DragonPipelines, _ scene: Uniforms, _ stations: any MTLBuffer) {
+        let descriptor = MTLRenderPassDescriptor()
+        descriptor.depthAttachment.texture = shadow
+        descriptor.depthAttachment.loadAction = .clear
+        descriptor.depthAttachment.storeAction = .store
+        descriptor.depthAttachment.clearDepth = 1
+        guard let encoder = pass.commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else { return }
+        encoder.label = "dragon shadow"
+        var moon = scene
+        moon.burst.w = 2
+        bind(encoder, pass, moon)
+        encoder.setDepthStencilState(pipelines.nearest)
+        encoder.setVertexBuffer(stations, offset: 0, index: 2)
+        drawParts(encoder, pipelines, (pipelines.shadowBody, pipelines.shadowSpines, pipelines.shadowTubes, pipelines.shadowLocks, pipelines.shadowHead))
         encoder.endEncoding()
     }
 
@@ -126,6 +153,7 @@ final class DragonTheme: GPUTheme {
         bind(encoder, pass, scene)
         encoder.setFragmentTexture(pipelines.atlas, index: 0)
         encoder.setFragmentTexture(depth, index: 1)
+        encoder.setFragmentTexture(shadow, index: 2)
         func quad(_ pipeline: any MTLRenderPipelineState, _ instances: Int = 1, from base: Int = 0) {
             encoder.setRenderPipelineState(pipeline)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: instances, baseInstance: base)
@@ -177,7 +205,7 @@ final class DragonTheme: GPUTheme {
         let halo = drop && t >= DragonDrop.catchTime, ring = drop ? (halo ? DragonDrop.halo(t) : DragonDrop.ring(t)) : .zero, gold = drop ? DragonDrop.gold(t) * min(1.3, amount) : 0
         let ambient = (0.80 + 0.20 * swing) * (1 - 0.955 * coil) + (drop ? 0.25 * exp(-t / 0.5) : 0)
         let gaze = drop ? 0 : simd_smoothstep(0.35, 0.95, motion.coil)
-        let eyes = 0.55 + 0.35 * swing + 0.7 * beat.kick * amount + 1.1 * coil + 1.5 * motion.roar
+        let eyes = 0.55 + 0.35 * swing + 1.3 * beat.kick * amount + 1.1 * coil + 1.5 * motion.roar
         let light = motion.pearlPower + gold * 5
         return Uniforms(
             view: SIMD4(2 * unit / width, 2 * unit / height, Self.distance, unit),
@@ -187,7 +215,7 @@ final class DragonTheme: GPUTheme {
             pearl: gold > 0.02 && motion.pearl.w < 0.01 ? SIMD4(motion.bite, motion.pearl.w) : motion.pearl, pearlLight: SIMD4(tones.pearl.x, tones.pearl.y, tones.pearl.z, light),
             look: SIMD4(ambient, coil, gold, drop ? max(0, t - DragonDrop.catchTime) : 0),
             wave0: waves.0, wave1: waves.1, wave2: waves.2, flash: sky.flash, wind: SIMD4(motion.wind, motion.whip),
-            burst: SIMD4(ring.x, ring.y * min(1.3, amount), gaze < 0.002 ? 0 : gaze, t),
+            burst: SIMD4(ring.x, ring.y * min(1.3, amount), gaze < 0.002 ? 0 : gaze, settings.quality == .low || pass.isThumbnail ? 0 : 1),
             center: halo ? SIMD4(motion.bite, 1) : SIMD4(0, 0, -0.45, 0),
             legs: SIMD4(motion.stride, -motion.stride, motion.stride * 0.8, -motion.stride * 0.8),
             deep: tones.deep, main: tones.main, glow: tones.glow, metal: tones.metal, mane: tones.mane, cloudLow: tones.cloudLow, cloudHigh: tones.cloudHigh,
@@ -206,6 +234,7 @@ final class DragonTheme: GPUTheme {
             glow = context.texture(width: size.x, height: size.y, format: DragonPipelines.glowFormat, label: "dragon glow")
             depth = context.texture(width: size.x, height: size.y, format: DragonPipelines.depthFormat, label: "dragon depth")
         }
-        return colorMSAA != nil && glowMSAA != nil && depthMSAA != nil && glow != nil && depth != nil
+        if shadow == nil { shadow = context.texture(width: 1536, height: 768, format: DragonPipelines.depthFormat, label: "dragon shadow map") }
+        return shadow != nil && colorMSAA != nil && glowMSAA != nil && depthMSAA != nil && glow != nil && depth != nil
     }
 }

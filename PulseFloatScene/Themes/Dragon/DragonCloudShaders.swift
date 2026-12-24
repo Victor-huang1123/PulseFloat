@@ -73,7 +73,7 @@ enum DragonCloudShaders {
         out.away = out.position.w;
         return out;
     }
-    inline DragonPixel dragon_cloud(DragonCloudOut in, float fade, constant DragonScene &s, constant float4 *levels, texture2d<float> atlas) {
+    inline DragonPixel dragon_cloud(DragonCloudOut in, float fade, constant DragonScene &s, constant float4 *levels, texture2d<float> atlas, depth2d<float> shadow) {
         float2 roll = float2(sin(in.local.y * 3 + s.eye.z + in.light.w * 6), cos(in.local.x * 4 - s.eye.z + in.light.w * 9)) * 0.004 * s.eye.w;
         float4 t = atlas.sample(mipClamp, in.uv + roll);
         float alpha = t.a * in.look.z * fade * dragon_border(in.position.xy, s) * mix(0.45, 1.0, smoothstep(-0.75, 0.05, in.local.y));
@@ -84,36 +84,39 @@ enum DragonCloudShaders {
         float key = saturate(dot(n, DRAGON_KEY) * 0.75 + 0.25), top = saturate(in.local.y * 0.75 + 0.45);
         float3 moon = (s.cloudHigh.rgb * 0.75 + 0.25) * s.look.x;
         // 暗部是雲自己的顏色，月光只落在每一朵的上緣。
+        // 龍的影子落在雲上，身體才有重量。
+        key *= mix(0.45, 1.0, dragon_sun(in.world, float3(0), 0.11, s, shadow));
         float lit = saturate(key * key * 1.7 * mix(0.35, 1.0, top) + in.light.x * 0.35);
-        float3 c = mix(s.cloudLow.rgb * 0.42, s.cloudHigh.rgb * 1.15, lit) * (0.5 + 0.55 * lit) * (s.look.x * 0.96 + 0.04);
+        float3 c = mix(s.cloudLow.rgb * 0.42, s.cloudHigh.rgb * 1.42, lit) * (0.5 + 0.55 * lit) * (s.look.x * 0.96 + 0.04);
         c *= 1 - 0.38 * t.z;
         // 邊緣薄，月光從後面透過來。
         float thin = saturate(1 - n.z), rim = thin * thin * saturate(m.y * 0.8 + 0.35);
-        c += moon * rim * 0.75;
+        c += moon * rim * 1.05;
         float3 at = float3(in.world.xy, in.world.z + 0.1);
         float3 toPearl = s.pearl.xyz - at;
         float d2 = dot(toPearl, toPearl);
-        c += s.pearlLight.rgb * s.pearlLight.w * (0.20 + 0.95 * saturate(dot(n, toPearl / sqrt(d2 + 1e-3)) * 0.8 + 0.2)) / (1 + 9 * d2) * mix(1.0, 0.6, t.z);
+        c += s.pearlLight.rgb * s.pearlLight.w * (0.20 + 0.95 * saturate(dot(n, toPearl / sqrt(d2 + 1e-3)) * 0.8 + 0.2)) / (1 + 9 * d2) * mix(1.0, 0.6, t.z) * (1 - 0.4 * s.look.y);
         // 背鰭的光由上面照下來。
         float level = dragon_level((in.world.x + 2.45) / 3.9, levels);
         c += s.glow.rgb * level * level * 0.42 * (1 - 0.92 * s.look.y) * saturate(m.y * 0.6 + 0.5) * smoothstep(-1.1, 0.1, in.world.y);
         // 閃電藏在雲的裡面：厚的地方透得少，溝縫亮。
-        float vein = in.look.w * (0.35 + 0.65 * smoothstep(1.1, 0.0, length(in.local * float2(1, 1.2) - float2(in.light.w - 0.5, -0.1) * 0.8)));
+        float vein = in.look.w * (0.12 + 1.35 * smoothstep(0.95, 0.0, length(in.local * float2(1, 1.2) - float2(in.light.w - 0.5, -0.1) * 0.8)));
         float3 bolt = (s.glow.rgb * 0.65 + 0.35) * vein * (0.55 + 0.9 * t.z + 0.5 * thin);
         c += bolt + s.gold.rgb * s.look.z * 0.55 * (0.3 + 0.7 * saturate(m.y + 0.4)) / (1 + 0.8 * d2);
         out.color = dragon_encode(c) * alpha;
-        out.glow = float4(bolt * 0.35, 1) * alpha;
+        out.glow = float4(bolt * 0.50, 1) * alpha;
         return out;
     }
     fragment DragonPixel dragon_cloud_far_fragment(DragonCloudOut in [[stage_in]], constant DragonScene &s [[buffer(1)]], constant float4 *levels [[buffer(3)]],
-                                                   texture2d<float> atlas [[texture(0)]]) {
-        return dragon_cloud(in, 1.0, s, levels, atlas);
+                                                   texture2d<float> atlas [[texture(0)]], depth2d<float> shadow [[texture(2)]]) {
+        return dragon_cloud(in, 1.0, s, levels, atlas, shadow);
     }
     // 前景的雲：和身體相交的地方依深度淡出，龍像是從雲裡穿過去。
     fragment DragonPixel dragon_cloud_near_fragment(DragonCloudOut in [[stage_in]], constant DragonScene &s [[buffer(1)]], constant float4 *levels [[buffer(3)]],
-                                                    texture2d<float> atlas [[texture(0)]], depth2d<float> depth [[texture(1)]]) {
+                                                    texture2d<float> atlas [[texture(0)]], depth2d<float> depth [[texture(1)]],
+                                                    depth2d<float> shadow [[texture(2)]]) {
         float behind = dragon_distance(depth.read(uint2(in.position.xy))) - in.away;
-        return dragon_cloud(in, smoothstep(-0.02, in.light.y, behind + 0.10 * (atlas.sample(mipClamp, in.uv).a - 0.5)), s, levels, atlas);
+        return dragon_cloud(in, smoothstep(-0.02, in.light.y, behind + 0.10 * (atlas.sample(mipClamp, in.uv).a - 0.5)), s, levels, atlas, shadow);
     }
     // 雲團之間的薄霧：由下往上變淡，被龍珠與月光染色。
     vertex DragonCloudOut dragon_mist_vertex(uint id [[vertex_id]], constant DragonScene &s [[buffer(1)]], constant float4 &layer [[buffer(5)]]) {
