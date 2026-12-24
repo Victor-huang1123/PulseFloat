@@ -34,8 +34,8 @@ struct PixelGame {
 
     /// 世界的速度（邏輯像素／秒）。
     static let pace: Float = 62
-    /// 靜音後走到營火、坐下、睡著要幾秒。
-    static let idleEnd: Float = 2.2
+    /// 靜音後多久坐下，以及坐下、生火、睡著的動畫有多長（秒）。
+    static let campAfter: Float = 0.7, campEnd: Float = 1.4
     static let slashTime: Float = 0.26
     static let bandCount = 48
 
@@ -44,7 +44,11 @@ struct PixelGame {
     private(set) var previous = PixelStage.meadow
     private(set) var clock = 0.0, distance = 0.0
     private(set) var speed: Float = 0
-    private(set) var idle = PixelGame.idleEnd
+    /// 靜音了多久。
+    private(set) var idle: Float = 10
+    /// 營火動畫演到哪裡；0 是還沒坐下。爆點的短片落地之前不坐下。
+    private(set) var camp = PixelGame.campEnd
+    private var campPace: Float = 1
     private(set) var levels = [Float](repeating: 0, count: PixelGame.bandCount)
     private(set) var dusk: Float = 1
     private(set) var bossRise: Float = 0
@@ -71,7 +75,7 @@ struct PixelGame {
     }
 
     var isStill: Bool {
-        idle >= Self.idleEnd && speed == 0 && bossRise == 0 && dusk == 1 && events.isEmpty && walkers.isEmpty && crates.isEmpty && coins.isEmpty
+        camp >= Self.campEnd && speed == 0 && bossRise == 0 && dusk == 1 && events.isEmpty && walkers.isEmpty && crates.isEmpty && coins.isEmpty
             && jumpAge >= jumpTime && slashAge >= Self.slashTime && lunge == 0 && levels.allSatisfy { $0 == 0 }
     }
 
@@ -87,8 +91,14 @@ struct PixelGame {
     mutating func update(_ beat: BeatField, values: [Float], amount: Float) {
         let dt = beat.dt, inDrop = beat.drop.strength > 0, age = beat.drop.age
         let playing = beat.activity > 0.04
-        if playing { if idle > 0.5 { wake() }; idle = 0 } else { idle = min(Self.idleEnd, idle + dt) }
-        if playing || idle < Self.idleEnd { clock += Double(dt); spin += Double(dt * (7 + 26 * beat.snap)) }
+        if playing {
+            if idle > 0.5, !inDrop || age >= PixelDrop.flipStart { wake() }
+            (idle, camp) = (0, 0)
+        } else {
+            idle = min(10, idle + dt)
+            advanceCamp(dt, ready: idle > Self.campAfter && (!inDrop || age >= PixelDrop.landing))
+        }
+        if playing || camp < Self.campEnd { clock += Double(dt); spin += Double(dt * (7 + 26 * beat.snap)) }
 
         var i = 0
         while i < Self.bandCount {
@@ -103,8 +113,8 @@ struct PixelGame {
         let running = playing && !charging && (!inDrop || age > 2.05)
         speed = approach(speed, running ? 1 : 0, dt: dt, attack: 0.1, release: 0.14, snap: 0.02)
         distance += Double(speed * Self.pace * dt)
-        let resting = max(0, min(1, (idle - 0.7) / 0.9))
-        let night = inDrop ? (age < 0.5 ? duskAtDrop : 0) : max(bossRise * 2, resting)
+        let resting = min(1, camp / 0.7)
+        let night = inDrop ? (age < 0.5 ? duskAtDrop : resting) : max(bossRise * 2, resting)
         dusk = approach(dusk, night, dt: dt, attack: 0.12, release: 0.2, snap: 0.01)
 
         kicks.advance(dt); claps.advance(dt)
@@ -115,7 +125,7 @@ struct PixelGame {
         // 翻牌露出的下一關已經有小怪與金幣在等。
         let settled = !inDrop || age >= PixelDrop.flipStart
         let scattering = charging || !playing || !settled
-        if inDrop, playing, settled, age - dt < PixelDrop.flipStart { populate() }
+        if inDrop, playing, settled, age - dt < PixelDrop.flipStart { populate(from: 0.95) }
         advanceRoad(dt, scattering: scattering, silent: !playing)
         if running, beat.dropHit == nil { spawn() }
         if let hit = beat.kickHit { kick(hit.strength * min(1.25, 0.6 + amount * 0.4), raw: hit.strength, busy: scattering || inDrop) }
@@ -203,9 +213,23 @@ struct PixelGame {
     }
 
     private mutating func wake() {
-        // 被音樂叫醒：嚇一跳，營火化成一團煙。
+        // 被音樂叫醒：嚇一跳，營火化成一團煙；小怪、木箱與金幣同時從煙裡冒出來，第一下大鼓就有東西踩。
         emit(.puff, 20, 4, value: 1)
         jump(height: 9, time: 0.3)
+        crates.removeAll(keepingCapacity: true)
+        coins.removeAll(keepingCapacity: true)
+        populate(from: 0.36)
+        var i = 0
+        while i < walkers.count { emit(.puff, walkers[i].due * Self.pace, 4, value: 1); i += 1 }
+        i = 0
+        while i < crates.count { emit(.puff, crates[i].due * Self.pace + 19, 4, value: 1); i += 1 }
+    }
+
+    /// 坐下得晚（演完爆點才坐）就用兩倍速，靜音後三秒內一定睡著。
+    private mutating func advanceCamp(_ dt: Float, ready: Bool) {
+        guard ready else { return }
+        if camp == 0 { campPace = idle > Self.campAfter + 0.1 ? 2 : 1 }
+        camp = min(Self.campEnd, camp + dt * campPace)
     }
 
     // MARK: 路上的東西
@@ -263,17 +287,18 @@ struct PixelGame {
         }
     }
 
-    private mutating func populate() {
+    /// 把路面排滿；first 是第一隻還有幾秒走到主角面前。
+    private mutating func populate(from first: Float) {
         walkers.removeAll(keepingCapacity: true)
         let horizon = (reach + 12) / Self.pace
-        var due: Float = 0.95
+        var due = first
         while due < horizon, walkers.count < 8 {
             serial &+= 1
             walkers.append(Walker(due: due, seed: serial))
             due += kicks.step
         }
-        crates.append(Walker(due: 1.2 + kicks.step * 0.5, seed: serial))
-        addCoins(from: 62)
+        crates.append(Walker(due: first + 0.25 + kicks.step * 0.5, seed: serial))
+        addCoins(from: 3 + first * Self.pace)
     }
 
     private mutating func addCoins(from start: Float) {

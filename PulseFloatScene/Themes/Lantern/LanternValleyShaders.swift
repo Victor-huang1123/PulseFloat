@@ -15,7 +15,7 @@ enum LanternValleyShaders {
     // 水線以上的一切。y 是還沒套鏡頭的畫面高度；倒影用同一個函式從鏡射的位置取樣。
     static float3 lantern_scenery(float2 q, float soft, constant LanternFrame &f, texture2d<float> heights, texture2d<float> town, float3 glow) {
         float lift = f.camera.x, shore = f.sparkle.w, detail = f.camera.z;
-        float u = q.x / LANTERN_SPAN + 0.5;
+        float u = lantern_across(q.x);
         float fall = saturate(q.y / 0.66 - lift * 0.28);
         float3 c = mix(f.night.rgb, f.sky.rgb, fall * fall);
         // 山谷開口後面一點殘餘的天光。
@@ -58,6 +58,18 @@ enum LanternValleyShaders {
         return c;
     }
 
+    // 月亮在水裡：一條由遠岸拉到鏡頭前的光路，被一道道波紋切開，左右顫動。
+    inline float3 lantern_moonlight(float3 c, float2 q, constant LanternFrame &f) {
+        float down = q.y - f.sparkle.w;
+        if (down <= 0.0) return c;
+        float near = saturate(down / 0.20), row = 1.0 / (0.05 + down), beat = f.drop.x * 7.0;
+        float bend = sin(row * 6.1 + beat) * 0.55 + sin(row * 15.0 - q.x * 5.0 - beat * 1.7) * 0.45;
+        float x = (q.x - LANTERN_MOON.x + bend * 0.045 * (0.35 + near)) / (LANTERN_MOON.z * mix(0.62, 1.05, near));
+        float ripple = sin(row * 31.0 + q.x * 8.0 - beat * 2.0) + 0.7 * sin(row * 19.0 - q.x * 23.0 + beat * 1.3);
+        float path = exp(-1.7 * x * x), a = path * smoothstep(-0.75, 0.55, ripple + 1.1 * path) * smoothstep(0.0, 0.008, down) * f.drop.y;
+        return mix(c, mix(f.moon.rgb, f.flame.rgb, path) * (0.62 + 0.38 * path), 0.88 * a);
+    }
+
     fragment float4 lantern_valley(FullscreenOut in [[stage_in]], constant LanternFrame &f [[buffer(0)]],
                                    texture2d<float> heights [[texture(0)]], texture2d<float> town [[texture(1)]], texture2d<float> glow [[texture(2)]]) {
         float2 q = float2((in.uv.x - 0.5) * f.view.z, in.uv.y);
@@ -95,10 +107,12 @@ enum LanternValleyShaders {
             float wisp = vnoise(at) * 0.6 + vnoise(at * 2.3 + 5.0) * 0.4, height = (q.y - shore + 0.018) / 0.052;
             c = mix(c, f.haze.rgb * 0.42 + light * 0.30, 0.62 * exp(-height * height) * smoothstep(0.28, 0.75, wisp));
         }
-        // 月亮（由燈聚成）的暈與點火那一瞬間谷裡的光。
-        float2 centre = q - float2(0, 0.5);
-        float disc = length(centre);
-        c += f.moon.rgb * f.drop.y * (0.16 * smoothstep(0.40, 0.34, disc) + 0.46 * exp(-max(0.0, disc - 0.39) * 7.5) * smoothstep(0.34, 0.41, disc) + 0.07 * exp(-abs(disc - 0.60) * 22.0));
+        // 月亮（由燈聚成）的暈、水裡的光路，與點火那一瞬間谷裡的光。
+        if (f.drop.y > 0.0) {
+            float disc = length(q - LANTERN_MOON.xy) / LANTERN_MOON.z;
+            c += f.moon.rgb * f.drop.y * (0.16 * smoothstep(1.03, 0.87, disc) + 0.46 * exp(-max(0.0, disc - 1.0) * 2.7) * smoothstep(0.87, 1.05, disc) + 0.07 * exp(-abs(disc - 1.54) * 8.0));
+            c = lantern_moonlight(c, q, f);
+        }
         float2 floor_ = (q - float2(f.camera.y, 0.74)) / float2(1.3, 0.22);
         c += f.flame.rgb * f.fire.w * 0.26 * exp(-dot(floor_, floor_));
         return dither(float4(softClip(max(c, 0.0)), 1), in.position.xy);
@@ -118,7 +132,7 @@ enum LanternValleyShaders {
     fragment float4 lantern_bank(LanternBankOut in [[stage_in]], constant LanternFrame &f [[buffer(0)]],
                                  texture2d<float> heights [[texture(0)]], texture2d<float> glow [[texture(1)]]) {
         float2 q = in.q;
-        float grass = heights.sample(linearClamp, float2(q.x / LANTERN_SPAN + 0.5, 0.75)).r;
+        float grass = heights.sample(linearClamp, float2(lantern_across(q.x), 0.75)).r;
         float y = f.sparkle.z - q.y, soft = f.view.w * 0.8;
         float under = 0.007 + 0.006 * sin(q.x * 7.0) * sin(q.x * 3.1 + 1.0);
         float a = smoothstep(soft, -soft, y - grass) * smoothstep(-soft, soft, y + under);
@@ -129,7 +143,10 @@ enum LanternValleyShaders {
 
     // 鏡頭的光暈：越亮的地方蓋掉越多底色，紙才不會被加成一片白。
     fragment float4 lantern_bloom(FullscreenOut in [[stage_in]], constant LanternFrame &f [[buffer(0)]], texture2d<float> glow [[texture(0)]]) {
-        float3 c = 1.0 - exp(-glow.sample(linearClamp, in.uv).rgb * f.camera.w);
+        float4 light = glow.sample(linearClamp, in.uv);
+        // 重拍多出來的光只往燈的外面散，紙上反而收一點：紙自己已經更亮，再疊一層淡色與藍色的燈就燒白了。
+        float extra = max(0.0, f.camera.w - 0.62) * (1.0 - 1.5 * saturate(light.a));
+        float3 c = 1.0 - exp(-light.rgb * (min(f.camera.w, 0.62) + extra));
         return float4(c, 0.50 * max(c.r, max(c.g, c.b)));
     }
     // 照片四邊的柔和淡出。

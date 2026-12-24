@@ -3,6 +3,8 @@ enum LanternBakeShaders {
     static let source = """
     constant float LANTERN_SPAN = 5.0;       // 底圖橫跨幾個畫面高
     constant float LANTERN_TOWN = 0.15625;   // 小村底圖的高
+    // 底圖的 u；比底圖還寬的畫面接著鏡射，不會拉成橫條。
+    inline float lantern_across(float x) { return 1.0 - abs(1.0 - fmod(abs(x / LANTERN_SPAN + 0.5), 2.0)); }
 
     // 第 0 列：四層山稜（由遠到近，離岸邊的高度）；第 1 列：近岸的草。
     fragment float4 lantern_heights(FullscreenOut in [[stage_in]], constant float &vanish [[buffer(0)]]) {

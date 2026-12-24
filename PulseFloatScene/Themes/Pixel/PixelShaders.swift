@@ -7,6 +7,7 @@ enum PixelShaders {
         float4 scroll;    // 雲、遠景、中景的捲動（邏輯像素）；星星的閃爍相位（整數）
         float4 stage;     // 這一關、下一關、翻牌的時間（小於 0 表示沒有）、夜色（階數）
         float4 beam;      // 光束中心 y、照明半徑、強度、起點 x
+        float4 ground;    // 地面捲動除以 4 的餘數
         float4 lights[6]; // x、y、半徑、強度（階數）
     };
 
@@ -108,7 +109,9 @@ enum PixelShaders {
             }
             level = min(level, 1.6);
         }
-        int steps = int(floor(level + bayer4(p)));
+        // 地面的抖動跟著地面走，捲動時花紋才不會整片閃。
+        int2 grid = behind || actor != 0 ? p : int2(p.x + int(u.ground.x), p.y);
+        int steps = int(floor(level + bayer4(grid)));
         for (int i = 0; i < min(steps, 2); i++) ink = pixelLit[ink];
         for (int i = 0; i < min(-steps, 3); i++) ink = pixelDim[ink];
         return colors[stage * 32 + ink];
