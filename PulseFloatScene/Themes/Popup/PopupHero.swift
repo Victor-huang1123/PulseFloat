@@ -91,7 +91,7 @@ enum PopupHero {
             // 翅膀像兩把摺扇，從肩膀往兩邊張開；大鼓時一拍。
             let shoulder = spine(0.30) + [0, 0.10, 0], beatWing = 0.10 * sin(phase * 3) * swing + 0.24 * bounce
             for k in 0..<2 {
-                let s: Float = k == 0 ? -1 : 1, size = (k == 0 ? 0.80 : 0.92) * (0.25 + 0.75 * open), a = s * (-0.06 + beatWing), lean = (k == 0 ? -0.45 : -0.20) + beatWing
+                let s: Float = k == 0 ? -1 : 1, size = (k == 0 ? 0.80 : 0.92) * (0.25 + 0.75 * open), a = s * (-0.06 + beatWing), lean = (k == 0 ? -0.45 : -0.24) + beatWing * 0.6
                 let right = SIMD3<Float>(cos(a), sin(a), 0), top = SIMD3<Float>(-sin(a), cos(a) * cos(lean), sin(lean))
                 add(.dragonWing, shoulder + [0, 0, s * 0.09] + right * (s * 0.84 * size) - top * (0.10 * size), right: right, up: top, scale: size,
                     papers: paper(.mid, .accent, .cream), shade: k == 0 ? 0.88 : 1, flip: k == 0, bend: 0.12 * s)

@@ -107,7 +107,6 @@ struct PopupStage {
                 y += 0.05 * bounce
                 y *= 1 - state.x
                 shrink = 1 - state.x * 0.95
-                card.look.z = 0
                 isWhole = true
                 appendStrut(x: x, z: piece.z - 0.03, top: y + 0.3, rides: rides, into: &cards)
             case .ring:
