@@ -27,14 +27,14 @@ enum PhoenixFireShaders {
         float level = in.level, y = in.at.y, s = in.at.x * 58.0, flow = f.deep.w;
         if (level < 0.004) return 0;
         float lift = max(0.0, y);
-        float sway = (vnoise(float2(s * 0.42, y * 4.6 - flow * 1.5)) - 0.5) * (1.0 + 9.0 * lift);
+        float sway = (phoenixNoise(float2(s * 0.42, y * 4.6 - flow * 1.5)) - 0.5) * (1.0 + 9.0 * lift);
         float X = s + sway;
-        float tongue = vnoise(float2(X * 0.95 + 7.0, y * 3.0 - flow * 1.15));
+        float tongue = phoenixNoise(float2(X * 0.95 + 7.0, y * 3.0 - flow * 1.15));
         float height = 0.030 + 0.40 * level * (0.42 + 0.95 * tongue);
         float q = lift / height;
         if (q >= 1.0) return 0;
-        float strand = vnoise(float2(X * 2.3 + 3.0, y * 7.5 - flow * 3.4));
-        if (f.bright.w > 0.5) strand = mix(strand, vnoise(float2(X * 5.2 + sway * 2.0, y * 12.0 - flow * 5.0)), 0.45);
+        float strand = phoenixNoise(float2(X * 2.3 + 3.0, y * 7.5 - flow * 3.4));
+        if (f.bright.w > 0.5) strand = mix(strand, phoenixNoise(float2(X * 5.2 + sway * 2.0, y * 12.0 - flow * 5.0)), 0.45);
         float ridge = 1.0 - abs(2.0 * strand - 1.0);
         float I = (1.0 - q) * (1.0 - q * 0.4) * (0.16 + 1.15 * ridge * ridge) * smoothstep(0.0, 0.10, level) * (0.60 + 0.55 * level);
         I *= smoothstep(-0.07, -0.01, y) * smoothstep(PHOENIX_FLAME, PHOENIX_FLAME * 0.72, y);
@@ -53,11 +53,11 @@ enum PhoenixFireShaders {
         float column = smoothstep(-0.01, 0.03, age + 0.017) * (1.0 - smoothstep(0.26, 0.66, age));
         if (column > 0.002) {
             float up = p.y + 0.24, top = 1.25 * (1.0 - exp(-(age + 0.02) / 0.055));
-            float sway = (vnoise(float2(p.y * 5.0 - flow * 5.0, 3.0)) - 0.5) * 0.10 * saturate(up * 2.0);
+            float sway = (phoenixNoise(float2(p.y * 5.0 - flow * 5.0, 3.0)) - 0.5) * 0.10 * saturate(up * 2.0);
             float width = (0.055 + 0.10 * smoothstep(0.0, 0.3, age) + 0.10 * exp(-up * up * 14.0)) * (0.75 + 0.5 * saturate(up));
             float x = (p.x + sway) / width;
-            float strand = vnoise(float2(x * 3.0 + 11.0, up * 5.0 - flow * 9.0));
-            strand = mix(strand, vnoise(float2(x * 7.0, up * 9.0 - flow * 13.0)), 0.45);
+            float strand = phoenixNoise(float2(x * 3.0 + 11.0, up * 5.0 - flow * 9.0));
+            strand = mix(strand, phoenixNoise(float2(x * 7.0, up * 9.0 - flow * 13.0)), 0.45);
             float ridge = 1.0 - abs(2.0 * strand - 1.0);
             float I = exp(-x * x * 1.5) * (0.42 + 0.95 * ridge * ridge) * smoothstep(top, top - 0.35, up) * smoothstep(-0.10, 0.10, up) * column;
             float3 fire = phoenixRamp(0.10 + 0.88 * I, f) * saturate(I * 1.6);
@@ -65,10 +65,10 @@ enum PhoenixFireShaders {
             cover = max(fire.r, max(fire.g, fire.b));
             // 裂開那一瞬間衝出去的一圈斷續火絲。
             float2 o = p * float2(1.0, 0.85) - float2(0, -0.02);
-            float ray = vnoise(float2(atan2(o.y, o.x) * 9.0, 4.0 + age * 6.0));
+            float ray = vnoise(o / max(length(o), 0.02) * 5.0 + float2(9.0, 4.0 + age * 6.0));
             float ring = abs(length(o) - (0.16 + age * 3.2) - 0.10 * (ray - 0.5));
             float flash = exp(-ring * ring * 5000.0 / (1.0 + age * 60.0)) * exp(-age / 0.09) * smoothstep(0.30, 0.75, ray) * 1.1;
-            c += phoenixRamp(0.85, f) * flash;
+            c += phoenixRamp(0.30 + 0.55 * flash, f) * flash;
             cover = max(cover, flash);
         }
         // 火浪：前緣是一道翻捲的火牆，後面拖著往外拉長的火絲。
@@ -77,11 +77,11 @@ enum PhoenixFireShaders {
             float2 e = float2(p.x, p.y * 0.55 + 0.05);
             float r = length(e), twist = 0.5 * r;
             float2 ray = float2x2(cos(twist), sin(twist), -sin(twist), cos(twist)) * (e / max(r, 0.02));
-            float curlx = vnoise3(float3(ray * 1.8 + 2.0, r * 4.0 - flow * 2.0));
-            float finger = vnoise3(float3(ray * 9.0 + 5.0, r * 2.0 - flow * 3.0)) * 0.72 + vnoise3(float3(ray * 24.0, r * 4.0 - flow * 5.0)) * 0.28;
+            float curlx = phoenixNoise3(float3(ray * 1.8 + 2.0, r * 4.0 - flow * 2.0));
+            float finger = phoenixNoise3(float3(ray * 9.0 + 5.0, r * 2.0 - flow * 3.0)) * 0.72 + phoenixNoise3(float3(ray * 24.0, r * 4.0 - flow * 5.0)) * 0.28;
             float d = front - r + (curlx - 0.5) * 0.30 + (finger - 0.6) * 0.52;               // 正值在浪的後面
-            float strand = vnoise3(float3(ray * 10.0 + curlx * 1.7, r * 2.6 - flow * 3.6));
-            strand = mix(strand, vnoise3(float3(ray * 26.0 + curlx * 3.2, r * 4.4 - flow * 5.4)), 0.42 + 0.30 * saturate(r));
+            float strand = phoenixNoise3(float3(ray * 10.0 + curlx * 1.7, r * 2.6 - flow * 3.6));
+            strand = mix(strand, phoenixNoise3(float3(ray * 26.0 + curlx * 3.2, r * 4.4 - flow * 5.4)), 0.42 + 0.30 * saturate(r));
             float ridge = 1.0 - abs(2.0 * strand - 1.0);
             float wall = smoothstep(-0.08, 0.07, d) * exp(-max(0.0, d) * 2.3);
             float I = wall * (0.08 + 1.10 * ridge * ridge) * (0.55 + 0.45 * smoothstep(0.05, 0.6, r)) * (1.0 - smoothstep(1.05, 1.75, front));
@@ -166,8 +166,8 @@ enum PhoenixFireShaders {
             size = 0.55 + 0.35 * h.z;
         } else if (id < (perKick + perSnap) * 6 + idle) {
             // 平常慢慢上升的餘燼；張力時變成往下飄的灰。
-            float speed = 0.05 + 0.06 * h.y, t = fract(f.deep.w * speed * 1.6 + h.x);
-            float3 g = hash31(float(id) * 3.1 + floor(f.deep.w * speed * 1.6 + h.x) * 17.0);
+            float turns = floor((0.08 + 0.096 * h.y) * PHOENIX_PERIOD), turn = f.deep.w * turns / PHOENIX_PERIOD + h.x, t = fract(turn);
+            float3 g = hash31(float(id) * 3.1 + fmod(floor(turn), turns) * 17.0);
             float calm = f.drop.z;
             float2 base = float2((g.x * 2.0 - 1.0) * mix(1.12, 0.62, calm), mix(-0.30 + 0.38 * g.y, 0.36 - 0.2 * g.y, calm));
             p = base + float2(0.05 * sin(t * 7.0 + g.z * TAU), mix(0.42, -0.50, calm) * t);

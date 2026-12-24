@@ -22,7 +22,8 @@ enum OutrunRidgeShaders {
         float valley = 0.45 + 0.55 * smoothstep(0.05, 0.36, abs(x - 0.5));
         float still = (0.022 + 0.048 * wave * valley + 0.036 * m * valley) * (1.0 + 0.40 * float(range));
         float loud = pow(band, 1.3) * (0.165 + 0.022 * float(range)) * (0.66 + 0.55 * m) * (0.70 + 0.30 * smoothstep(0.02, 0.20, abs(x - 0.53)));
-        float height = (still + loud) * (1 - 0.35 * S.mood.x);
+        // 爆點裡山脈跟著迴圈一起跳：大鼓由夕陽往兩側把稜線頂起來。
+        float height = (still + loud * (1 + S.drop.z * (0.15 + 0.55 * S.body.w))) * (1 - 0.35 * S.mood.x);
         float fall = row == 0 ? 1.0 : row == 1 ? 0.62 + 0.18 * (m - 0.5) : row == 2 ? 0.27 + 0.12 * (m - 0.5) : 0.0;
         return float2((x - 0.5) * span + (0.5 - 0.53) * S.frame.x, height * fall - 0.004);
     }
@@ -69,7 +70,7 @@ enum OutrunRidgeShaders {
         float3 air = S.color[2].rgb * 0.34 * (0.35 + 0.65 * sun) * (1 - 0.7 * S.mood.x);
         body = mix(body, air, 0.20 + 0.26 * depth);
         body = mix(body, air, 0.6 * exp(-max(in.at.y, 0.0) / 0.022));
-        float quiet = (1 - 0.6 * S.mood.x) * (1 - 0.40 * S.drop.z), level = in.look.w;
+        float quiet = (1 - 0.6 * S.mood.x) * (1 - S.drop.z * (0.25 - 1.1 * S.body.w)), level = in.look.w;
         float3 c = body + S.color[5].rgb * wire * (0.06 + 0.40 * level) * quiet / (1 + 1.4 * depth);
         c = mix(c, S.color[6].rgb * (0.62 + 1.7 * level) * quiet / (1 + 1.2 * depth), crest * (0.95 - 0.2 * depth));
         if (P.x > 0.5) { return float4(c, 1); }
