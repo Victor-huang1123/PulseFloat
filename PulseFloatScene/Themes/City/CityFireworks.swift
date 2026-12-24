@@ -61,11 +61,12 @@ struct CityFireworks {
     /// 畫面的設計尺寸；只影響之後發射的煙火。
     mutating func resize(_ size: SIMD2<Float>) { self.size = size }
 
-    /// holding：張力與爆點的開頭不發射新的煙火；打擊仍然會開花。
-    mutating func update(beat: BeatField, amount: Float, holding: Bool = false) {
+    /// holding：張力與爆點的開頭不發射新的煙火；打擊仍然會開花。muted：跨年的演出中，只讓已經在天上的燒完。
+    mutating func update(beat: BeatField, amount: Float, holding: Bool = false, muted: Bool = false) {
         // activity 一往下掉就停止發射，尾音裡不再有新的煙火。
         let dt = beat.dt, playing = beat.activity > 0.6
         advance(dt, playing: playing)
+        if muted { return }
         if let hit = beat.kickHit {
             kick(hit, amount: amount)
         } else if beat.onset > 0.45, onsetWasLow, sinceHit > 0.55, playing {
