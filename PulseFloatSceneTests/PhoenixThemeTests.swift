@@ -19,7 +19,7 @@ final class PhoenixThemeTests: XCTestCase {
         try XCTUnwrap(renderer.renderOffscreen(frame: frame, dt: dt, width: width, height: height))
     }
 
-    private func music(_ index: Int, kick: Float = 0, drop: Float = 0, tension: Float = 0) -> SpectrumFrame {
+    private func music(_ index: Int, kick: Float = 0, drop: Float = 0, tension: Float = 0, value: Float = 0.2) -> SpectrumFrame {
         var features = AudioFeatures()
         features.activity = 1
         features.time = Double(index) * dt
@@ -27,7 +27,7 @@ final class PhoenixThemeTests: XCTestCase {
         features.kick = kick
         features.drop = drop
         features.tension = tension
-        let values = [Float](repeating: 0.2, count: 64)
+        let values = [Float](repeating: value, count: 64)
         return SpectrumFrame(values: values, peaks: values, bass: 0.2, features: features)
     }
 
@@ -116,12 +116,12 @@ final class PhoenixThemeTests: XCTestCase {
     func testFlamesFlowOnWhenTheirClockWraps() throws {
         let renderer = try makeRenderer(.low)
         var index = 0
-        // 每幀 0.05 秒，一路放到相位繞回 0 的前後。
-        let wrap = Int(PhoenixMotion.flowPeriod / 0.05)
-        while index < wrap - 8 { renderer.advance(frame: music(index), dt: 0.05); index += 1 }
+        // 一路快轉到相位繞回 0 之前，再用很小的步伐走過去：平常的變化很小，跳一下就看得出來。
+        let wrap = Int(PhoenixMotion.flowPeriod / 0.05) - 1
+        while index < wrap { renderer.advance(frame: music(120, value: 1), dt: 0.05); index += 1 }
         var steps: [Double] = [], previous: SceneImage?
-        while index < wrap + 8 {
-            let image = try XCTUnwrap(renderer.renderOffscreen(frame: music(index), dt: 0.05, width: width, height: height))
+        while index < wrap + 30 {
+            let image = try XCTUnwrap(renderer.renderOffscreen(frame: music(120, value: 1), dt: 1.0 / 240, width: width, height: height))
             if let previous { steps.append(difference(image, previous)) }
             previous = image
             index += 1
