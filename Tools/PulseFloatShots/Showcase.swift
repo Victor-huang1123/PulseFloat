@@ -63,9 +63,9 @@ func exportShowcase(to url: URL, scenes: [ShowcaseScene]) async -> Bool {
             index += 1
             renderer.setTheme(scenes[index].theme, settings: settings(scenes[index]))
         }
-        // 封面粒子與黑膠唱機播到一半換歌，看得到粒子重組與換唱片。
-        let middle = starts[index] + scenes[index].seconds * 0.5
-        if time >= middle, time - 1.0 / 60 < middle, scenes[index].theme == .cover || scenes[index].theme == .vinyl {
+        // 封面粒子與黑膠唱機播到一半換歌，看得到粒子重組與換唱片；有爆點的段落等爆點演完再換。
+        let change = starts[index] + (scenes[index].drop.map { $0 + 3 } ?? scenes[index].seconds * 0.5)
+        if time >= change, time - 1.0 / 60 < change, scenes[index].theme == .cover || scenes[index].theme == .vinyl {
             songs += 1
             renderer.setNowPlaying(DemoArtwork.artwork(songs))
         }
