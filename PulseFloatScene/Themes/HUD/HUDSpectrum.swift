@@ -17,6 +17,8 @@ struct HUDSpectrum {
     private(set) var isSettled = true
     private var rests = [Float](repeating: 0, count: columns)
     private var tangents: [Float] = []
+    /// 沒有聲音之後格線已經滑到定位。
+    private var drained = false
 
     private static let live = rows * columns, peak = live + columns
 
@@ -31,7 +33,7 @@ struct HUDSpectrum {
         }
         guard loud || !isSettled else { return }
         // 聲音停了：瀑布流得快一點，剩下的高度一起沉下去。
-        let drain = loud ? 1 : exp(-dt / 0.26)
+        let drain = loud ? 1 : exp(-dt / 0.20)
         var high: Float = 0
         i = 0
         while i < Self.columns {
@@ -67,16 +69,18 @@ struct HUDSpectrum {
                 i += 1
             }
         }
-        // 全部沉平之後走完這一格才停，格線才會剛好停在原位。
-        let flat = !loud && high == 0
-        phase += dt / Self.interval * (loud ? flow : 1)
+        // 快要沉平時慢慢滑完這一格才停，格線剛好停在原位，看不出停下的那一刻。
+        let flat = !loud && high == 0, slows = !loud && high < 0.12
+        if slows { phase += (1.004 - phase) * (1 - exp(-dt / 0.17)) } else { phase += dt / Self.interval * (loud ? flow : 1) }
         while phase >= 1 {
-            phase = flat ? 0 : phase - 1
+            phase = slows ? 0 : phase - 1
             head = (head + 1) % Self.rows
             i = 0
             while i < Self.columns { data[head * Self.columns + i] = data[Self.live + i]; i += 1 }
         }
-        isSettled = flat && phase == 0
+        if slows, phase == 0 { drained = true } else if loud { drained = false }
+        if drained { phase = 0 }
+        isSettled = flat && drained
     }
 
     /// 現在的曲線在頻率位置 0...1 的高度。

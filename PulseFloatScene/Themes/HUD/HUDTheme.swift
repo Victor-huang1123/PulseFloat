@@ -120,7 +120,7 @@ final class HUDTheme: GPUTheme {
             form: SIMD4(motion.canyon, motion.length, layout.bend, beat.activity * 0.9 * (1 - 0.6 * dive)),
             squash: SIMD4(motion.squash, motion.lineHeight(layout), motion.flash, dive),
             front: SIMD4(motion.presence, motion.isBeyond ? 1 : 0, settings.effects.amount, thin),
-            touch: SIMD4(0, 0, Float(bands), 1 - beat.activity),
+            touch: SIMD4(motion.ceiling, 0, Float(bands), 1 - beat.activity),
             color0: SIMD4(tones.low, 1), color1: SIMD4(tones.mid, 1), color2: SIMD4(tones.high, 1), deep: SIMD4(tones.deep, 1),
             pane: SIMD4(1, min(1, 0.55 * meters.flare), layout.isCompact ? 0 : 4 * unit, min(1, dive * 3)))
     }
@@ -165,15 +165,15 @@ final class HUDTheme: GPUTheme {
         guard let encoder = targets.waterfall(pass) else { return }
         defer { encoder.endEncoding() }
         // 飛行時第二台儀表的瀑布已經在前方。
-        let near = motion.isFilming ? HUDMotion.canyonRows : HUDSpectrum.rows, total = near + (motion.isFilming ? HUDSpectrum.rows : 0)
-        var count = SIMD2(Float(total), Float(near))
+        let near = motion.isFilming ? HUDMotion.canyonRows : HUDSpectrum.rows, both = motion.ceiling > 0 ? 2 : 1, total = near * both + (motion.isFilming ? HUDSpectrum.rows : 0)
+        var count = SIMD3(Float(total), Float(near), Float(both))
         encoder.setUniforms(uniforms, index: 0)
         encoder.setUniforms(audio, index: 1)
         encoder.setVertexBuffer(data, offset: 0, index: 2)
         let strip = HUDSpectrum.columns * 2
         encoder.setDepthStencilState(targets.nearest)
         encoder.setRenderPipelineState(targets.curtain)
-        encoder.setVertexBytes(&count, length: 8, index: 3)
+        encoder.setVertexBytes(&count, length: MemoryLayout<SIMD3<Float>>.size, index: 3)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: strip, instanceCount: total)
         encoder.setDepthStencilState(targets.behind)
         encoder.setRenderPipelineState(targets.ridge)

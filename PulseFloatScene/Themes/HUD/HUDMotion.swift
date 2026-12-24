@@ -58,6 +58,8 @@ struct HUDMotion {
     /// 0 是平常的角度，1 是貼著谷底往前看。
     var dive: Float { isFilming ? Self.smooth(age / 0.32) * (1 - Self.smooth((age - 1.02) / 0.68)) : 0 }
     var canyon: Float { isFilming ? Self.smooth(age / 0.30) : 0 }
+    /// 倒掛的峽谷由頭頂降下來：滾轉的時候四面都是稜線。
+    var ceiling: Float { isFilming ? Self.smooth((age - 0.36) / 0.42) * (1 - Self.smooth((age - 1.14) / 0.30)) : 0 }
     var roll: Float {
         guard isFilming else { return 0 }
         let u = min(1, max(0, (age - 0.50) / 1.22))

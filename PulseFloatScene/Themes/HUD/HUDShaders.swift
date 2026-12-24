@@ -15,7 +15,7 @@ enum HUDShaders {
         float4 form;     // 峽谷、瀑布的長度倍率、弧度、掃描光的強弱
         float4 squash;   // 壓成一條線的程度、線的高度、點亮、瀑布的實心程度
         float4 front;    // 前景玻璃：不透明度、第幾台、動態強度、線寬倍率
-        float4 touch;    // 保留、保留、頻段數、安靜的程度 0…1
+        float4 touch;    // 頭頂的峽谷降下來多少、保留、頻段數、安靜的程度 0…1
         float4 color[3];
         float4 deep;     // 燻黑玻璃
         float4 pane;     // 玻璃片的不透明度、邊緣閃光、向外彎的幅度、保留
@@ -45,7 +45,7 @@ enum HUDShaders {
         return sum * (0.4 + 0.6 * audio.clock.w);
     }
 
-    // 頻率位置 x、高度 v、離前景幾列 → 還沒經過鏡頭的位置。
+    // 頻率位置 x、高度 v、離前景幾列 → 還沒經過鏡頭的位置。loop：0 是平常這一台、1 是遠方那一台、−1 是飛行時倒掛在頭頂的峽谷。
     inline HudSpot hud_spot(constant HudU &u, constant GPUAudio &audio, float x, float v, float k, float loop) {
         HudSpot out;
         float unit = u.view.y / 155.0, side = x * 2 - 1, canyon = loop < 0.5 ? u.form.x : 0.0;
@@ -59,9 +59,13 @@ enum HUDShaders {
         float half_ = (u.plot.y - u.plot.x) * 0.5;
         float y = u.plot.z - u.plot.w * h;
         y = mix(y, u.squash.y - (lifted - 0.4) * u.plot.w * 0.20, u.squash.x);
-        out.p = float3((u.plot.x + u.plot.y) * 0.5 + side * half_ * (1 + 1.3 * canyon), y, u.form.z * side * side - back - loop * u.world.w);
+        out.p = float3((u.plot.x + u.plot.y) * 0.5 + side * half_ * (1 + 1.3 * canyon), y, u.form.z * side * side - back - max(loop, 0.0) * u.world.w);
         out.floor_ = mix(u.plot.z + 90.0 * unit * canyon, u.squash.y + 3.0, u.squash.x);
         out.heat = wave.y;
+        if (loop < 0) {
+            float middle = u.view.y - 2 * u.world.y - (30.0 + 280.0 * (1 - u.touch.x)) * unit;
+            out.p.y = middle - out.p.y; out.floor_ = middle - out.floor_;
+        }
         return out;
     }
 

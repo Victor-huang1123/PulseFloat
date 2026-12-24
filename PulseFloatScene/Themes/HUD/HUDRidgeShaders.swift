@@ -4,31 +4,31 @@ enum HUDRidgeShaders {
     // MARK: 稜線的身體（擋板）
     struct HudCurtainOut { float4 position [[position]]; float x; float below; float height; float fade; float heat; float level; };
 
-    // count：總列數、第一台儀表的列數。由遠到近畫；飛行時先畫第二台，第一台的歷史則重複，峽谷才夠長。
-    inline float hud_order(constant HudU &u, uint id, float2 count, thread float &loop, thread int &row) {
-        float k = count.x - 1 - float(id);
-        loop = k >= count.y ? 1.0 : 0.0;
-        k -= loop * count.y;
+    // count：總列數、第一台儀表的列數、每列畫幾份（2 是連頭頂的一起）。由遠到近畫；飛行時先畫第二台，第一台的歷史則重複，峽谷才夠長。
+    inline float hud_order(constant HudU &u, uint id, float3 count, thread float &loop, thread int &row) {
+        float n = count.x - 1 - float(id), first = count.y * count.z, k;
+        if (n >= first) { loop = 1; k = n - first; }
+        else { k = floor(n / count.z); loop = count.z > 1.5 && fract(n * 0.5) > 0.25 ? -1.0 : 0.0; }
         int rows = int(u.depth.z);
         row = (int(u.depth.w) - int(k) + rows * 4) % rows;
         return k + u.depth.y;
     }
 
     vertex HudCurtainOut hud_curtain_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], constant HudU &u [[buffer(0)]], constant GPUAudio &audio [[buffer(1)]],
-                                            const device float *data [[buffer(2)]], constant float2 &count [[buffer(3)]]) {
+                                            const device float *data [[buffer(2)]], constant float3 &count [[buffer(3)]]) {
         float loop; int row;
         float k = hud_order(u, iid, count, loop, row), x = float(vid / 2) / float(kColumns - 1);
         float v = hud_value(data, row, x);
         HudSpot s = hud_spot(u, audio, x, v, k, loop);
         float3 p = s.p;
         bool low = vid & 1;
-        if (low) p.y = max(p.y, s.floor_);
+        if (low) p.y = loop < 0 ? min(p.y, s.floor_) : max(p.y, s.floor_);
         p = hud_camera(u, p);
         HudCurtainOut out;
         out.position = hud_clip(u, p);
         out.x = x; out.level = v; out.heat = s.heat;
-        out.below = low ? max(s.floor_ - s.p.y, 0.0) : 0.0;
-        out.height = max(s.floor_ - s.p.y, 0.01);
+        out.height = max(loop < 0 ? s.p.y - s.floor_ : s.floor_ - s.p.y, 0.01);
+        out.below = low ? out.height : 0.0;
         out.fade = hud_fade(u, k, x, p, loop);
         return out;
     }
@@ -63,7 +63,7 @@ enum HUDRidgeShaders {
     }
 
     vertex HudLineOut hud_ridge_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], constant HudU &u [[buffer(0)]], constant GPUAudio &audio [[buffer(1)]],
-                                       const device float *data [[buffer(2)]], constant float2 &count [[buffer(3)]]) {
+                                       const device float *data [[buffer(2)]], constant float3 &count [[buffer(3)]]) {
         float loop; int row;
         float k = hud_order(u, iid, count, loop, row), step_ = 1.0 / float(kColumns - 1), x = float(vid / 2) * step_;
         float v = hud_value(data, row, x);
