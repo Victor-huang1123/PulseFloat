@@ -92,4 +92,23 @@ final class KoiThemeTests: XCTestCase {
             }
         }
     }
+
+    /// 魚圍到手指旁邊；手指離開後，每一尾都回到原本那尾魚的位置與姿勢，原本的魚群沒有動過。
+    func testTheFishGatherAroundTheFingerAndGoHomeExactly() {
+        var visitors = KoiVisitors(), frame = 0
+        let school = KoiSchool(), finger = SIMD2<Float>(200, 78)
+        while frame < 300 {
+            visitors.update(school, bait: frame < 120 ? finger : nil, patience: 2.4, isBusy: false, dt: 1.0 / 60)
+            if frame == 119 {
+                for fish in visitors.fish { XCTAssertLessThan(simd_distance(fish.position, finger), 60) }
+            }
+            frame += 1
+        }
+        XCTAssertTrue(visitors.isAway)
+        for (guest, real) in zip(visitors.fish, school.fish) {
+            XCTAssertEqual(guest.position, real.position)
+            XCTAssertEqual(guest.heading, real.heading)
+            XCTAssertEqual(guest.pose, 1)
+        }
+    }
 }

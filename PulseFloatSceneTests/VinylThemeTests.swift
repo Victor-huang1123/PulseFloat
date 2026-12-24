@@ -131,4 +131,27 @@ final class VinylThemeTests: XCTestCase {
         XCTAssertLessThan(fastest, normal * 7.5, "轉角不能跳")
         XCTAssertEqual(step, normal, accuracy: normal * 0.02, "2.4 秒內回到平常的轉速")
     }
+
+    /// 搓碟：唱片跟著手轉同樣的角度；放手後滑回原來的角度。
+    func testTheHandTurnsTheRestingRecordAndItComesHome() {
+        var tracker = PointerTracker(), touch = VinylTouch(), farthest: Float = 0, frame = 0
+        let size = SIMD2<Float>(402, 155), motion = VinylMotion(), view = VinylView(size: size)
+        while frame < 200 {
+            // 繞著軸心走四分之一圈。
+            let angle = Float(min(frame, 30)) / 30 * .pi / 2
+            if frame <= 30 {
+                tracker.move(to: view.place(SIMD3(VinylGeometry.discX + 55 * cos(angle), VinylGeometry.discY, 55 * sin(angle))))
+            } else if frame == 33 {
+                tracker.exit()
+            }
+            tracker.advance(dt: 1.0 / 60, size: size)
+            touch.update(tracker.field, motion: motion, gain: 1, dt: 1.0 / 60)
+            if frame == 33 { XCTAssertEqual(touch.turn.value, .pi / 2, accuracy: 0.15) }
+            farthest = max(farthest, touch.turn.value)
+            frame += 1
+        }
+        XCTAssertLessThan(farthest, 2 * .pi)
+        XCTAssertEqual(touch.turn, TouchSpring())
+        XCTAssertFalse(touch.isActive)
+    }
 }

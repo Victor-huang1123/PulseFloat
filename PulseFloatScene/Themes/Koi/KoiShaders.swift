@@ -1,6 +1,6 @@
 /// 錦鯉池的 MSL（自動接在 `GPUShaders.common` 後面）：共用的型別在這裡，其餘依層分檔。
 enum KoiShaders {
-    static let source = GPUShader(types + KoiPondShaders.source + KoiWaterShaders.source + KoiFishShaders.source + KoiDragonShaders.source)
+    static let source = GPUShader(types + KoiPondShaders.source + KoiTouchShaders.source + KoiWaterShaders.source + KoiFishShaders.source + KoiDragonShaders.source)
 
     /// 池子的座標：高固定 155，寬依視窗比例；視窗 402×155 pt 時就是 pt。
     private static let types = """

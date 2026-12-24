@@ -41,10 +41,12 @@ enum PianoLightShaders {
         out.tone = piano_tone(w.look.z, f);
         return out;
     }
-    fragment float4 piano_wire(PianoLightOut in [[stage_in]], constant PianoFrame &f [[buffer(0)]], constant float &glow [[buffer(4)]]) {
+    // touched：手指撥過的弦最後平順地收回靜止的樣子；平常的那一種一個算式也不多。
+    template <bool touched> inline float4 piano_string(PianoLightOut in, constant PianoFrame &f, float glow) {
         float v = in.uv.y, x = abs(in.uv.x), radius = in.a.x, pixel = in.a.w;
         // 基音的弓形：兩端固定，中間盪開；殘影在兩側折返的地方最亮。
         float spread = in.a.z * sin(PI * saturate(v)) * smoothstep(0.0, 0.06, v) * (in.b.x + in.b.y > 0.004 ? 1.0 : 0.0);
+        if (touched) spread *= smoothstep(0.004, 0.06, in.b.x + in.b.y);
         float wide = max(radius, pixel * 0.5) + spread;
         float inside = smoothstep(wide + pixel * 0.7, wide - pixel * 0.7, x);
         float turn = spread > pixel ? 0.42 + 0.58 * pow(saturate(x / wide), 4.0) : 1.0;
@@ -68,6 +70,12 @@ enum PianoLightShaders {
         float3 s = min(softClip(toSRGB(c)), 1.0);
         float a = saturate(max(cover * solid, max(s.r, max(s.g, s.b)) * cover));
         return float4(s * cover, a) * smoothstep(0.0, 0.02, v) * smoothstep(1.0, 0.985, v);
+    }
+    fragment float4 piano_wire(PianoLightOut in [[stage_in]], constant PianoFrame &f [[buffer(0)]], constant float &glow [[buffer(4)]]) {
+        return piano_string<false>(in, f, glow);
+    }
+    fragment float4 piano_wire_touch(PianoLightOut in [[stage_in]], constant PianoFrame &f [[buffer(0)]], constant float &glow [[buffer(4)]]) {
+        return piano_string<true>(in, f, glow);
     }
 
     // MARK: 升起的音

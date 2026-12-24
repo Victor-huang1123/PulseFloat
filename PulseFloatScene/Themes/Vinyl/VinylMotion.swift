@@ -151,7 +151,8 @@ struct VinylMotion: Sendable {
     }
 
     /// 唱針尖的世界座標：唱臂繞支點轉，從外圈慢慢往內。
-    var stylus: SIMD3<Float> {
+    /// `turned` 是手指讓唱片多轉的角度。
+    func stylus(turned: Float = 0) -> SIMD3<Float> {
         let g = VinylGeometry.self
         // 約五分鐘走完整面。
         let progress = min(1, played / 300)
@@ -165,7 +166,7 @@ struct VinylMotion: Sendable {
         let unit = to / distance, side = SIMD2(unit.y, -unit.x)
         let point = SIMD2(g.pivotX, g.pivotZ) + unit * along + side * across
         // 唱片微微翹曲，唱臂跟著起伏。
-        let ride = 0.35 * sin(angle + 0.8) * (1 - armLift)
+        let ride = 0.35 * sin(angle + turned + 0.8) * (1 - armLift)
         let raised = 9 * armLift * armLift * (3 - 2 * armLift)
         return SIMD3(point.x, g.discY + max(0, ride) + raised, point.y)
     }
