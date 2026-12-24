@@ -17,7 +17,8 @@ func pointerStrip(_ theme: ThemeID, _ gesture: PointerGesture) {
     let start = kickFrame(after: stripStart)
     guard let (renderer, audio) = warmed(theme, until: start) else { return }
     let points = SIMD2(Float(width), Float(height)) / renderer.contentScale
-    var hand = PointerPlayer(gesture, startingAt: moments.first ?? 0)
+    // 按下之前要先走過來，不能憑空出現在第一格。
+    var hand = PointerPlayer(gesture, startingAt: gesture == .press ? -0.35 : moments.first ?? 0)
     var cells: [[CGImage?]] = [], captions: [[String]] = []
     for (i, moment) in moments.enumerated() {
         if i % 3 == 0 { cells.append([]); captions.append([]) }
@@ -46,6 +47,7 @@ private func restReport(_ theme: ThemeID, _ gesture: PointerGesture) -> String {
     guard let touched = SceneRenderer(), let plain = SceneRenderer() else { return "沒有 Metal" }
     let audio = makeAudio(), points = SIMD2(Float(width), Float(height)) / touched.contentScale
     for renderer in [touched, plain] {
+        renderer.prefersReducedMotion = arguments.contains("--calm")
         renderer.setTheme(theme, settings: settings(theme))
         renderer.setNowPlaying(nowPlaying)
         renderer.occasion = occasion(-1)

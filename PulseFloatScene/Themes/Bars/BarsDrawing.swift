@@ -22,7 +22,9 @@ extension BarsTheme {
 
     func encode(_ pass: GPUPass) {
         // 縮圖的帽子相對較厚，上方多留一點。
-        let size = pass.size, grid = makeGrid(pass), maxHeight = size.y * heightFraction * (pass.isThumbnail ? 0.9 : 1)
+        let size = pass.size, grid = makeGrid(pass)
+        layout = grid
+        let maxHeight = size.y * heightFraction * (pass.isThumbnail ? 0.9 : 1)
         // 線條與帽子以 402×155 pt 為準，視窗放大時跟著變粗一點（不是等比）。
         let unit = pass.isThumbnail ? 1 : min(1.8, max(0.9, (size.y / 155).squareRoot()))
         let rail = (size.y * railFraction * pass.scale).rounded() / pass.scale
@@ -82,8 +84,8 @@ extension BarsTheme {
         }
     }
 
-    /// 柱子離開等距的位置時用另一組 shader；平常的那一組完全不受影響。
-    private var variant: String { drop.isActive ? "_drop" : "" }
+    /// 柱子離開等距的位置、或被滑鼠推彎時用另一組 shader；平常的那一組完全不受影響。
+    private var variant: String { touch.isActive ? "_touch" : (drop.isActive ? "_drop" : "") }
 
     private func encodeLight(_ pass: GPUPass, _ quality: LightQuality, uniforms: Uniforms, bands: (any MTLBuffer)?,
                              motes: (any MTLBuffer)?) -> (any MTLTexture)? {
@@ -164,6 +166,8 @@ extension BarsTheme {
             }
             let x = (Float(index) + 0.5) / Float(count)
             var lift: Float = 0, bend: Float = 0, glint: Float = 0
+            // 幾個頻段合成一柱時，用中間那一條弦。
+            let wire = touch.isActive ? touch.wires[min(touch.wires.count - 1, index * grid.group + grid.group / 2)] : BarsTouch.Wire()
             var item = 0
             while item < waves.count {
                 bend += waves[item].lift(at: x)
@@ -175,6 +179,8 @@ extension BarsTheme {
                 glint += glints[item].light(at: x, index: index)
                 item += 1
             }
+            lift += wire.lift
+            bend += wire.lift
             lift = min(1.6, max(-0.6, lift))
             bend = min(1.6, max(-0.6, bend))
             let side = grid.side(index), d = abs(side), home = grid.left + (Float(index) + 0.5) * grid.pitch
@@ -185,7 +191,7 @@ extension BarsTheme {
                 bend += drop.bend(d)
             }
             var height = max(dot * 0.75, limited(dot + value * (maxHeight - dot) + lift * 0.08 * maxHeight))
-            var cap = max(height, limited(dot + peak * (maxHeight - dot) + (max(0, lift) * 0.05 + hop) * maxHeight)) + (thumbnail ? 1 : 2)
+            var cap = max(height, limited(dot + peak * (maxHeight - dot) + (max(0, lift) * 0.05 + hop + touch.float) * maxHeight)) + (thumbnail ? 1 : 2)
             var isFlying = false
             if drop.isActive {
                 let surge = drop.surge(d), crest = ceiling * drop.crown(index, d), rest = height
@@ -204,6 +210,8 @@ extension BarsTheme {
                 cap += (height + (thumbnail ? 1 : 2) - cap) * drop.sink
                 place(index, side: side, home: home, grid)
             }
+            bands[index].touch = SIMD4(wire.shown, wire.light, wire.height, wire.flash)
+            bands[index].place.w += wire.trail
             let solid = BarsWave.smooth(0.01, 0.045, peak)
             bands[index].shape = SIMD4(height, cap, isFlying ? 0 : solid, value * value)
             bands[index].state = SIMD4(bend * min(5, maxHeight * 0.024), min(1, flare), min(1, glint * settings.effects.amount.squareRoot()), solid)

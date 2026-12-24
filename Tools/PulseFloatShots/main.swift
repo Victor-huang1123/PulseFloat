@@ -19,7 +19,7 @@ import UniformTypeIdentifiers
 //   --step <毫秒>      --strip 每兩格相隔多久（預設 50）；--silence 從頭到尾沒有音樂。
 //   --pointer <手勢>   <theme>-pointer-<手勢>.png：滑鼠碰到畫面前 0.1 秒到之後約 2.4 秒的 15 格，再印出靜音時放開後幾秒回到靜止、是否逐像素還原。
 //                      手勢是 sweep、circle、press、hold、shake（拖動視窗）或 demo；影片與 --showcase 也會演（多半用 demo），--perf 量的是一直碰著的時間。
-//   --cursor           影格也畫出游標（影片一定會畫；App 自己不畫）。
+//   --cursor           影格也畫出游標（影片一定會畫；App 自己不畫）。--calm 是「減少動態效果」的樣子。
 //   --occasion christmas | newyear:<秒數>  節日（雪夜、城市煙火）；秒數是第一格在午夜之前多久，負的是之後。連續動作、影片與效能都適用。
 //   --light            上面幾種影格改疊在淺色桌布上。--cells 另外把每一格存成原尺寸的 PNG。
 //   --styles           <theme>-styles.png：所有材質色彩（雕塑類主題）或所有配色（其他主題）。
@@ -30,6 +30,7 @@ import UniformTypeIdentifiers
 //   --perf             report.md／perf.json：CPU、GPU 每幀時間。--quick 減少取樣；--perf-drop 每 2.5 秒放一次爆點，量大場面進行中的時間。
 //   --audio <音檔>     用真實音樂取代合成的示範音樂（總表、影格、影片、效能都適用）。
 //   --palette ember --style amber --effects vivid --quality high --size 804x310
+//   --mirror --gap 0.28 --bands 64   直條的鏡像、柱間距與頻段數。
 //   --artwork <圖檔>（預設是程式畫的示範封面；--artwork app 是 App 圖示；--no-artwork 不放）
 //   --pipelines <檔案>  （取代輸出資料夾）重新產生 PipelineCatalog.swift：背景預先編譯的 pipeline 清單。
 // 效能：每個主題 × 畫質 × 呈現方式，量 CPU update、CPU encode、GPU（離屏，等 GPU 完成，精確到該幀）。
@@ -42,8 +43,8 @@ if arguments.count == 3, arguments[1] == "--pipelines" {
     exit(0)
 }
 guard arguments.count >= 2, !arguments[1].hasPrefix("-") else {
-    print("usage: PulseFloatShots <outDir> [--themes a,b|all] [--strip] [--rest] [--drop] [--song] [--pointer sweep|circle|press|hold|shake|demo] [--cursor] [--light] [--styles] [--video s] [--reel s] [--showcase a:s,b:s] [--transition a,b] [--cells] [--perf] [--perf-drop] [--no-sheet]")
-    print("       [--audio file] [--at s] [--palette id] [--style id] [--effects id] [--quality id] [--size WxH] [--artwork file|app] [--no-artwork] [--step ms] [--silence] [--occasion christmas|newyear:s]（說明見 main.swift 開頭）")
+    print("usage: PulseFloatShots <outDir> [--themes a,b|all] [--strip] [--rest] [--drop] [--song] [--pointer sweep|circle|press|hold|shake|demo] [--cursor] [--calm] [--light] [--styles] [--video s] [--reel s] [--showcase a:s,b:s] [--transition a,b] [--cells] [--perf] [--perf-drop] [--no-sheet]")
+    print("       [--audio file] [--at s] [--palette id] [--style id] [--effects id] [--quality id] [--size WxH] [--artwork file|app] [--no-artwork] [--step ms] [--silence] [--mirror] [--gap f] [--bands n] [--occasion christmas|newyear:s]（說明見 main.swift 開頭）")
     print("       PulseFloatShots --pipelines <PipelineCatalog.swift>")
     exit(2)
 }
@@ -166,7 +167,7 @@ func decodeAudio(_ path: String) -> [Float] {
 /// 這次要用的音樂：`--audio` 的音檔，或合成的示範音樂。
 @MainActor
 func makeAudio(seed: UInt32 = 7) -> DemoAudio {
-    let audio = DemoAudio(seed: seed)
+    let audio = DemoAudio(bandCount: option("--bands").flatMap(Int.init) ?? 64, seed: seed)
     audio.track = track
     if arguments.contains("--silence") { audio.program = .silence }
     return audio
@@ -188,7 +189,8 @@ func kickFrame(after start: Double) -> Int {
 func settings(_ theme: ThemeID, presentation: ScenePresentation = .compact, style: SculptureStyle? = nil, quality: RenderQuality = baseQuality,
               palette: PaletteID = palette) -> SceneSettings {
     SceneSettings(style: style ?? defaultStyle(theme), palette: palette, presentation: presentation, quality: quality,
-                  aspect: Double(width) / Double(height), effects: effects)
+                  aspect: Double(width) / Double(height), effects: effects,
+                  mirror: arguments.contains("--mirror"), barGap: option("--gap").flatMap(Double.init) ?? 0.28)
 }
 
 /// 影格從音樂的第幾秒附近開始。
@@ -198,6 +200,7 @@ let stripStart = option("--at").flatMap(Double.init) ?? (track.isEmpty ? 11.9 : 
 @MainActor
 func warmed(_ theme: ThemeID, until start: Int, tune: (inout SpectrumFrame) -> Void = { _ in }) -> (SceneRenderer, DemoAudio)? {
     guard let renderer = SceneRenderer() else { return nil }
+    renderer.prefersReducedMotion = arguments.contains("--calm")
     renderer.setTheme(theme, settings: settings(theme))
     renderer.setNowPlaying(nowPlaying)
     let audio = makeAudio()

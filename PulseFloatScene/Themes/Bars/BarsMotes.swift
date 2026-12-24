@@ -27,7 +27,8 @@ extension BarsTheme {
             let twinkle = twinkles[index], band = twinkle.band / grid.group
             if band < grid.count {
                 let bright = sin(twinkle.age / twinkle.life * .pi), radius = twinkle.size * unit * (0.7 + 0.5 * bright)
-                let center = SIMD2(bands[band].place.x, rail - bands[band].state.x - bands[band].shape.y - 1.5 - 0.5 * cap)
+                let sway = touch.isActive ? bands[band].touch.x * BarsTouch.belly(bands[band].shape.y, maxHeight: size.y * heightFraction) : 0
+                let center = SIMD2(bands[band].place.x + sway, rail - bands[band].state.x - bands[band].shape.y - 1.5 - 0.5 * cap)
                 add(Mote(a: SIMD4(lowHalf: center, highHalf: .zero), b: SIMD4(radius, bright, 1, 2.2), c: .zero,
                          hot: SIMD4(repeating: 1), edge: bands[band].glow, glow: bands[band].glow), rail: rail)
             }

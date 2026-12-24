@@ -10,7 +10,7 @@ final class BarsTheme: GPUTheme {
     struct Band: BitwiseCopyable {
         var shape = SIMD4<Float>(), state = SIMD4<Float>()
         var body = SIMD4<Float>(), hot = SIMD4<Float>(), wall = SIMD4<Float>(), deep = SIMD4<Float>(), glow = SIMD4<Float>()
-        var place = SIMD4<Float>()
+        var place = SIMD4<Float>(), touch = SIMD4<Float>()
     }
 
     struct Uniforms: BitwiseCopyable {
@@ -72,6 +72,11 @@ final class BarsTheme: GPUTheme {
     var drop = BarsDrop()
     var twinkles: [Twinkle] = []
     private var twinkleDebt: Float = 0
+    /// 滑鼠撥動的弦；沒有人碰過時完全不運作。
+    var touch = BarsTouch()
+    private var pointer = PointerField()
+    /// 最近一次畫出來的排列：要知道每一柱在哪裡，才知道滑鼠碰到哪幾柱。
+    var layout: Grid?
 
     var bands: [Band] = []
     var motes: [Mote] = []
@@ -102,6 +107,8 @@ final class BarsTheme: GPUTheme {
 
     private(set) var isAtRest = false
 
+    func setPointer(_ pointer: PointerField) { self.pointer = pointer }
+
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
         drop.update(beat, amount: settings.effects.amount)
@@ -112,11 +119,16 @@ final class BarsTheme: GPUTheme {
             peaks = values
             twinkles.removeAll(keepingCapacity: true)
         }
+        if !pointer.isIdle || touch.isActive { updateTouch(step) }
         var moving = false
         var index = 0
         while index < count {
             values[index] = Self.settled(BeatField.sample(frame.values, index))
             peaks[index] = max(values[index], Self.settled(BeatField.sample(frame.peaks, index)))
+            if touch.isActive {
+                values[index] = max(values[index], touch.wires[index].rise.value)
+                peaks[index] = max(peaks[index], touch.wires[index].crest)
+            }
             caps[index].update(peak: peaks[index], dt: step)
             if !caps[index].isAtRest { moving = true }
             index += 1
@@ -126,7 +138,19 @@ final class BarsTheme: GPUTheme {
         updateGlints(step)
         updateTwinkles(step)
         sparks.update(dt: step, gravity: Self.gravity, drag: 0.5)
-        isAtRest = beat.isAtRest && !drop.isActive && !moving && kicks.isEmpty && glints.isEmpty && sparks.isEmpty && twinkles.isEmpty
+        isAtRest = beat.isAtRest && !drop.isActive && !moving && kicks.isEmpty && glints.isEmpty && sparks.isEmpty && twinkles.isEmpty && !touch.isActive
+    }
+
+    /// 爆點短片進行中撥得動，但不搶戲。
+    private func updateTouch(_ dt: Float) {
+        let size = pointer.size, rail = size.y * railFraction, tension = drop.isBursting ? 0.75 : 0.5 * drop.squeeze
+        let grid = layout ?? Grid(left: size.x * 0.05, pitch: size.x * 0.9 / Float(max(1, caps.count)), barWidth: size.x * 0.65 / Float(max(1, caps.count)), count: caps.count, group: 1)
+        let stage = BarsTouch.Stage(left: grid.left, pitch: grid.pitch / Float(grid.group), width: grid.width, rail: rail, maxHeight: size.y * heightFraction,
+                                    gap: max(0.08 * grid.pitch, 0.8 * (grid.pitch - grid.barWidth)) / Float(grid.group),
+                                    unit: min(1.8, max(0.9, (size.y / 155).squareRoot())), silence: 1 - BarsWave.smooth(0.03, 0.2, beat.activity),
+                                    strength: (1 - tension) * settings.effects.amount.squareRoot())
+        touch.update(pointer, stage: stage, dt: dt, caps: &caps)
+        if let press = pointer.press, !pointer.calm { throwChips(at: (press.x - grid.left) / max(1, grid.width), height: rail - press.y, stage) }
     }
 
     /// 看不見的尾音直接歸零，靜音畫面才會逐像素相同。
@@ -229,6 +253,22 @@ final class BarsTheme: GPUTheme {
     var railFraction: Float { settings.mirror ? 0.5 : (settings.reflection ? 0.74 : 0.88) }
     var heightFraction: Float { settings.mirror ? 0.38 : railFraction - 0.12 }
     var stageWidth: Float { 90 * Float(settings.aspect) }
+
+    /// 按下時從手指下的柱頂（靜音時從手指下）濺出幾顆，往兩側散開。
+    private func throwChips(at x: Float, height: Float, _ stage: BarsTouch.Stage) {
+        let index = min(peaks.count - 1, max(0, Int(x * Float(peaks.count))))
+        guard index >= 0 else { return }
+        let top = max(peaks[index] * heightFraction * 100, min(0.8 * heightFraction, max(0.05, height / stage.maxHeight * heightFraction)) * 100)
+        var left = Int((3.5 + 2.5 * settings.effects.amount) * stage.strength)
+        while left > 0 {
+            left -= 1
+            let side: Float = left % 2 == 0 ? 1 : -1, rise = min(100 * railFraction - top - 3, sparks.random(9, 30))
+            guard rise > 2 else { continue }
+            let speed = (2 * Self.gravity * rise).squareRoot()
+            sparks.emit(at: SIMD2(x * stageWidth + side * sparks.random(1, 6), 100 * railFraction - top), velocity: SIMD2(side * sparks.random(14, 62), -speed),
+                        life: 1.9 * speed / Self.gravity, radius: sparks.random(1.6, 2.2), color: .one)
+        }
+    }
 
     /// 從 x（0...1）處的峰值帽拋出一顆：飛過柱頂、畫一道弧線，回到柱頂前熄滅。
     private func throwEmber(at x: Float) {
