@@ -45,6 +45,9 @@ enum BlossomShaders {
         float2 inside = min(px, f.view.xy - px) / (f.view.z * margin);
         return smoothstep(0.0, 1.0, inside.x) * smoothstep(0.0, 0.55, inside.y);
     }
+    // 爆點的震波：半徑（到樹幹的距離，縱向壓扁）。命中的那一幀就已經離開樹幹，0.2 秒內到兩端。
+    inline float shockFront(float age) { return 0.17 + 6.6 * age; }
+    inline float shockAway(float2 p) { return distance(p * float2(1, 0.55), trunkHeart * float2(1, 0.55)); }
     // 地燈照到 p 的量：三盞燈由下往上打。
     inline float lampAt(float2 p) {
         float2 a = p - float2(1.34, 0.86), b = p - float2(0.55, 0.92), c = p - float2(2.18, 0.90);

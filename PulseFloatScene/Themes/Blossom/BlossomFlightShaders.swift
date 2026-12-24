@@ -63,7 +63,11 @@ enum BlossomFlightShaders {
         float start = 1.42 + 0.17 * info.y + 0.20 * (1 - saturate(length(b.form.xy))) + 0.06 * t + 0.04 * other;
         float back = saturate((age - start) / 0.40);
         float3 storm = stormAt(b, age), giant = giantAt(b, age);
-        float2 p = mix(seat, storm.xy, away);
+        // 震波掃到的那一刻花先被炸離枝頭，接著才被風暴捲走。
+        float since = age - (shockAway(seat) - 0.17) / 6.6 - 0.035 * other;
+        float blown = since > 0 ? (1 - exp(-(since + 0.012) / 0.075)) * power : 0.0;
+        float2 outward = normalize((seat - trunkHeart + float2(0, 0.10)) * float2(1, 0.8) + (float2(fract(seed * 9.1), fract(other * 13.7)) - 0.5) * 0.35);
+        float2 p = mix(seat + outward * blown * (0.05 + 0.24 * other * other), storm.xy, away);
         float2 swirl = giant.xy - storm.xy;
         p = mix(p, giant.xy, formed) + float2(-swirl.y, swirl.x) * 0.45 * formed * (1 - formed);
         // 先飛到枝頭，再順著枝條滑到自己的位置。
@@ -88,6 +92,7 @@ enum BlossomFlightShaders {
         f.size = mix(f.size, b.look.x, smoothstep(0.55, 1.0, back));
         float spin = 0.30 + 0.42 * (age - 1.2);
         f.angle = mix(b.look.y + tumbling * roll * 0.5, b.form.w + spin, inForm);
+        f.angle += blown * (seed - 0.5) * 5 * (1 - formed) * (1 - away);
         f.angle = mix(f.angle, atan2(wind.y, wind.x) + PI / 2, rush * 0.8);
         f.flip = mix(float2(1), float2(0.35 + 0.65 * abs(cos(roll)), 0.55 + 0.45 * abs(sin(roll * 0.7 + other * 6))), tumbling);
         // 花蕊的絲拉成細長條，接起來是一根一根的線。
