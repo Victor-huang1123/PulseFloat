@@ -127,7 +127,7 @@ enum RocketFilm {
 
     /// 導焰槽噴出的煙：經過秒數與濃度。
     static func launchSmoke(_ t: Float) -> SIMD2<Float> { SIMD2(t + 0.05, 1 - smooth(0.85, 1.25, t)) }
-    static func landingSmoke(_ t: Float) -> SIMD2<Float> { SIMD2(max(0, t - 1.76), smooth(1.76, 1.88, t) * (1 - smooth(2.16, 2.37, t))) }
+    static func landingSmoke(_ t: Float) -> SIMD2<Float> { SIMD2(max(0, t - 1.76), smooth(1.76, 1.88, t) * (1 - smooth(2.12, 2.385, t))) }
     /// 包住整枚火箭的蒸氣柱。
-    static func steam(_ t: Float) -> Float { smooth(1.98, 2.12, t) * (1 - smooth(2.20, 2.375, t)) }
+    static func steam(_ t: Float) -> Float { smooth(1.98, 2.12, t) * (1 - smooth(2.17, 2.39, t)) }
 }

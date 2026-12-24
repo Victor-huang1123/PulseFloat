@@ -83,12 +83,12 @@ enum RocketHullShaders {
         float3 light = 0, shine = 0;
         // 台邊的兩盞泛光燈：由下往上照，越高越暗。
         for (int k = 0; k < 2; k++) {
-            float3 lamp = k == 0 ? float3(3.0, 0.10, 3.4) : float3(-3.6, 0.10, 2.2);
+            float3 lamp = k == 0 ? float3(3.9, 0.10, 2.3) : float3(-3.6, 0.10, 2.2);
             float3 l = lamp - rel;
             float d2 = dot(l, l);
             l /= sqrt(d2);
-            float reach = (k == 0 ? 1.0 : 0.42) * 26.0 / (11.0 + d2) * (distant ? 0.16 : 1.0);
-            light += v.keyTone.rgb * ground * reach * saturate(dot(n, l) * 0.92 + 0.08);
+            float reach = (k == 0 ? 1.0 : 0.20) * 25.0 / (11.0 + d2) * (distant ? 0.16 : 1.0);
+            light += v.keyTone.rgb * ground * reach * saturate(dot(n, l));
             shine += v.keyTone.rgb * ground * reach * pow(saturate(dot(n, normalize(l + eye))), power);
         }
         // 軌道上的太陽：從側後方來的硬光，加上地球的藍色反光。
@@ -97,7 +97,7 @@ enum RocketHullShaders {
         shine += sun * pow(saturate(dot(n, normalize(v.key.xyz + eye))), power) * 2.0;
         light += float3(0.10, 0.24, 0.52) * v.film.y * (0.20 + 0.55 * saturate(-n.y * 0.7 + 0.3));
         // 夜空與光柱從背後勾出輪廓。
-        float rim = pow(1 - saturate(n.z), 3.0);
+        float rim = pow(1 - saturate(n.z), 3.0) * (1 - 0.75 * saturate(n.y));
         light += (v.night.rgb * 2.0 + v.tone[1].rgb * (0.020 + 0.09 * v.mood.x * (0.4 + v.mood.z * v.mood.w))) * (0.35 + 1.8 * rim) * (1 - v.film.y);
         // 引擎的火光。
         float3 toward;

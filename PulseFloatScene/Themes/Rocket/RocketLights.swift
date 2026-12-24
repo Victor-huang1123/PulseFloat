@@ -158,7 +158,7 @@ enum RocketLights {
         let flat = max(0.2, simd_length(SIMD2(down.x, down.y))), thrust = SIMD2(down.x, down.y) / flat
         if engine.power > 0 {
             // 台面上的火焰被導焰槽接走，離開後才看得到全長。
-            list.append(RocketSpark(.flame, at: nozzle, radius: age < 1 ? 0.27 : 0.17, axis: thrust, length: engine.length * flat, gain: engine.power,
+            list.append(RocketSpark(.flame, at: nozzle, radius: age < 1 ? 0.25 : 0.15, axis: thrust, length: engine.length * flat, gain: engine.power,
                                     time: age, ground: age < 0.6 || age > 1.5 ? RocketParts.deck - 0.1 : -1000))
         }
         let jets = (1 - RocketFilm.smooth(0.12, 0.42, age)) + 0.0
@@ -174,10 +174,10 @@ enum RocketLights {
             list.append(RocketSpark(.plume, at: upper.point(3.45), radius: 0.12 * upper.scale, axis: SIMD2(back.x, back.y) / span, length: 5.2 * upper.scale * span,
                                     color: simd_mix(SIMD3(0.30, 0.58, 1.0), s.tones.1, SIMD3(repeating: 0.2)), gain: blue))
         }
-        let apart = (age - RocketFilm.separation) / 0.5
+        let apart = (age - RocketFilm.separation) / 0.36
         if apart > 0, apart < 1 {
-            let direction = booster.direction, middle = (booster.point(3.74) + s.rig.upper.point(3.5)) / 2
-            list.append(RocketSpark(.ring, at: middle + SIMD3(0, 0, 0.5), radius: 0.35 + 3.0 * (1 - pow(1 - apart, 2.2)), axis: simd_normalize(SIMD2(direction.x, direction.y)),
+            let direction = booster.direction, middle = booster.point(3.74)
+            list.append(RocketSpark(.ring, at: middle + SIMD3(0, 0, 0.5), radius: 0.35 + 1.7 * (1 - pow(1 - apart, 2.2)), axis: simd_normalize(SIMD2(direction.x, direction.y)),
                                     color: SIMD3(0.62, 0.78, 1.0), gain: 1.5 * (1 - apart) * (1 - apart), time: apart))
         }
     }

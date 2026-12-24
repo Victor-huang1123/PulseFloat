@@ -52,7 +52,7 @@ enum RocketFireShaders {
             float n = solid.sample(rocketSolid, float3(q * 0.55, 0.21)).r - 0.5, m = solid.sample(rocketSolid, float3(q * 1.7 + 0.3, 0.63)).r - 0.5;
             float grow = smoothstep(0.0, 0.9, u);
             float y = p.y + (n * 0.9 + m * 0.35) * r * (0.35 + 2.4 * grow);
-            float w = r * (1.0 + 0.85 * smoothstep(0.0, 0.25, u) + 0.9 * u) * (1 - 0.72 * smoothstep(0.45, 1.2, u)) + 0.02;
+            float w = r * (0.92 + 0.45 * smoothstep(0.0, 0.25, u) + 0.75 * u) * (1 - 0.72 * smoothstep(0.45, 1.2, u)) + 0.02;
             float e = y / w;
             float along = smoothstep(-0.12, 0.05, p.x) * (1 - smoothstep(0.45, 1.08, u + n * 0.35));
             float outer = exp(-e * e * 1.7) * along;
@@ -61,8 +61,8 @@ enum RocketFireShaders {
             float pitch = r * 3.0, k = p.x / pitch, f = abs(fract(k) - 0.5) * 2;
             float2 dd = float2((1 - f) * 0.5 * pitch / (r * 0.95), p.y / (r * 0.62 * (0.35 + f)));
             float gems = exp(-dot(dd, dd) * 1.6) * step(0.0, p.x) * exp(-k * 0.20) * (1 - smoothstep(0.55, 0.95, u));
-            c = rocket_heat(outer * (0.62 + 0.55 * n + 0.3 * m) + inner * 0.62) + float3(1.0, 0.86, 0.62) * gems * 4.2;
-            c += float3(1.0, 0.42, 0.12) * 0.26 * exp(-p.y * p.y / (r * r * 9 + L * L * 0.0016)) * along;
+            c = rocket_heat(outer * (0.36 + 0.75 * n + 0.45 * m) + inner * 0.50 * (0.75 + 0.8 * m)) + float3(1.0, 0.84, 0.58) * gems * 3.0;
+            c += float3(1.0, 0.42, 0.12) * 0.12 * exp(-p.y * p.y / (r * r * 9 + L * L * 0.0016)) * along;
             // 打到台面就被導焰槽帶走。
             c *= smoothstep(s.extra.y - 0.16, s.extra.y + 0.05, in.world.y);
         } else if (s.axis.w < 1.5) {

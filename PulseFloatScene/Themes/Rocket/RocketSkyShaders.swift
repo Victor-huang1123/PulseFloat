@@ -9,7 +9,7 @@ enum RocketSkyShaders {
         float2 h = hash22(id + 3.1);
         float k = hash21(id + 41.7);
         float2 d = (g - id - 0.15 - 0.7 * h) * cell;
-        return step(1 - keep, k) * exp(-dot(d, d) / (0.0009 + 0.0011 * h.x)) * (0.25 + 0.75 * h.y * h.y);
+        return step(1 - keep, k) * exp(-dot(d, d) / (0.00035 + 0.0012 * h.x * h.x * h.x)) * (0.08 + 0.92 * h.y * h.y * h.y);
     }
 
     // 光柱：圓錐形的柔光，頂端有清楚的高度；一排的高度就是頻譜。
@@ -48,10 +48,11 @@ enum RocketSkyShaders {
         // 泛光燈打在低處的海霧上。
         float2 d = (p - float2(v.anchor.z, 0.5)) * float2(0.34, 0.62);
         c += v.keyTone.rgb * v.keyTone.w * 0.085 * exp(-dot(d, d)) * (0.5 + veil);
-        float3 dummy;
-        float3 fire = rocket_fire_light(float3(p, -1.6), v, dummy);
-        c += fire * 0.085 * (0.35 + 1.1 * veil);
-        return c + rocket_beams(p, v, levels, solid);
+        float3 toward;
+        float3 fire = rocket_fire_light(float3(p, -1.6), v, toward);
+        c += fire * 0.13 * (0.35 + 1.1 * veil);
+        // 火焰太亮，曝光收下來，光柱跟著暗一些。
+        return c + rocket_beams(p, v, levels, solid) * v.steam.z;
     }
 
     // 夜半球的城市：海岸線旁聚成一團團、之間有細細的路網。
@@ -77,14 +78,14 @@ enum RocketSkyShaders {
         float sunX = 0.31 * v.frame.x, rise = v.film.z;
         float2 sun = float2(sunX, center.y + sqrt(R * R - (sunX - center.x) * (sunX - center.x)) - 0.42 + 0.50 * rise);
         float2 e = s - sun;
-        float near = exp(-dot(e * float2(0.20, 0.62), e * float2(0.20, 0.62))), side = smoothstep(-13.0, 9.0, s.x);
-        float3 dawn = float3(1.0, 0.52, 0.20), blue = mix(float3(0.10, 0.38, 1.0), v.tone[1].rgb, 0.25);
+        float near = exp(-dot(e * float2(0.15, 0.55), e * float2(0.15, 0.55))), side = smoothstep(-13.0, 9.0, s.x);
+        float3 dawn = float3(1.0, 0.44, 0.13), blue = mix(float3(0.10, 0.38, 1.0), v.tone[1].rgb, 0.25);
         float3 c = float3(0.0012, 0.0018, 0.004) + v.night.rgb * 0.10;
         if (h > 0) {
-            c += (rocket_stars(s + float2(0, drop), 0.42, 0.5) + 0.7 * rocket_stars(s * 1.7 + float2(9, drop), 0.42, 0.5)) * smoothstep(0.1, 1.4, h) * 0.9;
+            c += (rocket_stars(s + float2(0, drop), 0.55, 0.5) + 0.7 * rocket_stars(s * 1.7 + float2(9, drop), 0.62, 0.5)) * smoothstep(0.1, 1.4, h) * 0.9;
             float thin = exp(-h / 0.10), wide = exp(-h / 0.42);
             c += blue * (thin * (0.16 + 0.95 * side * (0.35 + rise)) + wide * (0.030 + 0.17 * side * (0.3 + rise)));
-            c += dawn * near * (thin * 2.4 + wide * 0.75) * rise;
+            c += dawn * near * (thin * 2.2 + wide * 0.9) * rise;
             // 極光沿著地平線升起，每一段的高度是頻譜。
             float at = saturate(s.x / (v.frame.x * 0.95) + 0.5) * (ROCKET_BEAMS - 1);
             int i = int(at), j = min(i + 1, ROCKET_BEAMS - 1);
@@ -106,8 +107,8 @@ enum RocketSkyShaders {
             c += blue * exp(h / 0.55) * (0.10 + 0.42 * side * (0.35 + rise));
             c += dawn * near * exp(h / 0.8) * rise * 0.9 * (0.5 + cloud);
         }
-        float disc = smoothstep(0.30, 0.22, length(e)) * smoothstep(-0.02, 0.05, h);
-        c += float3(1.0, 0.78, 0.48) * (disc * 26 + 1.5 * exp(-dot(e, e) * 1.6) * step(0.0, h)) * rise;
+        float disc = smoothstep(0.24, 0.17, length(e)) * smoothstep(-0.02, 0.05, h);
+        c += float3(1.0, 0.78, 0.48) * (disc * 40 + 1.5 * exp(-length(e) * 2.2) * step(0.0, h)) * rise;
         // 變形鏡頭的一道水平光。
         c += mix(dawn, blue, 0.35) * 0.55 * rise * exp(-abs(e.y) * 17) * exp(-abs(e.x) * 0.20);
         return c;

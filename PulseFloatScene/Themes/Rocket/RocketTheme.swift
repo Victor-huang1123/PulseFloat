@@ -153,29 +153,31 @@ final class RocketTheme: GPUTheme {
     private func makeView(_ pass: GPUPass, _ targets: RocketTargets, unit: Float, width: Float, x: Float, age: Float?, quality: RenderQuality) -> View {
         let amount = settings.effects.amount, show = motion.show, countdown = motion.countdown, t = age ?? 0, flying = age != nil
         let space = flying ? RocketFilm.space(t) : 0, climb = flying ? RocketFilm.climb(t) : 0
-        // 快門約 1/90 秒。
-        let speed = flying ? (RocketFilm.climb(t + 0.004) - RocketFilm.climb(t - 0.004)) / 0.008 / 90 : 0
-        let zoom = (1 + 0.17 * countdown * countdown * (3 - 2 * countdown)) * (flying ? RocketFilm.zoom(t) : 1) * (1 + 0.006 * amount * motion.surge)
+        // 快門約 1/130 秒。
+        let speed = flying ? (RocketFilm.climb(t + 0.004) - RocketFilm.climb(t - 0.004)) / 0.008 / 130 : 0
+        let zoom = (1 + 0.13 * countdown * countdown * (3 - 2 * countdown)) * (flying ? RocketFilm.zoom(t) : 1) * (1 + 0.006 * amount * motion.surge)
         let shake = flying ? RocketFilm.shake(t) * min(1.2, amount) : .zero
-        let middle = 2.2 * Float(pass.height) / unit / 10, focus = x * (1 - space)
+        let tall = Float(pass.height) / unit / 10, middle = (3.9 - 1.7 * space) * tall, focus = x * (1 - space)
         let engine = rig.engine, nozzle = rig.booster.point(0)
-        let glow = 0.34 * countdown * countdown * (flying ? exp(-t * 12) : 1)
+        let glow = 0.16 * countdown * countdown * (flying ? exp(-t * 12) : 1)
+        // 熄火之後，蒸氣裡還留著一會兒餘火。
+        let ember = flying ? 0.42 * RocketFilm.smooth(2.0, 2.08, t) * (1 - RocketFilm.smooth(2.12, 2.36, t)) : 0
         let bottom = max(0.30, nozzle.y - engine.length * 0.7)
         let ring = rings()
         let phase = Float(beat.angle(0.105 * 2 * .pi) / (2 * .pi))
         let launch = flying ? RocketFilm.launchSmoke(t) : .zero, landing = flying ? RocketFilm.landingSmoke(t) : .zero
         let steam = flying ? RocketFilm.steam(t) : 0, sunrise = flying ? RocketFilm.sunrise(t) : 0
         let vapourScale = Float(targets.back?.width ?? pass.width) / width
-        let work = SIMD3<Float>(1.0, 0.94, 0.84) * simd_mix(SIMD3(repeating: 1), tones.1 / max(1e-3, tones.1.max()), SIMD3(repeating: 0.18))
+        let work = SIMD3<Float>(1.0, 0.94, 0.84) * simd_mix(SIMD3(repeating: 1), tones.1 / max(1e-3, tones.1.max()), SIMD3(repeating: 0.10))
         return View(
-            frame: SIMD4(width, 0.72 * Float(pass.height) / unit, unit, quality == .high ? 2 : quality == .medium ? 1 : 0),
+            frame: SIMD4(width, 7.3 * tall, unit, quality == .high ? 2 : quality == .medium ? 1 : 0),
             camera: SIMD4(focus + shake.x, middle + climb + shake.y, zoom, speed),
             anchor: SIMD4(focus, middle, x, vapourScale),
             mood: SIMD4(show, countdown, motion.surge, amount),
             film: SIMD4(age ?? -1, space, sunrise, show * (0.45 + 0.55 * motion.energy)),
-            fire: SIMD4(nozzle.x, max(nozzle.y, 0.32), bottom, (engine.power * (1 - space) + glow) * (1 + 0.10 * (flying ? sin(t * 97) : 0))),
+            fire: SIMD4(nozzle.x, max(nozzle.y, 0.32), bottom, (engine.power * (1 - space) * (1 + 0.9 * exp(-t * 10)) + glow + ember) * (1 + 0.08 * (flying ? sin(t * 97) : 0))),
             blast: SIMD4(launch.x, launch.y, landing.x, landing.y),
-            steam: SIMD4(steam, (0.62 + 0.38 * show + 0.5 * countdown) * (1 - space), 0, flying ? engine.power + 0.12 : 0),
+            steam: SIMD4(steam, (0.62 + 0.38 * show + 0.5 * countdown) * (1 - space), 1 - 0.55 * engine.power * min(1, t * 6), flying ? engine.power + 0.12 : 0),
             flow: SIMD4(phase, 0.05 * beat.wave(0.17) * show, 0.10 * beat.wave(0.06) * show, 0.12 * beat.wave(0.23) * show),
             ring0: ring.0, ring1: ring.1, ring2: ring.2,
             key: SIMD4(simd_normalize(SIMD3(0.80, 0.16, 0.30)), space * (0.30 + 0.70 * sunrise)),

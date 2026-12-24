@@ -15,7 +15,7 @@ enum RocketShaders {
         float4 film;     // 爆點秒數（沒有時 −1）、軌道比例 0…1、日出 0…1、海浪
         float4 fire;     // 火焰線光源：世界 x、頂端 y、底端 y、亮度
         float4 blast;    // 升空煙：秒數、濃度；落地煙：秒數、濃度
-        float4 steam;    // 蒸氣柱濃度、霧氣濃度、落地火光、雲的橘光
+        float4 steam;    // 蒸氣柱濃度、霧氣濃度、光柱的曝光、雲的橘光
         float4 flow;     // 回到 1 就接回 0 的相位：霧往下、霧橫向、海霧、水面
         float4 rings[3]; // 地面霧圈：秒數、強度
         float4 key;      // 主光方向、強度
@@ -45,7 +45,7 @@ enum RocketShaders {
         toward = q - p;
         float d2 = dot(toward, toward);
         toward /= sqrt(d2 + 1e-4);
-        return mix(float3(1.0, 0.40, 0.11), float3(1.0, 0.66, 0.32), 1 / (1 + d2 * 0.6)) * (v.fire.w * 3.4 / (1 + d2 * 0.55));
+        return mix(float3(1.0, 0.40, 0.11), float3(1.0, 0.66, 0.32), 1 / (1 + d2 * 0.6)) * (v.fire.w * 6.0 / (1 + d2 * 0.42));
     }
 
     """

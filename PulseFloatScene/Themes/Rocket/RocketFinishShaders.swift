@@ -22,10 +22,10 @@ enum RocketFinishShaders {
         if (deep > 0) {
             // 水面就是把畫面在水線上翻過來；倒影略微壓縮，整枚火箭才放得進這一小條水。
             float far = deep / (0.35 + deep), lines = 7.0 / (0.22 + deep);
-            float wave = solid.sample(rocketSolid, float3(p.x * 0.16 + v.flow.w, lines * 0.35, v.flow.z)).r - 0.5;
-            float chop = solid.sample(rocketSolid, float3(p.x * 0.52 - v.flow.w * 2.0, lines * 0.95, 0.4)).r - 0.5;
+            float wave = solid.sample(rocketSolid, float3(p.x * 0.11 + v.flow.w, lines * 0.55, v.flow.z)).r - 0.5;
+            float chop = solid.sample(rocketSolid, float3(p.x * 0.34 - v.flow.w * 2.0, lines * 1.6, 0.4)).r - 0.5;
             float rough = 0.16 + 0.84 * v.film.w;
-            float bend = (wave * 0.36 + chop * 0.24) * rough * deep;
+            float bend = (wave * 0.11 + chop * 0.15) * rough * (0.15 + deep);
             float2 mirror = float2(s.x + bend * 0.75, shore + deep * 1.75 + bend * 1.4);
             float2 at = float2((mirror.x + v.frame.x * 0.5) * v.frame.z, (v.frame.y - mirror.y) * v.frame.z);
             float spread = (0.02 + 0.10 * deep) * (0.35 + rough) * v.frame.z;
@@ -33,7 +33,7 @@ enum RocketFinishShaders {
             for (int k = -2; k <= 2; k++) sum += scene.sample(linearClamp, (at + float2(0, k * spread)) / size).rgb * (k == 0 ? 0.32 : abs(k) == 1 ? 0.22 : 0.12);
             bloom = glow.sample(linearClamp, (at) / size).rgb;
             float3 water = v.night.rgb * 0.35;
-            float fresnel = mix(0.86, 0.40, saturate(deep / 2.8)) * (1 + chop * 0.7 * rough);
+            float fresnel = mix(0.86, 0.40, saturate(deep / 2.8)) * (1 + chop * 1.5 * rough);
             c = float4(water + sum * fresnel, 0.94);
             bloom *= fresnel;
             // 小鼓：水面上一片細碎的反光，順著浪尖。
@@ -53,8 +53,8 @@ enum RocketFinishShaders {
             if (abs(move) > 1.0) {
                 float4 sum = 0;
                 float dim = hash21(px) - 0.5;
-                for (int k = -4; k <= 4; k++) sum += scene.sample(linearClamp, (px + float2(0, (k + dim) / 9.0 * move)) / size);
-                c = sum / 9;
+                for (int k = -6; k <= 6; k++) sum += scene.sample(linearClamp, (px + float2(0, (k + dim) / 13.0 * move)) / size);
+                c = sum / 13;
             } else {
                 c = scene.sample(linearClamp, in.uv);
             }
@@ -69,7 +69,7 @@ enum RocketFinishShaders {
         float2 edge = min(in.uv, 1 - in.uv);
         float wisp = solid.sample(rocketSolid, float3(in.uv * float2(1.1, 0.5), 0.5)).r - 0.5;
         float mask = smoothstep(0.0, 0.085, edge.x + wisp * 0.035 * smoothstep(0.0, 0.05, edge.x));
-        mask *= smoothstep(0.0, in.uv.y < 0.5 ? 0.19 : 0.14, edge.y + wisp * 0.07 * smoothstep(0.0, 0.10, edge.y));
+        mask *= smoothstep(0.0, in.uv.y < 0.5 ? 0.12 : 0.14, edge.y + wisp * 0.07 * smoothstep(0.0, 0.10, edge.y));
         mask *= edge_mask(px / v.grade.w, size / v.grade.w, 9.0);
         float a = max(saturate(c.a), max(film.r, max(film.g, film.b)));
         return dither(float4(film, a) * mask, px);

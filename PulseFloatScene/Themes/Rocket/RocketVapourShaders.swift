@@ -44,7 +44,11 @@ enum RocketVapourShaders {
 
     // 從導焰槽往外翻滾的煙頭：噪聲跟著煙頭的中心走、一邊繞著它轉，看起來才是往前滾，不是原地變大。
     inline float rocket_billow(float3 p, float t, float reach, float height, texture3d<float> solid) {
-        float x = abs(p.x), front = 0.9 + reach * (1 - exp(-t * 3.0)), tall = 0.35 + height * (1 - exp(-t * 3.6));
+        // 兩側不對稱；中央的噪聲連續地過渡，看不出鏡射的接縫。
+        float side = smoothstep(-0.9, 0.9, p.x);
+        reach *= mix(1.0, 1.18, side);
+        height *= mix(1.0, 0.80, side);
+        float x = abs(p.x), front = 0.9 + reach * (1 - exp(-t * 3.0)), tall = 0.30 + height * (1 - exp(-t * 3.6));
         float3 head = float3((x - front * 0.70) / (front * 0.40), (p.y - tall * 0.42) / (tall * 0.60), p.z / (1.0 + front * 0.16));
         float3 tail = float3((x - front * 0.30) / (front * 0.52), (p.y - tall * 0.20) / (tall * 0.46), p.z / (0.9 + front * 0.12));
         float shape = max(1 - length(head), 1 - length(tail));
@@ -53,7 +57,7 @@ enum RocketVapourShaders {
         float2 r = float2(x - front * 0.70, p.y - tall * 0.42);
         float spin = -2.4 * (1 - exp(-t * 2.2)) * exp(-dot(r, r) / (tall * tall));
         r = float2(r.x * cos(spin) - r.y * sin(spin), r.x * sin(spin) + r.y * cos(spin));
-        float3 q = float3(r * scale, p.z * scale) + float3(p.x < 0 ? 0.31 : 0.77, t * 0.10, 0.2);
+        float3 q = float3(r * scale, p.z * scale) + float3(mix(0.31, 0.77, side), t * 0.10, 0.2 + 0.3 * side);
         float2 n = solid.sample(rocketSolid, q).rg;
         float fine = solid.sample(rocketSolid, q * 2.7 + 0.4).g;
         return saturate((shape * 1.25 + (n.r - 0.52) * 1.15 - (1 - fine) * 0.24 + 0.08) * 3.4);
@@ -70,11 +74,11 @@ enum RocketVapourShaders {
             float fall = max(0.0, 3.55 - p.y), w = 0.30 + 0.20 * fall;
             float2 c = float2(p.x - 0.16 - 0.15 * fall, p.z - 0.05);
             float shape = 1 - length(c / float2(w, w * 0.9));
-            d += amount * 0.85 * saturate(shape * 0.95 + (n - 0.62) * 2.1) * smoothstep(4.3, 3.2, p.y);
+            d += amount * 0.62 * saturate(shape * 0.95 + (n - 0.62) * 2.1) * smoothstep(4.3, 3.2, p.y);
         }
         // 貼著台面爬開的薄霧。
         float low = 1 - p.y / (0.62 + 0.25 * n) - length(p.xz * float2(0.16, 0.42));
-        d += amount * 1.15 * saturate(low * 0.9 + (n - 0.55) * 1.5) * smoothstep(-0.05, 0.12, p.y);
+        d += amount * 0.75 * saturate(low * 0.9 + (n - 0.55) * 1.5) * smoothstep(-0.05, 0.12, p.y);
         for (int i = 0; i < 3; i++) {
             float2 ring = v.rings[i].xy;
             if (ring.y <= 0) continue;
@@ -88,14 +92,19 @@ enum RocketVapourShaders {
 
     inline float rocket_dust(float3 p, constant RocketView &v, texture3d<float> solid) {
         float d = 0;
-        if (v.steam.y > 0) d += rocket_ambient(p, v, solid);
-        if (v.blast.y > 0) d += 3.6 * v.blast.y * rocket_billow(p, v.blast.x, 9.5, 3.7, solid);
-        if (v.blast.w > 0) d += 2.7 * v.blast.w * rocket_billow(p, v.blast.z * 1.5, 7.0, 2.0, solid);
+        if (v.steam.y > 0) d += rocket_ambient(p, v, solid) * (1 - 0.75 * v.blast.y);
+        // 噴流正下方的煙被火焰推開，點火那一刻看得到火。
+        float jet = v.blast.x > 0 ? mix(1.0, smoothstep(0.30, 1.15, length(float2(p.x, max(0.0, p.z + 0.2) * 0.35)) + 0.10 * p.y), 1 - smoothstep(0.25, 0.7, v.blast.x)) : 1.0;
+        if (v.blast.y > 0) d += 3.6 * v.blast.y * jet * rocket_billow(p, v.blast.x, 9.5, 3.7, solid);
+        if (v.blast.w > 0) d += 2.7 * v.blast.w * v.blast.w * rocket_billow(p, v.blast.z * 1.5, 7.0, 2.0, solid);
         if (v.steam.x > 0) {
-            float age = v.film.x - 1.98, top = 7.2, w = 0.72 + 0.9 * age + 0.10 * p.y;
-            float shape = 1 - length(float2(p.x, p.z * 0.9)) / w;
+            // 由下往上湧的一座蒸氣塔：一團一團往外鼓，底部接到往兩側滾開的煙。
+            float age = v.film.x - 1.98, top = 1.5 + 6.5 * smoothstep(-0.02, 0.14, age), lump = sin(p.y * 1.55 - age * 9.0 + 0.6) * 0.5 + sin(p.y * 2.9 - age * 13.0 + p.x) * 0.22;
+            float w = 0.95 + 1.5 * age + 0.34 * lump + 1.5 * exp(-p.y * 0.95), lean = 0.10 * p.y + 0.22 * sin(p.y * 1.1 - age * 5.0);
+            float shape = 1 - length(float2(p.x - lean, p.z * 0.95)) / w;
             float2 n = solid.sample(rocketSolid, float3(p.x, p.y - age * 7.0, p.z) * float3(0.20, 0.17, 0.20) + 0.4).rg;
-            d += 4.6 * v.steam.x * saturate((shape * 1.4 + (n.r - 0.45) * 1.2 - (1 - n.g) * 0.2) * 2.4) * smoothstep(top, top - 1.2, p.y) * smoothstep(0.0, 0.2, p.y);
+            float worn = age > 0.2 ? 1 - v.steam.x : 0;   // 散去時由邊緣往裡侵蝕
+            d += 4.2 * v.steam.x * v.steam.x * saturate((shape * 1.25 + (n.r - 0.47 - 0.45 * worn) * 2.3 - (1 - n.g) * 0.35) * 2.0) * smoothstep(top, top - 1.8, p.y + 1.4 * (0.5 - n.r)) * smoothstep(0.0, 0.2, p.y);
         }
         return d;
     }
@@ -114,10 +123,10 @@ enum RocketVapourShaders {
             float smear = 1 / (1 + abs(v.camera.w) * 0.9);
             float2 q = float2(w.x * 0.055, w.y * 0.05 * smear);
             float a = solid.sample(rocketSolid, float3(q, 0.2)).r, b = solid.sample(rocketSolid, float3(q * 2.3 + 0.3, 0.6)).r;
-            float d = saturate((a * 0.65 + b * 0.45 - 0.42 + 0.30 * cloud) * 2.2) * cloud;
-            float3 light = v.night.rgb * 2.2 + v.tone[1].rgb * 0.085 * (0.4 + b);
-            float2 e = (w - float2(v.fire.x, v.fire.y)) * float2(0.16, 0.10);
-            light += float3(1.0, 0.45, 0.14) * v.steam.w * (0.10 + 0.9 * exp(-dot(e, e))) * (0.4 + 0.9 * a);
+            float d = smoothstep(0.34, 0.86, a * 0.62 + b * 0.38 + 0.14 * cloud) * cloud;
+            float3 light = (v.night.rgb * 1.5 + v.tone[1].rgb * 0.045) * (0.25 + 1.5 * b * a);
+            float2 e = (w - float2(v.fire.x, v.fire.y)) * float2(0.34, 0.050);
+            light += float3(1.0, 0.36, 0.085) * v.steam.w * (0.012 + 0.85 * exp(-dot(e, e))) * (0.10 + 2.0 * a * a * b);
             out.front = float4(light, 1) * d * 0.93;
             return out;
         }
@@ -151,8 +160,8 @@ enum RocketVapourShaders {
             }
             // 泛光燈從低處照上來；越高越弱。
             float2 e = p.xy * float2(0.30, 0.26);
-            float3 light = lamp * 0.62 * exp(-dot(e, e)) * (big ? exp(-shade * 0.5) : 1.0);
-            light += fire * (exp(-shade * 1.35) + 0.10 * exp(-shade * 0.3)) * 0.95;
+            float3 light = lamp * (0.40 * exp(-dot(e, e)) + 0.24 * v.steam.x) * (big ? 0.12 + 0.88 * exp(-(shade * 0.35 + sky * 0.45)) : 0.55 + 0.45 * saturate(1 - d));
+            light += fire * (exp(-shade * 1.15) * 1.5 + 0.24 * exp(-shade * 0.25));
             light += (v.night.rgb * 1.1 + v.tone[1].rgb * v.night.w) * (0.25 + 0.95 * exp(-sky * 1.1));
             float alpha = 1 - exp(-d * span * 1.55);
             sum += light * alpha * through;
@@ -164,7 +173,12 @@ enum RocketVapourShaders {
     }
 
     // 把霧疊回場景；front 為 1 時畫前面那一層。
-    fragment float4 rocket_layer_fragment(FullscreenOut in [[stage_in]], texture2d<float> layer [[texture(0)]]) { return layer.sample(linearClamp, in.uv); }
+    fragment float4 rocket_layer_fragment(FullscreenOut in [[stage_in]], texture2d<float> layer [[texture(0)]]) {
+        // 四個雙線性取樣剛好平均掉行進起點的抖動。
+        float2 t = 0.8 / float2(layer.get_width(), layer.get_height());
+        return 0.25 * (layer.sample(linearClamp, in.uv + t * float2(-1, -1)) + layer.sample(linearClamp, in.uv + t * float2(1, -1))
+                     + layer.sample(linearClamp, in.uv + t * float2(-1, 1)) + layer.sample(linearClamp, in.uv + t));
+    }
 
     """
 }
