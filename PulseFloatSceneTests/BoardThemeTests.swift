@@ -3,7 +3,8 @@ import PulseFloatCore
 import simd
 import XCTest
 
-/// 脈動晶片專屬的測試：走線由低到高排好而且不相碰、蓋板轉 90 度看起來一樣、爆點平滑地打開與扣上、大鼓的光由核心往外走一次。
+/// 脈動晶片專屬的測試：走線由低到高排好而且不相碰、星芒看得完整、蓋板轉 90 度看起來一樣、爆點平滑地打開與扣上、
+/// 大鼓的光由核心往外走一次、爆點前板子暗下來、光條跟著視窗一起放大。
 @MainActor
 final class BoardThemeTests: XCTestCase {
     private let dt = 1.0 / 60
@@ -43,6 +44,13 @@ final class BoardThemeTests: XCTestCase {
         }.min() ?? 0
     }
 
+    func testGlintsLandWhereTheWholeStarIsVisible() throws {
+        let camera = BoardCamera(), spots = BoardLayout().spots
+        XCTAssertLessThan(try XCTUnwrap(spots.map { BoardCamera.reach(camera.ndc($0)) }.max()), 0.6, "太靠近邊緣的星芒會被淡出切掉")
+        XCTAssertGreaterThan(spots.filter { $0.z < 1 }.count, 12, "導通孔也要有")
+        XCTAssertGreaterThan(spots.filter { $0.z > 1 }.count, 60, "接腳也要有")
+    }
+
     func testLidLooksTheSameAfterAQuarterTurn() {
         let layout = BoardLayout()
         func turned(_ p: SIMD2<Float>) -> SIMD2<Float> { SIMD2(-p.y, p.x) }
@@ -79,11 +87,12 @@ final class BoardThemeTests: XCTestCase {
         }
     }
 
-    private func frame(kick: Float = 0) -> SpectrumFrame {
+    private func frame(kick: Float = 0, tension: Float = 0) -> SpectrumFrame {
         let values = [Float](repeating: 0.02, count: 64)
         var features = AudioFeatures()
         features.activity = 1
         features.kick = kick
+        features.tension = tension
         return SpectrumFrame(values: values, peaks: values, bass: 0, features: features)
     }
 
@@ -102,24 +111,51 @@ final class BoardThemeTests: XCTestCase {
         for (a, b) in zip(lift, lift.dropFirst()) { XCTAssertLessThan(abs(a - b), 0.5) }
     }
 
-    func testKickRunsOutwardFromTheCoreOnce() throws {
-        let width = 402, height = 155
-        // 核心、走線的內段、走線的外段。
-        let zones: [(x: [Range<Int>], y: Range<Int>)] = [([190..<212], 62..<76), ([118..<134, 268..<284], 0..<height), ([52..<72, 330..<350], 0..<height)]
-        func brightness(_ kick: Float) throws -> [[Double]] {
-            let renderer = try XCTUnwrap(SceneRenderer())
-            renderer.setTheme(.board, settings: SceneSettings())
-            for _ in 0..<120 { renderer.advance(frame: frame(), dt: dt) }
-            return try (0..<44).map { i in
-                let image = try XCTUnwrap(renderer.renderOffscreen(frame: frame(kick: i == 0 ? kick : 0), dt: dt, width: width, height: height))
-                return zones.map { zone in
-                    var sum = 0, count = 0
-                    for x in zone.x.joined() { for y in zone.y { sum += Int(image.pixels[(y * width + x) * 4 + 1]); count += 1 } }
-                    return Double(sum) / Double(count)
-                }
+    /// 畫面上的一塊：x、y 都是佔整個寬、高的比例。
+    private typealias Zone = (x: [Range<Double>], y: Range<Double>)
+    /// 核心、走線的內段、走線的外段。
+    private let core: Zone = ([0.473..<0.527], 0.40..<0.49), near: Zone = ([0.294..<0.333, 0.667..<0.706], 0..<1), far: Zone = ([0.130..<0.179, 0.821..<0.870], 0..<1)
+
+    /// 先跑兩秒，再畫 count 張，每張每一塊的平均亮度。
+    private func brightness(_ zones: [Zone], count: Int, tension: Float = 0, kick: Float = 0, width: Int = 402, height: Int = 155) throws -> [[Double]] {
+        let renderer = try XCTUnwrap(SceneRenderer())
+        renderer.setTheme(.board, settings: SceneSettings())
+        for _ in 0..<120 { renderer.advance(frame: frame(tension: tension), dt: dt) }
+        func span(_ part: Range<Double>, _ size: Int) -> Range<Int> { Int(part.lowerBound * Double(size))..<Int(part.upperBound * Double(size)) }
+        return try (0..<count).map { i in
+            let image = try XCTUnwrap(renderer.renderOffscreen(frame: frame(kick: i == 0 ? kick : 0, tension: tension), dt: dt, width: width, height: height))
+            return zones.map { zone in
+                var sum = 0, count = 0
+                for part in zone.x { for x in span(part, width) { for y in span(zone.y, height) { sum += Int(image.pixels[(y * width + x) * 4 + 1]); count += 1 } } }
+                return Double(sum) / Double(count)
             }
         }
-        let hit = try brightness(1), calm = try brightness(0)
+    }
+
+    func testBoardHoldsItsBreathBeforeTheDrop() throws {
+        func mean(_ tension: Float) throws -> [Double] {
+            let frames = try brightness([core, near, far], count: 20, tension: tension)
+            return (0..<3).map { zone in frames.reduce(0) { $0 + $1[zone] } / Double(frames.count) }
+        }
+        // 真正的歌張力大約就到這裡。
+        let held = try mean(0.7), calm = try mean(0)
+        XCTAssertGreaterThan(held[0], calm[0] * 1.1, "核心更亮")
+        XCTAssertLessThan(held[1], calm[1] * 0.85, "板子暗下來：\(held) \(calm)")
+        XCTAssertLessThan(held[2], calm[2] * 0.85, "板子暗下來：\(held) \(calm)")
+    }
+
+    func testStreakReachesTheSamePlaceInEveryWindow() throws {
+        // 大鼓拉出的橫光：核心左邊，走線之間的空地。
+        let beside: Zone = ([0.20..<0.28], 0.42..<0.45)
+        let gains = try [(364, 140), (804, 310), (2080, 800)].map { size in
+            try brightness([beside], count: 1, kick: 1, width: size.0, height: size.1)[0][0] - brightness([beside], count: 1, width: size.0, height: size.1)[0][0]
+        }
+        XCTAssertGreaterThan(gains[1], 5, "\(gains)")
+        for gain in gains { XCTAssertEqual(gain / gains[1], 1, accuracy: 0.3, "\(gains)") }
+    }
+
+    func testKickRunsOutwardFromTheCoreOnce() throws {
+        let zones = [core, near, far], hit = try brightness(zones, count: 44, kick: 1), calm = try brightness(zones, count: 44)
         let gain = zones.indices.map { zone in zip(hit, calm).map { $0[zone] - $1[zone] } }
         let peaks = try gain.map { line in try XCTUnwrap(line.firstIndex(of: line.max() ?? 0)) }
         XCTAssertLessThanOrEqual(peaks[0], 3, "核心在拍點上最亮：\(gain[0])")

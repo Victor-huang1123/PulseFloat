@@ -52,7 +52,12 @@ final class BoardTheme: GPUTheme {
     func encode(_ pass: GPUPass) {
         let samples = settings.quality == .low ? 1 : 4, small = pass.isThumbnail
         let drop = BoardDrop(beat.drop)
-        guard let geometry, prepareTargets(pass, samples: samples), let board, let scene, let bright else {
+        func pipeline(_ vertex: String, _ fragment: String, blend: GPUContext.Blend = .premultiplied) -> (any MTLRenderPipelineState)? {
+            context.renderPipeline(BoardShaders.source, vertex: vertex, fragment: fragment, format: Self.format, blend: blend, samples: samples, depth: Self.depthFormat)
+        }
+        // 一定要用到的 pipeline 先拿到手：encoder 開了就得結束，不能半途離開。
+        guard let geometry, prepareTargets(pass, samples: samples), let board, let scene, let bright,
+              let ground = pipeline("fullscreen_vertex", "board_ground", blend: .none), let back = pipeline("fullscreen_vertex", "board_lens", blend: .none) else {
             pass.encoder(label: "board clear")?.endEncoding()
             return
         }
@@ -66,9 +71,6 @@ final class BoardTheme: GPUTheme {
         let audio = beat.uniforms(pass, colors: (colors.core, colors.glow, colors.rim), amount: settings.amount)
         let lens = SIMD4<Float>(small || settings.quality == .low ? 0 : settings.quality == .medium ? 16 : 30, 0.62, 0, 0)
 
-        func pipeline(_ vertex: String, _ fragment: String, blend: GPUContext.Blend = .premultiplied) -> (any MTLRenderPipelineState)? {
-            context.renderPipeline(BoardShaders.source, vertex: vertex, fragment: fragment, format: Self.format, blend: blend, samples: samples, depth: Self.depthFormat)
-        }
         func begin(_ target: any MTLTexture, _ label: String) -> (any MTLRenderCommandEncoder)? {
             guard let encoder = pass.commandBuffer.makeRenderCommandEncoder(descriptor: descriptor(target, samples: samples)) else { return nil }
             encoder.label = label
@@ -90,7 +92,7 @@ final class BoardTheme: GPUTheme {
         let layout = geometry.layout, solid = pipeline("board_solid_vertex", "board_solid")
 
         // 板子與上面的走線、零件：稍後整張一起離焦。
-        guard let under = begin(board, "board ground"), let ground = pipeline("fullscreen_vertex", "board_ground", blend: .none) else { return }
+        guard let under = begin(board, "board ground") else { return }
         under.setRenderPipelineState(ground)
         under.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         draw(under, pipeline("board_wire_vertex", "board_wire"), geometry.traces, .triangleStrip, 4, 0..<layout.traces.count)
@@ -100,7 +102,7 @@ final class BoardTheme: GPUTheme {
         under.endEncoding()
 
         // 晶片永遠在焦點上。
-        guard let over = begin(scene, "board chip"), let back = pipeline("fullscreen_vertex", "board_lens", blend: .none) else { return }
+        guard let over = begin(scene, "board chip") else { return }
         over.setRenderPipelineState(back)
         over.setFragmentTexture(board, index: 0)
         over.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
@@ -163,7 +165,7 @@ final class BoardTheme: GPUTheme {
         func color(_ c: SIMD3<Float>) -> SIMD4<Float> { SIMD4(c, 1) }
         return Uniforms(
             right: SIMD4(camera.right, camera.scale.x), up: SIMD4(camera.up, camera.scale.y), back: SIMD4(camera.back, 1 / camera.distance),
-            target: SIMD4(camera.target, camera.shift), view: SIMD4(unit, pass.scale, small ? 0 : 1, small ? 0 : 0.021 * Float(pass.height)),
+            target: SIMD4(camera.target, camera.shift), view: SIMD4(unit, small ? 0 : 1, small ? 0 : 0.021 * Float(pass.height), 0),
             lid: SIMD4(cos(turn), sin(turn), 62 * open, drop.blended), die: SIMD4(cos(twist), sin(twist), 14 * open, min(1, open)),
             state: SIMD4(motion.playing, motion.flow, motion.charge, motion.loudness),
             heart: SIMD4(BoardMotion.swell(beat) * min(1.35, 0.6 + 0.4 * amount), min(1, motion.charge * 0.9 + 0.5 * drop.burst), drop.burst, lift),

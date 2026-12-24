@@ -4,7 +4,7 @@ import simd
 
 /// 脈動晶片的光點：遠處失焦的燈、小鼓的星芒、核心的橫向光條、扣上時的火花。每一幀由節拍直接算出來，不留狀態。
 struct BoardFlares {
-    /// 與 MSL 的 Flare 相同。at：世界座標與種類；shape：半寬、半高（pt）與角度；color：線性的光與遮蓋力。
+    /// 與 MSL 的 Flare 相同。at：世界座標與種類；shape：半寬、半高（單位）與角度；color：線性的光與遮蓋力。
     struct Flare: BitwiseCopyable { var at, shape, color: SIMD4<Float> }
     enum Kind: Float { case bokeh = 0, star = 1, streak = 2, beam = 3 }
 
@@ -17,7 +17,7 @@ struct BoardFlares {
         var random = BoardRandom(seed: 0x0B0_4E44)
         return (0..<22).map { index in
             let x = -235 + 470 * (Float(index) + random.next(0.1, 0.9)) / 22
-            return (SIMD3(x, random.next(104, 176), random.next(0, 22)), random.next(2.6, 7.5), random.next() < 0.62, random.next(0.08, 0.36))
+            return (SIMD3(x, random.next(104, 176), random.next(0, 22)), random.next(2.4, 6.8), random.next() < 0.62, random.next(0.08, 0.36))
         }
     }()
 
@@ -43,7 +43,7 @@ struct BoardFlares {
                 let light = hit.strength * exp(-hit.age / 0.10) * (1 - BoardMotion.smooth(hit.age / 0.5)) * min(1.4, amount)
                 var j = 0
                 while j < 3 {
-                    let pick = (hit.seed * 7.31 + Float(j) * 0.381).truncatingRemainder(dividingBy: 1), size = (11 + 15 * hit.strength) * (1 - 0.22 * Float(j))
+                    let pick = (hit.seed * 7.31 + Float(j) * 0.381).truncatingRemainder(dividingBy: 1), size = (10 + 13.6 * hit.strength) * (1 - 0.22 * Float(j))
                     list.append(Flare(at: SIMD4(layout.spots[min(layout.spots.count - 1, Int(pick * Float(layout.spots.count)))], Kind.star.rawValue),
                                       shape: SIMD4(size, size, 0, 0), color: SIMD4((colors.hot * 0.5 + SIMD3(repeating: 0.5)) * light * 1.7, light * 0.5)))
                     j += 1
@@ -54,13 +54,14 @@ struct BoardFlares {
         // 大鼓：核心拉出一道橫向的細光。
         let swell = BoardMotion.swell(beat)
         if swell > 0.01 {
-            list.append(Flare(at: SIMD4(0, 0, 12 + 40 * drop.open, Kind.streak.rawValue), shape: SIMD4(90 + 90 * swell, 1.4, 0, 0),
+            list.append(Flare(at: SIMD4(0, 0, 12 + 40 * drop.open, Kind.streak.rawValue), shape: SIMD4(82 + 82 * swell, 1.3, 0, 0),
                               color: SIMD4(colors.glow * 1.1 * swell, 0.3 * swell)))
         }
         // 爆點：晶粒炸出一道往上衝的光柱，穿過浮起的蓋板。
         if drop.burst > 0.01, drop.open > 0 {
-            let reach = 40 + 75 * drop.open
-            list.append(Flare(at: SIMD4(0, 0, 8 + 14 * drop.open + 1.2 * reach, Kind.beam.rawValue), shape: SIMD4(reach, 15 + 9 * drop.burst, .pi / 2, 0),
+            // 光柱立在晶粒上：中心比晶粒高半根柱子。
+            let reach = 37 + 69 * drop.open
+            list.append(Flare(at: SIMD4(0, 0, 8 + 14 * drop.open + reach / camera.up.z, Kind.beam.rawValue), shape: SIMD4(reach, 14 + 8 * drop.burst, .pi / 2, 0),
                               color: SIMD4((colors.core * 0.5 + colors.glow * 0.5) * drop.burst * 1.3, 0.25 * drop.burst)))
         }
         spray(drop, camera: camera, colors: colors, amount: amount)
@@ -79,8 +80,8 @@ struct BoardFlares {
             let run = n * speed + tangent * random.next(-40, 40), place = start + run * slow
             let velocity = SIMD3(run.x, run.y, lift - 260 * t), at = SIMD3(place.x, place.y, max(0.6, 6 + lift * t - 130 * t * t))
             if t < life {
-                let fade = 1 - t / life, d = (camera.ndc(at + velocity * 0.02) - camera.ndc(at)) / camera.scale * camera.scale.y
-                list.append(Flare(at: SIMD4(at, Kind.streak.rawValue), shape: SIMD4(1.6 + simd_length(d) * 125, 0.75, atan2(d.y, d.x), 0),
+                let fade = 1 - t / life, d = (camera.ndc(at + velocity * 0.032) - camera.ndc(at)) / camera.scale
+                list.append(Flare(at: SIMD4(at, Kind.streak.rawValue), shape: SIMD4(1.5 + simd_length(d), 0.68, atan2(d.y, d.x), 0),
                                   color: SIMD4((colors.hot * 0.75 + SIMD3(repeating: 0.25)) * (3 + 14 * life) * fade * drop.strength, 0.8 * fade)))
             }
             i += 1

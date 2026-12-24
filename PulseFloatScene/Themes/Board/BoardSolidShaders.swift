@@ -52,7 +52,7 @@ enum BoardSolidShaders {
     inline float3 boardBelow(float3 p, constant Board &b, const device float4 *bands) {
         float pin = clamp((abs(p.y) * 1.41421 - 11.5) / 5, 0.0, 15.0), front = p.y > 0 ? 0 : 1;
         float level = bands[uint(p.x < 0 ? 2 * floor(pin) + front : 62 - 2 * floor(pin) + front)].y;
-        return b.warm.rgb * (0.05 + 0.75 * level) * (0.6 + 0.4 * smoothstep(0.5, 0.2, abs(fract(pin) - 0.5)));
+        return b.warm.rgb * (0.05 + 0.75 * level) * (0.6 + 0.4 * smoothstep(0.5, 0.2, abs(fract(pin) - 0.5))) * (1 - 0.7 * b.state.z);
     }
     """
 
@@ -82,13 +82,13 @@ enum BoardSolidShaders {
         // 四個邊的紋理相同，轉 90 度看起來一樣。
         float2 t = side.x > side.y ? float2(side.x, q.y * sign(q.x)) : float2(side.y, -q.x * sign(q.y));
         float grain = fbm(t * 0.16, 3), fine = hash21(floor(t * 3.0)) - 0.5;
-        float3 c = b.deep.rgb * (0.70 + 0.55 * grain + 0.10 * fine * b.view.z);
+        float3 c = b.deep.rgb * (0.70 + 0.55 * grain + 0.10 * fine * b.view.y);
         float3 n = normalize(float3((grain - 0.45) * 0.06, 0, 1)), r = reflect(-v, n);
         // 柔光箱的倒影只落在後半面，亮面才有深淺。
         c += studio(r, b) * (0.040 + 0.6 * pow(1 - saturate(v.z), 5.0)) * (0.10 + 1.5 * smoothstep(-30.0, 75.0, p.y - 0.45 * p.x));
         // 外圈的細框。
         float border = saturate((0.20 - abs(m - 47.0 + 0.3)) / px + 0.5) * 0.7;
-        c += b.rim.rgb * border * (0.10 + 0.25 * b.state.w + 0.8 * pulse(56, a).y);
+        c += b.rim.rgb * border * (0.10 + 0.25 * b.state.w + 0.8 * pulse(56, b, a).y);
         return c + coreLight(q, px, b, a);
     }
 
@@ -105,7 +105,7 @@ enum BoardSolidShaders {
             float2 lay = square(in.p.xy);
             float beam = 0.25 + 0.75 * exp(-pow((min(lay.x, lay.y) == lay.x ? lay.y - 14 : lay.x + 8) / 24, 2.0));
             c = b.deep.rgb * 0.7 + studio(r, b) * (slope ? 1.1 : 0.10 + 0.4 * fresnel) * beam;
-            if (slope) c += b.glow.rgb * (0.02 + 0.05 * b.state.w + 0.60 * pulse(54, a).y) + mix(float3(0.9, 0.95, 1), b.glow.rgb, 0.5) * 0.16 * smoothstep(0.55, 0.05, facing);
+            if (slope) c += b.glow.rgb * (0.02 + 0.05 * b.state.w + 0.60 * pulse(54, b, a).y) + mix(float3(0.9, 0.95, 1), b.glow.rgb, 0.5) * 0.16 * smoothstep(0.55, 0.05, facing);
             else c += boardBelow(in.p, b, bands) * 0.10;
         } else if (kind == 1 || (kind == 7 && top)) {
             c = b.deep.rgb * 0.55 + studio(r, b) * (0.05 + 0.5 * fresnel) * (top ? 0.4 : 1.0);
@@ -127,7 +127,7 @@ enum BoardSolidShaders {
             c = own * (top ? 0.10 + 1.9 * level * level + 0.5 * level * rim : (0.08 + 1.0 * level) * exp(-depth / 3.5)) + mix(own, b.core.rgb, 0.5) * b.heart.z * (top ? 0.8 : 0.4);
         } else if (kind == 7) {
             // 蓋板與底座之間的縫：晶片裡面的光從這裡漏出來。
-            c = b.glow.rgb * (0.30 + 1.1 * b.state.w + 3.0 * pulse(58, a).y + 2.0 * b.heart.z);
+            c = b.glow.rgb * (0.30 + 1.1 * b.state.w + 3.0 * pulse(58, b, a).y + 2.0 * b.heart.z);
         } else if (kind == 6) {
             c = mix(float3(0.80, 0.84, 0.90), b.metal.rgb, 0.30) * (0.05 + studio(r, b) * 0.85) * dark;
         } else {
@@ -138,7 +138,7 @@ enum BoardSolidShaders {
             // 小零件朝著晶片的一面被照亮。
             float2 to = -in.p.xy; float far = length(to);
             float lamp = saturate(dot(n, normalize(float3(to / max(far, 1.0), 0.35)))) * exp(-far / 90) * (0.10 + 0.6 * b.state.w + 0.8 * b.heart.x);
-            c += b.glow.rgb * lamp * 0.35 + b.hot.rgb * (shock(in.p.xy, b) * 0.25 + pulse(68 + beside(in.p.xy) * 1.12, a).y * 0.10);
+            c += b.glow.rgb * lamp * 0.35 + b.hot.rgb * (shock(in.p.xy, b) * 0.25 + pulse(68 + beside(in.p.xy) * 1.12, b, a).y * 0.10);
         }
         return float4(c, 1);
     }
@@ -182,11 +182,11 @@ enum BoardSolidShaders {
         float diffuse = 0.012 + 0.05 * saturate(dot(n, normalize(float3(-0.35, -0.25, 0.9))));
         // 蓋板底下照不到環境光。
         float shade = (top ? 1.0 : 0.35) * smoothstep(-0.5, 4.5, in.along);
-        float3 c = b.metal.rgb * (diffuse + light * 0.75) * shade * (1 - 0.45 * b.state.z);
+        float3 c = b.metal.rgb * (diffuse + light * 0.75) * shade * (1 - 0.6 * b.state.z);
         // 走線的光由底下映上來，蓋板下的縫照亮靠近晶片的一段。
-        c += b.metal.rgb * b.warm.rgb * (0.05 + 0.75 * level) * smoothstep(5.0, 12.0, in.along) * (top ? 0.7 : 1.0);
+        c += b.metal.rgb * b.warm.rgb * (0.05 + 0.75 * level) * smoothstep(5.0, 12.0, in.along) * (top ? 0.7 : 1.0) * (1 - 0.7 * b.state.z);
         c += b.glow.rgb * (0.01 + 0.09 * b.state.w + 0.10 * b.heart.x) * exp(-max(in.along, 0.0) / 1.8) * (top ? 1.0 : 0.4);
-        c += mix(b.glow.rgb, b.hot.rgb, smoothstep(0.0, 9.0, in.along)) * dot(pulse(arc, a), float2(1.2, 0.5));
+        c += mix(b.glow.rgb, b.hot.rgb, smoothstep(0.0, 9.0, in.along)) * (dot(pulse(arc, b, a), float2(1.2, 0.5)) + inflow(arc, in.info.x, b) * 0.4);
         return float4(c, 1);
     }
     """
@@ -202,17 +202,17 @@ enum BoardSolidShaders {
         float2 rim = (n + float2(n.y, -n.x) * along) * R2 * 28;
         float4 p = project(float3(rotate(rim, b.die.xy), 7 + b.die.z), b), q = project(float3(rotate(rim, b.lid.xy), 6.5 + b.lid.z), b);
         float2 view = a.view.xy * 0.5, u = (q.xy / q.w - p.xy / p.w) * view;
-        float span = max(length(u), 1e-3), wide = 1.6 * b.view.y;
+        float span = max(length(u), 1e-3), wide = 1.45 * b.view.x;
         float2 across = float2(-u.y, u.x) / span * (float(vid & 1) * 2 - 1) * wide / view;
         ThreadOut out;
         float4 at = (vid >> 1) ? q : p;
         out.position = at + float4(across * at.w, 0, 0);
         out.local = float2(float(vid >> 1), (float(vid & 1) * 2 - 1) * wide);
-        out.info = float2(float(iid), bands[iid].y); out.half_ = 0.32 * b.view.y;
+        out.info = float2(float(iid), bands[iid].y); out.half_ = 0.29 * b.view.x;
         return out;
     }
     fragment float4 board_thread(ThreadOut in [[stage_in]], constant Board &b [[buffer(1)]]) {
-        float t = in.local.x, core = saturate(in.half_ + 0.5 - abs(in.local.y)), halo = exp(-abs(in.local.y) / (0.45 * b.view.y)) * 0.25;
+        float t = in.local.x, core = saturate(in.half_ + 0.5 - abs(in.local.y)), halo = exp(-abs(in.local.y) / (0.41 * b.view.x)) * 0.25;
         float climb = smoothstep(0.0, 0.12, in.info.y * 1.15 + 0.10 - t), run = 0.6 + 0.4 * cos((t * 1.5 - b.state.y * 2 / SPACING) * TAU);
         float light = (0.10 + climb * (0.5 + in.info.y) * run + b.heart.z * (1 - t)) * smoothstep(0.0, 0.25, b.die.w) * (1 - 0.6 * t);
         return float4(mix(b.core.rgb, b.glow.rgb, t) * light * (core + halo), 0);

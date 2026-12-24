@@ -8,7 +8,7 @@ enum BoardLensShaders {
     }
     fragment float4 board_lens(FullscreenOut in [[stage_in]], constant Board &b [[buffer(1)]], constant float4 &lens [[buffer(4)]], texture2d<float> scene [[texture(0)]]) {
         float2 ndc = float2(in.uv.x * 2 - 1, 1 - in.uv.y * 2);
-        float radius = defocus(groundAt(ndc, b).xy) * b.view.w;
+        float radius = defocus(groundAt(ndc, b).xy) * b.view.z;
         int taps = int(lens.x);
         if (radius < 0.7 || taps < 2) return scene.sample(linearClamp, in.uv);
         float2 px = radius / float2(scene.get_width(), scene.get_height());
@@ -23,7 +23,7 @@ enum BoardLensShaders {
     }
 
     // MARK: 光點：散景、星芒、光條與火花
-    struct Flare { float4 at; float4 shape; float4 color; };  // at.w 種類（0 散景、1 星芒、2 光條與火花、3 光柱）；shape：半寬、半高（pt）、角度；color.w 遮蓋力
+    struct Flare { float4 at; float4 shape; float4 color; };  // at.w 種類（0 散景、1 星芒、2 光條與火花、3 光柱）；shape：半寬、半高（單位）、角度；color.w 遮蓋力
     struct FlareOut { float4 position [[position]]; float2 local; float2 size [[flat]]; float4 color [[flat]]; float kind [[flat]]; };
     vertex FlareOut board_flare_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], const device Flare *flares [[buffer(0)]], constant Board &b [[buffer(1)]],
                                        constant GPUAudio &a [[buffer(2)]]) {
@@ -31,7 +31,7 @@ enum BoardLensShaders {
         float2 q = (float2(vid & 1, vid >> 1) * 2 - 1) * f.shape.xy;
         float4 p = project(f.at.xyz, b);
         FlareOut out;
-        out.position = p + float4(rotate(q, float2(cos(f.shape.z), sin(f.shape.z))) * b.view.y * 2 / a.view.xy * p.w, 0, 0);
+        out.position = p + float4(rotate(q, float2(cos(f.shape.z), sin(f.shape.z))) * b.view.x * 2 / a.view.xy * p.w, 0, 0);
         out.local = q; out.size = f.shape.xy; out.color = f.color; out.kind = f.at.w;
         return out;
     }
