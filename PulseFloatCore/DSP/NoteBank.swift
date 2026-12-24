@@ -245,6 +245,8 @@ public struct NoteBank: Sendable {
     private var cursor = 0
     /// 每個琴鍵 0...1：0 沒有在響，否則是相對於目前最大聲的音的強度。
     public private(set) var notes = [Float](repeating: 0, count: keyCount)
+    /// 上次 `clearStrikes()` 之後剛被按下的鍵：0 沒有，否則是 0...1 的力度。
+    public private(set) var strikes = [Float](repeating: 0, count: keyCount)
 
     public init(sampleRate: Double = 48_000) { self.init(sampleRate: sampleRate, tuning: Tuning(), templates: Self.standardTemplates) }
 
@@ -290,10 +292,16 @@ public struct NoteBank: Sendable {
         i = 0
         while i < activation.count { activation[i] = 0; i += 1 }
         i = 0
-        while i < Self.keyCount { voices[i] = Voice(); notes[i] = 0; i += 1 }
+        while i < Self.keyCount { voices[i] = Voice(); notes[i] = 0; strikes[i] = 0; i += 1 }
         reference = 0
         filled = 0
         cursor = 0
+    }
+
+    /// 宿主拿走 `strikes` 之後呼叫，下一段重新開始收集。
+    public mutating func clearStrikes() {
+        var key = 0
+        while key < Self.keyCount { strikes[key] = 0; key += 1 }
     }
 
     /// 接著處理新的單聲道樣本；`notes` 會更新到這段樣本的結尾。
@@ -437,7 +445,9 @@ public struct NoteBank: Sendable {
         }
         key = 0
         while key < Self.keyCount {
+            let before = notes[key]
             notes[key] = voices[key].isOn ? min(1, max(0.08, 1 - (top - voices[key].level) / (tuning.stop + 3))) : 0
+            if before == 0, notes[key] > 0 { strikes[key] = max(strikes[key], notes[key]) }
             key += 1
         }
     }

@@ -147,7 +147,9 @@ public final class LiveSpectrumSource: SpectrumSource {
             frame.features.drop = arc.drop
             frame.wave = makeWave()
             frame.notes = bank.notes
+            frame.strikes = bank.strikes
         }
+        bank.clearStrikes()
         // 爆點前常有半拍到一拍全停：偵測器會屏住張力，安靜的那一刻也要照樣傳下去。
         frame.features.tension = tension
         return frame

@@ -14,19 +14,23 @@ public struct SpectrumFrame: Sendable, Equatable {
     /// 正在響的音：88 個值對應鋼琴鍵 A0...C8（索引 0 是 A0），0 表示沒有在響，否則是 0...1 的強度，起音時跳起、隨聲音變弱而降低。
     /// 由 `NoteBank` 分析；沒有聲音或來源不提供音高時是空陣列。
     public var notes: [Float]
+    /// 這一幀剛被按下的鍵：88 個值，0 表示沒有，否則是 0...1 的力度。同一個鍵連彈時 `notes` 可能一直大於 0，這裡仍然每彈一次給一次。
+    /// 沒有聲音或來源不提供音高時是空陣列。
+    public var strikes: [Float]
 
     /// 有波形時 `wave` 的長度。
     public static let waveLength = 2048
 
     /// 原樣建立頻譜，不檢查或修正輸入；有效資料應為等長陣列且數值在 0...1，可於任意執行緒呼叫。
     public init(values: [Float], peaks: [Float], bass: Float, features: AudioFeatures = .silent, wave: [SIMD2<Float>] = [],
-                notes: [Float] = []) {
+                notes: [Float] = [], strikes: [Float] = []) {
         self.values = values
         self.peaks = peaks
         self.bass = bass
         self.features = features
         self.wave = wave
         self.notes = notes
+        self.strikes = strikes
     }
 
     /// 頻帶數量（可為 0），以 values 的長度為準；有效資料的 peaks 應具有相同長度。
