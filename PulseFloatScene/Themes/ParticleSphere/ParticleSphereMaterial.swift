@@ -26,7 +26,7 @@ struct ParticleSphereMaterial: Equatable {
                          heat: 0.9, grain: 1.12, solid: 0.95, bloom: 0.30, light: SIMD4(0.92, 0.20, -0.42, 0.05))
         case .graphite:
             // 鋼珠：冷灰、強鏡面，萊姆綠的能量。
-            return .init(low: tone(140, 152, 178), mid: tone(172, 184, 208), high: tone(206, 214, 230), hot: accent, shade: tone(16, 18, 24),
+            return .init(low: tone(140, 152, 178), mid: tone(172, 184, 208), high: tone(206, 214, 230), hot: tone(192, 228, 72), shade: tone(16, 18, 24),
                          heat: 1, grain: 1.05, solid: 0.95, bloom: 0.35, light: SIMD4(0.80, 1.20, 0.34, 0.08))
         case .aurora:
             return .init(low: tone(24, 236, 186), mid: tone(44, 142, 255), high: tone(172, 78, 255), hot: tone(214, 255, 244), shade: tone(8, 22, 84),

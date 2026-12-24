@@ -126,8 +126,8 @@ enum ParticleSphereShapes {
             float t = floor(s.u * 7) / 7 * TAU + x * 26 + s.g * 0.10 * k.make.y;
             o.n = away * cos(t) + side * sin(t);
             o.p = axis + o.n * (0.115 + 0.004 * s.h);
-            o.tone = other ? 0.92 : 0.10; o.lum = 1.0; o.size = 1; o.push = 0.10; o.glow = 0;
-            o.p += away * 0; o.n = normalize(o.n + away * 0.8); o.push = 0.24;
+            o.tone = other ? 0.92 : 0.10; o.lum = 1.0; o.size = 1; o.push = 0.24; o.glow = 0;
+            o.n = normalize(o.n + away * 0.8);
         } else if (s.r.x < 0.90) {
             float step = floor(s.v * 30), x = (step + 0.5) / 30 * 2 - 1, a = x * turns * PI + roll;
             float3 p0 = float3(0, sin(a), cos(a)) * 0.48, p1 = float3(0, sin(a + 2.3), cos(a + 2.3)) * 0.48;
@@ -226,7 +226,7 @@ enum ParticleSphereShapes {
         o.n = away * cos(turn) + side * sin(turn);
         o.p = c + o.n * (0.118 + 0.004 * s.h);
         o.n = normalize(o.n + away * 0.5);
-        o.tone = 0.5 + 0.5 * sin(a / 3 * 3 + 1.0); o.lum = 1.0; o.size = 1; o.push = 0.20; o.glow = 0;
+        o.tone = 0.5 + 0.5 * sin(a + 1.0); o.lum = 1.0; o.size = 1; o.push = 0.20; o.glow = 0;
         if (s.r.x > 0.93) { o.p = c + o.n * (0.2 + 0.18 * abs(s.g)); o.lum = 0.6; o.size = 0.6; o.glow = 0.8; }
         const float3 pose = float3(0.22, k.flow.x, -0.07);
         o.p = lean3(o.p, pose); o.n = lean3(o.n, pose);
@@ -234,10 +234,10 @@ enum ParticleSphereShapes {
     }
 
     // 5 勞侖次吸引子：預先積分好的軌跡，粒子沿著它流。
-    constant uint attractorPaths = 512, attractorSteps = 128;
+    constant uint attractorPaths = 128, attractorSteps = 128;
     inline Spot shape_attractor(Seed s, constant Sculpture &k, const device float4 *paths) {
         Spot o;
-        uint path = min(uint(s.u * 116), 115u);
+        uint path = min(uint(s.u * float(attractorPaths)), attractorPaths - 1);
         float at = fract(s.v + k.flow.x / TAU * 3) * float(attractorSteps - 2);
         uint step = uint(at);
         float4 a = paths[path * attractorSteps + step], b = paths[path * attractorSteps + step + 1];
@@ -247,7 +247,7 @@ enum ParticleSphereShapes {
         float3 d = p - heart;
         o.n = normalize(d + float3(0, 0, 0.35 * (q.x < 0 ? 1.0 : -1.0)) + 1e-3);
         o.p = p + float3(s.g, s.h, s.r.y - 0.5) * 0.008;
-        float end = s.v; end = min(at, float(attractorSteps - 2) - at) / 8;
+        float end = min(at, float(attractorSteps - 2) - at) / 8;
         o.tone = saturate(0.5 + 0.22 * p.x); o.lum = (0.65 + 0.9 * smoothstep(0.2, 1.0, a.w)) * saturate(end); o.size = 0.85;
         o.push = 0.18 * saturate(length(d)); o.glow = 0.4;
         float3 pose = float3(0.10, 0.34 * sin(k.flow.y), -0.05);

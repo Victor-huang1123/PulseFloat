@@ -11,7 +11,7 @@ import simd
 final class ParticleSphereTheme: GPUTheme {
     private static let floorY: Float = -1.06
     /// 每顆粒子算好的資料（MSL 的 `Mote`）。
-    private static let moteStride = 48, attractorLength = 512 * 128 * 16
+    private static let moteStride = 48, attractorLength = 128 * 128 * 16
 
     private let context: GPUContext
     private let bloom: GlowPass
@@ -76,7 +76,7 @@ final class ParticleSphereTheme: GPUTheme {
         if !pathsReady, let trace = context.computePipeline(ParticleSphereShaders.source, "particle_attractor") {
             compute.setComputePipelineState(trace)
             compute.setBuffer(paths, offset: 0, index: 0)
-            compute.dispatchThreadgroups(MTLSize(width: 8, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 64, height: 1, depth: 1))
+            compute.dispatchThreadgroups(MTLSize(width: 2, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 64, height: 1, depth: 1))
             pathsReady = true
         }
         func dispatch(_ target: any MTLBuffer, _ number: Int) {
