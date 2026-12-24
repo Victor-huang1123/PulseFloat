@@ -265,4 +265,14 @@ final class ThemeSelectionTests: XCTestCase {
         XCTAssertEqual(old.look.palette, .glacier)
         XCTAssertTrue(EffectLevel.calm.amount < EffectLevel.standard.amount && EffectLevel.standard.amount < EffectLevel.vivid.amount)
     }
+
+    func testTouchDefaultsToOnForOldSettingsAndRoundTrips() throws {
+        let old = try JSONDecoder().decode(VisualizerConfig.self, from: Data(#"{"look":{"theme":"rain","palette":"glacier","effects":"vivid"}}"#.utf8))
+        XCTAssertTrue(old.look.touch && old.look.theme == .rain && old.look.effects == .vivid)
+        let broken = try JSONDecoder().decode(VisualizerConfig.self, from: Data(#"{"look":{"theme":"rain","touch":"maybe"}}"#.utf8))
+        XCTAssertTrue(broken.look.touch && broken.look.theme == .rain)
+        var config = VisualizerConfig()
+        config.look.touch = false
+        XCTAssertEqual(try JSONDecoder().decode(VisualizerConfig.self, from: JSONEncoder().encode(config)), config)
+    }
 }

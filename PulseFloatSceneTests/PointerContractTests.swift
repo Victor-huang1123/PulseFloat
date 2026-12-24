@@ -1,0 +1,111 @@
+import PulseFloatCore
+import PulseFloatScene
+import simd
+import XCTest
+
+/// 碰得到的動畫的共同契約：第一幀就有反應，放開 3 秒內回到逐像素相同的靜止畫面。新的反應寫好之後把主題加進 `reactive`。
+@MainActor
+final class PointerContractTests: XCTestCase {
+    /// 已經有滑鼠反應的主題，按下與劃過都要看得到。
+    private static let reactive: [ThemeID] = []
+    private let width = 268, height = 104, dt = 1.0 / 60
+
+    override func tearDown() async throws {
+        let error = GPUContext.shared?.lastError
+        XCTAssertNil(error, "shader 或 pipeline 建立失敗")
+    }
+
+    private func makeRenderer(_ theme: ThemeID, calm: Bool = false) throws -> SceneRenderer {
+        let renderer = try XCTUnwrap(SceneRenderer(), "這台機器沒有 Metal 裝置")
+        renderer.contentScale = 1
+        renderer.prefersReducedMotion = calm
+        renderer.setTheme(theme, settings: SceneSettings())
+        return renderer
+    }
+
+    @discardableResult
+    private func draw(_ renderer: SceneRenderer, _ frame: SpectrumFrame) throws -> SceneImage {
+        try XCTUnwrap(renderer.renderOffscreen(frame: frame, dt: dt, width: width, height: height))
+    }
+
+    /// SceneKit 重畫同一個場景偶爾差一兩階（見 `SceneRendererTests`）。
+    private func isSame(_ a: SceneImage, _ b: SceneImage, _ theme: ThemeID) -> Bool {
+        a.pixels == b.pixels || (theme.isScene && zip(a.pixels, b.pixels).lazy.filter { $0 != $1 }.count <= 40)
+    }
+
+    /// 演完幾個同時進行的手勢，每一幀交給 `each`。
+    private func play(_ gestures: [PointerGesture], on renderer: SceneRenderer, _ audio: DemoAudio, each: (Double, SceneImage) -> Void = { _, _ in }) throws {
+        let start = gestures.contains(.press) ? -0.35 : 0, end = gestures.map(\.end).max() ?? 0
+        var hands = gestures.map { PointerPlayer($0, startingAt: start) }, time = start
+        while time < end + dt {
+            for i in hands.indices { hands[i].advance(dt: dt, size: SIMD2(Float(width), Float(height)), on: renderer) }
+            each(time, try draw(renderer, audio.next(dt: dt)))
+            time += dt
+        }
+    }
+
+    /// 靜止之後的最後一個畫面；一直用同一個音訊來源，停下來的音訊時鐘才會一樣。
+    private func settle(_ renderer: SceneRenderer, _ audio: DemoAudio, seconds: Double) throws -> SceneImage {
+        var left = Int(seconds / dt)
+        while left > 0, !renderer.isAtRest { try draw(renderer, audio.next(dt: dt)); left -= 1 }
+        return try draw(renderer, audio.next(dt: dt))
+    }
+
+    func testEveryThemeReturnsToTheSamePictureAfterATouch() throws {
+        for theme in ThemeID.selectable {
+            let renderer = try makeRenderer(theme), audio = DemoAudio(seed: 9)
+            try play([.sweep], on: renderer, audio)
+            audio.program = .silence
+            let rest = try settle(renderer, audio, seconds: 5)
+            guard renderer.isAtRest else { XCTFail("\(theme) 靜音 5 秒後應該靜止"); continue }
+            try play([.sweep], on: renderer, audio)
+            try play([.press, .shake], on: renderer, audio)
+            let after = try settle(renderer, audio, seconds: 3)
+            XCTAssertTrue(renderer.isAtRest, "\(theme) 滑鼠離開 3 秒後還在動")
+            XCTAssertTrue(isSame(rest, after, theme), "\(theme) 碰過之後回不到原本的靜止畫面")
+        }
+    }
+
+    func testReactionsStartOnTheFirstFrameAndLeaveNoTrace() throws {
+        for theme in Self.reactive { for calm in [false, true] {
+            let touched = try makeRenderer(theme, calm: calm), plain = try makeRenderer(theme, calm: calm), audio = DemoAudio(seed: 9)
+            for i in 0..<360 {
+                if i == 90 { audio.program = .silence }
+                let frame = audio.next(dt: dt)
+                let (a, b) = (try draw(touched, frame), try draw(plain, frame))
+                if i % 60 == 0 { XCTAssertTrue(a.pixels == b.pixels) }
+            }
+            XCTAssertTrue(touched.isAtRest && plain.isAtRest, "\(theme)")
+            let rest = try draw(plain, audio.next(dt: dt))
+            for gesture in [PointerGesture.sweep, .press] {
+                var first: Double?
+                try play([gesture], on: touched, audio) { time, image in
+                    XCTAssertFalse(touched.isAtRest, "\(theme) \(gesture)")
+                    if first == nil, image.pixels != rest.pixels { first = time }
+                }
+                XCTAssertLessThan(first ?? .infinity, (gesture == .press ? -0.35 : 0) + dt * 1.5, "\(theme) \(gesture) 第一幀就要看得到")
+                let after = try settle(touched, audio, seconds: 3)
+                XCTAssertTrue(touched.isAtRest, "\(theme) \(gesture) 滑鼠離開 3 秒後還在動")
+                XCTAssertTrue(after.pixels == rest.pixels, "\(theme) \(gesture) calm=\(calm) 回不到原本的靜止畫面")
+            }
+        } }
+    }
+
+    func testChangingThemesAndHidingForgetThePointer() throws {
+        let renderer = try makeRenderer(.bars), frame = SpectrumFrame.silent(bandCount: 64)
+        for _ in 0..<300 { renderer.advance(frame: frame, dt: dt) }
+        XCTAssertTrue(renderer.isAtRest)
+        renderer.pointerMoved(to: SIMD2(100, 50))
+        XCTAssertFalse(renderer.isAtRest, "有事件等著處理就不能略過這一幀")
+        renderer.advance(frame: frame, dt: dt)
+        XCTAssertGreaterThan(renderer.pointer.presence, 0)
+        renderer.resetPointer()
+        XCTAssertFalse(renderer.isAtRest, "主題還沒有看到中性狀態")
+        renderer.advance(frame: frame, dt: dt)
+        XCTAssertTrue(renderer.pointer.isIdle)
+        renderer.pointerPressed(at: SIMD2(100, 50))
+        renderer.advance(frame: frame, dt: dt)
+        renderer.setTheme(.led, settings: SceneSettings())
+        XCTAssertTrue(renderer.pointer.isIdle && renderer.pointer.pressCount == 0)
+    }
+}

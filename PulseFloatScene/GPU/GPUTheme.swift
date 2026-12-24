@@ -31,12 +31,16 @@ public protocol GPUTheme: AnyObject {
     /// 今天是不是節日（nil 是平常的日子）；每次 `update` 之前呼叫，倒數的秒數每次都不同。主題不能自己讀時鐘。
     /// calm 是「減少動態效果」：只留安靜的裝飾。預設不做事，平常的日子畫面必須和沒有節日時逐像素相同。
     func setOccasion(_ occasion: Occasion?, calm: Bool)
+    /// 滑鼠碰到畫面時的狀態，在 `update` 之前呼叫；預設不做事。沒有人碰的時候完全不會呼叫，放開之後一定會收到一次 `isIdle` 的狀態。
+    /// 這裡只記下來，反應在 `update` 推進；反應還沒平復時 `isAtRest` 要是 false。寫法見 docs/design/gpu/README.md「碰得到的動畫」。
+    func setPointer(_ pointer: PointerField)
 }
 
 extension GPUTheme {
     public func setArtwork(_ artwork: CenterArtwork?) {}
     public var ownsSongChange: Bool { false }
     public func setOccasion(_ occasion: Occasion?, calm: Bool) {}
+    public func setPointer(_ pointer: PointerField) {}
 }
 
 /// 依主題建立 Metal 主題；不是 Metal 主題時回傳 nil。

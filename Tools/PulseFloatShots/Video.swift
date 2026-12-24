@@ -110,24 +110,31 @@ func exportVideo(to url: URL, themes: [ThemeID], secondsEach: Double) async -> B
     let framesEach = max(1, Int(secondsEach * 60)), total = framesEach * themes.count
     let (frames, chunks) = analyse(audio, frames: total)
     guard let film = Film(url: url, width: evenWidth, height: evenHeight, megabits: 14, sound: chunks) else { return false }
-    var frame = 0
+    var frame = 0, hand = gesture.map { PointerPlayer($0, startingAt: -0.5) }
     while frame < total {
         let theme = themes[frame / framesEach]
         if theme != renderer.themeID { renderer.setTheme(theme, settings: settings(theme)) }
         if theme == .cover || theme == .vinyl, frame % framesEach == framesEach / 2 { renderer.setNowPlaying(DemoArtwork.artwork(1 + frame / framesEach % 2)) }
         renderer.occasion = occasion(Double(frame) * dt)
+        hand?.advance(dt: dt, size: SIMD2(Float(evenWidth), Float(evenHeight)) / renderer.contentScale, on: renderer)
         guard let image = renderer.renderOffscreen(frame: frames[frame], dt: dt, width: evenWidth, height: evenHeight),
               let composited = image.composited(top: darkTop, bottom: darkBottom) else { return false }
         let ok = await film.append { buffer, rowBytes in
-            CGContext(data: buffer, width: evenWidth, height: evenHeight, bitsPerComponent: 8, bytesPerRow: rowBytes,
-                      space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
-                      bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)?
-                .draw(composited, in: CGRect(x: 0, y: 0, width: evenWidth, height: evenHeight))
+            guard let ctx = frameContext(buffer, width: evenWidth, height: evenHeight, rowBytes: rowBytes) else { return }
+            ctx.draw(composited, in: CGRect(x: 0, y: 0, width: evenWidth, height: evenHeight))
+            hand?.draw(in: ctx, canvasHeight: evenHeight, scale: CGFloat(renderer.contentScale))
         }
         guard ok else { return false }
         frame += 1
     }
     return await film.finish()
+}
+
+/// 直接畫在影片的一格上。
+func frameContext(_ buffer: UnsafeMutablePointer<UInt8>, width: Int, height: Int, rowBytes: Int) -> CGContext? {
+    CGContext(data: buffer, width: width, height: height, bitsPerComponent: 8, bytesPerRow: rowBytes,
+              space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+              bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
 }
 
 /// 交錯立體聲 Float32 → CMSampleBuffer。

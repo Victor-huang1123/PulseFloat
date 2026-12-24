@@ -28,6 +28,8 @@ final class VisualizerView: NSView {
     /// GPU 主題的 Metal 宿主；沒有 Metal 裝置時隱藏，改用 Core Graphics 備援。
     private let sceneHost = SceneHostView(frame: .zero)
     private var sceneActive: Bool { look.theme.rendersOnGPU && sceneHost.isAvailable }
+    /// 滑鼠碰到畫面的入口；Core Graphics 備援沒有反應。
+    var pointer: PointerInput { sceneHost.pointer }
     /// 最近一幀的 CPU／GPU 時間（Core Graphics 備援時為 nil）。
     var sceneTiming: SceneTiming? { sceneActive ? sceneHost.timing : nil }
 
@@ -47,7 +49,7 @@ final class VisualizerView: NSView {
     var isPreviewing = false { didSet { sceneHost.transitionSpeed = isPreviewing ? 1.6 : 1 } }
     /// isShowingRadial 改變時呼叫（App 層用來啟停「正在播放」偵測）。
     var onRadialVisibilityChange: ((Bool) -> Void)?
-    /// 視窗重新露出、換主題或換封面時呼叫：FrameClock 立刻回到全速，轉場才不會等下一次待機刷新。
+    /// 視窗重新露出、換主題、換封面或滑鼠碰到畫面時呼叫：FrameClock 立刻回到全速，不必等下一次待機刷新。
     var onNeedsFullRate: (() -> Void)?
     private var occlusionObserver: (any NSObjectProtocol)?
 
@@ -62,6 +64,7 @@ final class VisualizerView: NSView {
         layer?.masksToBounds = true
         addSubview(sceneHost)
         updateSceneHost()
+        pointer.onInput = { [weak self] in self?.onNeedsFullRate?() }
     }
 
     override func layout() {
@@ -111,7 +114,7 @@ final class VisualizerView: NSView {
     /// 接收秒為單位的 dt；隱藏時不儲存 frame，也不要求重畫。
     func show(frame: SpectrumFrame, dt: TimeInterval, isSilent: Bool) {
         refreshRadialVisibility()
-        guard isOnScreen else { return }
+        guard isOnScreen else { return pointer.reset() }
         latestFrame = frame
         latestFrameIsSilent = isSilent
         if !isSilent { silentDrawTime = nil }
@@ -144,6 +147,11 @@ final class VisualizerView: NSView {
         onNeedsFullRate?()
     }
 
+    /// 左鍵按在畫面上（視窗座標）。
+    func pointerPressed(at point: NSPoint) {
+        if sceneActive { sceneHost.pointerPressed(at: point) }
+    }
+
     /// 隱藏時丟棄殘影；恢復顯示後由下一個共用 tick 提供最新資料。
     func resetRendering() {
         renderer = RendererFactory.make(theme: look.theme)
@@ -152,6 +160,7 @@ final class VisualizerView: NSView {
         latestFrameIsSilent = true
         silentDrawTime = nil
         sceneHost.invalidate()
+        pointer.reset()
         needsDisplay = true
         refreshRadialVisibility()
     }

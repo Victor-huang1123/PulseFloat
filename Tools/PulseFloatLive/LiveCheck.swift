@@ -9,6 +9,7 @@ import QuartzCore
 ///     PulseFloatLive "bars:4,fluid:4,silence:7,music:2,hide:2,show:2,occlude:2,reveal:2" [--palette glacier] [--style graphite] [--opacity 0.77] [--size 402x155] [--mono-icon] [--icon out.png] [--hold]
 ///
 /// drop 先累積 1.5 秒張力再放一次爆點；song 換到下一首歌。
+/// 滑鼠用 sweep、circle、press、hold、shake（拖動視窗）：走和真的滑鼠相同的入口，不動真的滑鼠；lock、touch 切換鎖定與「滑鼠互動」。
 /// 選單預覽用 menu（真的打開選單）、menu-0（直接打開第一組主題的子選單，看即時縮圖）、hover-fluid（滑過某個主題）、leave（離開選單）、click（選下滑過的主題）檢查。
 ///
 /// 每一段結束印出：每秒更新次數、最長的更新間隔（掉幀）、每幀 CPU／GPU 時間、行程的 CPU 使用率與記憶體、主題是否已經靜止。
@@ -19,6 +20,7 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
     private var statusItem: StatusItemController?
     private var clock: FrameClock?
     private let source = DemoSource()
+    private var hand: LiveHand?
     private var steps: [(name: String, seconds: Double)] = []
     private var iconPath: String?
     private var curtain: NSWindow?
@@ -71,7 +73,9 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
         self.clock = clock
         panel.show()
         clock.start()
-        if let window = NSApp.windows.first(where: { $0 is FloatingPanel }), let screen = NSScreen.screens.first {
+        if let window = NSApp.windows.lazy.compactMap({ $0 as? FloatingPanel }).first, let screen = NSScreen.screens.first {
+            // 滑鼠事件的接收者：透明樣式時就是視窗的內容。
+            hand = (window.contentView as? FloatingChromeView).map { LiveHand(panel: window, chrome: $0, pointer: panel.visualizerView.pointer) }
             // region 是 screencapture -R 用的座標（主螢幕左上角為原點），連同後面真正的桌布一起截。
             let frame = window.frame
             print(String(format: "window %d  region %.0f,%.0f,%.0f,%.0f", window.windowNumber, frame.minX, screen.frame.maxY - frame.maxY, frame.width, frame.height))
@@ -101,6 +105,8 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
             case "show": panel.show()
             case "occlude": occlude()
             case "reveal": curtain?.orderOut(nil); curtain = nil
+            case "lock": panel.toggleLock()
+            case "touch": panel.setTouch(!panel.config.look.touch)
             // 由計時器打開：在 main queue 的工作裡打開會卡住其他工作，和真的點擊不一樣。
             case "menu": statusItem?.statusItem.button?.perform(#selector(NSButton.performClick(_:)), with: nil, afterDelay: 0)
             case let name where name.hasPrefix("menu-"): openGroup(Int(name.dropFirst(5)) ?? 0)
@@ -114,13 +120,16 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
             default: ThemeID(rawValue: step.name).map { panel.setTheme($0) }
             }
             source.resetStatistics()
+            let gesture = PointerGesture(rawValue: step.name)
+            if let gesture { hand?.play(gesture) }
             let cpu = Self.cpuSeconds(), start = CACurrentMediaTime()
             try? await Task.sleep(for: .seconds(step.seconds))
             let elapsed = CACurrentMediaTime() - start
             let timing = panel.visualizerView.sceneTiming
-            print(String(format: "%@  %5.1f fps  最長間隔 %5.1f ms  >25 ms %d 次  CPU %.2f ms  GPU %.2f ms  行程 CPU %.1f%%  記憶體 %.0f MB%@",
+            print(String(format: "%@  %5.1f fps  最長間隔 %5.1f ms  >25 ms %d 次  CPU %.2f ms  GPU %.2f ms  行程 CPU %.1f%%  記憶體 %.0f MB%@%@",
                          (step.name + " → " + panel.visualizerView.look.theme.rawValue).padding(toLength: 26, withPad: " ", startingAt: 0), Double(source.ticks) / elapsed, source.longestGap * 1000, source.lateTicks,
                          timing?.cpuMs ?? 0, timing?.gpuMs ?? 0, (Self.cpuSeconds() - cpu) / elapsed * 100, Self.megabytes(),
+                         gesture == nil ? "" : String(format: "  第一次更新在 %.0f ms 後", source.firstGap * 1000),
                          panel.visualizerView.canReduceRefreshRate ? "  （已靜止）" : ""))
         }
         if !hold { NSApp.terminate(nil) }
@@ -180,13 +189,15 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
 private final class DemoSource: SpectrumSource {
     let audio = DemoAudio(seed: 7)
     private(set) var ticks = 0, lateTicks = 0, longestGap = 0.0
-    private var last: CFTimeInterval?
+    /// `resetStatistics` 之後隔多久才更新第一次：滑鼠一碰，靜止的畫面多快醒來。
+    private(set) var firstGap = 0.0
+    private var last: CFTimeInterval?, reset = 0.0
     /// 距離排定的爆點還有幾秒；沒有排定時為 nil。
     private var countdown: Double?
 
     func startDrop() { countdown = 1.5 }
 
-    func resetStatistics() { ticks = 0; lateTicks = 0; longestGap = 0 }
+    func resetStatistics() { (ticks, lateTicks, longestGap, reset) = (0, 0, 0, CACurrentMediaTime()) }
 
     func nextFrame(dt: TimeInterval) -> SpectrumFrame {
         let now = CACurrentMediaTime()
@@ -195,6 +206,7 @@ private final class DemoSource: SpectrumSource {
             if now - last > 0.025 { lateTicks += 1 }
         }
         last = now
+        if ticks == 0 { firstGap = now - reset }
         ticks += 1
         var frame = audio.next(dt: dt)
         if let left = countdown {

@@ -22,6 +22,7 @@ final class FloatingPanelController {
         panel.alphaValue = self.config.look.opacity
         installContentView()
         observeFrame()
+        updatePointerTracking()
     }
 
     /// 移動或縮放後記住位置與大小；螢幕配置改變（接上／拔掉外接螢幕、改解析度）時夾回可用範圍。
@@ -57,6 +58,14 @@ final class FloatingPanelController {
         panel.isMovableByWindowBackground = !isLocked
         panel.ignoresMouseEvents = isLocked
         chromeView.setLocked(isLocked)
+        updatePointerTracking()
+    }
+
+    /// 關掉或鎖定時完全不追蹤滑鼠；正在進行的反應原地淡出。
+    private func updatePointerTracking() {
+        let tracks = config.look.touch && !isLocked && visualizerView.pointer.isAvailable
+        chromeView.tracksPointer = tracks
+        panel.onMouseDown = tracks ? { [weak self] in self?.chromeView.pointerPressed(at: $0) } : nil
     }
 
     func cycleTheme() {
@@ -122,6 +131,14 @@ final class FloatingPanelController {
         guard config.look.effects != effects else { return }
         config.look.effects = effects
         visualizerView.update(config: config)
+        onConfigChange?(config)
+    }
+
+    /// 畫面會不會回應滑鼠。
+    func setTouch(_ touch: Bool) {
+        guard config.look.touch != touch else { return }
+        config.look.touch = touch
+        updatePointerTracking()
         onConfigChange?(config)
     }
 

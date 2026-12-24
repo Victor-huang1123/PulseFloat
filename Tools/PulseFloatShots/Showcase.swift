@@ -56,7 +56,7 @@ func exportShowcase(to url: URL, scenes: [ShowcaseScene]) async -> Bool {
         if let drop = scene.drop { stage(drop: start + drop, from: start, until: start + scene.seconds, in: &frames) }
     }
     guard let film = Film(url: url, width: canvasWidth, height: canvasHeight, megabits: 24, sound: chunks) else { return false }
-    var index = 0, frame = 0, songs = 0
+    var index = 0, frame = 0, songs = 0, hand = gesture.map { PointerPlayer($0, startingAt: -0.5) }
     while frame < total {
         let time = Double(frame) / 60
         if index + 1 < scenes.count, time >= starts[index + 1] {
@@ -70,6 +70,7 @@ func exportShowcase(to url: URL, scenes: [ShowcaseScene]) async -> Bool {
             renderer.setNowPlaying(DemoArtwork.artwork(songs))
         }
         renderer.occasion = occasion(time)
+        hand?.advance(dt: dt, size: SIMD2(Float(viewWidth), Float(viewHeight)) / renderer.contentScale, on: renderer)
         guard let image = renderer.renderOffscreen(frame: frames[frame], dt: dt, width: viewWidth, height: viewHeight) else { return false }
         // 標題淡入，換主題前淡出；影片開頭與結尾整個畫面淡入淡出。
         let inside = time - starts[index], remaining = starts[index + 1] - time
@@ -83,6 +84,10 @@ func exportShowcase(to url: URL, scenes: [ShowcaseScene]) async -> Bool {
             }
             blend(image.pixels, width: viewWidth, height: viewHeight, onto: buffer + top * rowBytes + left * 4, rowBytes: rowBytes, amount: 1)
             blend(captions[index], width: canvasWidth, height: 130, onto: buffer + (top + viewHeight + 40) * rowBytes, rowBytes: rowBytes, amount: caption)
+            if let hand, let ctx = frameContext(buffer, width: canvasWidth, height: canvasHeight, rowBytes: rowBytes) {
+                // 畫面放大了三倍多，游標不必跟著那麼大。
+                hand.draw(in: ctx, origin: CGPoint(x: left, y: top), canvasHeight: canvasHeight, scale: CGFloat(renderer.contentScale), size: 0.8)
+            }
             if curtain < 1 { fade(buffer, width: canvasWidth, height: canvasHeight, rowBytes: rowBytes, amount: curtain) }
         }
         guard ok else { return false }

@@ -13,6 +13,14 @@ final class FloatingChromeView: NSView {
     var mode: WindowMode {
         didSet { needsDisplay = true }
     }
+    /// 畫面要不要回應滑鼠；關掉時只追蹤進出（給滑過才出現的按鈕用），滑鼠在裡面移動完全不會收到事件。
+    var tracksPointer = false {
+        didSet {
+            guard tracksPointer != oldValue else { return }
+            updateTrackingAreas()
+            if !tracksPointer { visualizerView.pointer.release() }
+        }
+    }
 
     init(visualizerView: VisualizerView, mode: WindowMode) {
         self.visualizerView = visualizerView
@@ -67,7 +75,7 @@ final class FloatingChromeView: NSView {
         if let hoverTrackingArea { removeTrackingArea(hoverTrackingArea) }
         let trackingArea = NSTrackingArea(
             rect: .zero,
-            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            options: tracksPointer ? [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect] : [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
             owner: self,
             userInfo: nil
         )
@@ -75,8 +83,26 @@ final class FloatingChromeView: NSView {
         hoverTrackingArea = trackingArea
     }
 
-    override func mouseEntered(with event: NSEvent) { setHovered(true, animated: true) }
-    override func mouseExited(with event: NSEvent) { setHovered(false, animated: true) }
+    override func mouseEntered(with event: NSEvent) {
+        setHovered(true, animated: true)
+        if tracksPointer { visualizerView.pointer.moved() }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        setHovered(false, animated: true)
+        if tracksPointer { visualizerView.pointer.exited() }
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        if tracksPointer { visualizerView.pointer.moved() }
+    }
+
+    /// 左鍵按在視窗的 `point`（視窗座標）；按在按鈕或縮放抓把上不算碰到畫面。
+    func pointerPressed(at point: NSPoint) {
+        guard tracksPointer, let superview, let hit = hitTest(superview.convert(point, from: nil)),
+              !hit.isDescendant(of: hud), !hit.isDescendant(of: grip) else { return }
+        visualizerView.pointerPressed(at: point)
+    }
 
     func setLocked(_ locked: Bool) {
         isLocked = locked

@@ -459,6 +459,8 @@ public struct VisualizerConfig: Codable, Equatable, Sendable {
         public var terrainSurface: TerrainSurface
         /// 動態強度（鼓點、火花、光暈的反應幅度），預設標準。
         public var effects: EffectLevel
+        /// 畫面會不會回應滑鼠（劃過、按下、拖動視窗），預設會。
+        public var touch: Bool
 
         /// 建立設定；參數單位與範圍同各屬性，預設值來自原型；不自動夾值。
         public init(
@@ -473,7 +475,8 @@ public struct VisualizerConfig: Codable, Equatable, Sendable {
             presentation: ScenePresentation = .compact,
             quality: RenderQuality = .medium,
             terrainSurface: TerrainSurface = .wireframe,
-            effects: EffectLevel = .standard
+            effects: EffectLevel = .standard,
+            touch: Bool = true
         ) {
             self.theme = theme
             self.palette = palette
@@ -487,6 +490,7 @@ public struct VisualizerConfig: Codable, Equatable, Sendable {
             self.quality = quality
             self.terrainSurface = terrainSurface
             self.effects = effects
+            self.touch = touch
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -502,6 +506,7 @@ public struct VisualizerConfig: Codable, Equatable, Sendable {
             case quality
             case terrainSurface
             case effects
+            case touch
         }
 
         /// 解碼缺少、null 或型別不符的欄位時補預設值；未知 key 忽略，有效數值保留原值。
@@ -528,6 +533,7 @@ public struct VisualizerConfig: Codable, Equatable, Sendable {
             terrainSurface = surfaceValue.flatMap(TerrainSurface.init(rawValue:)) ?? defaults.terrainSurface
             let effectsValue = (try? container.decodeIfPresent(String.self, forKey: .effects))
             effects = effectsValue.flatMap(EffectLevel.init(rawValue:)) ?? defaults.effects
+            touch = (try? container.decodeIfPresent(Bool.self, forKey: .touch)) ?? defaults.touch
         }
     }
 

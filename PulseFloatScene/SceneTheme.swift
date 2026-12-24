@@ -74,10 +74,13 @@ public protocol SceneTheme: AnyObject {
     var isAtRest: Bool { get }
     /// 正在播放的封面（nil 表示不顯示）；只有中央適合放圖的主題（黑洞）會用，其他主題忽略。
     func setArtwork(_ image: CGImage?)
+    /// 滑鼠碰到畫面時的狀態，在 `update` 之前呼叫；規則和 `GPUTheme.setPointer(_:)` 相同。
+    func setPointer(_ pointer: PointerField)
 }
 
 extension SceneTheme {
     public func setArtwork(_ image: CGImage?) {}
+    public func setPointer(_ pointer: PointerField) {}
 }
 
 /// 依主題建立 SceneKit 主題；不是 SceneKit 主題時回傳 nil。

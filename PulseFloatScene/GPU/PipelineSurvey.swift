@@ -1,6 +1,7 @@
 import CoreGraphics
 import Metal
 import PulseFloatCore
+import simd
 
 /// 把每個 Metal 主題與轉場真的畫過一遍，記下建立了哪些 pipeline：`PipelineCatalog.swift` 由此產生，測試也用它檢查清單有沒有過期。
 @MainActor
@@ -23,10 +24,12 @@ public enum PipelineSurvey {
                 renderer.setTheme(theme, settings: SceneSettings(style: index == 0 ? .palette : .porcelain, palette: index == 1 ? .mono : .aurora, quality: quality))
                 renderer.setNowPlaying(artworks[index % artworks.count])
                 // 音樂 1.5 秒再靜音 0.5 秒，中間放一次爆點、換一次歌：火花、波紋、大場面、換封面的動畫與靜止的畫面都會出現。
-                for step in 0..<120 {
-                    audio.program = step < 90 ? .music : .silence
+                // 第 120 步起再用滑鼠碰著演一遍（音樂、爆點、靜音）：有些主題被碰到時換用別的 pipeline。
+                for step in 0..<192 {
+                    audio.program = step < 90 || (120..<168).contains(step) ? .music : .silence
                     var frame = audio.next(dt: dt)
-                    if step == 45 { (frame.features.kick, frame.features.drop) = (1, 1) }
+                    if step == 45 || step == 138 { (frame.features.kick, frame.features.drop) = (1, 1) }
+                    if step >= 120 { touch(renderer, step: step) }
                     if step == 60, index == 1 { renderer.setNowPlaying(DemoArtwork.artwork(1)) }
                     if step % 6 == 5 {
                         let size = sizes[step / 6 % sizes.count]
@@ -38,6 +41,14 @@ public enum PipelineSurvey {
             }
         }
         return context
+    }
+
+    /// 在最小的一般視窗裡繞圈，每 16 步按一下，視窗也跟著晃。
+    private static func touch(_ renderer: SceneRenderer, step: Int) {
+        let angle = Float(step) * 0.25, place = SIMD2(60 + 35 * cos(angle), 32 + 16 * sin(angle))
+        renderer.pointerMoved(to: place)
+        if step % 16 == 8 { renderer.pointerPressed(at: place) }
+        renderer.windowMoved(by: SIMD2(12 * cos(angle), 0))
     }
 
     /// 重新產生的 `PipelineCatalog.swift` 內容（排序過，同樣的主題產生同樣的檔案）；有 shader 或 pipeline 建立失敗時回傳 nil。

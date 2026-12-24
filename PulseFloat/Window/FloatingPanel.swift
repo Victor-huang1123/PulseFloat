@@ -27,6 +27,14 @@ final class FloatingPanel: NSPanel {
         restoreFrame(ConfigStore.loadWindowFrame())
     }
 
+    /// 左鍵在視窗裡按下時先通知（視窗座標），再照常處理；只旁聽，拖動視窗與按鈕都不受影響。
+    var onMouseDown: ((NSPoint) -> Void)?
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown { onMouseDown?(event.locationInWindow) }
+        super.sendEvent(event)
+    }
+
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 

@@ -8,7 +8,9 @@ import QuartzCore
 /// 只在主執行緒使用。
 @MainActor
 final class SceneHostView: NSView {
-    private let renderer = SceneRenderer()
+    private let renderer: SceneRenderer?
+    /// 滑鼠碰到畫面的入口。
+    let pointer: PointerInput
     private var metalLayer: CAMetalLayer? { layer as? CAMetalLayer }
     private var occasionClock = OccasionClock()
     private var themeID: ThemeID?
@@ -23,6 +25,8 @@ final class SceneHostView: NSView {
     var timing: SceneTiming? { renderer?.timing }
 
     override init(frame frameRect: NSRect) {
+        renderer = SceneRenderer()
+        pointer = PointerInput(renderer: renderer)
         super.init(frame: frameRect)
         wantsLayer = true
         layerContentsRedrawPolicy = .never
@@ -116,6 +120,7 @@ final class SceneHostView: NSView {
     func show(frame: SpectrumFrame, dt: TimeInterval) {
         guard let metalLayer, window?.isVisible == true, !isHidden else { return }
         renderer?.occasion = occasionClock.occasion(at: Date(), calendar: .autoupdatingCurrent)
+        pointer.update(in: self)
         isResting = renderer?.render(frame: frame, dt: dt, into: metalLayer) == false && renderer?.isAtRest == true
     }
 
@@ -132,6 +137,11 @@ final class SceneHostView: NSView {
     func invalidate() {
         isResting = false
         renderer?.invalidate()
+    }
+
+    /// 左鍵按在 `point`（視窗座標）；按住 ⌥ 是要轉鏡頭，不算碰到畫面。
+    func pointerPressed(at point: NSPoint) {
+        if mouseDownCanMoveWindow { pointer.pressed(at: convert(point, from: nil)) }
     }
 
     // MARK: - 雕塑模式的鏡頭操作

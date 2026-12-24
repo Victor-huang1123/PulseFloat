@@ -17,6 +17,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private var accumulatedTime: TimeInterval = 0
     private var visibilityItem: NSMenuItem?
     private var lockItem: NSMenuItem?
+    private var touchItem: NSMenuItem?
     /// 主題的子選單與縮圖。
     private(set) var themeMenu: ThemeMenu?
     private var windowModeItems: [NSMenuItem] = []
@@ -163,6 +164,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let modeItem = NSMenuItem(title: "視窗樣式", action: nil, keyEquivalent: "")
         modeItem.submenu = modes
         menu.addItem(modeItem)
+        let touch = makeItem(title: "滑鼠互動", action: #selector(toggleTouch))
+        touch.toolTip = "滑鼠劃過、按下或拖動視窗時，畫面會像真的東西一樣有反應。鎖定並點擊穿透時不會。"
+        touchItem = touch
+        menu.addItem(touch)
         let lock = makeItem(title: "鎖定並點擊穿透", action: #selector(toggleLock))
         lockItem = lock
         menu.addItem(lock)
@@ -268,6 +273,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         qualityMenuItem?.isHidden = panelController.visualizerView.sceneTiming == nil
         surfaceMenuItem?.isHidden = current.theme != .terrain
         lockItem?.state = panelController.isLocked ? .on : .off
+        touchItem?.state = current.touch ? .on : .off
         themeMenu?.select(current.theme)
         for item in paletteItems {
             item.state = (item.representedObject as? String) == panelController.config.look.palette.rawValue ? .on : .off
@@ -459,6 +465,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     @objc private func toggleLock() {
         panelController.toggleLock()
+    }
+
+    @objc private func toggleTouch() {
+        panelController.setTouch(!panelController.config.look.touch)
     }
 
     @objc private func selectTheme(_ item: NSMenuItem) {
