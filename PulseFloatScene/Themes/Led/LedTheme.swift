@@ -26,6 +26,8 @@ final class LedTheme: GPUTheme {
     /// 還沒畫過、不知道尺寸之前先用常見視窗（402×155 pt）的格數前進狀態。
     private var layout = LedLayout(width: 804, height: 310, scale: 2)
     private var scale: Float = 2
+    /// 那盞燈離開原位多少：沒有聲音時走回固定的地方，靜止的畫面才每次都一樣。
+    private var wander: Float = 0
     /// 這一幀要畫的東西，由遠到近：種類（0 面板、1 燈）、第幾塊小板、欄、列。
     private var items: [SIMD4<Float>] = []
 
@@ -38,7 +40,7 @@ final class LedTheme: GPUTheme {
         panel.resize(columns: layout.columns, rows: layout.rows)
     }
 
-    var isAtRest: Bool { beat.isAtRest && panel.isSettled && !show.isActive && touch.isStill }
+    var isAtRest: Bool { beat.isAtRest && wander == 0 && panel.isSettled && !show.isActive && touch.isStill }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings
@@ -49,6 +51,7 @@ final class LedTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
+        wander = approach(wander, beat.activity, dt: beat.dt, attack: 0.8, release: 0.35, snap: 2e-3)
         panel.update(frame: frame, beat: beat, amount: settings.effects.amount)
         show.update(beat)
         show.arrange(layout, distance: distance)
@@ -143,7 +146,7 @@ final class LedTheme: GPUTheme {
             cells: SIMD4(Float(layout.columns), Float(layout.rows), show.vignette, 0),
             look: SIMD4(show.isApart ? 1 : 0, max(0, spare), pass.isThumbnail ? 2 : min(9 * pass.scale, layout.pitch * 0.7), 0.09 + (0.07 + show.glare) * settings.effects.amount),
             // 光慢慢走過整面牆：每顆圓頂的高光各自朝著它。
-            sun: SIMD4(beat.wave(0.13, 0.9) * size.x * 0.42, (-0.62 + 0.16 * beat.wave(0.19)) * size.y, 95 * unit, 0),
+            sun: SIMD4((0.18 + 0.36 * wander * beat.wave(0.13, 0.9)) * size.x, (-0.62 + 0.16 * wander * beat.wave(0.19)) * size.y, 95 * unit, 0),
             deep: SIMD4(shade * shade * 0.035 + SIMD3(0.018, 0.020, 0.026), 1),
             color0: stops.0, color1: stops.1, color2: stops.2, color3: stops.3, color4: stops.4)
     }
