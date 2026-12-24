@@ -124,6 +124,31 @@ final class LiveSpectrumSourceTests: XCTestCase {
         XCTAssertEqual(maxValue(frame), 0, "低於 gate 的訊號不顯示")
     }
 
+    /// 爆點前全停一拍：張力要屏住；一直沒有回來就放掉。
+    func testTensionHoldsThroughAFullStopAndThenLetsGo() {
+        let ring = SampleRingBuffer(), source = LiveSpectrumSource(ring: ring, sampleRate: 48_000), block = 800
+        var index = 0
+        func play(until end: Double, kicks: Bool, pad: Float) -> Float {
+            var tension: Float = 0
+            while Double(index * block) / 48_000 < end {
+                let samples = (0..<block).map { offset -> Float in
+                    let t = Double(index * block + offset) / 48_000, u = t.truncatingRemainder(dividingBy: 0.5)
+                    let kick = kicks ? 0.6 * exp(-u / 0.09) * sin(2 * .pi * (50 * u + 4 * (1 - exp(-u / 0.02)))) : 0
+                    return pad * Float(sin(2 * .pi * 220 * t)) + Float(kick)
+                }
+                ring.write(samples, count: block)
+                tension = source.nextFrame(dt: 1.0 / 60).features.tension
+                index += 1
+            }
+            return tension
+        }
+        XCTAssertEqual(play(until: 10, kicks: true, pad: 0.1), 0)
+        let built = play(until: 16, kicks: false, pad: 0.1)
+        XCTAssertGreaterThan(built, 0.5)
+        XCTAssertGreaterThan(play(until: 16.8, kicks: false, pad: 0), built * 0.95)
+        XCTAssertEqual(play(until: 18.2, kicks: false, pad: 0), 0)
+    }
+
     func testSampleRateAndBandConfigurationUpdates() {
         let ring = SampleRingBuffer()
         let source = LiveSpectrumSource(ring: ring, sampleRate: sampleRate)

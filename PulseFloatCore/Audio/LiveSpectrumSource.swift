@@ -136,11 +136,12 @@ public final class LiveSpectrumSource: SpectrumSource {
                 }
             }
         }
+        // 爆點前常有一兩拍全停：張力由偵測器決定要屏住還是放掉，不能跟著聲音一起切掉。
+        frame.features.tension = arc.tension
         if audible {
             frame.features.kick = hits.kick
             frame.features.snap = hits.snap
             frame.features.drop = arc.drop
-            frame.features.tension = arc.tension
             frame.wave = makeWave()
             frame.notes = bank.notes
         }
