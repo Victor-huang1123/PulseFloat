@@ -3,12 +3,12 @@ import simd
 
 /// 碰過的玻璃交給 shader 的資料。
 extension RainTouch {
-    /// 擦過的地方：手指的痕跡與水流過的細痕。
+    /// 擦過的地方：手指的痕跡與水流過的細痕；只有手指的痕跡外面有一圈白霧。
     func fill(_ list: inout [RainTrackInstance]) {
         list.removeAll(keepingCapacity: true)
         func shape(_ r: Float, _ age: Float, fresh: Float) -> SIMD4<Float> {
             let t = min(1, max(0, (age - 0.12) / 0.88)), wet = max(0, 1 - age / 0.42)
-            return SIMD4(r, t * t * (3 - 2 * t), fresh * wet * wet, 0)
+            return SIMD4(r, t * t * (3 - 2 * t), fresh * wet * wet, fresh < 1 ? 0 : 1)
         }
         var i = 0
         while i < marks.count {

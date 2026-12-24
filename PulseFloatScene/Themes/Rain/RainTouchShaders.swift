@@ -10,11 +10,13 @@ enum RainTouchShaders {
         float4 pads[4];    // 指腹的半寬（半高是 1.3 倍）、傾斜的 cos 與 sin、亂數
     };
 
+    // 痕跡外面那圈白霧到幾倍半徑為止。
+    constant float HALO = 3.1;
     vertex QuadOut rain_stroke_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], constant RainUniforms &u [[buffer(1)]],
                                       const device TrackInstance *list [[buffer(2)]]) {
         TrackInstance t = list[iid];
         float2 a = t.ends.xy, b = t.ends.zw, axis = b - a;
-        float len = length(axis), r = t.shape.x;
+        float len = length(axis), r = t.shape.x * mix(1.0, HALO, t.shape.w);
         axis = len > 1e-5 ? axis / len : float2(1, 0);
         float2 corner = quad_corner(vid);
         float2 p = (a + b) * 0.5 + float2(-axis.y, axis.x) * corner.x * r + axis * corner.y * (len * 0.5 + r);
@@ -25,10 +27,11 @@ enum RainTouchShaders {
         out.b = t.shape;
         return out;
     }
-    // r 離邊緣多深（1 是中線，隨時間收窄到 0）、g 剛擦過多久；同一點取最大的，重疊的筆觸不會互相加亮。
+    // r 離邊緣多深（1 是中線，隨時間收窄到 0）、g 剛擦過多久、b 外面那圈白霧；同一點取最大的，重疊的筆觸不會互相加亮。
     fragment float4 rain_stroke(QuadOut in [[stage_in]]) {
         float f = 1 - sdSegment(in.local, in.a.xy, in.a.zw) / in.b.x;
-        return float4(max(f - in.b.y, 0.0), in.b.z * smoothstep(0.0, 0.05, f), 0, 0);
+        float halo = in.b.w * (1 - in.b.y) * smoothstep(1 - HALO, 0.0, f);
+        return float4(max(f - in.b.y, 0.0), in.b.z * smoothstep(0.0, 0.05, f), halo, 0);
     }
 
     struct Wiped {
@@ -36,11 +39,13 @@ enum RainTouchShaders {
         float ridge;    // 推到邊緣的水有多厚 0…1
         float2 slope;   // 水脊表面的方向（−1…1）
         float film;     // 剛擦過時殘留的水膜：順著筆觸的細紋 −1…1
+        float halo;     // 手的溫度與推開的水氣讓四周的霧更白 0…1
     };
 
     inline Wiped rain_wiped(float2 uv, float2 p, texture2d<float> stroke, float height, constant RainTouched &t) {
-        Wiped w = { 0, 0, float2(0), 0 };
-        float2 s = stroke.sample(linearClamp, uv).rg;
+        Wiped w = { 0, 0, float2(0), 0, 0 };
+        float3 s = stroke.sample(linearClamp, uv).rgb;
+        w.halo = s.z;
         if (s.x <= 0) return w;
         // 霧從邊緣往裡爬，不整齊。
         float ragged = 0.65 * vnoise(p * 27.0) + 0.35 * vnoise(p * 73.0);
@@ -50,13 +55,13 @@ enum RainTouchShaders {
         w.film = s.y * (vnoise(float2(s.x * 9.0, dot(p, float2(2.1, 1.6)))) - 0.5) * 2 * smoothstep(0.10, 0.25, s.x);
         // 水脊：下緣最厚、手指前方也推著一道，被表面張力拉成一截一截。
         float bow = t.finger.z * exp(-pow(distance(p, t.finger.xy) / (1.3 * t.finger.w) - 0.7, 2.0) * 9.0);
-        float beads = vnoise(p * 34.0 + 9.0), lumpy = 0.35 + 1.35 * beads * beads;
-        if (s.x >= 2 * (0.175 + 0.10 * bow) * lumpy) return w;
+        float beads = vnoise(p * 34.0 + 9.0), lumpy = 0.45 + 1.35 * beads * beads;
+        if (s.x >= 2 * (0.285 + 0.10 * bow) * lumpy) return w;
         float2 e = 1.5 / float2(stroke.get_width(), stroke.get_height());
         float2 inward = float2(stroke.sample(linearClamp, uv + float2(e.x, 0)).r - stroke.sample(linearClamp, uv - float2(e.x, 0)).r,
                                stroke.sample(linearClamp, uv + float2(0, e.y)).r - stroke.sample(linearClamp, uv - float2(0, e.y)).r);
         inward /= max(length(inward), 1e-4);
-        float thick = (0.045 + 0.13 * saturate(-inward.y) + 0.10 * bow) * lumpy, q = (s.x - thick) / thick;
+        float thick = (0.045 + 0.24 * saturate(-inward.y) + 0.10 * bow) * lumpy, q = (s.x - thick) / thick;
         if (abs(q) < 1) {
             // 細到不足一個像素的地方淡掉，才不會變成一排虛線。
             w.ridge = (1 - q * q) * saturate(s.y * 1.6) * smoothstep(0.7, 1.9, thick * t.finger.w * height);

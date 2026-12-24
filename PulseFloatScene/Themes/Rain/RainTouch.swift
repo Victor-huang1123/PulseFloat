@@ -66,7 +66,7 @@ struct RainTouch {
 
         // 視窗大的時候手指相對小一點；劃得越快，擦得越窄。
         let scale = min(1.15, max(0.55, pow(155 / pointer.size.y, 0.45)))
-        let reach = 0.102 * scale * (0.62 + 0.38 * pointer.presence) * (1.08 - 0.28 * pointer.pace)
+        let reach = 0.115 * scale * (0.62 + 0.38 * pointer.presence) * (1.08 - 0.28 * pointer.pace)
         if let place = lifted, simd_distance(place, to) > 2.2 * Self.pad * scale { (lifted, isTouching) = (nil, false) }
         if pointer.presence > 0, lifted == nil {
             let from = isTouching ? pointer.previous * unit : to

@@ -163,10 +163,10 @@ final class RainTheme: GPUTheme {
         guard let touch = motion.touch else { return nil }
         // 距離場很平滑，兩百行就夠；霧的邊緣在玻璃的 shader 裡才加上細節。
         let k = max(2, pass.height / 200), w = max(4, pass.width / k), h = max(4, pass.height / k)
-        if stroke?.width != w || stroke?.height != h { stroke = context.texture(width: w, height: h, format: .rg16Float, label: "rain stroke") }
+        if stroke?.width != w || stroke?.height != h { stroke = context.texture(width: w, height: h, format: .rgba16Float, label: "rain stroke") }
         guard let stroke else { return nil }
         touch.fill(&strokeList)
-        draw(pass, to: stroke, format: .rg16Float, vertex: "rain_stroke_vertex", fragment: "rain_stroke", blend: .maximum,
+        draw(pass, to: stroke, format: .rgba16Float, vertex: "rain_stroke_vertex", fragment: "rain_stroke", blend: .maximum,
              buffer: strokeRing.upload(strokeList), count: strokeList.count, uniforms, audio)
         return stroke
     }

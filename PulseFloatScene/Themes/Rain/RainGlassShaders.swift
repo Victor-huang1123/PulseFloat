@@ -59,7 +59,8 @@ enum RainGlassShaders {
             fog *= mix(1.0, back * back * (3 - 2 * back), above);
         }
 
-        Wiped wiped = { 0, 0, float2(0), 0 };
+        Wiped wiped = { 0, 0, float2(0), 0, 0 };
+        float loud = 1 - u.light.z;
         float breath = 0;
         if (T) {
             wiped = rain_wiped(uv + push * toUV * 0.4, p, stroke, audio.view.y, *touched);
@@ -68,8 +69,10 @@ enum RainGlassShaders {
             float veil = (1 - 0.55 * haze) * (wash >= 0 ? saturate(fog / max(1 - clear, 0.01)) : 1.0);
             wiped.open *= veil;
             wiped.ridge *= veil;
+            wiped.halo *= veil;
             breath *= veil;
-            fog *= 1 - wiped.open;
+            // 雨痕也蒙上同一圈霧：音樂響時滿窗都是雨痕，光斑會從那裡透出來。
+            fog = max(fog, wiped.halo * loud) * (1 - wiped.open);
         }
 
         float H = float(view.get_height());
@@ -84,14 +87,25 @@ enum RainGlassShaders {
             float3 drowned = view.sample(mipClamp, at, level(base + 4.2)).rgb;
             milk = mix(milk, drowned * 0.42 + wide * 0.62 + (audio.color[1].rgb * 0.6 + u.warm.rgb * 0.4) * 0.022, haze * 0.92);
         }
-        // 手的溫度呵出來的霧比較白。
-        if (T) { milk = mix(milk, soft * 0.62 + wide * 0.62 + luma(wide) * 0.35 + 0.012, breath); }
+        // 手的溫度呵出來的霧比較白。音樂正響時滿窗都是光斑：痕跡四周蓋上一層均勻的乳白，光斑化開，擦亮的地方才跳得出來。
+        if (T) {
+            float3 cloud = view.sample(mipClamp, at, level(base + 4.3)).rgb;
+            cloud = cloud * 0.50 + wide * 0.70 + luma(wide) * 0.75 + 0.030;
+            float3 near = mix(soft * 0.62 + wide * 0.62 + luma(wide) * 0.35 + 0.012, cloud, loud);
+            milk = mix(milk, near, max(breath, wiped.halo * mix(0.30, 0.95, loud)));
+        }
         float3 lit = mix(sharp * 1.12, milk, fog);
         if (T && wiped.open > 0) {
             // 擦乾淨的地方看得見對焦的街道：暗部壓深，窗光與街燈才亮得起來；殘留的水膜讓它微微扭曲。
             float2 clean = (at - ZOOM_CENTRE) * (1 - 0.035 * focus) + ZOOM_CENTRE + wiped.film * float2(0.0015, 0.0035) * toUV;
             float3 street = city.sample(mipClamp, clean, level(0)).rgb;
-            street = street * street / (street + 0.022) * 3.3 + soft * 0.08 + wide * 0.09;
+            street = street * street / (street + mix(0.022, 0.16, loud)) * mix(3.3, 13.0, loud) + (soft * 0.08 + wide * 0.09) * (1 - loud);
+            float3 flare = city.sample(mipClamp, clean, level(2.6)).rgb;
+            street += loud * flare * flare / (flare + 0.25) * 0.9;
+            // 每一柱窗光的亮度跟著自己的頻段：擦開的一小條裡也讀得出頻譜。
+            int column = clamp(int(clean.x * COLUMNS), 0, int(COLUMNS) - 1);
+            float level = u.levels[column / 4][column % 4];
+            street *= mix(1.0, 0.35 + 1.25 * level * level, loud);
             lit = mix(lit, street * (1 + 0.30 * wiped.film), wiped.open);
         }
 
@@ -114,6 +128,9 @@ enum RainGlassShaders {
             float3 bent = view.sample(mipClamp, at - wiped.slope * float2(0.06, 0.085) * toUV, level(base + 1.2)).rgb;
             float lift = 0.50 + 0.85 * smoothstep(0.7, -0.8, wiped.slope.y);
             lit = mix(lit, (bent * 1.35 + wide * 0.30 + soft * 0.12) * lift, wiped.ridge * 0.88);
+            // 飽滿的地方上緣有一點反光。
+            float2 glint = (wiped.slope - float2(-0.10, -0.50)) / float2(0.45, 0.24);
+            lit += wiped.ridge * exp(-dot(glint, glint)) * (wide * 4.5 + luma(wide) * 5.0 + 0.10);
         }
 
         // 大水滴：厚的透鏡，裡面是對焦、上下顛倒的街道。
