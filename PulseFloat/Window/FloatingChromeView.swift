@@ -85,7 +85,7 @@ final class FloatingChromeView: NSView {
 
     override func mouseEntered(with event: NSEvent) {
         setHovered(true, animated: true)
-        if tracksPointer { visualizerView.pointer.moved() }
+        if tracksPointer { visualizerView.pointer.entered() }
     }
 
     override func mouseExited(with event: NSEvent) {

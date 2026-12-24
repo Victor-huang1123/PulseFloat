@@ -12,6 +12,8 @@ final class LiveHand {
     private var origin = NSPoint.zero
     private var timer: Timer?
     private var isInside = false
+    /// 手指最後在視窗裡的位置（pt）。
+    private var place = SIMD2<Float>.zero
 
     init(panel: FloatingPanel, chrome: FloatingChromeView, pointer: PointerInput) {
         (self.panel, self.chrome) = (panel, chrome)
@@ -24,8 +26,8 @@ final class LiveHand {
 
     private var location: NSPoint {
         let size = SIMD2(Float(panel.frame.width), Float(panel.frame.height))
-        // 不在畫面上時放到視窗外面；拖動視窗時滑鼠跟著視窗走。
-        let place = gesture == .shake ? size / 2 : gesture.position(at: now, in: size) ?? SIMD2(-50, -50)
+        // 離開之後停在最近的左右邊緣外面一點，和真的滑鼠一樣；拖動視窗時滑鼠跟著視窗走。
+        let place = gesture == .shake ? size / 2 : gesture.position(at: now, in: size) ?? SIMD2(place.x < size.x / 2 ? -10 : size.x + 10, place.y)
         return NSPoint(x: panel.frame.minX + CGFloat(place.x), y: panel.frame.maxY - CGFloat(place.y))
     }
 
@@ -53,7 +55,8 @@ final class LiveHand {
             let offset = gesture.windowOffset(at: now)
             panel.setFrameOrigin(NSPoint(x: origin.x + CGFloat(offset.x), y: origin.y - CGFloat(offset.y)))
         } else {
-            let size = SIMD2(Float(panel.frame.width), Float(panel.frame.height)), touches = gesture.position(at: now, in: size) != nil
+            let size = SIMD2(Float(panel.frame.width), Float(panel.frame.height)), position = gesture.position(at: now, in: size), touches = position != nil
+            if let position { place = position }
             if let event = event(.mouseMoved) {
                 if touches, !isInside { chrome.mouseEntered(with: event) } else if touches { chrome.mouseMoved(with: event) } else if isInside { chrome.mouseExited(with: event) }
             }

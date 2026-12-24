@@ -53,6 +53,15 @@ final class PointerTrackerTests: XCTestCase {
         run(&tracker, seconds: 0.2)
         XCTAssertTrue(tracker.field.isIdle && tracker.isDormant)
         XCTAssertEqual(tracker.field.position, SIMD2(402, 50), "反應要在原地淡出，不能跳回原點")
+        // 最後一次移動和離開在同一幀：那一段也要畫到，而且沿著原來的方向停在邊緣，不會折到角落。
+        tracker.move(to: SIMD2(300, 50)); tracker.advance(dt: dt, size: size)
+        tracker.move(to: SIMD2(504, 254)); tracker.exit()
+        XCTAssertFalse(tracker.isDormant)
+        tracker.advance(dt: dt, size: size)
+        XCTAssertEqual(tracker.field.previous, SIMD2(300, 50))
+        XCTAssertLessThan(simd_distance(tracker.field.position, SIMD2(402, 152)), 0.01)
+        run(&tracker, seconds: 0.6)
+        XCTAssertTrue(tracker.field.isIdle && tracker.isDormant)
         // 只在畫面外經過不算碰到。
         tracker.move(to: SIMD2(-20, 50)); tracker.move(to: SIMD2(-5, 300))
         tracker.advance(dt: dt, size: size)

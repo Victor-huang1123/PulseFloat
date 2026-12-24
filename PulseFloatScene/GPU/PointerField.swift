@@ -79,6 +79,8 @@ public struct PointerTracker: Sendable {
     /// 這一幀剛碰到的第一個位置。
     private var entry: SIMD2<Float>?
     private var latest = SIMD2<Float>.zero
+    /// `latest` 還沒有畫過；接著就離開時，這最後一段也要劃完。
+    private var hasMoved = false
     private var place = SIMD2<Float>.zero
     private var velocity = SIMD2<Float>.zero
     private var knowsVelocity = false
@@ -96,7 +98,7 @@ public struct PointerTracker: Sendable {
 
     /// 沒有等著處理的事件，狀態也是中性的：這一幀不必 `advance`。
     public var isDormant: Bool {
-        field.isIdle && entry == nil && waiting.isEmpty && dragged == .zero && windowVelocity == .zero && swingX.isStill && swingY.isStill
+        field.isIdle && entry == nil && waiting.isEmpty && (isInside || !hasMoved) && dragged == .zero && windowVelocity == .zero && swingX.isStill && swingY.isStill
             && (!isInside || (still >= Self.patience && simd_distance(latest, anchor) <= Self.jitter))
     }
 
@@ -106,7 +108,7 @@ public struct PointerTracker: Sendable {
     public mutating func move(to point: SIMD2<Float>) {
         guard point.x.isFinite, point.y.isFinite else { return }
         if !isInside { (isInside, entry) = (true, entry ?? point) }
-        latest = point
+        (latest, hasMoved) = (point, true)
     }
 
     /// 滑鼠離開畫面（或視窗不再接受滑鼠）。反應會原地淡出。
@@ -144,6 +146,14 @@ public struct PointerTracker: Sendable {
 
     private func inside(_ point: SIMD2<Float>) -> SIMD2<Float> { simd_clamp(point, .zero, field.size) }
 
+    /// 從手指現在的地方往 `point` 走，走到畫面邊緣為止。
+    private func reachable(_ point: SIMD2<Float>) -> SIMD2<Float> {
+        let edge = inside(point), path = point - place
+        guard edge != point else { return point }
+        let share = SIMD2(path.x == 0 ? 1 : (edge.x - place.x) / path.x, path.y == 0 ? 1 : (edge.y - place.y) / path.y)
+        return inside(place + path * min(1, max(0, share.min())))
+    }
+
     private mutating func takePress() {
         field.press = nil
         while field.press == nil, !waiting.isEmpty {
@@ -154,7 +164,8 @@ public struct PointerTracker: Sendable {
     }
 
     private mutating func follow(_ dt: Float) {
-        var isTouched = isInside
+        var isTouched = isInside || hasMoved
+        hasMoved = false
         if let entry {
             let start = inside(entry)
             self.entry = nil
@@ -169,7 +180,7 @@ public struct PointerTracker: Sendable {
         }
         field.previous = place
         if isTouched {
-            let next = inside(latest)
+            let next = reachable(latest)
             // 已經放手之後，手邊的抖動不算移動，速度才會真的是 0。
             if still < Self.patience || simd_distance(next, anchor) > Self.jitter { place = next }
             if next != latest { isInside = false }
