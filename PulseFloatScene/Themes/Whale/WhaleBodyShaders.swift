@@ -107,7 +107,7 @@ enum WhaleBodyShaders {
             eye = length(e * float2(1, 1.25));
             pale = smoothstep(0.42, 0.10, angle) * 0.5;
         } else if (in.part != 4) {
-            pale = in.part == 3 ? 0.10 : 0.34;
+            pale = in.part == 3 ? 0.10 : 0.20;
         }
         N = normalize(N + (float3(0, 1, 0) * relief + float3(relief * 0.6, 0, 0)) * (detail > 0 ? 1.0 : 0.5));
 
@@ -180,14 +180,14 @@ enum WhaleBodyShaders {
             float silk = noise.sample(mipRepeat, float2(in.local.z * 3.0, in.local.x * 5 + 0.4)).b;
             float power = (0.10 + 0.70 * level) * (0.35 + 0.65 * root) + f.stage.y * 0.35;
             if (in.part == 3) power += beat * 0.55 * (0.4 + 0.6 * smoothstep(0.0, 0.17, abs(in.local.z)));
-            color += tone(f, hue) * (0.35 + 1.1 * silk) * power * lit * smoothstep(0.0, 0.5, facing) * 0.8;
+            color += tone(f, hue) * (0.25 + 1.6 * silk) * power * lit * smoothstep(0.0, 0.6, facing) * 0.9;
             float edge = in.part == 4 ? 0 : smoothstep(0.75, 1.0, abs(in.detail.x));
             color += f.moon.rgb * edge * f.mist.w * 0.10 * (0.4 + saturate(N.y + 0.3));
         }
         // 遠側的鰭沉在身體的影子裡。
         if (in.part == 2) color *= 0.62;
         WhalePixel out;
-        out.color = float4(softClip(max(color, 0.0)) * 1.0 + max(color - 1.0, 0.0) * 0.35, 1);
+        out.color = float4(softClip(max(color, 0.0)), 1);
         out.depth = float4(in.world.z, 1, 0, 1);
         return out;
     }

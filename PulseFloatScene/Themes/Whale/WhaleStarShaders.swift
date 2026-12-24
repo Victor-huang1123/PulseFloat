@@ -44,7 +44,7 @@ enum WhaleStarShaders {
             float3 v = float3(-0.35 - 1.1 * h.x, (h.y - 0.36) * 1.7, (k.y - 0.4) * 1.0) * (0.45 + 0.75 * power);
             float3 p = from + float3(k.z - 0.6, h.x - 0.5, h.y - 0.5) * float3(0.30, 0.12, 0.2) + v * slow + float3(0, -0.13 * age * age, 0);
             plane = toPlane(f, p);
-            size = (0.65 + 1.35 * pow(k.z, 3.0)) * unit;
+            size = (0.50 + 1.15 * pow(k.z, 4.0)) * unit;
             light = power * pow(1 - age / life, 1.3) * 1.25 * (0.7 + 0.3 * sin(age * 22 + h.x * 40));
             hue = 0.05 + 0.5 * h.y;
         } else if (id < kickTotal + snapTotal) {
@@ -60,7 +60,7 @@ enum WhaleStarShaders {
             float turn = h.x * TAU, fan = (0.10 + 0.42 * h.y) * k.y;
             float3 p = blow.a.xyz + blow.b.xyz * rise * slow * 1.9 + float3(cos(turn), 0, sin(turn)) * fan * slow * 2.2 + float3(-0.10 * age, -0.20 * age * age, 0);
             plane = toPlane(f, p);
-            size = (0.7 + 1.3 * k.z * k.z) * unit;
+            size = (0.50 + 1.0 * pow(k.z, 4.0)) * unit;
             light = power * pow(1 - age / life, 1.2) * 1.15;
             hue = 0.72 + 0.28 * h.x;
         } else {

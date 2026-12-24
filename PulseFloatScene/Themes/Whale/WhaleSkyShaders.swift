@@ -24,15 +24,15 @@ enum WhaleSkyShaders {
 
         // 夜空：中央最深，往視窗邊緣溶進桌布，邊界有雲氣一樣的起伏。
         float veil = noise.sample(mipRepeat, screen * 0.11 + float2(f.drift.x * 2, 0.2)).g;
-        float ring = pow(pow(abs(q.x), 3.2) + pow(abs(q.y), 3.2), 1.0 / 3.2) + (veil - 0.5) * 0.26;
-        float air = 1 - smoothstep(0.50, 1.02, ring);
+        float ring = pow(pow(abs(q.x), 2.5) + pow(abs(q.y), 2.5), 1.0 / 2.5) + (veil - 0.5) * 0.34;
+        float air = 1 - smoothstep(0.66, 1.08, ring);
         float horizon = exp(-pow(max(0.0, screen.y + 0.36) / 0.42, 2.0));
         float3 sky = f.deep.rgb * (0.85 + 0.5 * veil) + f.mist.rgb * (0.10 + 0.42 * horizon + 0.12 * veil) * f.mist.w;
         float2 moonAt = float2(1.62, 0.60);
         float moonFar = length(screen - moonAt);
         sky += f.moon.rgb * f.moon.w * f.mist.w * (0.42 * exp(-moonFar * 3.0) + 0.13 * exp(-moonFar * 1.0));
         // 越靠邊越淡的地方用較亮的霧色：在淺色桌布上是藍色的薄霧，不是灰影。
-        sky = mix(f.mist.rgb * 0.95 * (0.35 + 0.65 * f.mist.w), sky, smoothstep(0.0, 0.7, air));
+        sky = mix(f.mist.rgb * 1.05 * (0.35 + 0.65 * f.mist.w), sky, smoothstep(0.0, 0.75, air));
         float alpha = f.deep.w;
 
         // 幾顆真正的星星。
@@ -50,7 +50,7 @@ enum WhaleSkyShaders {
             float z = sqrt(max(0.0, 1 - dot(m, m)));
             float sea = smoothstep(0.42, 0.62, noise.sample(mipRepeat, m * 0.13 + 0.62).g), pit = noise.sample(mipRepeat, m * 0.42 + 0.2).r;
             float3 face = f.moon.rgb * (0.98 - 0.42 * sea + 0.16 * (pit - 0.4)) * (0.62 + 0.38 * z);
-            sky = mix(sky, face * f.moon.w * (0.35 + 0.65 * f.mist.w), disc);
+            sky = mix(sky, face * f.moon.w, disc);
             alpha = max(alpha, disc * 0.98);
             air = max(air, disc * smoothstep(1.02, 0.86, max(abs(q.x), abs(q.y))));
         }
@@ -74,6 +74,9 @@ enum WhaleSkyShaders {
         float4 color = float4(sky * amount, amount);
 
         float4 behind = soften(back, in.uv), over = soften(front, in.uv), body = whale.sample(linearClamp, in.uv);
+        float shore = 1 - smoothstep(0.92, 1.22, ring);
+        behind *= shore;
+        over *= shore;
         color = behind + color * (1 - behind.a);
         color = body + color * (1 - body.a);
         color = over + color * (1 - over.a);

@@ -50,10 +50,10 @@ struct WhaleFrame: BitwiseCopyable {
         let dim = 1 - 0.62 * WhaleScript.smooth(0.1, 1, dive)
         deep = SIMD4(tones.deep, 0.93)
         mist = SIMD4(tones.mist, dim)
-        moon = SIMD4(tones.moon, 1 - 0.55 * dive)
+        moon = SIMD4(tones.moon, 1 - 0.45 * dive)
         drop = SIMD4(age ?? 10, beat.drop.strength, dive, beat.drop.seed)
         let blaze = age.map(WhaleScript.blaze) ?? 0
-        let under = age.map { exp(-$0 / 0.22) * 0.85 } ?? WhaleScript.smooth(0.30, 1, dive) * 0.9
+        let under = age.map { exp(-$0 / 0.30) * 0.55 } ?? WhaleScript.smooth(0.30, 1, dive) * 1.5
         let bulge = age.map { 0.30 * exp(-$0 / 0.13) } ?? WhaleScript.smooth(0.55, 1, dive) * 0.17
         stage = SIMD4(age.map(WhaleScript.galaxy) ?? 0, blaze, under, bulge)
         let turn = Float(1 / (2 * Double.pi))
@@ -74,9 +74,9 @@ struct WhaleFrame: BitwiseCopyable {
         while i < 6 {
             let spray = motion.kickSprays[i], age = spray.info.x, power = spray.info.y
             if power > 0 {
-                let fade = exp(-age / 0.42) * max(0, 1 - age / WhaleMotion.sprayLife.x), x = (spray.a.x + spray.b.x) / 2
-                made[i] = WhaleRing(shape: SIMD4(x, 0.05, 0.16 + 2.1 * (1 - exp(-age / 0.75)), 0.15 * power * power * fade * amount),
-                                    look: SIMD4(0.085 + 0.10 * age, 0.50 * power * power * fade * amount, 0.10 + 0.55 * min(1, age), 1.25))
+                let fade = exp(-age / 0.55) * max(0, 1 - age / WhaleMotion.sprayLife.x), x = (spray.a.x + spray.b.x) / 2
+                made[i] = WhaleRing(shape: SIMD4(x, -0.75, 0.22 + 3.3 * (1 - exp(-age / 0.85)), 0.13 * power * power * fade * amount),
+                                    look: SIMD4(0.085 + 0.10 * age, 0.60 * power * power * fade * amount, 0.10 + 0.55 * min(1, age), 1.25))
             }
             i += 1
         }
@@ -86,15 +86,15 @@ struct WhaleFrame: BitwiseCopyable {
             if age < 1.6 {
                 let fade = exp(-age / 0.45) * (1 - WhaleScript.smooth(1.1, 1.6, age))
                 made[6] = WhaleRing(shape: SIMD4(WhaleScript.burst.x, WhaleScript.burst.y, 0.42 + 2.4 * (1 - exp(-age / 0.7)), 0.34 * fade),
-                                    look: SIMD4(0.20 + 0.16 * age, 0.55 * fade, 0.55, 1.3))
+                                    look: SIMD4(0.20 + 0.16 * age, 0.16 * fade, 0.55, 1.3))
             }
             let t = age - WhaleScript.splashTime
             if t > 0 {
                 let fade = WhaleScript.smooth(0, 0.06, t) * exp(-t / 0.55) * (1 - WhaleScript.smooth(0.75, 1.08, t))
-                made[7] = WhaleRing(shape: SIMD4(WhaleScript.splash.x, WhaleScript.splash.y, 0.20 + 2.5 * t, 0.42 * fade),
-                                    look: SIMD4(0.24 + 0.10 * t, 0.65 * fade, 0.75, 1.55))
+                made[7] = WhaleRing(shape: SIMD4(WhaleScript.splash.x, WhaleScript.splash.y, 0.20 + 2.5 * t, 0.46 * fade),
+                                    look: SIMD4(0.24 + 0.10 * t, 0.30 * fade, 0.75, 1.55))
                 made[8] = WhaleRing(shape: SIMD4(WhaleScript.splash.x, WhaleScript.splash.y, 0.05 + 1.5 * t, 0.20 * fade),
-                                    look: SIMD4(0.16, 0.35 * fade, 0.4, 1.55))
+                                    look: SIMD4(0.16, 0.20 * fade, 0.4, 1.55))
             }
         }
         withUnsafeMutableBytes(of: &rings) { raw in made.withUnsafeBytes { raw.copyMemory(from: $0) } }

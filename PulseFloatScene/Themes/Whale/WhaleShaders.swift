@@ -70,7 +70,7 @@ enum WhaleShaders {
             float age = audio.kicks[i].x, power = audio.kicks[i].y;
             if (power <= 0 || age > 0.9) continue;
             float d = (1 - s) - age * 2.3 - 0.12;
-            sum += power * power * exp(-d * d * 22) * exp(-age * 2.6);
+            sum += power * power * exp(-d * d * 30) * exp(-age * 2.6);
         }
         return sum;
     }

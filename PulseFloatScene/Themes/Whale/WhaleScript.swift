@@ -49,7 +49,7 @@ enum WhaleScript {
         (0.28, WhalePose(center: SIMD3(0.42, 0.20, 0), pitch: 0.06, yaw: 0.13, roll: 0.16, arch: -0.10)),
         (0.56, WhalePose(center: SIMD3(0.56, -0.12, 0), pitch: -0.42, yaw: 0.08, roll: 0.10, arch: -0.85, spread: 0.2)),
         (0.80, WhalePose(center: SIMD3(0.72, -1.30, -0.1), pitch: -0.92, yaw: 0.05, roll: 0.05, arch: -0.62, twist: 0.8, fluke: 0.35)),
-        (1, WhalePose(center: SIMD3(0.70, -3.10, -0.2), pitch: -1.20, yaw: 0, roll: 0, arch: -0.1, twist: 0.8, fluke: 0.2))
+        (1, WhalePose(center: SIMD3(0.70, -3.55, -0.2), pitch: -1.20, yaw: 0, roll: 0, arch: -0.1, twist: 0.8, fluke: 0.2))
     ])
 
     private static let calfDive = Track([

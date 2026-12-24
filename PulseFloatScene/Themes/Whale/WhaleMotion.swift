@@ -138,7 +138,7 @@ struct WhaleMotion {
         func lag(_ phase: Float) -> Float { swim * 0.075 * sin(phase - 0.6) - 0.16 * stroke(0.72, 11) }
         big.fluke += swim * 0.24 * sin(phase + 4.3) + 0.55 * stroke(1, 13)
         small.fluke += swim * 0.32 * sin(calfPhase + 4.3) + 0.45 * stroke(0.9, 15)
-        mother.build(big, flap: lag(phase), droop: swim * 0.22 * sin(phase + 3.6) - 0.9 * stroke(0.94, 12)) { swimming($0, phase, 0.030, 0.17, 12) }
-        calf.build(small, flap: lag(calfPhase) * 1.4, droop: swim * 0.25 * sin(calfPhase + 3.6)) { swimming($0, calfPhase, 0.042, 0.12, 14) }
+        mother.build(big, flap: lag(phase), droop: swim * 0.22 * sin(phase + 3.6) - 0.9 * stroke(0.94, 12)) { swimming($0, phase, 0.042, 0.27, 12) }
+        calf.build(small, flap: lag(calfPhase) * 1.4, droop: swim * 0.25 * sin(calfPhase + 3.6)) { swimming($0, calfPhase, 0.055, 0.18, 14) }
     }
 }
