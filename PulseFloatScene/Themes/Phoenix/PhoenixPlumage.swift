@@ -31,8 +31,9 @@ struct PhoenixPlumage {
         // 骨架：棲息 → 滑翔 → 收攏；慢慢的呼吸，響的時候翅膀抬高一點。
         var pose = PhoenixPose.mix(.perch, .glide, open)
         pose = PhoenixPose.mix(pose, .shroud, PhoenixMotion.smooth(0, 0.75, gather))
-        // 重生之後翅膀由高舉慢慢落回滑翔。
-        let lifted = isDropping ? 0.26 * (1 - PhoenixMotion.smooth(1.0, 2.36, age)) : 0
+        // 與巨翼分開之後翅膀高高揚起，再慢慢落回滑翔。
+        let lifted = isDropping ? 0.26 * PhoenixMotion.smooth(1.02, 1.62, age) * (1 - PhoenixMotion.smooth(1.0, 2.36, age)) : 0
+        if isDropping { pose = PhoenixRebirth.birdPose(age, pose) }
         let calm = 1 - gather
         let breath = live * calm * (0.040 * beat.wave(1.15) + 0.022 * beat.wave(0.47, 1.3)) + live * calm * 0.10 * (motion.loudness - 0.35) + lifted
         let strength = calm
@@ -84,7 +85,7 @@ struct PhoenixPlumage {
         let turn = -(0.16 + 0.34 * along) * late * (isFlight ? 1 : 0.7)
         let whip = (early - late) * (0.35 + 0.75 * along) * (isFlight ? 1 : 0.4)
         var angle = at.fan + turn + spec.turn, bend = spec.bend + whip
-        let flutter = motion.live * strength * 0.035 * Float(sin(motion.flow * 5.2 + Double(along) * 9 + Double(spec.offset) * 60))
+        let flutter = motion.live * strength * 0.035 * Float(sin(motion.flow * (2119 * 2 * .pi / PhoenixMotion.flowPeriod) + Double(along) * 9 + Double(spec.offset) * 60))
         angle += flutter * (0.3 + along)
         bend += flutter * 1.6
         var point = at.point + SIMD2(-sin(at.bone), cos(at.bone)) * spec.offset
@@ -236,13 +237,13 @@ struct PhoenixPlumage {
     private mutating func giants(age: Float, strength: Float, _ motion: PhoenixMotion, _ beat: BeatField) {
         let pose = PhoenixRebirth.giantPose(age), alpha = PhoenixRebirth.giantOpacity(age)
         let joints = pose.joints(SIMD3(-0.05, -0.04, -0.06) * motion.swing(0.05) * PhoenixMotion.smooth(0.2, 0.35, age))
-        let front = PhoenixRebirth.front(age)
+        let front = PhoenixRebirth.front(age), aligned = PhoenixRebirth.aligned(age)
         giantCount = PhoenixLayout.giants.count
         var slot = 0
         while slot < giantCount {
             let index = PhoenixLayout.giants[slot], spec = PhoenixLayout.specs[index]
-            var feather = Self.wing(spec, joints, scale: 1.35, reach: pose.reach, motion: motion, strength: 0.3)
-            feather.spine.y -= 0.10
+            var feather = Self.wing(spec, joints, scale: 1.35 - 0.25 * aligned, reach: pose.reach, motion: motion, strength: 0.3)
+            feather.spine.y -= 0.10 * (1 - aligned)
             // 火還在往外燒：羽根已經成形，羽尖全是火舌。
             feather.fire = SIMD4(0.26 + feather.fire.x * 0.32 + 0.6 * exp(-age / 0.15), 0.42, spec.kind == .flight ? 0.55 : 0, 0)
             feather.look.y = PhoenixLayout.hash(index, 7)

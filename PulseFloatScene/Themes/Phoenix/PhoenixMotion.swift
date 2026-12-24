@@ -14,13 +14,14 @@ struct PhoenixMotion {
     private(set) var gather: Float = 0
     /// 爆點那一幀的 `gather`；卵由這個狀態裂開。
     private(set) var shell: Float = 0
-    /// 火焰往外流的相位；靜止時歸零，之後每次開始都一樣。
+    /// 火焰往外流的相位（秒）；靜止時歸零，之後每次開始都一樣。連續播放時每 `flowPeriod` 秒繞回 0，用到它的圖樣都以此為週期。
     private(set) var flow: Double = 0
     private(set) var amount: Float = 1
     /// 每下大鼓的拍翅在不同延遲下的位移：第 n 格是延遲 n × `lagStep` 秒。往下拍為正，回彈為負。
     private(set) var strokes = [Float](repeating: 0, count: lagCount)
     private(set) var pulses = [Float](repeating: 0, count: lagCount)
 
+    static let flowPeriod = 2560.0
     static let lagCount = 24
     static let lagStep: Float = 0.014
 
@@ -40,7 +41,7 @@ struct PhoenixMotion {
         live = approach(live, on ? 1 : 0, dt: beat.dt, attack: 0.25, release: 0.30, snap: 4e-3)
         open = approach(open, on ? 1 : 0, dt: beat.dt, attack: 0.40, release: 0.40, snap: 4e-3)
         loudness = approach(loudness, beat.level * beat.activity, dt: beat.dt, attack: 0.10, release: 0.25, snap: 4e-3)
-        flow = live > 0 ? (flow + Double(beat.dt)).truncatingRemainder(dividingBy: 8192) : 0
+        flow = live > 0 ? (flow + Double(beat.dt)).truncatingRemainder(dividingBy: Self.flowPeriod) : 0
         if beat.dropHit != nil {
             shell = gather
             gather = 0

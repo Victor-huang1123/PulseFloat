@@ -16,6 +16,30 @@ enum PhoenixShaders {
     };
     struct PhoenixFeather { float4 spine, form, fire, look; };
 
+    // 流動的相位每 PHOENIX_PERIOD 秒回到 0。噪聲每 128 格重複一次，所以乘在相位上的倍率是 0.05 的倍數時接得起來。
+    constant float PHOENIX_PERIOD = \(PhoenixMotion.flowPeriod);
+    inline float phoenixNoise(float2 p) {
+        float2 i = floor(p), f = p - i;
+        i -= 128.0 * floor(i / 128.0);
+        float2 j = select(i + 1.0, float2(0), i > 126.5);
+        f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+        return mix(mix(hash21(i), hash21(float2(j.x, i.y)), f.x), mix(hash21(float2(i.x, j.y)), hash21(j), f.x), f.y);
+    }
+    // 只有 z（時間）重複。
+    inline float phoenixNoise3(float3 p) {
+        float3 i = floor(p), f = p - i;
+        i.z -= 128.0 * floor(i.z / 128.0);
+        f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+        float4 low, high;
+        for (int k = 0; k < 4; k++) {
+            float2 at = i.xy + float2(k & 1, k >> 1);
+            low[k] = hash31f(float3(at, i.z));
+            high[k] = hash31f(float3(at, i.z > 126.5 ? 0.0 : i.z + 1.0));
+        }
+        float4 c = mix(low, high, f.z);
+        return mix(mix(c.x, c.y, f.x), mix(c.z, c.w, f.x), f.y);
+    }
+
     inline float4 phoenixPosition(float2 p, constant PhoenixFrame &f) {
         return float4(p * f.view.z * 2.0 / f.view.xy, 0, 1);
     }
@@ -49,7 +73,7 @@ enum PhoenixShaders {
         if (isStreamer) {
             float r = 1.0 - min(t, 1.0);
             a += q.form.y * (1.0 - r * r) + q.form.z * pow(t, 6.0);
-            a += q.fire.z * 0.34 * t * sin(6.2 * t - f.deep.w * 2.4 + q.look.y * 6.28);
+            a += q.fire.z * 0.34 * t * sin(6.2 * t - f.deep.w * (978.0 * TAU / PHOENIX_PERIOD) + q.look.y * 6.28);
         } else {
             a += q.form.y * t + q.form.z * t * t;
         }
@@ -58,7 +82,7 @@ enum PhoenixShaders {
             float up = PI * 0.5 - a;
             up -= TAU * round(up / TAU);
             float s = t - 1.0;
-            a += clamp(up, -1.2, 1.2) * min(1.0, s * 1.1) + 0.9 * s * (vnoise(float2(f.deep.w * 2.6 - s * 3.0, q.look.y * 91.0)) - 0.5);
+            a += clamp(up, -1.2, 1.2) * min(1.0, s * 1.1) + 0.9 * s * (phoenixNoise(float2(f.deep.w * 2.6 - s * 3.0, q.look.y * 91.0)) - 0.5);
         }
         return a;
     }
@@ -127,7 +151,7 @@ enum PhoenixShaders {
         coal *= 1.0 - 0.22 * stripe * smoothstep(50.0, 120.0, px);
         coal += f.body.rgb * 0.10 * smoothstep(0.045, 0.0, abs(u)) * (1.0 - s) * light;
         // 縫隙裡的火：貼著上排羽緣最亮，靠近中央與下方更熱，像呼吸一樣明滅。
-        float breath = 0.78 + 0.44 * vnoise(float2(p.x * 1.6 + 5.0, p.y * 1.6 - f.deep.w * 0.9));
+        float breath = 0.78 + 0.44 * phoenixNoise(float2(p.x * 1.6 + 5.0, p.y * 1.6 - f.deep.w * 0.9));
         float core = saturate(1.05 - length(p * float2(0.85, 0.95) + float2(0, 0.12)));
         float seam = exp(-edge * mix(7.0, 2.2, burst)) * depth;
         float fire = seam * (0.32 + 1.7 * core) * breath * gather * gather + burst * (0.35 + 0.9 * core);
@@ -180,7 +204,7 @@ enum PhoenixShaders {
             opacity *= smoothstep(edge - 0.10, edge + 0.08, length(float2(in.world.x, in.world.y * 0.55 + 0.05)));
             // 靠近視窗邊緣就燒散成不規則的火舌，不會露出矩形。
             float2 frame = abs(in.world) * f.view.z * 2.0 / f.view.xy;
-            float burn = mix(hash11(seed * 173.0), vnoise(float2(x * 2.6 + seed * 40.0, t * ratio * 0.45 - f.deep.w * 3.0)), 0.6);
+            float burn = mix(hash11(seed * 173.0), phoenixNoise(float2(x * 2.6 + seed * 40.0, t * ratio * 0.45 - f.deep.w * 3.0)), 0.6);
             opacity *= smoothstep(1.06, 0.70, max(frame.x, frame.y * 0.98) + 0.46 * (burn - 0.45));
         }
         float heat = in.fire.x, reach = in.fire.y, flame = kind == 2 ? 0.0 : in.fire.z, ash = in.fire.w;
@@ -276,16 +300,16 @@ enum PhoenixShaders {
         if (flame > 0.01 && t > 0.45) {
             float flow = f.deep.w;
             float run = t * ratio * 0.42;
-            float n = vnoise(float2(run * 2.2 - flow * 5.0, x * 1.6 + seed * 50.0));
+            float n = phoenixNoise(float2(run * 2.2 - flow * 5.0, x * 1.6 + seed * 50.0));
             float bite = smoothstep(0.66, 1.02, t) * min(1.0, flame * 2.2);
             result *= 1.0 - smoothstep(-0.06, 0.14, bite * 1.05 - n);
             float q = (t - 0.45) / (in.geo.w - 0.45);
-            float sway = (vnoise(float2(run * 1.1 - flow * 3.4, seed * 77.0)) - 0.5) * 1.5 * q;
+            float sway = (phoenixNoise(float2(run * 1.1 - flow * 3.4, seed * 77.0)) - 0.5) * 1.5 * q;
             float fx = x + sway;
             float body = 0.92 * smoothstep(0.0, 0.22, q) * pow(1.0 - q, 0.65);
             float edge = smoothstep(body + 0.04, body * 0.25, abs(fx));
-            float strand = vnoise(float2(fx * 3.1 + seed * 19.0, run * 1.5 - flow * 6.2));
-            if (detail > 0.5) strand = mix(strand, vnoise(float2(fx * 7.0 + seed * 5.0, run * 2.6 - flow * 8.0)), 0.42);
+            float strand = phoenixNoise(float2(fx * 3.1 + seed * 19.0, run * 1.5 - flow * 6.2));
+            if (detail > 0.5) strand = mix(strand, phoenixNoise(float2(fx * 7.0 + seed * 5.0, run * 2.6 - flow * 8.0)), 0.42);
             float I = edge * (0.25 + 1.45 * strand * strand) * (1.0 - q * q) * smoothstep(0.0, 0.3, q) * (0.55 + 0.75 * heat) * min(1.0, flame * 4.0);
             float3 c = phoenixRamp(0.12 + 0.85 * I, f) * saturate(I * 1.7);
             float4 fire = phoenixFlame(c * opacity, f);
