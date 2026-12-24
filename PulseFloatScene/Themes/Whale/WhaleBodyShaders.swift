@@ -135,7 +135,8 @@ enum WhaleBodyShaders {
             float h = dot(in.local.yz, side);
             float x = in.local.x - run * depth;
             float top = in.detail.x, bottom = in.detail.y;
-            float level = levelAt(f, hue) * (baby ? 0.8 : 1.0);
+            // 靜止時體內仍留著一池淺淺的光。
+            float calm = 1 - f.camera.w, level = max(levelAt(f, hue) * (baby ? 0.8 : 1.0), calm * (0.20 + 0.10 * sin(s * 7.0)));
             float wave = surge(audio, s) * f.mid.w;
             float swell = noise.sample(mipRepeat, float2(x * 3.0 + f.drift.y * 3, 0.37)).g - 0.5;
             level = saturate(level * (0.86 + 0.14 * f.mid.w) + wave * 0.34 + f.stage.y * (0.55 + 0.5 * swell));
@@ -161,11 +162,11 @@ enum WhaleBodyShaders {
             float3 starColor = mix(f.moon.rgb, tone(f, fract(star.a * 3.1)), 0.35);
             glow += starColor * (star.r * 0.55 + star.g * 1.35 * twinkle + star.b * 0.30) * keep * (0.45 + 0.55 * lit);
             color = mix(color, color * 0.72, inside) + glow * inside * (0.12 + 0.88 * lit) * f.camera.w;
-            color += glow * inside * lit * (1 - f.camera.w) * 0.55;
+            color += glow * inside * lit * calm * 2.1;
             // 褶溝：跟著所在的頻段亮。
             float ridge = groove * (0.12 + 1.10 * level * (0.4 + 0.6 * level) + 0.6 * wave);
             color = mix(color, color * 0.62, lines * (1 - groove) * 0.35);
-            color += mix(tone(f, hue), f.moon.rgb, 0.18 + 0.25 * level) * ridge * lit * (0.35 + 0.65 * facing);
+            color += mix(tone(f, hue), f.moon.rgb, 0.18 + 0.25 * level) * ridge * lit * (0.35 + 0.65 * facing) * (1 + 0.9 * calm);
             color = mix(color, f.deep.rgb * 0.35, mouth * 0.85);
             // 眼睛：小而深，帶一點月光。
             float pupil = smoothstep(0.0062, 0.0046, eye), lid = smoothstep(0.0115, 0.0070, eye) * (1 - pupil);

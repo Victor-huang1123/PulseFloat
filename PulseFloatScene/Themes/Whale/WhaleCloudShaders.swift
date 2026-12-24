@@ -142,7 +142,7 @@ enum WhaleCloudShaders {
             float ease = (1 - exp(-t * 2.6)) / 2.6;
             p = float3(-0.12 + cos(turn) * (out1 + speed * ease), -0.86 + up * t - 3.1 * t * t, 0.12 + sin(turn) * (out1 * 0.6 + speed * 0.42 * ease));
             size = (0.11 + 0.16 * h.z) * (1 + 1.2 * min(t, 0.9));
-            alpha = (0.92 - 0.35 * k.z) * (1 - smoothstep(0.55 + 0.25 * k.z, 0.95 + 0.35 * k.z, age));
+            alpha = (0.95 - 0.25 * k.z) * (1 - smoothstep(0.22 + 0.2 * k.z, 0.85 + 0.35 * k.z, age));
             glow = exp(-age * 3.2) * 0.40;
         } else if (int(iid) < counts.x + counts.y) {
             // 從身上灑落：在身體經過時離開，像水一樣往下掉。
@@ -152,18 +152,18 @@ enum WhaleCloudShaders {
                 float3 v = float3((h.x - 0.62) * 0.55, 0.55 * h.y, (h.z - 0.3) * 0.6);
                 p = born.xyz + v * t + float3(0, -1.55 * t * t, 0);
                 size = (0.045 + 0.070 * k.y) * (1 + 1.9 * t);
-                alpha = 0.62 * smoothstep(0.0, 0.05, t) * (1 - smoothstep(0.25, 0.62 + 0.3 * k.x, t));
+                alpha = 0.72 * smoothstep(0.0, 0.05, t) * (1 - smoothstep(0.25, 0.62 + 0.3 * k.x, t));
                 glow = 0.1;
             }
         } else {
             // 落下的雲冠：沿著身體的長度濺起來。
-            float t = age - 1.27;
+            float t = age - 1.255;
             if (t >= 0) {
-                float turn = h.x * TAU, speed = 0.7 + 1.7 * k.x, up = (1.2 + 3.2 * k.y * k.y) * (1.1 - 0.35 * k.x), ease = (1 - exp(-t * 2.4)) / 2.4;
-                p = float3(0.45 + cos(turn) * (0.95 * sqrt(h.y) + speed * ease), -0.92 + up * t - 3.3 * t * t, 0.32 + sin(turn) * (0.25 + speed * 0.40 * ease));
+                float turn = h.x * TAU, speed = 0.7 + 1.7 * k.x, up = (1.7 + 3.1 * k.y * k.y) * (1.15 - 0.35 * k.x), ease = (1 - exp(-t * 2.4)) / 2.4;
+                p = float3(0.45 + cos(turn) * (0.85 * sqrt(h.y) + speed * ease), -0.92 + up * t - 3.6 * t * t, 0.32 + sin(turn) * (0.25 + speed * 0.40 * ease));
                 size = (0.10 + 0.15 * h.z) * (1 + 1.5 * min(t, 0.8));
-                alpha = 0.90 * smoothstep(0.0, 0.03, t) * (1 - smoothstep(0.42 + 0.2 * k.z, 0.78 + 0.22 * k.z, t));
-                glow = exp(-t * 3.5) * 0.3;
+                alpha = 0.92 * smoothstep(0.0, 0.03, t) * (1 - smoothstep(0.24 + 0.12 * k.z, 0.64 + 0.22 * k.z, t));
+                glow = exp(-t * 2.6) * 0.75;
             }
         }
         // 落回雲面就散開。
@@ -180,12 +180,13 @@ enum WhaleCloudShaders {
         float r = length(in.at);
         float2 uv = in.at * 0.13 + float2(in.look.y, in.look.y * 1.7);
         float n = noise.sample(mipRepeat, uv).r, up = noise.sample(mipRepeat, uv + float2(0.016, -0.018)).r;
-        float body = saturate((1.0 - r * r) * 1.25 - (0.95 - n) * 1.35) * saturate((1 - r) * 4);
-        body = body * (2 - body);
+        // 變淡時由邊緣往內溶成絲，不是整團變透明。
+        float worn = 1 - in.look.x;
+        float body = saturate((1.0 - r * r) * 1.25 - (0.95 - n) * (1.35 + 1.1 * worn) - worn * 0.42) * saturate((1 - r) * 2.5);
         float z = sqrt(max(0.0, 1 - r * r));
-        float lit = saturate(0.50 + 0.40 * dot(float2(in.at.x, in.at.y), float2(0.62, 0.70)) + (n - up) * 3.0 - z * 0.10);
-        float3 color = cloudLight(f, in.world, lit, (1 - body) * 0.5, 0.35 + 0.65 * n) + tone(f, 0.45) * in.look.w * (0.12 + 0.45 * (1 - n) * saturate(0.4 - in.at.y));
-        float4 c = float4(color, 1) * body * in.look.x;
+        float lit = saturate(0.62 + 0.38 * dot(float2(in.at.x, in.at.y), float2(0.62, 0.70)) + (n - up) * (1.7 - 0.8 * worn) - z * 0.10);
+        float3 color = cloudLight(f, in.world, lit, (1 - body) * 0.5, 0.55 + 0.45 * n) + tone(f, 0.45) * in.look.w * (0.12 + 0.45 * (1 - n) * saturate(0.4 - in.at.y));
+        float4 c = float4(color, 1) * body * saturate(in.look.x * 2.2);
         CloudPixel out;
         out.front = c * in.look.z;
         out.back = c * (1 - in.look.z);

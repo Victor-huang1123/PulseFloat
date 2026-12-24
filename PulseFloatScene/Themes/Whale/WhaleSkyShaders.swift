@@ -39,7 +39,7 @@ enum WhaleSkyShaders {
         float2 cell = screen * 4.4, id = floor(cell);
         float2 h = hash22(id + 7.0), g = hash22(id * 1.9 + 3.0);
         float point = length(cell - id - 0.2 - h * 0.6) / 4.4 * f.view.z;
-        float star = g.x < 0.34 ? smoothstep(1.35, 0.35, point / (f.view.w * 0.5 + 0.2)) * (0.25 + 0.75 * g.y) : 0;
+        float star = g.x < 0.34 && f.view.y > 60 * f.view.w ? smoothstep(1.35, 0.35, point / (f.view.w * 0.5 + 0.2)) * (0.25 + 0.75 * g.y) : 0;
         star *= 0.75 + 0.25 * sin(f.drift.z * (1 + floor(h.x * 3)) + h.y * 30);
         sky += f.moon.rgb * star * f.mist.w * smoothstep(-0.35, 0.0, screen.y) * smoothstep(0.24, 0.40, moonFar);
 
