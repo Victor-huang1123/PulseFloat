@@ -17,7 +17,7 @@ public enum PipelineSurvey {
         renderer.transitionsEnabled = true
         let artworks = [nil, DemoArtwork.artwork(0), DemoArtwork.appIcon()]
         let dt = 1.0 / 60
-        for theme in ThemeID.selectable where !theme.isScene {
+        for theme in ThemeID.selectable where !theme.isScene || theme == .particleSphere {
             let audio = DemoAudio(seed: 7)
             // 先把沒有人碰的全部演完，再用滑鼠碰著演一遍（音樂、爆點、靜音）：有些主題被碰到時換用別的 pipeline，反應也會留好幾秒。
             for steps in [0..<120, 120..<192] {
