@@ -72,7 +72,7 @@ final class LedTheme: GPUTheme {
         scale = pass.scale
         guard prepare(pass), let spill, let scene, let bright else { return }
         listItems()
-        guard let lamps = lampRing.upload(panel.lamps), let tiles = tileRing.upload(show.isFilming ? show.tiles : [resting]), let list = itemRing.upload(items),
+        guard let lamps = lampRing.upload(panel.lamps), let tiles = tileRing.upload(show.isApart ? show.tiles : [resting]), let list = itemRing.upload(items),
               let pipeline = context.renderPipeline(LedShaders.source, vertex: "led_vertex", fragment: "led_fragment", format: .rgba16Float, blend: .premultiplied) else { return }
         let uniforms = makeUniforms(pass)
         pass.fullscreen(context.renderPipeline(LedShaders.source, fragment: "led_spill_fragment", format: .rgba16Float), to: spill, label: "led spill") { encoder in
@@ -102,7 +102,7 @@ final class LedTheme: GPUTheme {
 
     /// 整面牆平常的姿勢：正對觀眾；視窗被拖動時像掛著的板子一樣微微轉開。
     private var resting: LedTile {
-        let yaw = touch.sway.x * 0.10, tilt = touch.sway.y * 0.07
+        let yaw = touch.sway.x * 0.10 * show.steady, tilt = touch.sway.y * 0.07 * show.steady
         return LedTile(x: SIMD4(cos(yaw), 0, -sin(yaw), 1), y: SIMD4(sin(yaw) * sin(tilt), cos(tilt), cos(yaw) * sin(tilt), 0),
                        z: SIMD4(sin(yaw) * cos(tilt), -sin(tilt), cos(yaw) * cos(tilt), 0), at: .zero)
     }
@@ -117,7 +117,7 @@ final class LedTheme: GPUTheme {
                 row += 1
             }
         }
-        guard show.isFilming else {
+        guard show.isApart else {
             items.append(.zero)
             return lamps(0, 0..<layout.columns, 0..<layout.rows)
         }
@@ -140,8 +140,8 @@ final class LedTheme: GPUTheme {
         return Uniforms(
             view: SIMD4(size.x, size.y, pass.scale, distance),
             grid: SIMD4(layout.origin.x, layout.origin.y, layout.pitch, layout.pitch * (pass.isThumbnail ? 0.45 : 0.415)),
-            cells: SIMD4(Float(layout.columns), Float(layout.rows), 0, 0),
-            look: SIMD4(show.isFilming ? 1 : 0, max(0, spare), pass.isThumbnail ? 2 : min(9 * pass.scale, layout.pitch * 0.7), 0.09 + (0.07 + show.glare) * settings.effects.amount),
+            cells: SIMD4(Float(layout.columns), Float(layout.rows), show.vignette, 0),
+            look: SIMD4(show.isApart ? 1 : 0, max(0, spare), pass.isThumbnail ? 2 : min(9 * pass.scale, layout.pitch * 0.7), 0.09 + (0.07 + show.glare) * settings.effects.amount),
             // 光慢慢走過整面牆：每顆圓頂的高光各自朝著它。
             sun: SIMD4(beat.wave(0.13, 0.9) * size.x * 0.42, (-0.62 + 0.16 * beat.wave(0.19)) * size.y, 95 * unit, 0),
             deep: SIMD4(shade * shade * 0.035 + SIMD3(0.018, 0.020, 0.026), 1),

@@ -56,10 +56,13 @@ enum LedShaders {
             out.light = data.light; out.lean = data.lean.xyz;
             anchor = tile.at.xyz + tile.x.xyz * (at - centre).x + tile.y.xyz * (at - centre).y;
         } else {
-            float margin = whole ? u.look.y : 0.0;
-            out.half_ = span * 0.5 * pitch + margin;
-            local = side * (out.half_ + 2);
-            out.q = local; out.wall = centre + local;
+            // 最外圈的小板連著牆的外緣。
+            float margin = u.look.y * (whole ? 1.0 : 1 - tile.y.w);
+            float2 low = select(float2(0), float2(margin), first < 0.5), high = select(float2(0), float2(margin), first + span > u.cells.xy - 0.5);
+            out.half_ = (span * pitch + low + high) * 0.5;
+            out.q = side * (out.half_ + 2);
+            local = out.q + float2(high.x - low.x, low.y - high.y) * 0.5;
+            out.wall = centre + local;
             anchor = tile.at.xyz;
         }
         float3 p = tile.at.xyz + tile.x.xyz * local.x + tile.y.xyz * local.y + tile.z.xyz * up;
@@ -81,23 +84,24 @@ enum LedShaders {
         float d = sdBox(in.q, in.half_ + 0.8 * (1 - crack), crack * 2.5 * scale + (u.look.x < 0.5 ? u.look.z : 0.0));
         float2 c = u.view.xy * 0.5;
         float2 board = u.cells.xy * 0.5 * u.grid.z + u.look.y;
-        if (u.look.x > 0.5) d = max(d, sdBox(in.wall - c, board, u.look.z));
+        float outer = sdBox(in.wall - c, board + 0.8, u.look.z);
+        d = max(d, outer);
         float a = saturate(0.5 - d / px) * in.look.y;
         if (a <= 0) return 0;
         float3 tint = vivid(u.color, 0.55);
         if (in.look.w > 0.5) {
-            // 背面：電路板，只有邊緣一圈光。
+            // 背面：電路板，燈腳透著光，邊緣也有一圈。
             float2 cell = fract((in.q + in.half_) / u.grid.z) - 0.5;
-            float pad = smoothstep(0.16, 0.10, length(cell));
-            float3 back = u.deep.rgb * 1.2 + tint * (0.05 * pad + 0.5 * exp(d / (1.2 * scale)));
+            float pad = smoothstep(0.30, 0.08, length(cell));
+            float3 back = u.deep.rgb * 1.2 + tint * (0.55 * pad * pad + 0.10 + 0.6 * exp(d / (1.4 * scale)));
             return float4(back, 1) * a;
         }
         float2 at = (in.wall - u.grid.xy) / (u.cells.xy * u.grid.z);
         float3 caught = spill.sample(linearClamp, at).rgb;
         // 緞面的黑：遠處的燈光在上面暈成一片，邊緣有一道細細的倒角。
-        float pool = pow(saturate(in.sun.z), 1.5), bevel = exp(d / (0.7 * scale));
+        float pool = pow(saturate(in.sun.z), 1.5), bevel = max(exp(outer / (0.7 * scale)), crack * exp(d / (0.7 * scale)));
         float3 colour = u.deep.rgb * (0.75 + 0.7 * pool) + caught * 0.20;
-        colour += (float3(0.10) + tint * 0.20) * bevel * (0.5 + 0.5 * saturate(-in.q.y / in.half_.y)) + tint * 0.7 * bevel * crack;
+        colour += (float3(0.10) + tint * 0.20) * bevel * (0.5 + 0.5 * saturate(-(in.wall.y - c.y) / board.y)) + tint * 0.7 * bevel * crack;
         return float4(colour, 1) * a;
     }
 
@@ -171,7 +175,7 @@ enum LedShaders {
             s.rgb = mix(s.rgb * (t / peak), float3(t), saturate((peak - 1.35) * 0.30));
         }
         s.a = saturate(max(s.a, max(s.r, max(s.g, s.b))));
-        s *= mix(1.0, edge, u.look.x);
+        s *= mix(1.0, edge, u.cells.z);
         return dither(min(s, 1.0), in.position.xy);
     }
     """)
@@ -180,7 +184,7 @@ enum LedShaders {
     struct LedU {
         float4 view;     // 寬、高 px、每 pt 像素數、眼睛到牆面的距離 px
         float4 grid;     // 第一格的左、上、間距、透鏡半徑（px）
-        float4 cells;    // 欄、列
+        float4 cells;    // 欄、列、邊緣淡出
         float4 look;     // 拆開的程度、面板比燈多出多少、面板的圓角（px）、光暈的強度
         float4 sun;      // 那盞慢慢走的燈（px，原點在畫面中央）
         float4 deep;     // 面板的黑

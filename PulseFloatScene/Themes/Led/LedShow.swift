@@ -16,6 +16,8 @@ struct LedShow {
     private(set) var tiles: [LedTile] = []
     /// 每塊板離開牆面多少 0...1。
     private(set) var away: [Float] = []
+    /// 至少有一塊板離開了牆面；全部到位時整面牆就照平常畫。
+    private(set) var isApart = false
     /// 由遠到近的順序。
     private(set) var order: [Int] = []
     private var power: Float = 1, side: Float = 1, tremble: Float = 0
@@ -24,6 +26,10 @@ struct LedShow {
     var isFilming: Bool { age >= 0 }
     /// 炸開那一下的強光與飛行中較濃的光暈。
     var glare: Float { isFilming ? 0.55 * power * exp(-age / 0.10) + 0.14 * Self.smooth(age / 0.4) * (1 - Self.smooth((age - 1.7) / 0.5)) : 0 }
+    /// 飛行中的畫面在視窗邊緣淡出多少。
+    var vignette: Float { isFilming ? Self.smooth((age - 0.13) / 0.2) * (1 - Self.smooth((age - 1.75) / 0.4)) : 0 }
+    /// 牆還完整的時候才跟著視窗晃。
+    var steady: Float { isFilming ? max(1 - Self.smooth(age / 0.12), Self.smooth((age - 2.2) / 0.1)) : 1 }
     var isActive: Bool { isFilming || tense > 0 }
 
     mutating func update(_ beat: BeatField) {
@@ -119,6 +125,7 @@ struct LedShow {
     mutating func arrange(_ layout: LedLayout, distance: Float) {
         guard isFilming else {
             if !tiles.isEmpty { (tiles, away, order) = ([], [], []) }
+            isApart = false
             return
         }
         height = layout.size.y
@@ -131,6 +138,7 @@ struct LedShow {
         let spacing = 1400 / Float(max(1, grid.x)) * unit, range = Float(grid.x) * spacing
         // 隧道往觀眾這邊流：炸開時最快，回家前慢下來。
         let flow = (1500 * t - 330 * t * t) * unit
+        isApart = false
         var slot = 0
         while slot < count {
             let index = slot % single, tx = index % grid.x, ty = index / grid.x
@@ -142,6 +150,7 @@ struct LedShow {
             let leave = Self.smooth((t - 0.13 - 0.15 * far) / 0.36), back = (t - 1.40 - 0.26 * far - 0.08 * seed) / 0.42
             let stay = 1 - Self.settle(back), w = min(leave, max(-0.08, stay))
             away[index] = min(1, max(0, w))
+            if w != 0 { isApart = true }
             let twin: Float = slot < single ? 0 : Self.smooth(w)
 
             let lane = (Float(ty) + 0.5 * twin) / Float(grid.y) * 2 * .pi, turn = side * (lane + 0.45 * Float(tx) + 1.5 * t) - .pi * 0.75
@@ -149,7 +158,7 @@ struct LedShow {
             depth -= (depth / range).rounded(.down) * range
             let z = distance * 0.86 - depth, radius = (84 + 10 * seed) * unit
             let there = SIMD3(-sin(turn) * radius * 1.5, cos(turn) * radius, z)
-            let lift = sin(min(1, max(0, w)) * .pi) * (120 + 160 * seed) * unit * (t < 0.8 ? 1 : 0.5)
+            let lift = sin(min(1, max(0, w)) * .pi) * (50 + 90 * seed) * unit
             let at = simd_mix(SIMD3(home, 0), there, SIMD3(repeating: w)) + SIMD3(0, 0, lift)
             // 躺在隧道壁上、微微朝向觀眾；離開與回來的途中各多翻一圈。
             let roll = turn * w, tilt = -0.92 * w, flip = side * (seed < 0.5 ? 1 : -1) * .pi * 2 * Self.smooth(w), grown = 1 + 0.75 * Self.smooth(w)
