@@ -23,15 +23,21 @@ final class RocketThemeTests: XCTestCase {
         }
         XCTAssertGreaterThan(Film.engine(0).power, 0.99, "爆點那一幀就要點火")
 
-        // 鏡頭看得到的距離裡，每 1/240 秒的移動都很小（穿過雲層時鏡頭和火箭一起走，所以量相對位置）。
-        var t: Float = 0
-        while t < Film.length {
-            for pose in [Film.booster, { Film.upper($0, x: $1, sun: self.sun) }] {
-                let a = pose(t, x), b = pose(t + 1 / 240, x)
-                let moved = simd_distance(a.position - SIMD3(0, Film.climb(t), 0), b.position - SIMD3(0, Film.climb(t + 1 / 240), 0))
-                XCTAssertLessThan(moved, 0.6, "\(t) 秒跳了 \(moved)")
+        // 任何一刻都沒有瞬間移動：相鄰兩步（1/240 秒）的位移幾乎相同。
+        // 上面級留在軌道上、鏡頭自己俯衝回來，所以量的是世界座標，鏡頭另外量。
+        let step: Float = 1 / 240
+        let tracks: [(String, (Float) -> SIMD3<Float>)] = [
+            ("推進器", { Film.booster($0, x: self.x).position }), ("上面級", { Film.upper($0, x: self.x, sun: self.sun).position }),
+            ("鏡頭", { SIMD3(0, Film.climb($0), 0) }),
+        ]
+        for (name, track) in tracks {
+            var t: Float = step
+            while t < Film.length {
+                let jolt = simd_length(track(t + step) - 2 * track(t) + track(t - step))
+                // 返航那段平滑曲線的加速度最大約 0.094；4 px 的瞬間移動就會超過 0.12。
+                XCTAssertLessThan(jolt, 0.12, "\(name)在 \(t) 秒跳了一下")
+                t += step
             }
-            t += 1 / 240
         }
         // 分離前兩節是同一枚火箭；軌道上兩節都在畫面裡。
         XCTAssertLessThan(simd_distance(Film.booster(0.8, x: x).position, Film.upper(0.8, x: x, sun: sun).position), 1e-5)
