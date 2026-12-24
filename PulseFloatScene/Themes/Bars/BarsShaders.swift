@@ -242,8 +242,10 @@ enum BarsShaders {
                 float sway = foot.x * 1.3 * unit * sin(depth * 0.32 / unit - x * 21.0) * saturate(depth / 12.0);
                 Ink image = bars_mirror<Q, W>(slot + sway / pitch, depth, foot, pitch, bands, u);
                 float dim = exp(-3.4 * max(depth, 0.0) / room) * (1 - smoothstep(0.5, 0.9, depth / room));
-                image.color *= (W ? 0.5 + 0.4 * saturate(foot.x) : 0.5) * dim;
-                image.light *= (W ? 1 + 2 * foot.x : 1.0) * dim;
+                // 只有爆點的光波照亮地面；張力期間的一般鼓點和平常一樣。
+                float lit = W ? foot.x * saturate(u.cap.z) : 0.0;
+                image.color *= (0.5 + 0.4 * saturate(lit)) * dim;
+                image.light *= (1 + 2 * lit) * dim;
                 ink.color = W ? image.color + ink.color * (1 - image.color.a) : image.color;
                 ink.light = W ? image.light + ink.light * (1 - image.color.a) : image.light;
             }
@@ -252,7 +254,8 @@ enum BarsShaders {
         // 基線：一道細光，波經過時變亮，兩端淡出。柱子收攏時留在原地、暗下來，等它們回來。
         float still = 1;
         if (W) {
-            still = 0.4 + 0.6 * smoothstep(-0.5, 1.5, min(slot, u.grid.w - slot));
+            // 基線兩端本來就伸出最外側的柱子約兩格，那裡不能先暗。
+            still = 0.4 + 0.6 * smoothstep(-4.0, -2.0, min(slot, u.grid.w - slot));
             x = (p.x - u.grid.x) / (u.grid.y * max(u.grid.w, 1.0));
         }
         float charge = W ? u.shock.w : 0.0, away = p.x - u.shock.x;
