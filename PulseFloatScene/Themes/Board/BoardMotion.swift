@@ -10,7 +10,7 @@ struct BoardMotion {
     private(set) var sway: Float = 0
     /// 核心照亮板子的程度 0...1。
     private(set) var loudness: Float = 0
-    /// 爆點之前的張力（低通過）。
+    /// 爆點之前屏息的程度 0...1（低通過）。真正的歌張力多半只到 0.6...0.8，那時就要幾乎收到底。
     private(set) var charge: Float = 0
     /// 電流走到哪裡（單位）；張力升高時倒退。
     private(set) var flow: Float = 0
@@ -41,7 +41,7 @@ struct BoardMotion {
         playing = approach(playing, presence, dt: dt, attack: 0.4, release: 0.35, snap: 0.003)
         sway = approach(sway, presence, dt: dt, attack: 2.5, release: 0.38, snap: 0.004)
         loudness = approach(loudness, presence * min(1, 0.12 + 1.0 * beat.energy), dt: dt, attack: 0.10, release: 0.30, snap: 0.003)
-        charge = approach(charge, beat.drop.strength > 0 ? 0 : beat.tension, dt: dt, attack: 0.20, release: 0.16, snap: 0.004)
+        charge = approach(charge, beat.drop.strength > 0 ? 0 : Self.smooth(beat.tension / 0.85), dt: dt, attack: 0.20, release: 0.16, snap: 0.004)
         let back = Self.smooth(charge / 0.35), turns = Self.spacing * 64
         // 爆點前那一小段安靜裡，電流也要繼續往晶片流。
         flow += dt * (presence * (1 - back) * (24 + 40 * beat.energy) - back * (60 + 190 * charge))

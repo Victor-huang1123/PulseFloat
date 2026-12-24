@@ -165,7 +165,7 @@ final class BoardTheme: GPUTheme {
         func color(_ c: SIMD3<Float>) -> SIMD4<Float> { SIMD4(c, 1) }
         return Uniforms(
             right: SIMD4(camera.right, camera.scale.x), up: SIMD4(camera.up, camera.scale.y), back: SIMD4(camera.back, 1 / camera.distance),
-            target: SIMD4(camera.target, camera.shift), view: SIMD4(unit, pass.scale, small ? 0 : 1, small ? 0 : 0.021 * Float(pass.height)),
+            target: SIMD4(camera.target, camera.shift), view: SIMD4(unit, small ? 0 : 1, small ? 0 : 0.021 * Float(pass.height), 0),
             lid: SIMD4(cos(turn), sin(turn), 62 * open, drop.blended), die: SIMD4(cos(twist), sin(twist), 14 * open, min(1, open)),
             state: SIMD4(motion.playing, motion.flow, motion.charge, motion.loudness),
             heart: SIMD4(BoardMotion.swell(beat) * min(1.35, 0.6 + 0.4 * amount), min(1, motion.charge * 0.9 + 0.5 * drop.burst), drop.burst, lift),
