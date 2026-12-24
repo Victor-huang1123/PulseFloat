@@ -35,13 +35,22 @@ struct LedPanel {
         over = glow
         glint = glow
         caps = [SIMD3<Float>](repeating: .zero, count: self.columns)
+        // 換格數發生在 update 之後、畫之前：熄著的燈也要先有自己的顏色，不然會有一幀整片偏色。
+        for index in lamps.indices { lamps[index].light.z = hue(index % self.columns, index / self.columns) }
         guard !old.lamps.isEmpty else { return }
         // 拖曳改變大小時把亮度依相對位置搬過去，畫面才不會閃黑。
         for index in lamps.indices {
             let column = index % self.columns * old.columns / self.columns, row = index / self.columns * old.rows / self.rows
-            (lamps[index], glow[index]) = (old.lamps[row * old.columns + column], old.glow[row * old.columns + column])
+            var light = old.lamps[row * old.columns + column].light
+            light.z = lamps[index].light.z
+            (lamps[index].light, glow[index]) = (light, old.glow[row * old.columns + column])
         }
         for column in caps.indices { caps[column].x = old.caps[column * old.columns / self.columns].x * Float(self.rows) / Float(old.rows) }
+    }
+
+    /// 燈在配色上的位置：主要由下往上，也略微由左往右。
+    private func hue(_ column: Int, _ row: Int) -> Float {
+        (0.78 * Float(row) + 0.22 * Float(column) / Float(max(1, columns - 1)) * Float(rows)) / Float(max(1, rows - 1))
     }
 
     mutating func update(frame: SpectrumFrame, beat: BeatField, amount: Float) {
@@ -65,7 +74,7 @@ struct LedPanel {
                 glow[index] = max(level * 0.42, glow[index] * slow)
                 over[index] *= cool
                 glint[index] *= wink
-                var light = SIMD4(max(level, glow[index]), max(0, over[index]), (0.78 * up + 0.22 * Float(column) / Float(max(1, columns - 1)) * full) / max(1, full - 1), glint[index])
+                var light = SIMD4(max(level, glow[index]), max(0, over[index]), hue(column, row), glint[index])
                 light.y += 0.22 * part * exp(-max(0, depth) / 1.2)
                 if hasCap {
                     // 峰值燈落在兩格之間時由兩顆分著亮。

@@ -79,6 +79,16 @@ final class LedThemeTests: XCTestCase {
         }
     }
 
+    /// 靜止的板子換大小：換完的第一幀就要和之後每一幀相同（熄著的燈罩也帶著顏色）。
+    func testTheFirstFrameAfterAResizeIsAlreadyRight() throws {
+        let renderer = try XCTUnwrap(SceneRenderer(), "這台機器沒有 Metal 裝置")
+        renderer.setTheme(.led, settings: SceneSettings())
+        for (width, height) in [(804, 310), (260, 100), (900, 350)] {
+            let draw = { renderer.renderOffscreen(frame: .silent(bandCount: 64), dt: self.dt, width: width, height: height) }
+            XCTAssertTrue(try XCTUnwrap(draw()).pixels == XCTUnwrap(draw()).pixels, "\(width)×\(height)")
+        }
+    }
+
     func testBadInputNeverSticks() {
         var wall = Wall()
         var bad = frame(low: .nan, high: .infinity, kick: .infinity, snap: .nan)
