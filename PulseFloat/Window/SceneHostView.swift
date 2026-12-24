@@ -123,6 +123,9 @@ final class SceneHostView: NSView {
     /// 正在播放的封面或 App 圖示（圓環、黑洞、封面粒子會用；其他主題忽略）。
     func setArtwork(_ artwork: CenterArtwork?) { renderer?.setNowPlaying(artwork) }
 
+    /// 換歌的玻璃波（封面換成另一首歌時會自己演，不必呼叫）。
+    func startSongWave() { renderer?.startSongWave() }
+
     /// 下一幀一定重繪（視窗重新顯示時）。
     func invalidate() {
         isResting = false

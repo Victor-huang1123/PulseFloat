@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var frameClock: FrameClock?
     private var audioTap: SystemAudioTap?
     private var nowPlayingMonitor: NowPlayingMonitor?
+    private let songChanges = SongChangeListener()
 
     /// UserDefaults key：是否在 Dock 顯示圖示（預設顯示；可從選單列關閉，變成純選單列 App）。
     private static let dockIconKey = "showDockIcon"
@@ -42,6 +43,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let nowPlaying = NowPlayingMonitor()
         nowPlaying.onArtworkChange = { [weak visualizer] artwork in visualizer?.artwork = artwork }
         visualizer.onRadialVisibilityChange = { [weak self] _ in self?.updateNowPlayingActivity() }
+        songChanges.onSongChange = { [weak self] in
+            // 正在讀封面時，波等新封面到了才由繪圖器自己演。
+            guard let self, !usesNowPlayingArtwork else { return }
+            floatingPanelController?.visualizerView.songChanged()
+        }
         let statusItem = StatusItemController(
             panelController: floatingPanel,
             audioStatus: { [weak source, weak tap] in
@@ -93,9 +99,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 功能開關、視窗顯示或主題改變時重新判斷是否要偵測正在播放的內容；關閉時不送任何 Apple event。
     private func updateNowPlayingActivity() {
-        guard let monitor = nowPlayingMonitor, let panel = floatingPanelController else { return }
-        let enabled = UserDefaults.standard.bool(forKey: Self.nowPlayingArtworkKey)
-        monitor.setActive(enabled && panel.visualizerView.isShowingRadial)
+        nowPlayingMonitor?.setActive(usesNowPlayingArtwork)
+    }
+
+    private var usesNowPlayingArtwork: Bool {
+        UserDefaults.standard.bool(forKey: Self.nowPlayingArtworkKey) && floatingPanelController?.visualizerView.isShowingRadial == true
     }
 
     private func setDockIconVisible(_ visible: Bool) {

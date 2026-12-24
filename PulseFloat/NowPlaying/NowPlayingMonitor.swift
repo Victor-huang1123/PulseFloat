@@ -44,7 +44,7 @@ final class NowPlayingMonitor {
     private static let pollInterval: TimeInterval = 1.5
     private static let requeryInterval: TimeInterval = 3
     private static let silenceTimeout: TimeInterval = 3
-    private static let playerNotifications = ["com.apple.Music.playerInfo", "com.spotify.client.PlaybackStateChanged"]
+    static let playerNotifications = ["com.apple.Music.playerInfo", "com.spotify.client.PlaybackStateChanged"]
 
     /// 只在「功能開啟、浮動視窗可見、主題是圓環放射」時啟用；重複設定同一個值不做事。
     func setActive(_ active: Bool) {
