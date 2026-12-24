@@ -1,179 +1,190 @@
-import Foundation
 import PulseFloatCore
 import simd
 
-/// 面板上的一塊矩形（格）。
-struct LedWindow: Sendable, Equatable {
-    var left = 0, bottom = 0, columns = 1, rows = 1
+/// 一塊小板在空間裡的樣子（與 MSL 的 `LedTile` 逐位元相同）：三個軸、位置；w 依序是不透明度、裂縫、閃光、保留。
+struct LedTile: BitwiseCopyable {
+    var x = SIMD4<Float>(1, 0, 0, 1), y = SIMD4<Float>(0, 1, 0, 0), z = SIMD4<Float>(0, 0, 1, 0), at = SIMD4<Float>.zero
 }
 
-/// 爆點的舞台燈牆演出。張力：面板從外圈一格一格熄掉，中央剩一塊有跑馬框的小看板，裡面仍是頻譜。
-/// 爆點：方形震波 → 兩道刷亮（頻譜是鏤空的模板）→ 往外推的箭頭波 → 頻譜由最底下一列一列升回來。
-/// 每一格都是 `drop.age` 的函數（餘暉也是解析的），所以一定會落地；只有張力的低通與跑馬框的相位是狀態。
-struct LedShow: Sendable {
-    /// 每顆燈（排列同 `LedMatrix.cells`）：x 顏色位置（0...1 是配色，超出的部分轉到鄰近的色相）、y 亮度、z 發熱、w 平常的頻譜留下多少。
-    private(set) var cells: [SIMD4<Float>] = []
-    private(set) var window = LedWindow()
-    private(set) var isActive = false
-    private var tight: Float = 0
-    private var chase: Float = 0
+/// 爆點的舞台演出，全部只用燈。張力：燈由外往內一圈一圈熄掉，最後剩中央一顆在發抖。
+/// 爆點：那一顆炸開，方形震波往外跑，整面牆跟著裂成小板翻飛、排成旋轉的隧道，鏡頭從一塊塊發光的燈板之間穿過，
+/// 最後由中央往外一塊接一塊折回平的點陣。
+struct LedShow {
+    private(set) var tense: Float = 0
+    private(set) var age: Float = -1
+    /// 每塊板有兩份：飛出去時一塊分成兩塊，隧道才夠密；回來時再疊成一塊。後半是第二份。
+    private(set) var tiles: [LedTile] = []
+    /// 每塊板離開牆面多少 0...1。
+    private(set) var away: [Float] = []
+    /// 至少有一塊板離開了牆面；全部到位時整面牆就照平常畫。
+    private(set) var isApart = false
+    /// 由遠到近的順序。
+    private(set) var order: [Int] = []
+    private var power: Float = 1, side: Float = 1, tremble: Float = 0
 
-    /// 各段開始的秒數；震波、刷亮、箭頭波、升起。
-    private static let shockTravel: Float = 0.37
-    private static let wipes: (Float, Float) = (0.44, 0.76), wipeTravel: Float = 0.26
-    private static let wave: Float = 1.08, waveTravel: Float = 0.24
-    private static let rise: Float = 1.74, riseTravel: Float = 0.44, end: Float = 2.36
+    static let end: Float = 2.3
+    var isFilming: Bool { age >= 0 }
+    /// 炸開那一下的強光與飛行中較濃的光暈。
+    var glare: Float { isFilming ? 0.55 * power * exp(-age / 0.10) + 0.14 * Self.smooth(age / 0.4) * (1 - Self.smooth((age - 1.7) / 0.5)) : 0 }
+    /// 飛行中的畫面在視窗邊緣淡出多少。
+    var vignette: Float { isFilming ? Self.smooth((age - 0.13) / 0.2) * (1 - Self.smooth((age - 1.75) / 0.4)) : 0 }
+    /// 牆還完整的時候才跟著視窗晃。
+    var steady: Float { isFilming ? max(1 - Self.smooth(age / 0.12), Self.smooth((age - 2.2) / 0.1)) : 1 }
+    var isActive: Bool { isFilming || tense > 0 }
 
-    /// 前進低通並決定頻譜佔用哪一塊；回傳 nil 表示整塊面板（平常）。
-    mutating func advance(beat: BeatField, columns: Int, rows: Int) -> LedWindow? {
-        tight = beat.dropHit == nil ? approach(tight, beat.tension, dt: beat.dt, attack: 0.3, release: 0.4, snap: 4e-3) : 0
-        chase += beat.dt * (3 + 22 * tight * tight)
-        if chase > 7200 { chase -= 7200 }
-        let full = LedWindow(left: 0, bottom: 0, columns: columns, rows: rows)
-        window = full
-        isActive = tight > 0 || (beat.drop.strength > 0 && beat.drop.age < Self.end)
-        guard isActive else { return nil }
-        // 前三成張力就收掉一半：平靜的間奏停在中段時已經是一塊完整的小看板。
-        let k = pow(tight, 0.7)
-        let sides = (k * max(0, Float(columns) / 2 - max(7, Float(columns) * 0.17))).rounded()
-        let ends = (k * max(0, Float(rows) / 2 - max(2.6, Float(rows) * 0.2))).rounded()
-        window = LedWindow(left: Int(sides), bottom: Int(ends), columns: max(1, columns - 2 * Int(sides)), rows: max(1, rows - 2 * Int(ends)))
-        return window == full ? nil : window
+    mutating func update(_ beat: BeatField) {
+        let isPlaying = beat.drop.strength > 0 && beat.drop.age < Self.end
+        if beat.dropHit != nil { (power, side) = (0.6 + 0.4 * beat.drop.strength, beat.drop.seed < 0.5 ? -1 : 1) }
+        tense = isPlaying ? 0 : approach(tense, beat.tension, dt: beat.dt, attack: 0.24, release: 0.30, snap: 4e-3)
+        age = isPlaying ? beat.drop.age : -1
+        tremble = tense > 0 ? tremble + beat.dt * (20 + 40 * tense) : 0
     }
 
-    mutating func paint(beat: BeatField, matrix: LedMatrix, amount: Float) {
+    // MARK: - 燈
+
+    private static func smooth(_ x: Float) -> Float { let t = min(1, max(0, x)); return t * t * (3 - 2 * t) }
+
+    /// 把演出疊到這一幀的燈上。
+    func paint(_ panel: inout LedPanel, amount: Float) {
         guard isActive else { return }
-        if cells.count != matrix.cells.count { cells = [SIMD4<Float>](repeating: .zero, count: matrix.cells.count) }
-        if beat.drop.strength > 0, beat.drop.age < Self.end {
-            paintDrop(beat: beat, matrix: matrix, amount: amount)
-        } else {
-            paintBoard(matrix: matrix, amount: amount)
+        let columns = panel.columns, rows = panel.rows, middle = SIMD2(columns / 2, rows / 2)
+        if isFilming { burst(&panel, middle, amount) } else { hush(&panel, middle, columns, rows) }
+    }
+
+    private func hush(_ panel: inout LedPanel, _ middle: SIMD2<Int>, _ columns: Int, _ rows: Int) {
+        let k = Self.smooth(min(1, tense * 1.12)), radius = 1.32 * (1 - k), alone = Self.smooth((tense - 0.45) / 0.4)
+        let shiver = sin(tremble) * 0.6 + sin(tremble * 1.73) * 0.4
+        let half = SIMD2(Float(columns) / 2, Float(rows) / 2)
+        panel.adjust { column, row, lamp in
+            if column == middle.x, row == middle.y {
+                lamp.light.x = max(lamp.light.x, alone * (1.05 + 0.22 * shiver))
+                lamp.light.y = max(lamp.light.y, alone * (0.55 + 0.2 * shiver))
+                lamp.lean.x += alone * 0.5 * (1 + shiver)
+                return
+            }
+            let out = SIMD2(abs(Float(column - middle.x)) / half.x, abs(Float(row - middle.y)) / half.y), d = max(out.x, out.y) * 0.75 + simd_length(out) * 0.25
+            let keep = Self.smooth((radius - d) / 0.10 + 0.5), rim = k > 0.02 ? 1 - min(1, abs(radius - d) / 0.09) : 0
+            lamp.light.x = lamp.light.x * keep + max(0, rim) * 0.5 * k
+            lamp.light.y = lamp.light.y * keep + max(0, rim) * 0.4 * k
+            lamp.light.w *= keep
+            // 剩下的那一顆把旁邊的燈罩映亮。
+            let near = Float(max(abs(column - middle.x), abs(row - middle.y)))
+            if near <= 2 { lamp.light.x = max(lamp.light.x, alone * (near == 1 ? 0.16 : 0.05) * (1 + 0.4 * shiver)) }
         }
     }
 
-    // MARK: - 張力：小看板
-
-    private mutating func paintBoard(matrix: LedMatrix, amount: Float) {
-        let columns = matrix.columns
-        // 框在看板外隔一格；縮到一半以前框還在面板外面。
-        let left = window.left - 2, right = window.left + window.columns + 1
-        let bottom = window.bottom - 2, top = window.bottom + window.rows + 1
-        let across = right - left, up = top - bottom
-        let glow = min(1, tight * 2.4) * (0.75 + 0.25 * min(1.2, amount)), step = Int(chase)
-        var index = 0
-        while index < cells.count {
-            let column = index % columns, row = index / columns
-            let inside = column >= window.left && column < window.left + window.columns && row >= window.bottom && row < window.bottom + window.rows
-            var cell = SIMD4<Float>(1, 0, 0, inside ? 1 : 0.0)
-            if column >= left, column <= right, row >= bottom, row <= top, column == left || column == right || row == bottom || row == top {
-                // 沿著框順時針的第幾格；每六格一段光往前跑，張力越高跑得越快。
-                let along = row == top ? column - left : column == right ? across + top - row
-                    : row == bottom ? across + up + right - column : 2 * across + up + row - bottom
-                let phase = ((along - step) % 6 + 6) % 6
-                let corner = (column == left || column == right) && (row == top || row == bottom)
-                let light: Float = corner ? 1 : phase < 2 ? 0.95 : phase == 5 || phase == 2 ? 0.5 : 0.3
-                cell.y = light * glow
-                cell.z = (corner || phase == 1 ? 0.55 : 0) * tight * tight
+    private func burst(_ panel: inout LedPanel, _ middle: SIMD2<Int>, _ amount: Float) {
+        let t = age + 0.012, strength = power * min(1.25, 0.5 + 0.5 * amount), grid = tileGrid(panel), columns = Float(panel.columns)
+        let speed = max(60, columns * 1.7), unit = max(1, height / 155)
+        panel.adjust { column, row, lamp in
+            let index = min(away.count - 1, row / LedLayout.tile.y * grid.x + column / LedLayout.tile.x)
+            let far = index >= 0 ? away[index] : 0, ring = Float(max(abs(column - middle.x), abs(row - middle.y)))
+            // 剛炸開時牆是暗的，震波掃過才亮起來。
+            let quiet = 1 - Self.smooth((0.55 - t) / 0.2) * (1 - Self.smooth((t - 1.2) / 0.3))
+            var light = lamp.light * max(quiet * (1 - 0.86 * far), t > 1.3 ? 1 - 0.86 * far : 0)
+            if far > 0.02 {
+                // 飛行中：每塊板仍播著自己那幾個頻段，亮度跟著一道道往後掠過的光。
+                let tile = tiles[index], lane = Float(row / LedLayout.tile.y), wave = 0.5 + 0.5 * cos((tile.at.z / unit) * 0.011 + t * 15)
+                let bar = lamp.light.x > 0.12 ? 1 : Float(0), stripe = Float((column + row + Int(t * 26)) % 6) < 2 ? Float(1) : 0
+                let level = (0.20 + 0.26 * bar + 0.42 * stripe) + 0.95 * wave * wave * wave
+                let hue = (0.08 + 0.42 * lane + 0.10 * Float(column % LedLayout.tile.x) / 5).truncatingRemainder(dividingBy: 1.6)
+                light.x += far * level * strength
+                light.y += far * 0.75 * wave * wave * wave * wave
+                light.z += (hue - light.z) * min(1, far * 1.5)
             }
-            cells[index] = cell
-            index += 1
+            var j = 0
+            while j < 4 {
+                let front = (t - Float(j) * 0.075) * speed + (j == 0 ? 2.5 : 0), behind = front - ring
+                j += 1
+                guard behind > -1 else { continue }
+                let shape = behind < 0 ? 1 + behind : exp(-behind / (j == 1 ? 3.4 : 2.2)), force = shape * strength * exp(-t * 1.9)
+                guard force > 0.02 else { continue }
+                let hue: Float = j == 1 ? 0.1 : (j == 2 ? 0.55 : (j == 3 ? 1.0 : 1.4))
+                if force > light.x * 0.6 { light.z += (hue - light.z) * min(1, force * 1.4) }
+                light.x = max(light.x, 1.35 * force)
+                light.y = max(light.y, (j == 1 ? 1.0 : 0.45) * force * force)
+                lamp.lean.x += 1.3 * force
+            }
+            if index >= 0, tiles[index].z.w > 0 {
+                light.x += 0.38 * tiles[index].z.w
+                light.y += 0.22 * tiles[index].z.w
+            }
+            lamp.light = light
         }
     }
 
-    // MARK: - 爆點
-
-    /// 波前到達後亮多久：先停一下、再依指數退去。
-    private static func afterglow(_ since: Float, hold: Float, tau: Float) -> Float {
-        since < 0 ? 0 : exp(-max(0, since - hold) / tau)
+    private func tileGrid(_ panel: LedPanel) -> SIMD2<Int> {
+        SIMD2((panel.columns + LedLayout.tile.x - 1) / LedLayout.tile.x, (panel.rows + LedLayout.tile.y - 1) / LedLayout.tile.y)
     }
+    /// 上一次擺位時的畫面高（像素）。
+    private var height: Float = 310
 
-    private static func noise(_ a: Int, _ b: Int) -> Float {
-        var x = UInt32(truncatingIfNeeded: a &* 374_761_393 &+ b &* 668_265_263)
-        x = (x ^ (x >> 13)) &* 1_274_126_177
-        return Float((x ^ (x >> 16)) & 0xFFFF) / 65535
-    }
+    // MARK: - 小板
 
-    private mutating func paintDrop(beat: BeatField, matrix: LedMatrix, amount: Float) {
-        let age = beat.drop.age, seed = beat.drop.seed
-        let power = min(1, (0.62 + 0.38 * beat.drop.strength) * (0.78 + 0.22 * amount))
-        let columns = matrix.columns, rows = matrix.rows, halfX = Float(columns) / 2, halfY = Float(rows) / 2
-        /// 每次演出不同：箭頭／菱形／對角線，以及刷亮的方向。
-        let figure = Int(seed * 3) % 3, outward = Int(seed * 11) % 2 == 0
-        let frame = Int(age * 18), pulse = beat.kick
-        let line = Float(rows + 2) * Self.easeInOut((age - Self.rise) / Self.riseTravel)
-        let leave = 1 - min(1, max(0, (age - 2.16) / 0.2))
-        var index = 0
-        while index < cells.count {
-            let column = index % columns, row = index / columns
-            let dx = Float(column) + 0.5 - halfX, dy = Float(row) + 0.5 - halfY, ax = abs(dx), ay = abs(dy)
-            let state = matrix.cells[index], bar = min(1, state.x), crest = state.x * state.w
-            var cell = SIMD4<Float>(0, 0, 0, 1)
-
-            // 一、方形震波：三圈同心方框由中央往外；第一圈經過之後頻譜才亮回來。
-            let far = floor(max(ax, ay)), along = min(1, far / halfX)
-            let arrival = far < 3 ? 0 : Self.shockTravel * (1 - pow(1 - along, 0.62))
-            cell.w = age >= arrival ? 0.75 : 0
-            var ring = 0
-            while ring < 3 {
-                let since = age - arrival - Float(ring) * 0.13
-                let light = Self.afterglow(since, hold: 0.03, tau: 0.075 - 0.012 * Float(ring)) * (1 - 0.16 * Float(ring))
-                if light > cell.y {
-                    cell.y = light
-                    cell.x = ring == 1 ? 0.95 : 0.1 + 0.5 * (1 - light)
-                    cell.z = max(0, light - 0.7) * (ring == 0 ? 3 : 1.6)
-                }
-                ring += 1
-            }
-
-            // 二、兩道刷亮：先左右、再上下。柱子是亮的、其餘是深色的底，頻譜一直看得見。
-            var painted = -Float.infinity, shade: Float = 0
-            let fromX = (outward ? ax : halfX - ax) / halfX, fromY = (outward ? halfY - ay : ay) / halfY
-            let first = age - Self.wipes.0 - floor(fromX * halfX) / halfX * Self.wipeTravel
-            let second = age - Self.wipes.1 - floor(fromY * halfY) / halfY * Self.wipeTravel
-            if first >= 0 { painted = first; shade = 0 }
-            if second >= 0 { painted = second; shade = 1 }
-            if painted >= 0 {
-                let head = Self.afterglow(painted, hold: 0.045, tau: 0.045), settle = Self.afterglow(painted, hold: 0.05, tau: 0.16)
-                let body = bar * (0.62 + 0.16 * settle + 0.12 * pulse) + (1 - bar) * (0.1 + 0.2 * settle)
-                let tint = shade == 0 ? 0.35 - 0.62 * fromX : 0.9 + 0.8 * fromY
-                cell = SIMD4(tint, max(head, body), max(head * 0.85, crest * 0.4), 0)
-            }
-
-            // 三、全彩的箭頭波：從中央蓋過去，一階一階往外推，拖著餘暉；格子裡灑亮點。
-            let diagonal: Float = switch figure {
-            case 0: ax + ay * 1.0
-            case 1: ax - ay * 1.0 + halfY
-            default: Float(column + row) * 0.5
-            }
-            let since = age - Self.wave - floor(diagonal) / (halfX + halfY) * Self.waveTravel
-            if since >= 0 {
-                let period: Float = 11, moved = (age - Self.wave) * 30
-                let q = floor(diagonal - moved), wrapped = q - period * floor(q / period)
-                // wrapped 由 0（剛過去）到 period（正要到）：前緣最亮，後面是一階一階變暗的尾巴。
-                let tail = wrapped / (period - 1), light = 0.1 + 0.9 * min(1, tail * 1.18) * min(1, tail * 1.18)
-                let hue = 0.74 - 1.1 * cos((diagonal / (halfX + halfY) * 1.1 - age * 0.8 + seed) * 2 * .pi)
-                let head = Self.afterglow(since, hold: 0.02, tau: 0.05)
-                let spark: Float = Self.noise(index, frame + Int(seed * 997)) > 0.965 ? 1 : 0
-                cell = SIMD4(hue, max(head, max(light, spark * 0.95, bar * 0.34)), max(head * 0.7, max(spark * 0.8, tail > 0.95 ? 0.35 + 0.3 * pulse : 0)), 0)
-            }
-            cell.y *= power * leave
-            cell.z *= power * leave
-
-            // 四、頻譜由最底下一列一列升回來，升到哪裡，哪一列就亮成一條線。
-            if age >= Self.rise {
-                let below = line - Float(row)
-                if below >= 1 {
-                    let light = Self.afterglow(below - 1, hold: 0, tau: 0.8) * power * leave
-                    cell = SIMD4(1, light, light * 0.8, 1)
-                }
-            }
-            cells[index] = cell
-            index += 1
+    /// 每塊小板這一刻的位置與角度；座標是像素、原點在畫面中央、z 朝向觀眾。distance 是眼睛到牆面的距離。
+    mutating func arrange(_ layout: LedLayout, distance: Float) {
+        guard isFilming else {
+            if !tiles.isEmpty { (tiles, away, order) = ([], [], []) }
+            isApart = false
+            return
         }
+        height = layout.size.y
+        let grid = layout.tiles, single = grid.x * grid.y, count = single * 2, unit = height / 155, t = age
+        if tiles.count != count {
+            tiles = [LedTile](repeating: LedTile(), count: count)
+            away = [Float](repeating: 0, count: single)
+            order = Array(0..<count)
+        }
+        let spacing = 1400 / Float(max(1, grid.x)) * unit, range = Float(grid.x) * spacing
+        // 隧道往觀眾這邊流：炸開時最快，回家前慢下來。
+        let flow = (1500 * t - 330 * t * t) * unit
+        isApart = false
+        var slot = 0
+        while slot < count {
+            let index = slot % single, tx = index % grid.x, ty = index / grid.x
+            let left = Float(tx * LedLayout.tile.x), low = Float(ty * LedLayout.tile.y)
+            let wide = min(Float(LedLayout.tile.x), Float(layout.columns) - left), high = min(Float(LedLayout.tile.y), Float(layout.rows) - low)
+            let home = layout.origin + SIMD2(left + wide / 2, Float(layout.rows) - low - high / 2) * layout.pitch - layout.size / 2
+            let far = simd_length(home / layout.size) * 1.8, seed = Self.hash(index)
+            // 由震波掃到的先飛；回家由中央往外。
+            let leave = Self.smooth((t - 0.13 - 0.15 * far) / 0.36), back = (t - 1.40 - 0.26 * far - 0.08 * seed) / 0.42
+            let stay = 1 - Self.settle(back), w = min(leave, max(-0.08, stay))
+            away[index] = min(1, max(0, w))
+            if w != 0 { isApart = true }
+            let twin: Float = slot < single ? 0 : Self.smooth(w)
+
+            let lane = (Float(ty) + 0.5 * twin) / Float(grid.y) * 2 * .pi, turn = side * (lane + 0.45 * Float(tx) + 1.5 * t) - .pi * 0.75
+            var depth = (Float(tx) + Float(ty) / Float(grid.y) + (slot < single ? 0 : 0.5)) * spacing - flow
+            depth -= (depth / range).rounded(.down) * range
+            let z = distance * 0.86 - depth, radius = (84 + 10 * seed) * unit
+            let there = SIMD3(-sin(turn) * radius * 1.5, cos(turn) * radius, z)
+            let lift = sin(min(1, max(0, w)) * .pi) * (50 + 90 * seed) * unit
+            let at = simd_mix(SIMD3(home, 0), there, SIMD3(repeating: w)) + SIMD3(0, 0, lift)
+            // 躺在隧道壁上、微微朝向觀眾；離開與回來的途中各多翻一圈。
+            let roll = turn * w, tilt = -0.92 * w, flip = side * (seed < 0.5 ? 1 : -1) * .pi * 2 * Self.smooth(w), grown = 1 + 0.75 * Self.smooth(w)
+            let (cr, sr, ct, st, cf, sf) = (cos(roll), sin(roll), cos(tilt), sin(tilt), cos(flip), sin(flip))
+            func turned(_ p: SIMD3<Float>) -> SIMD3<Float> {
+                let a = SIMD3(cf * p.x + sf * p.z, p.y, -sf * p.x + cf * p.z)
+                let b = SIMD3(a.x, ct * a.y - st * a.z, st * a.y + ct * a.z)
+                return SIMD3(cr * b.x - sr * b.y, sr * b.x + cr * b.y, b.z) * grown
+            }
+            let near = 1 - Self.smooth((z / distance - 0.56) / 0.22), horizon = Self.smooth((range - depth) / (0.22 * range)), seen = near * horizon
+            let click = back > 0.6 ? exp(-(back - 0.6) * 3.4) * min(1, max(0, (Self.end - t) / 0.12)) : 0
+            tiles[slot] = LedTile(x: SIMD4(turned(SIMD3(1, 0, 0)), 1 + (seen - 1) * min(1, max(0, w))), y: SIMD4(turned(SIMD3(0, 1, 0)), min(1, max(0, w) * 12)),
+                                   z: SIMD4(turned(SIMD3(0, 0, 1)), click * (back < 3 ? 1 : 0)), at: SIMD4(at, 0))
+            slot += 1
+        }
+        order.sort { tiles[$0].at.z < tiles[$1].at.z }
     }
 
-    private static func easeInOut(_ x: Float) -> Float {
-        let t = min(1, max(0, x))
-        return t * t * (3 - 2 * t)
+    /// 衝過頭一點點再卡回去；0 以前是 0、1 以後正好是 1。
+    private static func settle(_ x: Float) -> Float {
+        let u = min(1, max(0, x)) - 1
+        return 1 + u * u * (2.2 * u + 1.2)
+    }
+
+    private static func hash(_ index: Int) -> Float {
+        let v = Float(index) * 0.618_034 + 0.31
+        return v - v.rounded(.down)
     }
 }

@@ -100,7 +100,7 @@ public enum GPUThemeFactory {
 
     /// 所有 Metal 主題與共用工具的 shader，給 `GPUContext.prewarm` 用。
     public static var shaders: [GPUShader] {
-        [Canvas2D.source, GlowPass.source, TransitionShaders.source, SongWaveShaders.source, BarsShaders.source, RadialTheme.source, NeonTheme.source, LedTheme.source,
+        [Canvas2D.source, GlowPass.source, TransitionShaders.source, SongWaveShaders.source, BarsShaders.source, RadialTheme.source, NeonTheme.source, LedShaders.source,
          SpaceStage.source, OrbitShaders.source, ConstellationShaders.source, HUDShaders.source, MobiusShaders.source,
          FluidShaders.source, LiquidShader.source, CoverShaders.source, CityShaders.source, PrismShaders.source, ChipShaders.source,
          InkShaders.source, FerroShaders.source, CymaticsShaders.source, VinylShaders.source, TunnelShaders.source,
