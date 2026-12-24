@@ -87,7 +87,7 @@ final class ParticleSphereTheme: GPUTheme {
             compute.dispatchThreadgroups(MTLSize(width: number / 64, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 64, height: 1, depth: 1))
         }
         dispatch(motes, count)
-        let reflections = count / 3 / 64 * 64
+        let reflections = count / 4 / 64 * 64
         if isFloor, let mirrored {
             uniforms.ground.y = 1
             dispatch(mirrored, reflections)
@@ -143,7 +143,7 @@ final class ParticleSphereTheme: GPUTheme {
         switch quality {
         case .low: 28_032
         case .medium: 56_000
-        case .high: 110_080
+        case .high: 96_000
         }
     }
 
@@ -174,7 +174,7 @@ final class ParticleSphereTheme: GPUTheme {
         out.past = SIMD4(max(0, motion.phase - motion.rate * shutter), filming ? max(0, age - shutter) : -1,
                          min(1, max(0, motion.pull - motion.pullRate * shutter)), shutter)
         out.beat = SIMD4(beat.kick, motion.energy, motion.bass, amount)
-        let grain = material.grain * pow(76_800 / Float(count), 0.42)
+        let grain = material.grain * pow(76_800 / Float(count), 0.37)
         out.make = SIMD4(grain, material.spread, material.solid, material.bloom)
         out.light = material.light
         (out.low, out.mid, out.high) = (SIMD4(material.low, 1), SIMD4(material.mid, 1), SIMD4(material.high, 1))

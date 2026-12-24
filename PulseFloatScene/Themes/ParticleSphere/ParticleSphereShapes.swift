@@ -152,20 +152,21 @@ enum ParticleSphereShapes {
         o.n = float3(0, 1, 0);
         if (s.r.x < 0.70) {
             bool minor = s.r.y > 0.72;
-            float side = s.u < 0.5 ? 0.0 : PI, radius = 0.16 + 1.50 * pow(s.v, 0.80);
-            float wide = (minor ? 0.090 : 0.034) + 0.045 * radius, off = s.g * abs(s.g) * wide * k.make.y;
-            float a = side + (minor ? 1.45 : 0.0) + 2.75 * log(radius / 0.16) - k.flow.y;
+            float side = s.u < 0.5 ? 0.0 : PI, radius = 0.17 + 1.52 * pow(s.v, 0.68);
+            float wide = (minor ? 0.090 : 0.034) + 0.045 * radius, strand = (floor(s.r.w * 7) - 3) / 3,
+                  off = (strand * (1.25 + 0.4 * sin(radius * 9 + strand * 5)) + s.g * (minor ? 0.55 : 0.20) * k.make.y) * wide;
+            float a = side + (minor ? 1.45 : 0.0) + 3.15 * log(radius / 0.17) - k.flow.y;
             float clump = vnoise(float2(radius * 13 + side * 3, off * 18 + (minor ? 5.0 : 0.0)));
             o.p = float3(cos(a), 0, sin(a)) * radius + float3(-sin(a), 0, cos(a)) * off * 0.5 + float3(cos(a), 0, sin(a)) * off;
             o.p.y = s.h * 0.018;
             float hub = smoothstep(0.62, 0.85, clump);
-            o.lum = (minor ? 0.55 : 1.0) * (0.45 + 0.8 * clump + 1.1 * hub) * smoothstep(1.72, 1.35, radius);
+            o.lum = (minor ? 0.55 : 1.0) * (0.46 + 0.50 * clump + 0.90 * hub) * (1 - 0.35 * abs(strand)) * smoothstep(1.70, 1.05, radius);
             o.tone = saturate(0.05 + radius * 0.48 + 0.12 * hub);
-            o.size = 0.85 + 0.5 * hub * s.r.z; o.push = 0.42 * s.r.w * s.r.w * s.r.w; o.glow = 0.75;
+            o.size = 0.66 + 0.45 * hub * s.r.z; o.push = s.r.z > 0.8 ? 0.40 * (s.r.z - 0.8) / 0.2 : 0.02; o.glow = 0.75;
         } else if (s.r.x < 0.86) {
             float3 d = normalize(float3(s.g, s.h, s.r.y * 2 - 1) + 1e-3);
             o.p = d * float3(0.30, 0.20, 0.30) * pow(s.r.z, 1.25);
-            o.n = d; o.tone = 0.02; o.lum = 1.35 - s.r.z * 0.6; o.size = 0.9; o.push = 0.08; o.glow = 1;
+            o.n = d; o.tone = 0.02; o.lum = 1.45 - s.r.z * 0.95; o.size = 0.7; o.push = 0.08; o.glow = 1;
         } else {
             float radius = 0.2 + 1.6 * sqrt(s.v), a = s.u * TAU - k.flow.y;
             o.p = float3(cos(a) * radius, s.g * 0.03, sin(a) * radius);

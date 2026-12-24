@@ -78,7 +78,7 @@ enum ParticleSphereFlight {
                 p = rotY(mix(p, c, left), swirl * 0.9);
             }
             // 整件雕塑轉一圈，和凝結同時停住；到位時輕輕過頭一下。
-            float turn = 1 - ease5(m.age / 1.95), settle = max(0.0, m.age - 1.72);
+            float turn = 1 - ease5(m.age / 1.80), settle = max(0.0, m.age - 1.72);
             p = rotY(p, turn * TAU * k.film.y);
             p *= 1 + k.film.y * 0.13 * sin(settle * 17) * exp(-settle * 6.5) * step(1.72, m.age);
         }
@@ -166,7 +166,7 @@ enum ParticleSphereFlight {
         float3 old = k.past.w > 0 ? travel(s, origin, b.p, before, k) : p;
         bool filming = now.age >= 0;
         float left = filming ? cloud_left(s, now.age) * k.film.y : 0.0;
-        if (filming) { n = rotY(n, (1 - ease5(now.age / 1.95)) * TAU * k.film.y); }
+        if (filming) { n = rotY(n, (1 - ease5(now.age / 1.80)) * TAU * k.film.y); }
         float solid = (1 - left) * (1 - k.film.z);
 
         // 在畫面上的左右位置就是頻率。
@@ -222,17 +222,19 @@ enum ParticleSphereFlight {
         float lambert = saturate(dot(n, key) * 0.6 + 0.4), rim = pow(1 - saturate(abs(dot(n, eye))), 2.5);
         float gloss = pow(saturate(dot(n, normalize(eye + key))), 34.0) * (0.35 + 1.3 * s.r.y);
         float shaded = max(0.0, k.light.w + k.light.x * lambert * lambert * 1.25 + k.light.z * rim);
-        float body = mix(shaded, 1.05, max(a.glow * (1 - 0.75 * smoothstep(0.75, 0.95, k.make.z)), left)), heat = 0;
+        // 實心的材質（瓷、石墨）連光點也受光，淺色桌布上才有深淺。
+        float hard = smoothstep(0.75, 0.95, k.make.z);
+        float body = mix(shaded, 1.05, max(a.glow * (1 - 0.75 * hard), left * (1 - 0.5 * hard))), heat = 0;
         float tone = mix(a.tone, pitch, 0.62);
         float3 color = palette3(k.tint, tone);
         float energy = 0.84 + 0.34 * level + 0.80 * wave + 0.9 * thrown * step(0.02, leap - 0.05) + 0.10 * k.beat.x + lit;
         heat = saturate(0.45 * wave + 0.32 * thrown + 0.5 * glint + 0.35 * lit);
         // 炸開的瞬間是熱的，冷下來才回到原本的顏色。
         if (filming) { float hot = left * exp(-now.age * 2.6); heat = max(heat, hot * 0.45); energy += hot * 0.9 + left * 0.20 + 0.9 * exp(-abs(now.age - 1.74) * 9); }
-        heat = max(heat, k.film.z * 0.55 * smoothstep(1.2, 0.0, dist));
+        heat = max(heat, k.film.z * mix(0.55, 0.12, hard) * smoothstep(1.2, 0.0, dist));
         color = mix(k.shade.rgb, color, saturate(body)) + color * max(0.0, body - 1) * 0.5;
         color = mix(color, k.hot.rgb, heat * k.hot.w) + k.hot.rgb * gloss * k.light.y;
-        color *= a.lum * mix(energy, energy * 0.86, smoothstep(0.75, 0.95, k.make.z));
+        color *= a.lum * mix(1.0, 0.96, hard) * energy;
 
         // 遠近：遠的小、淡、往暗面沉。
         float away = clip.w - k.eye.w, fog = smoothstep(-1.2, 2.2, away);
@@ -243,9 +245,10 @@ enum ParticleSphereFlight {
         radius = min(radius + blur, 15 * screen.y / 310);
         float least = 0.55 * max(1.0, k.view.z * 0.5), cover = 0.70;
         if (radius < least) { cover *= radius * radius / (least * least); radius = least; }
+        cover *= smoothstep(0.0, 0.30, a.lum);
         cover *= radius > 3.2 * screen.y / 310 ? pow(3.2 * screen.y / 310 / radius, 1.3) : 1.0;
         // 拖尾把同一份光攤開。
-        cover *= pow(radius * 2 / (radius * 2 + run), mix(0.55, 0.80, left)) * mix(1.0, s.r.x < 0.20 ? 0.34 : s.r.x < 0.78 ? 0.60 : 0.32, left) * (1 - 0.72 * left * (1 - left) * 4) * (filming ? mix(1.0, mix(0.38, 1.0, saturate(now.age * 2.6)), left) : 1.0) * mirror * mix(1.0, 0.75, fog);
+        cover *= pow(radius * 2 / (radius * 2 + run), filming ? 0.86 : 0.55) * mix(1.0, s.r.x < 0.20 ? 0.34 : s.r.x < 0.78 ? 0.60 : 0.32, left) * (1 - 0.60 * left * (1 - left) * 4) * (filming ? mix(1.0, mix(0.38, 1.0, saturate(now.age * 2.6)), left) : 1.0) * mirror * mix(1.0, 0.75, fog) * mix(1.0, smoothstep(0.35, 2.0, clip.w), left);
         cover *= 1 - 0.55 * k.film.z * smoothstep(0.1, 1.2, dist);
         m.clip = clip; m.size = radius; m.kind = glint > 0.12 ? 1 : 0;
         m.color = half4(float4(color * cover, cover));

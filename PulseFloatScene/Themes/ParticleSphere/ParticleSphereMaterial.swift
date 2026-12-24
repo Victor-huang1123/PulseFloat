@@ -49,7 +49,7 @@ struct ParticleSphereMaterial: Equatable {
         case .palette:
             let colors = luminous(palette, saturation: 0.62, boost: 0.35, light: 0.86)
             let neutral = palette == .mono || palette == .graphite || palette == .lab
-            return .init(low: colors.0, mid: colors.1, high: colors.2, hot: lifted(colors.0, 0.62), shade: (colors.1 * 0.22 + colors.2 * 0.08),
+            return .init(low: colors.0, mid: colors.1, high: colors.2, hot: lifted(colors.0, 0.50), shade: (colors.1 * 0.22 + colors.2 * 0.08),
                          heat: 0.75, solid: neutral ? 0.85 : 0.45, bloom: neutral ? 0.5 : 0.85, light: SIMD4(0.66, 0.25, 0.45, 0.20))
         }
     }

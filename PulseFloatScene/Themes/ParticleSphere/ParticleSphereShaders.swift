@@ -82,8 +82,8 @@ enum ParticleSphereShaders {
         float4 e = sum.read(uint2(px));
         float cover = 1 - exp(-1.25 * e.a);
         // 實心的材質：每顆珠子有自己的暗邊，疊得密的地方才整片受光，淺色桌布上白瓷也有輪廓。
-        float bead = smoothstep(0.75, 0.95, k.make.z);
-        float3 body = mix(hue_of(e), mix(k.shade.rgb, hue_of(e), 0.30 + 0.70 * cover * cover), bead) * cover;
+        float cloud = k.film.x >= 0 ? k.film.y * smoothstep(1.75, 1.35, k.film.x) : 0.0, bead = smoothstep(0.75, 0.95, k.make.z) * (1 - 0.85 * cloud);
+        float3 body = mix(hue_of(e), mix(k.shade.rgb, hue_of(e), 0.55 + 0.45 * cover), bead) * cover;
         float3 light = glow.sample(linearZero, in.uv).rgb * r.mix.x;
 
         // 核心的光：小而亮的點，加上一道橫的光芒。
