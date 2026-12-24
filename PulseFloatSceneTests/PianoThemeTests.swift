@@ -19,13 +19,14 @@ final class PianoThemeTests: XCTestCase {
         try XCTUnwrap(renderer.renderOffscreen(frame: frame, dt: dt ?? self.dt, width: width, height: height))
     }
 
-    private func music(_ index: Int, keys: [Int] = [], kick: Float = 0, drop: Float = 0) -> SpectrumFrame {
+    private func music(_ index: Int, keys: [Int] = [], kick: Float = 0, drop: Float = 0, tension: Float = 0) -> SpectrumFrame {
         var features = AudioFeatures()
         features.activity = 1
         features.time = Double(index) * dt
         features.level = 0.4
         features.kick = kick
         features.drop = drop
+        features.tension = tension
         let values = [Float](repeating: 0.2, count: 64)
         var notes = [Float](repeating: 0, count: 88)
         for key in keys { notes[key] = 0.9 }
@@ -92,6 +93,24 @@ final class PianoThemeTests: XCTestCase {
             a = try draw(plain, music(index)); b = try draw(dropped, music(index))
         }
         XCTAssertLessThan(difference(a, b, x: 0.03...0.97, y: keyboard), 0.5, "2.43 秒時每個鍵都回到原位")
+    }
+
+    func testLightNeverSwitchesTheWholePianoInOneFrame() throws {
+        let renderer = try makeRenderer(), all = 0.0...1.0
+        var index = 0, last = try draw(renderer, music(0))
+        func step(_ frame: SpectrumFrame) throws -> Double {
+            let image = try draw(renderer, frame)
+            defer { last = image; index += 1 }
+            return difference(image, last, x: all, y: all)
+        }
+        while index < 60 { _ = try step(music(index, tension: 0.9)) }
+        XCTAssertLessThan(try step(music(index)), 8, "張力忽然消失時燈要慢慢亮回來")
+        while index < 120 { _ = try step(music(index)) }
+        _ = try step(music(index, kick: 1, drop: 1))
+        while index < 120 + 108 { _ = try step(music(index)) }
+        var worst = 0.0
+        while index < 120 + 156 { worst = max(worst, try step(music(index))) }
+        XCTAssertLessThan(worst, 10, "最後一個鍵落下後的光要跑過鍵盤，不能整片同時亮")
     }
 
     func testSilenceDuringTheDropReturnsToTheSamePianoAsOpeningInSilence() throws {

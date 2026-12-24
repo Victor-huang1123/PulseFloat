@@ -14,7 +14,7 @@ final class WatchLens {
 
     /// 場景的 resolve 目標：顏色與深度。
     private(set) var sharp, depth: (any MTLTexture)?
-    /// 對焦面上與後面的模糊、溢出到清楚的東西前面的模糊。
+    /// 模糊的零件本身、溢出到輪廓外面的部分。
     private var soft, spill: (any MTLTexture)?
     private let context: GPUContext
 
@@ -22,10 +22,10 @@ final class WatchLens {
 
     /// 這一刻的光圈與焦點：先停在擺輪，移到發條盒，再回到擺輪；還不需要景深時為 nil。
     static func focus(age: Float, close: Float, unit: Float, balance: Float, barrel: Float, quality: RenderQuality) -> Focus? {
-        let aperture = close * unit * 0.58
+        let aperture = close * unit * 0.50
         guard aperture > 1 else { return nil }
         let travel = WatchDrop.smooth(0.55, 0.95, age) * (1 - WatchDrop.smooth(1.20, 1.60, age))
-        return Focus(optics: SIMD4(balance + (barrel - balance) * travel, aperture, close * unit * 0.15, quality == .high ? 32 : 18))
+        return Focus(optics: SIMD4(balance + (barrel - balance) * travel, aperture, close * unit * 0.125, quality == .high ? 32 : 18))
     }
 
     /// 尺寸改變時重建貼圖；第一次爆點才配置。
@@ -80,7 +80,7 @@ final class WatchLens {
         float2 pixel = 1.0 / float2(sharp.get_width(), sharp.get_height());
         float away = watch_away(depth.sample(depthTap, in.uv)), circle = watch_circle(away, f), reach = max(f.optics.z, 1.0);
         int count = int(f.optics.w);
-        float4 back = sharp.sample(linearClamp, in.uv) * 0.05, front = 0;
+        float4 here = sharp.sample(linearClamp, in.uv), back = here * 0.05, front = 0, same = 0;
         float backSum = 0.05, frontSum = 0;
         for (int i = 0; i < count; i++) {
             float d = reach * sqrt((float(i) + 0.5) / float(count)), a = float(i) * 2.39996;
@@ -94,10 +94,14 @@ final class WatchLens {
             float under = (1 - isFront) * saturate(circle - d + 0.5) * (1 + 1.5 * pow(luma(c.rgb), 3.0));
             front += c * over; frontSum += over;
             back += c * under; backSum += under;
+            if (abs(tapAway - away) < 0.8) same += c * under;
         }
+        float4 cover = frontSum > 0 ? front / frontSum * saturate(frontSum / float(count)) : 0;
+        bool isSharp = circle < 0.35;
         WatchBlur out;
-        out.soft = back / backSum;
-        out.spill = frontSum > 0 ? front / frontSum * saturate(frontSum / float(count)) : 0;
+        out.soft = cover + (isSharp ? here : back / backSum) * (1 - cover.a);
+        // 對焦面前方的零件連自己也算進溢出：放大時輪廓內外接得起來，不會夾著一圈細線。
+        out.spill = cover + (isSharp || away > f.optics.x ? 0 : same / backSum) * (1 - cover.a);
         return out;
     }
 
@@ -105,9 +109,8 @@ final class WatchLens {
                                          texture2d<float> soft [[texture(2)]], texture2d<float> spill [[texture(3)]], constant WatchFocus &f [[buffer(0)]]) {
         uint2 at = uint2(in.position.xy);
         float circle = watch_circle(watch_away(depth.read(at)), f);
-        float4 c = mix(sharp.read(at), soft.sample(linearClamp, in.uv), smoothstep(0.35, 1.6, circle));
         float4 over = spill.sample(linearClamp, in.uv);
-        return over + c * (1 - over.a);
+        return mix(over + sharp.read(at) * (1 - over.a), soft.sample(linearClamp, in.uv), smoothstep(0.35, 1.6, circle));
     }
     """
 }

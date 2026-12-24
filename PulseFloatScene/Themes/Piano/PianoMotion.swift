@@ -21,8 +21,6 @@ struct PianoMotion {
         var glow: Float = 0
         /// 上一幀的音量；忽然變大就是同一個音又彈了一次。
         var level: Float = 0
-        /// 爆點結尾那道光經過時亮起，之後慢慢淡掉。
-        var chord: Float = 0
         var isDown = false
     }
 
@@ -56,7 +54,7 @@ struct PianoMotion {
         guard live == 0, tension == 0, stage == 0 else { return false }
         var i = 0
         while i < keys.count {
-            if keys[i].press != 0 || keys[i].glow != 0 || keys[i].chord != 0 || wires[i].level != 0 || wires[i].swing != 0 { return false }
+            if keys[i].press != 0 || keys[i].glow != 0 || wires[i].level != 0 || wires[i].swing != 0 { return false }
             i += 1
         }
         i = 0
@@ -75,7 +73,7 @@ struct PianoMotion {
         stage = drop.strength > 0 ? PianoDrop.smooth(0, 0.16, drop.age) * (1 - PianoDrop.smooth(1.7, 2.38, drop.age)) : 0
         advanceRibbons(beat.dt)
         play(beat, notes: frame.notes)
-        strikeChord(beat)
+        raiseCurtain(beat)
         vibrate(beat, values: frame.values, amount: amount)
         fly(beat)
         illuminate(tones, amount: amount)
@@ -152,16 +150,14 @@ struct PianoMotion {
         }
     }
 
-    /// 最後一個鍵落定：光從它開始往回跑過整個鍵盤與琴弦，經過的鍵亮起、吐出一小段光。
-    private mutating func strikeChord(_ beat: BeatField) {
-        let age = beat.drop.age, isRunning = beat.drop.strength > 0 && age >= PianoDrop.lastLanding
+    /// 最後一個鍵落定後的光往回跑過鍵盤，經過的每個鍵吐出一小段升起的光。
+    private mutating func raiseCurtain(_ beat: BeatField) {
+        // 音樂已經停了就不再放，才來得及在 3 秒內靜下來。
+        guard beat.drop.strength > 0, beat.drop.age >= PianoDrop.lastLanding, beat.activity > 0.2 else { return }
         var i = 0
         while i < keys.count {
-            let since = age - PianoDrop.chord(PianoLayout.keys[i].along)
-            // 音樂已經停了就不再放，才來得及在 3 秒內靜下來。
-            let isLit = isRunning && since >= 0 && since < 0.05 && beat.activity > 0.2
-            keys[i].chord = approach(keys[i].chord, isLit ? 1 : 0, dt: beat.dt, attack: 0.03, release: 0.17, snap: 3e-3)
-            if isLit, since < beat.dt, !keys[i].isDown {
+            let since = beat.drop.age - PianoDrop.chord(PianoLayout.keys[i].along)
+            if since >= 0, since < beat.dt, !keys[i].isDown {
                 ribbons[cursor] = Ribbon(key: i, strength: 0.8)
                 cursor = (cursor + 1) % Self.capacity
             }
@@ -206,8 +202,8 @@ struct PianoMotion {
                 // 弦跟著滑奏一根根亮，不是整片同時。
                 let since = beat.drop.age - PianoDrop.launch(along)
                 wire.flash += 0.25 * exp(-beat.drop.age / 0.16) + (since > 0 ? 0.9 * exp(-since / 0.16) : 0)
+                wire.flash += 0.55 * PianoDrop.chordLight(age: beat.drop.age, along: along)
             }
-            wire.flash += keys[i].chord * 0.55
             wire.flash = min(1.5, wire.flash) * amount
             wire.swing = swing > 4e-3 ? min(1, swing * amount) : 0
             hops[i] = min(1, hop) * 0.17 * amount
@@ -236,7 +232,7 @@ struct PianoMotion {
         }
         i = 0
         while i < keys.count {
-            let power = keys[i].glow * 0.9 + wires[i].flash * 0.30 + (poses[i].flash + keys[i].chord) * 0.5
+            let power = keys[i].glow * 0.9 + wires[i].flash * 0.30 + poses[i].flash * 0.5
             if power > 0.002 {
                 let color = SIMD4(tones.light(PianoLayout.keys[i].tone) * power, 0)
                 let at = PianoLayout.keys[i].along * Float(Self.fieldCount - 1)
