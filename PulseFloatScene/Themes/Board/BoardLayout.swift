@@ -57,9 +57,10 @@ struct BoardLayout {
     private(set) var dots: [Decal] = []
     /// 每個頻段：光從哪個弧長開始、全滿時走到哪裡。
     private(set) var spans = [SIMD2<Float>](repeating: .zero, count: bandCount)
-    /// 小鼓的星芒落腳的地方：導通孔與接腳尖端。
+    /// 小鼓的星芒落腳的地方：看得完整的導通孔與接腳尖端。
     private(set) var spots: [SIMD3<Float>] = []
 
+    private let camera = BoardCamera()
     private var random = BoardRandom(seed: 0x51_7E_C0_DE)
     private var map = BoardMap()
 
@@ -91,7 +92,6 @@ struct BoardLayout {
     ]
 
     private mutating func routeBands() {
-        let camera = BoardCamera()
         for side in 0..<4 {
             let (n, t) = Self.side(side), x: Float = n.x < 0 ? -1 : 1, isBack = side < 2, bundle = Self.bundles[side]
             var gap: Float = 0
@@ -102,7 +102,7 @@ struct BoardLayout {
                 pins.append(Pin(foot, out: n, code: Float(band ?? -1), arc: start))
                 let tip = foot + n * (Self.lead - 2.2)
                 pads.append(Decal(tip, half: SIMD2(3.4, 1.95), turn: atan2(n.y, n.x), round: 0.5, arc: start + Self.lead, code: Float(band ?? -1)))
-                spots.append(Self.raised(foot + n * (Self.lead - 0.6), 1.2))
+                spot(SIMD3(foot + n * (Self.lead - 0.6), 1.2))
                 guard let band else { continue }
                 if bundle.breaks.contains(index - 1) { gap += 1 }
                 // 直直離開接腳，轉 45 度成一束往左右走，再轉 45 度散開到板子邊緣。
@@ -112,7 +112,7 @@ struct BoardLayout {
                 // 往外走到畫面快要淡完的地方；一長一短，終點是一個個導通孔。
                 let step = n * 2, limit: Float = 0.80
                 var end = p2
-                while BoardCamera.reach(camera.ndc(Self.raised(end, 0))) < limit, length < 260 { end += step; length += 2 }
+                while BoardCamera.reach(camera.ndc(SIMD3(end, 0))) < limit, length < 260 { end += step; length += 2 }
                 end -= n * min(length * 0.5, index % 2 == 0 ? random.next(8, 15) : random.next(0, 5))
                 path.append(end)
                 let full = zip(path, path.dropFirst()).reduce(arc) { $0 + simd_distance($1.0, $1.1) }
@@ -130,10 +130,13 @@ struct BoardLayout {
 
     private mutating func via(_ p: SIMD2<Float>, arc: Float, band: Int?, size: Float = 1.75) {
         pads.append(Decal(p, half: SIMD2(size, size), round: size, hole: size * 0.48, arc: arc, code: Float(band ?? -1)))
-        spots.append(Self.raised(p, 0.2))
+        spot(SIMD3(p, 0.2))
     }
 
-    private static func raised(_ p: SIMD2<Float>, _ z: Float) -> SIMD3<Float> { SIMD3(p.x, p.y, z) }
+    /// 太靠近畫面邊緣的不用：星芒會被淡出切掉一半。
+    private mutating func spot(_ p: SIMD3<Float>) {
+        if BoardCamera.reach(camera.ndc(p)) < 0.5 { spots.append(p) }
+    }
 
     // MARK: 蓋板上的蝕刻線
 

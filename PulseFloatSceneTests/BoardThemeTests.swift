@@ -3,7 +3,7 @@ import PulseFloatCore
 import simd
 import XCTest
 
-/// 脈動晶片專屬的測試：走線由低到高排好而且不相碰、蓋板轉 90 度看起來一樣、爆點平滑地打開與扣上、大鼓的光由核心往外走一次。
+/// 脈動晶片專屬的測試：走線由低到高排好而且不相碰、星芒看得完整、蓋板轉 90 度看起來一樣、爆點平滑地打開與扣上、大鼓的光由核心往外走一次。
 @MainActor
 final class BoardThemeTests: XCTestCase {
     private let dt = 1.0 / 60
@@ -41,6 +41,13 @@ final class BoardThemeTests: XCTestCase {
             let p = a.lowHalf + (a.highHalf - a.lowHalf) * Float(i) / Float(count)
             return simd_distance(p, b.lowHalf + along * min(1, max(0, simd_dot(p - b.lowHalf, along) / length)))
         }.min() ?? 0
+    }
+
+    func testGlintsLandWhereTheWholeStarIsVisible() throws {
+        let camera = BoardCamera(), spots = BoardLayout().spots
+        XCTAssertLessThan(try XCTUnwrap(spots.map { BoardCamera.reach(camera.ndc($0)) }.max()), 0.6, "太靠近邊緣的星芒會被淡出切掉")
+        XCTAssertGreaterThan(spots.filter { $0.z < 1 }.count, 12, "導通孔也要有")
+        XCTAssertGreaterThan(spots.filter { $0.z > 1 }.count, 60, "接腳也要有")
     }
 
     func testLidLooksTheSameAfterAQuarterTurn() {
