@@ -39,7 +39,7 @@ final class TransitionPass {
             case .rocket, .outrun, .concert, .city, .prism, .tunnel, .orbit, .constellation, .blackHole, .storm, .snow, .lantern: .warp
             case .fluid, .liquid, .ferro, .ink, .ukiyo, .fountain, .cymatics, .rain, .koi, .jellyfish: .ripple
             case .train, .dragon, .phoenix, .whale, .popup, .pixel, .coaster: .page
-            case .blossom, .watch, .vinyl, .rose, .cover, .chip, .mobius, .particleSphere, .terrain: .particles
+            case .blossom, .watch, .vinyl, .rose, .cover, .chip, .board, .mobius, .particleSphere, .terrain: .particles
             }
         }
 

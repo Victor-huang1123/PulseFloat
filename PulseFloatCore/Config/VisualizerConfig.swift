@@ -32,6 +32,8 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
     case prism
     /// 晶片：立體的金屬繞線層，大鼓是沿時脈樹擴散的脈衝（Metal）。
     case chip
+    /// 脈動晶片：電路板中央一顆有心跳的晶片，光沿著走線往外傳（Metal）。
+    case board
     /// 水墨山水：手卷上的山稜是頻譜，大鼓是落在紙上的墨（Metal）。
     case ink
     /// 磁流體：黑亮的液面隨頻段豎起尖刺（Metal ray marching）。
@@ -117,6 +119,7 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
         case .city: "城市煙火"
         case .prism: "稜鏡"
         case .chip: "晶片"
+        case .board: "脈動晶片"
         case .ink: "水墨山水"
         case .ferro: "磁流體"
         case .cymatics: "聲紋沙畫"
@@ -162,7 +165,7 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
         Group(title: "自然", themes: [.lantern, .blossom, .storm, .rain, .snow, .koi, .jellyfish]),
         Group(title: "故事", themes: [.train, .dragon, .phoenix, .whale, .popup, .pixel, .coaster]),
         Group(title: "流動與繪畫", themes: [.fluid, .liquid, .ferro, .cymatics, .fountain, .ukiyo, .ink]),
-        Group(title: "物件與立體", themes: [.watch, .vinyl, .rose, .cover, .chip, .mobius, .particleSphere, .terrain]),
+        Group(title: "物件與立體", themes: [.watch, .vinyl, .rose, .cover, .chip, .board, .mobius, .particleSphere, .terrain]),
     ]
 
     /// 選單與快速切換列出的主題，順序與選單相同。

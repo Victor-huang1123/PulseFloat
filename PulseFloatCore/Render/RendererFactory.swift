@@ -18,7 +18,7 @@ public enum RendererFactory {
         case .cover: RadialRenderer()
         case .city: LedRenderer()
         case .prism: NeonRenderer()
-        case .chip: HUDRenderer()
+        case .chip, .board: HUDRenderer()
         case .ink: OrbitRenderer()
         case .ferro: BarsRenderer()
         case .cymatics: ConstellationRenderer()
