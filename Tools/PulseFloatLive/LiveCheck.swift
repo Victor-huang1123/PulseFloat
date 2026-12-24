@@ -6,8 +6,9 @@ import QuartzCore
 /// 實機檢查用的 App：真正的浮動視窗、選單列圖示、FrameClock 與 CAMetalLayer，但由示範音樂推動。
 /// 不收系統音訊（不需要錄音權限），bundle id 也和正式 App 不同，不會動到使用者的設定。
 ///
-///     PulseFloatLive "bars:4,fluid:4,silence:7,music:2,hide:2,show:2,occlude:2,reveal:2" [--palette glacier] [--style graphite] [--opacity 0.77] [--size 402x155] [--mono-icon] [--icon out.png] [--hold]
+///     PulseFloatLive "bars:4,fluid:4,silence:7,music:2,hide:2,show:2,occlude:2,reveal:2" [--palette glacier] [--style graphite] [--opacity 0.77] [--size 402x155] [--audio 音檔] [--mono-icon] [--icon out.png] [--hold]
 ///
+/// 有 `--audio` 時改用那個音檔（不會放出聲音），彈了哪些音、是不是鋼琴都是真的用聽的。
 /// drop 先累積 1.5 秒張力再放一次爆點；song 換到下一首歌。
 /// 滑鼠用 sweep、circle、press、hold、shake（拖動視窗）：走和真的滑鼠相同的入口，不動真的滑鼠；lock、touch 切換鎖定與「滑鼠互動」。
 /// 選單預覽用 menu（真的打開選單）、menu-0（直接打開第一組主題的子選單，看即時縮圖）、hover-fluid（滑過某個主題）、leave（離開選單）、click（選下滑過的主題）檢查。
@@ -54,6 +55,7 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
             ConfigStore.saveWindowFrame(NSRect(x: visible.midX - size[0] / 2, y: visible.minY + 80, width: size[0], height: size[1]))
         }
         iconPath = option("--icon")
+        if let path = option("--audio") { source.audio.track = decodeAudio(path) }
         GPUContext.shared?.prewarm(GPUThemeFactory.shaders)
         var config = VisualizerConfig.default
         config.look.windowMode = .bare

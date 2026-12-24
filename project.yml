@@ -91,6 +91,7 @@ targets:
       - path: PulseFloat
         excludes: [App/AppDelegate.swift, Resources]
       - Tools/PulseFloatLive
+      - Tools/PulseFloatShots/AudioFile.swift
     dependencies:
       - target: PulseFloatScene
         embed: true
