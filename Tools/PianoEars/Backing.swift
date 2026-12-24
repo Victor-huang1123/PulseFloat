@@ -9,11 +9,36 @@ struct Backing {
         for i in 0..<Int(seconds * rate) where first + i < mix.count && first + i >= 0 { mix[first + i] += Float(body(i, Double(i) / rate)) }
     }
 
+    /// 敲一片鈸：幾十個不成倍數的頻率各自衰減，再混一點噪音。仔細聽有音高，但不算音符。
+    private func cymbal(ring: Double, _ dice: inout Dice) -> [Float] {
+        let count = Int(min(2.5, ring * 5) * rate), tilt = dice.range(0, 12), hiss = dice.ratio(0.1, 3)
+        var out = [Double](repeating: 0, count: count), last = 0.0
+        for _ in 0..<dice.int(6, 36) {
+            let hz = dice.ratio(240, 7_400), turn = 2 * .pi * hz / rate, fade = exp(-1 / (ring * exp(dice.gauss() * 0.5) * rate))
+            let c = cos(turn) * fade, s = sin(turn) * fade, level = amplitude(tilt * log2(hz / 2_000) + dice.gauss() * 6), phase = dice.unit() * 2 * .pi
+            var x = level * cos(phase), y = level * sin(phase)
+            for i in 0..<count { (x, y) = (x * c - y * s, x * s + y * c); out[i] += y }
+        }
+        for i in 0..<count {
+            let n = dice.gauss()
+            out[i] += hiss * (n - 0.8 * last) * exp(-Double(i) / (ring * rate))
+            last = n
+        }
+        let start = out.prefix(480), power = sqrt(start.reduce(0) { $0 + $1 * $1 } / Double(max(1, start.count)))
+        return out.map { Float($0 / max(1e-9, power)) }
+    }
+
     /// 一整套隨機的鼓打滿全曲；level 是大鼓的振幅。
     func drums(into mix: inout [Float], level: Double, _ dice: inout Dice) {
         let kick = (dice.ratio(38, 70), dice.ratio(90, 400), dice.ratio(0.008, 0.05), dice.ratio(0.05, 0.4))
         let snare = (dice.ratio(150, 330), dice.ratio(0.03, 0.14), dice.ratio(0.05, 0.22), dice.range(0.1, 0.8))
         let hat = (dice.ratio(0.01, 0.06), dice.range(0.03, 0.5), dice.range(0.2, 0.98)), beat = dice.ratio(0.3, 0.7)
+        // 一片合起來的、一片打開的、一片碎音鈸；其餘的鼓組用純噪音代替。
+        let plates = dice.chance(0.7) ? [hat.0, dice.ratio(0.08, 0.8), dice.ratio(0.4, 1.8)].map { cymbal(ring: $0, &dice) } : [], open = dice.range(0.02, 0.6)
+        func strike(_ plate: [Float], _ at: Double, _ gain: Double) {
+            let first = Int(at * rate)
+            for i in plate.indices where first + i < mix.count { mix[first + i] += plate[i] * Float(gain) }
+        }
         let steps = dice.pick([2, 4, 4, 3]), busy = dice.range(0.05, 0.5), crash = dice.ratio(0.4, 1.8), tom = dice.ratio(70, 200)
         let seconds = Double(mix.count) / rate
         var time = dice.range(0, 0.4), step = 0
@@ -36,7 +61,9 @@ struct Backing {
                     return v * (snare.3 * sin(2 * .pi * snare.0 * t) * exp(-t / snare.1) + (1 - snare.3) * 0.6 * (n - 0.5 * low) * exp(-t / snare.2))
                 }
             }
-            if dice.chance(0.3 + busy) {
+            if dice.chance(0.3 + busy), !plates.isEmpty {
+                strike(plates[dice.chance(open) ? 1 : 0], time, level * hat.1 * dice.range(0.2, 0.6))
+            } else if dice.chance(0.3 + busy) {
                 let v = level * hat.1 * dice.range(0.4, 1), tau = dice.chance(0.1) ? 0.2 : hat.0
                 var last = 0.0
                 add(&mix, time, tau * 6) { _, t in
@@ -45,7 +72,9 @@ struct Backing {
                     return v * 0.5 * high * exp(-t / tau)
                 }
             }
-            if dice.chance(0.012) {
+            if dice.chance(0.012), !plates.isEmpty {
+                strike(plates[2], time, level * dice.range(0.08, 0.35))
+            } else if dice.chance(0.012) {
                 let v = level * dice.range(0.2, 0.6)
                 var last = 0.0
                 add(&mix, time, crash * 4) { _, t in let n = dice.gauss(), high = n - 0.7 * last; last = n; return v * 0.5 * high * exp(-t / crash) }

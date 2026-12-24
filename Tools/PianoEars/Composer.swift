@@ -1,8 +1,8 @@
 import Foundation
 
-/// 一次按鍵：秒、琴鍵 0...87、力度 0...1、哪一件樂器。
+/// 一次按鍵：秒、琴鍵 0...87、力度 0...1。
 struct Press {
-    var on: Double, off: Double, key: Int, velocity: Double, part = 0
+    var on: Double, off: Double, key: Int, velocity: Double
 }
 
 /// 亂數作曲：各種鋼琴寫法的隨機但像音樂的音符。
@@ -104,6 +104,7 @@ struct Composer {
                 var keys = (0..<size).map { me.note(base + [0, 2, 4, 7, 9, 11, 14][$0 + inversion]) }
                 if style == .hymn { keys = [me.note(c - 14), me.note(c - 7 + me.dice.pick([2, 4])), me.note(c + me.dice.pick([0, 2])), me.note(c + me.dice.pick([4, 7, 9]))] }
                 if me.dice.chance(0.25) { keys.append(me.note(base + 6)) }
+                if me.dice.chance(0.4) { keys = Dictionary(grouping: keys) { $0 % 12 }.values.compactMap { $0.min() }.sorted() }
                 me.chord(at, every * hold, keys)
                 if style == .blocks, me.dice.chance(0.6) { me.chord(at, every * hold, me.dice.chance(0.4) ? [me.note(c - 14), me.note(c - 21)] : [me.note(c - 14)], 1.05) }
             }
@@ -130,8 +131,11 @@ struct Composer {
             harmony(start, end, bars) { me, at, c in
                 me.chord(at, bars * 0.97, me.dice.chance(0.6) ? [me.note(c - 14), me.note(c - 7)] : [me.note(c - 14)])
                 var t = at
-                let voicing = me.dice.pick([[0, 2, 4], [2, 4, 7], [0, 4, 7], [0, 2, 4, 7]])
-                while t < min(end, at + bars) - 0.01 { me.chord(t, pulse * hold, voicing.map { me.note(c - low + $0) }, 0.8); t += pulse }
+                let voicing = me.dice.pick([[0, 2, 4], [2, 4, 7], [4, 7, 9], [2, 4, 6, 8], [0, 4, 7], [0, 2, 4, 7]])
+                while t < min(end, at + bars) - 0.01 {
+                    if !me.dice.chance(0.08) { me.chord(t, pulse * hold, voicing.map { me.note(c - low + $0) }, 0.8) }
+                    t += pulse
+                }
             }
             if withTune { tune(start, end, center: melody, rhythm: dice.pick([[0.5], [0.5, 1], [0.25, 0.5]])) }
         case .arpeggio:
@@ -157,7 +161,12 @@ struct Composer {
             while time < end - 0.3 {
                 let step = dice.ratio(0.085, 0.4), size = dice.pick([1, 1, 2, 3, 4]), base = dice.int(-14, 12), hold = dice.range(0.3, 0.97)
                 let keys = (0..<size).map { note(base + [0, 2, 4, 7][$0]) }, until = min(end, time + dice.range(0.8, 3))
-                while time < until { chord(time, step * hold, keys); time += step }
+                // 偶爾少一下、彈完停一停：放開的聲音後面不一定有下一下。
+                while time < until {
+                    if !dice.chance(0.12) { chord(time, step * hold, keys) }
+                    time += step
+                }
+                if dice.chance(0.5) { time += dice.range(0.1, 1) }
             }
         case .scattered:
             // 不照音階、不照拍子：網路不能只靠「像不像音樂」來猜。同時響的音平均不超過五、六個。

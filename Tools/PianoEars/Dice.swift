@@ -24,5 +24,4 @@ struct Dice {
 }
 
 func amplitude(_ decibels: Double) -> Double { pow(10, decibels / 20) }
-func decibels(_ power: Double) -> Double { 10 * log10(max(1e-16, power)) }
 func hertz(_ key: Int) -> Double { 27.5 * pow(2, Double(key) / 12) }

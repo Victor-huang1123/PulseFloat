@@ -26,7 +26,7 @@ struct Instrument {
     private var strikePoint = 0.12, notch = 0.05
     private var slope = 3.0, rolloff = 20.0, rolloffPower = 0.9, rolloffKey = 0.3, touch = 1.0
     private var lowCut = 80.0, lowSlope = 9.0
-    private var scatter = 3.0, zone = 1
+    private var scatter = 3.0, evenness = 0.0, zone = 1
     private var body = [Double]()
     private var decay = 1.2, decayKey = 0.6, decayHigh = 2_000.0, decayPower = 1.0
     private var fastShare = 0.8, slowRatio = 4.0, detune = 0.8
@@ -56,7 +56,8 @@ struct Instrument {
         touch = dice.range(0, 1.6)
         lowCut = dice.ratio(35, 170)
         lowSlope = dice.range(4, 20)
-        scatter = dice.range(1.5, 7.5)
+        scatter = dice.range(1.5, 9)
+        evenness = dice.chance(0.55) ? dice.range(-4, 9) : 0
         zone = dice.chance(0.5) ? 1 : dice.int(2, 6)
         let bumps = dice.range(1, 5.5)
         for _ in 0..<16 { body.append(dice.gauss() * bumps) }
@@ -166,6 +167,7 @@ struct Instrument {
             var level = -slope * log2(order) - dark * pow(hz / 1_000, rolloffPower) + dark * pow(f0 / 1_000, rolloffPower)
             level += 20 * log10(notch + (1 - notch) * abs(sin(.pi * order * strikePoint)))
             if hz < lowCut { level -= lowSlope * log2(lowCut / hz) }
+            if n % 2 == 0 { level += evenness }
             let place = min(14.99, max(0, log2(hz / 27.5) * 1.85)), node = Int(place)
             level += body[node] + (body[node + 1] - body[node]) * (place - Double(node)) + own.gauss() * scatter
             if !harmonic { level = -Double(n - 1) * (6 + 5 * scatter / 7) + own.gauss() * 4 }

@@ -35,7 +35,7 @@ final class Studio {
 
     func record(seed: UInt64, scene fixed: Scene? = nil, keepsAudio: Bool = false) -> Song {
         var dice = Dice(seed), chance = dice.unit()
-        let scene = fixed ?? { chance < 0.62 ? .solo(nil) : chance < 0.75 ? .other : chance < 0.96 ? .band : .empty }()
+        let scene = fixed ?? { chance < 0.60 ? .solo(nil) : chance < 0.71 ? .other : chance < 0.94 ? .band : .empty }()
         chance = dice.unit()
         vDSP_vclr(&mix, 1, vDSP_Length(mix.count))
         vDSP_vclr(&energy, 1, vDSP_Length(energy.count))
