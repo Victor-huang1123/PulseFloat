@@ -11,7 +11,7 @@ enum RainTouchShaders {
     };
 
     // 痕跡外面那圈白霧到幾倍半徑為止。
-    constant float HALO = 3.1;
+    constant float HALO = 2.7;
     vertex QuadOut rain_stroke_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], constant RainUniforms &u [[buffer(1)]],
                                       const device TrackInstance *list [[buffer(2)]]) {
         TrackInstance t = list[iid];
