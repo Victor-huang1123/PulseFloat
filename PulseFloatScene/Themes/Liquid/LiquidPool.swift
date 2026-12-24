@@ -174,9 +174,9 @@ struct LiquidPool {
     // MARK: - 鼓點
 
     private mutating func kick(_ strike: BeatPulse, amount: Float) {
-        // 強烈模式多出來的力道只算一半：再大主體就不是隆起，而是揉成一團。
+        // 超過標準的力道只算一半：再大主體就不是隆起，而是揉成一團。
         let weight = strike.strength, room = 1 - unrest * (0.65 - 0.35 * weight)
-        let force = weight * room * (amount > 1 ? 0.5 + 0.5 * amount : amount)
+        let force = weight * room * (0.5 + 0.5 * amount)
         unrest = max(unrest, weight)
         thump = min(1, max(thump, weight * room) * (0.75 + 0.25 * amount))
         // 大鼓從上方壓下來：主體先壓扁變寬，再由彈簧拉長回彈。
@@ -235,7 +235,7 @@ struct LiquidPool {
     }
 
     private mutating func throwDroplets(_ strike: BeatPulse, amount: Float) {
-        let count = amount < 0.8 || strike.strength < 0.85 ? 1 : (amount > 1.3 ? 3 : 2)
+        let count = strike.strength < 0.85 ? 1 : (amount > 1.3 ? 3 : 2)
         // 空中已經有水珠時少拋一點，密集的段落才不會變成一片霧。
         let limit = strike.strength < 0.85 ? 2 : Self.maxDroplets - 2
         throwsRight.toggle()

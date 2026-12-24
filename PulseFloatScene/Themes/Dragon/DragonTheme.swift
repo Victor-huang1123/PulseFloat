@@ -205,7 +205,7 @@ final class DragonTheme: GPUTheme {
         let amount = settings.amount, width = Float(pass.width), height = Float(pass.height), swing = motion.swing
         let drop = beat.drop.strength > 0, t = beat.drop.age, coil = simd_smoothstep(0, 1, motion.coil)
         let unit = min(width / 5.2, height / 2), axes = motion.headAxes, waves = DragonMotion.waves(beat, amount: amount)
-        let shake = drop ? 0.030 * exp(-t / 0.22) * sin(t * 62) * min(1.3, amount) : 0
+        let shake = drop ? 0.030 * exp(-t / 0.22) * sin(t * 62) * min(1.3, amount) * beat.dropPunch : 0
         let halo = drop && t >= DragonDrop.catchTime, ring = drop ? (halo ? DragonDrop.halo(t) : DragonDrop.ring(t)) : .zero, gold = drop ? DragonDrop.gold(t) * min(1.3, amount) : 0
         let ambient = (0.80 + 0.20 * swing) * (1 - 0.955 * coil) + (drop ? 0.25 * exp(-t / 0.5) : 0)
         let gaze = drop ? 0 : simd_smoothstep(0.35, 0.95, motion.coil)

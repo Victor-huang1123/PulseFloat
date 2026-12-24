@@ -18,6 +18,8 @@ final class TransitionPass {
         case page
         /// 交叉淡化（換配色或材質、「減少動態效果」）。
         case fade
+        /// 力度調低時爆點的開頭：同一個主題由前一刻的畫面融進來，起步快、收尾慢，仍然落在拍點上。
+        case soften
 
         var duration: Double {
             switch self {
@@ -26,6 +28,7 @@ final class TransitionPass {
             case .page: 1.0
             case .tiles, .warp: 0.95
             case .fade: 0.32
+            case .soften: 0.30
             }
         }
 
@@ -47,7 +50,7 @@ final class TransitionPass {
             case .tiles: "transition_tiles"
             case .warp: "transition_warp"
             case .page: "transition_page"
-            case .fade: "transition_fade"
+            case .fade, .soften: "transition_fade"
             }
         }
     }
@@ -85,7 +88,7 @@ final class TransitionPass {
     /// 把 from → to 的過渡畫進 target。progress 0...1；seed 0...1 決定方向與噪聲；accent 是新主題的主色（sRGB）。
     func encode(_ commandBuffer: any MTLCommandBuffer, from: any MTLTexture, to: any MTLTexture, target: any MTLTexture,
                 style: Style, progress: Float, scale: Float, seed: Float, kick: Float, amount: Float, accent: SIMD3<Float>) {
-        let p = min(1, max(0, progress))
+        let p = min(1, max(0, progress)), eased = style == .fade ? p * p * (3 - 2 * p) : (style == .soften ? p * (2 - p) : p)
         let width = Float(target.width), height = Float(target.height)
         // 2.25 pt 一格；太大的畫面放大格子以維持粒子數上限。
         var cell = 2.25 * scale
@@ -95,7 +98,7 @@ final class TransitionPass {
         // 沿對角線方向掃過，每次的方向由 seed 決定（以水平為主，配合長條視窗）。
         // 書頁一律由右往左翻，只有傾斜不同。
         let angle = style == .page ? (seed < 0.5 ? -0.16 : 0.16) - (seed - 0.5) * 0.2 : (seed - 0.5) * 1.2 + (seed * 7).truncatingRemainder(dividingBy: 1).rounded() * .pi
-        var uniforms = Uniforms(view: SIMD4(width, height, scale, style == .fade ? p * p * (3 - 2 * p) : p),
+        var uniforms = Uniforms(view: SIMD4(width, height, scale, eased),
                                 grid: SIMD4(columns, rows, seed, style == .tiles ? 0.36 : 0.62),
                                 motion: SIMD4(kick, amount, cos(angle), sin(angle)),
                                 accent: SIMD4(accent, 0))

@@ -11,6 +11,8 @@ enum RollStage {
     static let soft: Float = 12
     /// 琴鍵下緣。
     static let floor: Float = 0.985
+    /// 走了 seconds 秒的光還看得到多少：到最上面之前淡掉；與 MSL 的 `roll_top` 相同。
+    static func fade(_ seconds: Float) -> Float { PianoDrop.smooth(0.02, 0.30, 1 - seconds / RollMotion.travel) }
 }
 
 /// 把 `RollMotion` 畫出來：背後的光、音條、琴鍵、琴鍵根部的亮光與火花，最後是音名。
@@ -41,7 +43,7 @@ struct RollRenderer {
     mutating func encode(_ pass: GPUPass, motion: RollMotion, beat: BeatField, settings: SceneSettings) {
         let hands = HandColors(settings.palette), stage = Stage(pass, view: motion.view)
         fillKeys(motion, stage)
-        fillBars(motion, stage, drop: beat.drop)
+        fillBars(motion, stage)
         names.removeAll(keepingCapacity: true)
         if !pass.isThumbnail {
             labelOctaves(motion, stage, hands)
@@ -103,8 +105,6 @@ struct RollRenderer {
             let soft = min(RollStage.soft * scale, size.x * 0.1)
             return PianoDrop.smooth(0, soft, x) * PianoDrop.smooth(0, soft, size.x - x)
         }
-        /// 音條走到最上面之前淡掉；與 MSL 的 `roll_top` 相同。
-        func fade(_ y: Float) -> Float { PianoDrop.smooth(0.02, 0.30, y / top) }
     }
 
     // MARK: - 資料
@@ -121,7 +121,7 @@ struct RollRenderer {
     }
 
     /// 白鍵的音條先畫，黑鍵的疊在前面。
-    private mutating func fillBars(_ motion: RollMotion, _ stage: Stage, drop: BeatPulse) {
+    private mutating func fillBars(_ motion: RollMotion, _ stage: Stage) {
         bars.removeAll(keepingCapacity: true)
         var layer = 0
         while layer < 2 {
@@ -134,10 +134,9 @@ struct RollRenderer {
                     let gap = min(2.2 * stage.scale, max(0, bar.gone) * stage.top / RollMotion.travel)
                     let head = stage.y(bar.age), end = stage.y(bar.gone) - gap
                     let foot = bar.isHeld ? stage.top + half : (bar.isCut ? max(head + 1, end) : max(head + min(half * 1.7, 9 * stage.scale), end))
-                    let isLoose = drop.strength > 0 && !bar.isHeld && bar.age > drop.age
                     bars.append(Bar(place: SIMD4(x, half, head, foot),
                                     look: SIMD4(bar.strength, bar.age, bar.gone, (1 - motion.hush) * stage.edge(x)),
-                                    hand: SIMD4(bar.isLeft ? 1 : 0, bar.seed, isLoose ? 1 : 0, key.isBlack ? 1 : 0)))
+                                    hand: SIMD4(bar.isLeft ? 1 : 0, bar.seed, bar.isLoose ? 1 : 0, key.isBlack ? 1 : 0)))
                 }
                 i += 1
             }
@@ -145,13 +144,13 @@ struct RollRenderer {
         }
     }
 
-    /// 每個 C 的琴鍵上一個安靜的小字。
+    /// 每個 C 的琴鍵上一個安靜的小字；琴鍵比字還窄時慢慢淡掉。
     private mutating func labelOctaves(_ motion: RollMotion, _ stage: Stage, _ hands: HandColors) {
-        let size = min(8.4 * stage.scale, stage.white * 0.56, (stage.floor - stage.top) * 0.3)
-        guard size > 5 * stage.scale else { return }
+        let size = max(5.2 * stage.scale, min(8.4 * stage.scale, stage.white * 0.56, (stage.floor - stage.top) * 0.3))
+        let room = PianoDrop.smooth(4.6, 6, stage.white / stage.scale)
         var key = 3
         while key < HeardKeys.count {
-            let state = motion.keys[key], x = stage.x(PianoLayout.keys[key].x), fade = stage.edge(x)
+            let state = motion.keys[key], x = stage.x(PianoLayout.keys[key].x), fade = stage.edge(x) * room
             if fade > 0.02 {
                 let ink = simd_mix(SIMD4<Float>(0.05, 0.08, 0.14, 0.62), SIMD4(0.02, 0.03, 0.08, 0.9), SIMD4(repeating: state.glow))
                 NoteGlyphs.append(key, to: &names, center: SIMD2(x, stage.floor - size * 1.05 + max(0, state.action.press) * 1.2 * stage.scale), size: size,
@@ -162,8 +161,7 @@ struct RollRenderer {
     }
 
     private mutating func nameBars(_ motion: RollMotion, _ stage: Stage, _ hands: HandColors, drop: BeatPulse) {
-        let size = min(motion.nameSize, stage.white / stage.scale * 1.1) * stage.scale
-        guard size > 5.5 * stage.scale else { return }
+        let size = motion.lettering * stage.scale
         var pass = 0
         // 還按著的最後畫，永遠在最上面。
         while pass < 2 {
@@ -171,14 +169,13 @@ struct RollRenderer {
             while i < motion.bars.count {
                 let bar = motion.bars[i]
                 if bar.isAlive, bar.name > 0.01, bar.isHeld == (pass == 1) {
-                    let x = stage.x(PianoLayout.keys[bar.key].x), natural = stage.y(bar.age) + RollMotion.nameOffset(bar) * size
-                    // 按得很久的音，名字停在上緣等它放開；同一個鍵又彈下時立刻讓給新的。
-                    let held = bar.isHeld ? 1 : 1 - PianoDrop.smooth(0, bar.isCut ? 0.05 : 0.35, bar.gone), y = natural + max(0, size * 0.75 - natural) * held
-                    var alpha = max(held, stage.fade(natural)) * bar.name * (1 - motion.hush) * stage.edge(x)
-                    if drop.strength > 0, !bar.isHeld, bar.age > drop.age { alpha *= 1 - PianoDrop.smooth(0.02, 0.20, drop.age) }
+                    let x = stage.x(PianoLayout.keys[bar.key].x)
+                    // 只要音條還看得到就有名字：和音條的下緣一起淡掉。
+                    var alpha = motion.nameFade(bar) * bar.name * (1 - motion.hush) * stage.edge(x)
+                    if bar.isLoose { alpha *= 1 - PianoDrop.smooth(0.02, 0.20, drop.age) }
                     if alpha > 0.01 {
-                        let tag = hands.tag(isLeft: bar.isLeft, lit: held)
-                        NoteGlyphs.append(bar.key, to: &names, center: SIMD2(x, y), size: size,
+                        let tag = hands.tag(isLeft: bar.isLeft, lit: bar.isHeld ? 1 : 1 - PianoDrop.smooth(0, bar.isCut ? 0.05 : 0.35, bar.gone))
+                        NoteGlyphs.append(bar.key, to: &names, center: SIMD2(x, motion.nameRow(bar) * size), size: size,
                                           ink: SIMD4(tag.ink, alpha), rim: SIMD4(tag.rim, alpha * 0.95))
                     }
                 }

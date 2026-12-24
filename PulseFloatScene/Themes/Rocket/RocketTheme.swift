@@ -159,7 +159,7 @@ final class RocketTheme: GPUTheme {
         // 快門約 1/130 秒。
         let speed = flying ? (RocketFilm.climb(t + 0.004) - RocketFilm.climb(t - 0.004)) / 0.008 / 130 * (1 - 0.8 * space) : 0
         let zoom = (1 + 0.13 * countdown * countdown * (3 - 2 * countdown)) * (flying ? RocketFilm.zoom(t) : 1) * (1 + 0.006 * amount * motion.surge)
-        let shake = flying ? RocketFilm.shake(t) * min(1.2, amount) : .zero
+        let shake = flying ? RocketFilm.shake(t) * min(1.2, amount) * beat.dropPunch : .zero
         let tall = Float(pass.height) / unit / 10, middle = (3.9 - 1.7 * space) * tall, focus = x * (1 - space)
         let engine = rig.engine, nozzle = rig.booster.point(0)
         let glow = 0.16 * countdown * countdown * (flying ? RocketFilm.pilot(t) : 1)

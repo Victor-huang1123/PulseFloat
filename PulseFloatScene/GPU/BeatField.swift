@@ -113,6 +113,9 @@ public struct BeatField: Sendable {
 
     public init() {}
 
+    /// 爆點的力道 0...1：偵測到的爆點都是 1，跳動力度調低時才變小。鏡頭的震動乘上它。
+    public var dropPunch: Float { min(1, drop.strength / 0.8) }
+
     /// 這一幀大鼓的強度 0...1；沒有時為 0。
     public var kickNow: Float { kickHit?.strength ?? 0 }
     /// 這一幀高頻打擊的強度 0...1；沒有時為 0。

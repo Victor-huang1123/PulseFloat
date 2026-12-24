@@ -11,11 +11,15 @@ struct RollMotion {
         var age: Float = 0, gone: Float = -1
         /// 沒有放開就又彈了一次：下緣停在下一條的上緣。
         var isCut = false
+        /// 爆點那一刻已經放開：往上衝、炸成火花，不會再回來。
+        var isLoose = false
         /// 力度 0...1；0 是空格。
         var strength: Float = 0
         var isLeft = false
         /// 名字為了不壓到鄰居往上移幾個字級。
         var lift: Float = 0
+        /// 名字走到頂之後停在離畫面上緣幾個字級的地方；0 是還在跟著音條走。
+        var pin: Float = 0
         /// 位置讓給了別的名字：放開琴鍵後就淡掉。
         var isCrowded = false
         /// 名字目前的不透明度。
@@ -44,11 +48,16 @@ struct RollMotion {
     private(set) var keys = [Key](repeating: Key(), count: HeardKeys.count)
     /// 播放中 0...1；安靜之後音條一起淡掉的程度 0...1；張力。
     private(set) var live: Float = 0, hush: Float = 0, tension: Float = 0
+    /// 名字現在的字級（pt）：看得到的範圍打開時慢慢換，不會一格變小。
+    private(set) var lettering: Float = 0
     private var silence: Float = 0
     private var cursor = 0, strikes = 0
     private var size = SIMD2<Float>(402, 155)
 
-    init() { view.fit(size.x) }
+    init() {
+        view.fit(size.x)
+        lettering = nameSize
+    }
 
     var isSettled: Bool {
         guard live == 0, tension == 0, view.isSettled, !hasBars else { return false }
@@ -83,14 +92,15 @@ struct RollMotion {
         silence = isPlaying ? 0 : silence + dt
         hush = isPlaying ? max(0, hush - dt / 0.25) : min(1, hush + (silence > 0.7 ? dt / 1.4 : 0))
         view.update(heard.keys, isPlaying: isPlaying, dt: dt)
-        advanceBars(dt, drop: beat.drop)
+        lettering = hasBars ? approach(lettering, nameSize, dt: dt, attack: 0.1, release: 0.1, snap: 0.02) : nameSize
+        advanceBars(dt, drop: beat.drop, isHit: beat.dropHit != nil)
         play(dt, drop: beat.drop)
     }
 
     // MARK: - 音條
 
-    private mutating func advanceBars(_ dt: Float, drop: BeatPulse) {
-        let isOver = hush == 1, burst = drop.strength > 0 && drop.age > RollDrop.shatter
+    private mutating func advanceBars(_ dt: Float, drop: BeatPulse, isHit: Bool) {
+        let isOver = hush == 1, isShattered = drop.strength == 0 || drop.age > RollDrop.shatter
         var i = 0
         while i < bars.count {
             if bars[i].isAlive {
@@ -100,9 +110,8 @@ struct RollMotion {
                 } else if !heard.keys[bars[i].key].isDown {
                     bars[i].gone = 0
                 }
-                // 爆點時已經在畫面上、放開了的音條炸成火花，不會再回來。
-                let isShattered = burst && bars[i].gone >= 0 && bars[i].age > drop.age
-                if bars[i].gone > Self.travel || isOver || isShattered { bars[i] = Bar() }
+                if isHit, bars[i].gone >= 0 { bars[i].isLoose = true }
+                if bars[i].gone > Self.travel || isOver || (bars[i].isLoose && isShattered) { bars[i] = Bar() }
             }
             i += 1
         }
@@ -129,6 +138,7 @@ struct RollMotion {
             i += 1
         }
         if struck { arrangeNames() }
+        pinNames()
         fadeNames(dt)
     }
 
@@ -163,8 +173,19 @@ struct RollMotion {
     var nameSize: Float { Self.nameSize(whiteWidth: size.x / max(1, view.goalSpan)) }
     static func nameSize(whiteWidth: Float) -> Float { min(17, max(7.6, whiteWidth * 0.68)) }
 
-    /// 名字的中心離音條上緣幾個字級（往下為正）：白鍵寫在音條裡，窄的黑鍵寫在音條上方。
-    static func nameOffset(_ bar: Bar) -> Float { (PianoLayout.keys[bar.key].isBlack ? -0.60 : 0.53) - max(0, bar.lift) }
+    /// 名字的中心離音條上緣幾個字級（往下為正）；同時彈下的音，名字排在同一行。
+    static func nameOffset(_ bar: Bar) -> Float { 0.53 - max(0, bar.lift) }
+    /// 名字最高停在離畫面上緣幾個字級的地方；兩行名字的距離。
+    private static let ceiling: Float = 0.75, line: Float = 0.84
+
+    /// 音條一秒走幾個字級。
+    private var flow: Float { size.y * RollStage.lane / Self.travel / lettering }
+    /// 名字的中心離畫面上緣幾個字級：跟著音條的上緣走，到頂之後停在 `pin`。
+    func nameRow(_ bar: Bar) -> Float { max((Self.travel - bar.age) * flow + Self.nameOffset(bar), bar.pin) }
+    /// 名字還看得到多少：音條的下緣走到名字旁邊時已經淡掉。rows 是再往上走幾個字級之後。
+    func nameFade(_ bar: Bar, after rows: Float = 0) -> Float {
+        RollStage.fade(max(0, bar.gone) + (max(0, bar.pin - Self.ceiling) + rows) / flow)
+    }
 
     /// 替剛彈下的音排名字。所有音條以同樣的速度往上走，彼此的距離不變，所以排一次就不必再動：
     /// 先放力度大的；被壓到就往上移一點，移太遠還放不下的、還有很快連彈的同一個鍵，只在按著時顯示。
@@ -195,7 +216,7 @@ struct RollMotion {
             let other = bars[i]
             if i != index, other.isAlive, other.lift >= 0, !other.isCrowded, let gap = Self.overlap(bar, other, scale: scale) {
                 // 同一個鍵的名字疊上去就分不出是哪一條的：讓給前一個。
-                return bar.lift + gap + (bar.key == other.key ? .infinity : 0.84)
+                return bar.lift + gap + (bar.key == other.key ? .infinity : Self.line)
             }
             i += 1
         }
@@ -209,10 +230,39 @@ struct RollMotion {
 
     /// 兩個名字疊在一起時，`a` 比 `b` 低幾個字級；沒有疊到是 nil。
     private static func overlap(_ a: Bar, _ b: Bar, scale: SIMD2<Float>) -> Float? {
-        let wide = (NoteGlyphs.widths[a.key] + NoteGlyphs.widths[b.key]) * 0.5 + 0.06
-        guard abs(PianoLayout.keys[a.key].x - PianoLayout.keys[b.key].x) * scale.x < wide else { return nil }
+        guard sharesColumn(a, b, scale: scale) else { return nil }
         let gap = nameOffset(a) - nameOffset(b) + (b.age - a.age) * scale.y
         return abs(gap) < 0.82 ? gap : nil
+    }
+
+    /// 排在同一行會不會碰到。
+    private static func sharesColumn(_ a: Bar, _ b: Bar, scale: SIMD2<Float>) -> Bool {
+        let wide = (NoteGlyphs.widths[a.key] + NoteGlyphs.widths[b.key]) * 0.5 + 0.06
+        return abs(PianoLayout.keys[a.key].x - PianoLayout.keys[b.key].x) * scale.x < wide
+    }
+
+    /// 名字走到頂就停住；隔壁鍵的名字已經停在那裡、而且還要待一陣子時，停在它下面。
+    private mutating func pinNames() {
+        let scale = nameScale
+        var i = 0
+        while i < bars.count {
+            let bar = bars[i]
+            if bar.isAlive, bar.pin == 0, !bar.isCrowded {
+                let row = nameRow(bar)
+                if row < Self.ceiling + 3 * Self.line {
+                    var stop = Self.ceiling, j = 0
+                    while j < bars.count {
+                        let other = bars[j]
+                        if other.pin > 0, other.key != bar.key, nameFade(other, after: Self.line) > 0.35, Self.sharesColumn(bar, other, scale: scale) {
+                            stop = max(stop, other.pin + Self.line)
+                        }
+                        j += 1
+                    }
+                    if row <= stop { bars[i].pin = stop }
+                }
+            }
+            i += 1
+        }
     }
 
     /// 排不下的名字只在按著時顯示；這段時間裡，底下已經放開的名字先讓開，之後再回來。

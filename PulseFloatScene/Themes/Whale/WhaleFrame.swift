@@ -42,7 +42,7 @@ struct WhaleFrame: BitwiseCopyable {
         view = SIMD4(width, height, max(1, min(height / 2, width / (2 * Self.aspect))), pass.scale)
         let detail: Float = pass.isThumbnail || settings.quality == .low ? 0 : (settings.quality == .medium ? 1 : 2)
         eye = SIMD4(0, -0.24, 4.6, detail)
-        camera = SIMD4(WhaleScript.camera(age: age, tension: dive), motion.live)
+        camera = SIMD4(WhaleScript.camera(age: age, punch: beat.dropPunch, tension: dive), motion.live)
         low = SIMD4(tones.low, tones.isNeutral ? 1 : 0)
         mid = SIMD4(tones.mid, amount)
         high = SIMD4(tones.high, 0)

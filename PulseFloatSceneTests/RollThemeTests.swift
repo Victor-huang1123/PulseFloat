@@ -233,4 +233,83 @@ final class RollThemeTests: XCTestCase {
         XCTAssertFalse(player.alive.contains { $0.key == 40 }, "爆點之前的音條炸成火花")
         XCTAssertTrue(player.alive.contains { $0.key == 44 }, "爆點當下彈的音照常往上走")
     }
+
+    func testANoteHeldThroughTheDropLivesOnAfterItIsReleased() {
+        for wait in [30, 72] {
+            var player = Player()
+            player.hold([40], seconds: 0.5)
+            player.step(down: [40], drop: 1)
+            for _ in 0..<wait { player.step(down: [40]) }
+            for _ in 0..<170 {
+                player.step()
+                XCTAssertTrue(player.alive.contains { $0.key == 40 && !$0.isLoose }, "爆點後 \(wait) 幀放開")
+            }
+            for _ in 0..<15 { player.step() }
+            XCTAssertTrue(player.alive.isEmpty)
+        }
+    }
+
+    func testAChordsNamesShareOneRowUnlessTheyWouldTouch() {
+        var player = Player()
+        // D 大三和弦：中間是黑鍵。
+        player.hold([41, 45, 48], seconds: 0.1)
+        XCTAssertEqual(player.alive.map(RollMotion.nameOffset), [0.53, 0.53, 0.53])
+        player = Player()
+        player.hold([39, 40], seconds: 0.1)
+        let rows = player.alive.map(RollMotion.nameOffset)
+        XCTAssertGreaterThanOrEqual(abs(rows[0] - rows[1]), 0.82, "緊鄰的黑鍵往上讓一行")
+    }
+
+    func testNamesStayInsideTheirOwnBarsAndNeverPileUp() {
+        var player = Player()
+        // 同一個鍵一再重彈、中間不留空隙，隔壁的黑鍵同時按著。
+        for beat in 0..<9 {
+            let now = beat % 3 == 0 ? [39, 40, 53] : [39, 53]
+            player.step(down: now, strike: now)
+            for _ in 0..<50 {
+                player.step(down: now)
+                let bars = player.alive.filter { $0.name > 0.5 && player.motion.nameFade($0) > 0.6 }
+                let flow = 155 * RollStage.lane / RollMotion.travel / player.motion.lettering
+                for a in bars {
+                    let row = player.motion.nameRow(a), end = (RollMotion.travel - max(0, a.gone)) * flow
+                    // 剛彈下時音條還沒有名字高，名字寫在琴鍵上。
+                    XCTAssertTrue(row > 0 && row < end + 0.54, "\(NoteNames.text(a.key)) \(row) \(end)")
+                    for b in bars where a.seed < b.seed && abs(a.key - b.key) < 2 {
+                        XCTAssertGreaterThan(abs(row - player.motion.nameRow(b)), 0.75, "\(NoteNames.text(a.key)) \(NoteNames.text(b.key))")
+                    }
+                }
+            }
+        }
+    }
+
+    func testALongNoteKeepsItsNameAsLongAsItsBarIsVisible() {
+        var player = Player()
+        player.hold([39, 40, 60], seconds: 4)
+        let rows = player.alive.filter { $0.key < 50 }.map(player.motion.nameRow)
+        XCTAssertEqual(rows.min() ?? 0, 0.75, accuracy: 0.01, "名字停在上緣")
+        XCTAssertGreaterThanOrEqual(abs(rows[0] - rows[1]), 0.82, "停下來也不能疊在一起")
+        // 放開兩秒後音條還在畫面上。
+        for _ in 0..<120 { player.step() }
+        XCTAssertEqual(player.alive.count, 3)
+        for bar in player.alive {
+            XCTAssertEqual(bar.name, 1)
+            XCTAssertGreaterThan(player.motion.nameFade(bar), 0.8)
+        }
+    }
+
+    func testNamesChangeSizeGraduallyWhenTheViewOpens() {
+        var player = Player()
+        player.hold([39], seconds: 0.5)
+        let before = player.motion.lettering
+        XCTAssertEqual(before, player.motion.nameSize)
+        var last = before
+        player.step(down: [4, 84], strike: [4, 84])
+        XCTAssertLessThan(player.motion.nameSize, before - 1)
+        for _ in 0..<60 {
+            XCTAssertLessThan(abs(player.motion.lettering - last), 0.5)
+            last = player.motion.lettering
+            player.step(down: [4, 84])
+        }
+        XCTAssertEqual(player.motion.lettering, player.motion.nameSize)
+    }
 }

@@ -19,8 +19,8 @@ struct BarsWave: Equatable {
     /// 光能爬多高（最高柱高的倍數）。
     var climb: Float
     /// 波前前緣的寬度、後方柱子回彈的距離、光拖在後面的長度。前緣短、尾巴長，靜止的一格也看得出往哪裡走。
-    var lead: Float
-    var wake: Float
+    let lead: Float = 0.018
+    let wake: Float = 0.062
     var trail: Float
 
     /// 打下後 age 秒的波；已經走完或散掉時為 nil。
@@ -33,11 +33,7 @@ struct BarsWave: Equatable {
         light = fade * (0.26 + 0.74 * force) * min(1.25, 0.35 + 0.65 * amount)
         lift = fade * (0.22 + 0.78 * force) * amount
         climb = 0.42 + 1.6 * force
-        // 柔和模式的波比較寬、比較軟。
-        let soft = 1 + 0.7 * max(0, 1 - amount)
-        lead = 0.018 * soft
-        wake = 0.062 * soft
-        trail = (0.07 + 0.05 * force) * soft
+        trail = 0.07 + 0.05 * force
     }
 
     /// 強度 0...1 → 0（貝斯起音，多半在 0.5 以下）...1（真正的大鼓）。

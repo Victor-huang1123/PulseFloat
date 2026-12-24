@@ -100,12 +100,12 @@ enum WhaleScript {
     static let splash = SIMD2<Float>(0.45, 0.30)
     static let splashTime: Float = 1.30
 
-    /// 鏡頭：xy 是往右、往上的平移，z 是放大倍率。
-    static func camera(age: Float?, tension: Float) -> SIMD3<Float> {
+    /// 鏡頭：xy 是往右、往上的平移，z 是放大倍率。punch 是爆點的力道 0...1。
+    static func camera(age: Float?, punch: Float, tension: Float) -> SIMD3<Float> {
         guard let age else { return SIMD3(0, -0.05 * tension, 1 + 0.07 * tension * tension) }
         let rise = smooth(0.08, 0.60, age) * (1 - smooth(1.02, 1.42, age))
-        let push = 0.07 * exp(-age / 0.16)
-        func shake(_ t: Float, _ size: Float) -> Float { t > 0 ? size * sin(t * 52) * exp(-t / 0.13) : 0 }
+        let push = 0.07 * punch * exp(-age / 0.16)
+        func shake(_ t: Float, _ size: Float) -> Float { t > 0 ? size * punch * sin(t * 52) * exp(-t / 0.13) : 0 }
         return SIMD3(shake(age, 0.018), 0.60 * rise + shake(age + 0.02, 0.03) + shake(age - splashTime, 0.035), 1 + push - 0.20 * rise)
     }
 

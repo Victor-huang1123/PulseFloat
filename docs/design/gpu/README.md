@@ -65,6 +65,8 @@ T07 把所有主題搬到 GPU，並加入十一個新主題、全主題共用的
 - `beat.dropHit`：爆點的那一幀不是 nil（一定同時有 `kickHit`）。`beat.drop`：最近一次爆點，`age` 走到 `BeatField.dropLifetime`（2.4 秒）為止，沒有時 `strength` 為 0；shader 裡是 `audio.drop`（x 經過秒數、y 強度、z 張力、w 種子）。
 - 大場面在 2.4 秒內演完並接回平常的樣子；中途靜音也要能收斂、停得下來。
 - 「減少動態效果」開啟時 `SceneRenderer` 直接把 `drop` 與 `tension` 清成 0，主題不必自己處理。
+- 跳動力度（選單的 0–200% 滑桿，`SceneSettings.force`）也由 `SceneRenderer` 處理：低於 100% 時鼓點與爆點的強度跟著變小，爆點由前一刻的畫面融進來，不在一格之內炸開；
+  低於 50% 時不送 `drop` 與 `tension`，爆點只當成最重的一下大鼓；0 是完全不跳。主題只要把鏡頭的震動乘上 `beat.dropPunch`。
 - `DropSceneTests` 對每個主題檢查：0.4 秒內明顯不同於一般的大鼓、張力看得到、演到一半靜音 3 秒內停下來。
 
 ## 碰得到的動畫
@@ -153,7 +155,7 @@ $B <out> --themes <id> --no-sheet --pointer-fuzz 24   # 隨機亂碰 24 輪：�
 
 ## 畫面規則
 
-- `SceneSettings.effects.amount`（0.5／1／1.6）要乘在鼓點、火花、光暈的幅度上；柔和模式仍要好看，不能只是變暗。
+- `SceneSettings.amount`（跳動力度 100–200% 時是 1...2）要乘在鼓點、火花、光暈的幅度上。
 - 顏色一律是 sRGB 編碼值；配色用 `Palette(settings.palette).simd`。
 - 使用者平常的視窗是 402×155 pt（804×310 px，Retina），透明背景、冰川（glacier）配色：**先在這個尺寸好看**，再看 1040×400。
 - 閃爍安全：不要整片畫面忽明忽暗；鼓點以位移、波前與局部亮度表現。

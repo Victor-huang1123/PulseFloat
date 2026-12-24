@@ -30,7 +30,7 @@ struct NeonDrop {
         return Uniforms(line: SIMD4(BarsWave.smooth(0.05, 0.6, squeeze) * (1 - 0.3 * sag * tight), 1 - 0.92 * tight, 1 - 0.95 * BarsWave.smooth(0.4, 0.95, squeeze),
                                     Float(beat.angle(19))),
                         wave: SIMD4(beat.drop.age, beat.drop.strength, direction, beat.drop.seed),
-                        body: SIMD4(size.y * (amount < 1 ? 0.25 : 0.33), min(1.8, max(0.6, (size.y / 155).squareRoot())), beat.kick, Float(beat.angle(31))))
+                        body: SIMD4(size.y * 0.33, min(1.8, max(0.6, (size.y / 155).squareRoot())), beat.kick, Float(beat.angle(31))))
     }
 
     static let msl = """

@@ -193,7 +193,7 @@ final class ScopeTheme: GPUTheme {
                         1.25 * (1 - coil.presence) * (1 - tension * tension) * (0.45 + 0.55 * signal.level) * (1 + 0.5 * amount * beat.kick)),
             embed: SIMD4(signal.level, 0.8 * beat.wave(0.45), 0, 0),
             coil: SIMD4(coil.bend, coil.girth, coil.reach, coil.presence),
-            turn: SIMD4(coil.spin, coil.tilt, coil.roll, coil.flare * min(1, amount)),
+            turn: SIMD4(coil.spin, coil.tilt, coil.roll, coil.flare),
             ring: SIMD4(reach, 0.34 * (0.85 + 0.15 * amount), detail == 0 ? 31 : (detail == 1 ? 45 : 61), 2),
             bundle: SIMD4(Float(strands), split * unit * 0.20, bundlePhase, unit * 0.80),
             ripple0: ripple(ripples.0), ripple1: ripple(ripples.1),

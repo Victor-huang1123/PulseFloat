@@ -199,33 +199,58 @@ final class SceneRendererTests: XCTestCase {
         }
     }
 
+    /// 平穩的音樂裡只打一下（爆點之前先累積張力），after 幀之後的畫面。
+    private func hit(_ theme: ThemeID, force: Double, kick: Float = 0, drop: Float = 0, after: Int) throws -> SceneImage {
+        let renderer = try makeRenderer(theme, SceneSettings(palette: .glacier, force: force)), at = 24
+        var i = 0
+        while true {
+            let frame = Self.steady(i, kick: i == at ? kick : 0, drop: i == at ? drop : 0, tension: drop > 0 && i < at ? Float(i) / Float(at) : 0)
+            if i == at + after { return try XCTUnwrap(renderer.renderOffscreen(frame: frame, dt: dt, width: 402, height: 156)) }
+            renderer.advance(frame: frame, dt: dt)
+            i += 1
+        }
+    }
+
+    private static func steady(_ index: Int, kick: Float = 0, drop: Float = 0, tension: Float = 0) -> SpectrumFrame {
+        var features = AudioFeatures()
+        (features.activity, features.energy, features.time) = (1, 0.5, Double(index) / 60)
+        (features.kick, features.drop, features.tension) = (kick, drop, tension)
+        let values = [Float](repeating: 0.4, count: 48)
+        return SpectrumFrame(values: values, peaks: values, bass: 0.3, features: features)
+    }
+
+    private func distance(_ a: SceneImage, _ b: SceneImage) -> Int { zip(a.pixels, b.pixels).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) } }
+
     func testForceScalesBeatsAndDropsForEveryThemeAndZeroSwitchesThemOff() throws {
-        // 同樣的音量，一個有打鼓與爆點、一個沒有；兩張圖的差就是跳動的大小。
-        func reaction(_ force: Double, theme: ThemeID) throws -> Int {
-            func image(beats: Bool) throws -> [UInt8] {
-                let renderer = try XCTUnwrap(SceneRenderer())
-                renderer.setTheme(theme, settings: SceneSettings(palette: .glacier, force: force))
-                var i = 0
-                while i < 40 {
-                    var features = AudioFeatures.silent
-                    (features.activity, features.energy, features.time) = (1, 0.5, Double(i) / 60)
-                    if beats, i == 34 { (features.kick, features.drop) = (0.7, 0.8) }
-                    let values = [Float](repeating: 0.4, count: 48)
-                    renderer.advance(frame: SpectrumFrame(values: values, peaks: values, bass: 0.3, features: features), dt: 1.0 / 60)
-                    i += 1
-                }
-                var last = AudioFeatures.silent
-                (last.activity, last.energy, last.time) = (1, 0.5, 40.0 / 60)
-                let values = [Float](repeating: 0.4, count: 48)
-                let frame = SpectrumFrame(values: values, peaks: values, bass: 0.3, features: last)
-                return try XCTUnwrap(renderer.renderOffscreen(frame: frame, dt: 1.0 / 60, width: 402, height: 156)).pixels
-            }
-            return zip(try image(beats: true), try image(beats: false)).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+        for theme in Self.themes {
+            let still = try hit(theme, force: 0, after: 6)
+            XCTAssertTrue(try hit(theme, force: 0, kick: 0.7, drop: 0.8, after: 6).pixels == still.pixels, "\(theme) 關掉力度後仍跟著鼓點跳")
+            // 低於一半：沒有大場面，和同樣重的一下大鼓一模一樣。
+            let light = try hit(theme, force: 0.4, drop: 0.8, after: 45)
+            XCTAssertTrue(light.pixels == (try hit(theme, force: 0.4, kick: 0.8, after: 45)).pixels, "\(theme) 力度 40% 還在演爆點")
+            XCTAssertGreaterThan(distance(try hit(theme, force: 1, drop: 0.8, after: 45), light), 0, "\(theme) 力度 100% 沒有演爆點")
         }
         for theme in [ThemeID.bars, .train, .radial] {
-            XCTAssertEqual(try reaction(0, theme: theme), 0, "\(theme) 關掉力度後仍跟著鼓點跳")
-            let soft = try reaction(0.4, theme: theme), normal = try reaction(1, theme: theme)
+            func reaction(_ force: Double) throws -> Int { distance(try hit(theme, force: force, kick: 0.7, after: 6), try hit(theme, force: force, after: 6)) }
+            let soft = try reaction(0.4), normal = try reaction(1)
             XCTAssertTrue(soft > 0 && soft < normal, "\(theme) \(soft) \(normal)")
+        }
+    }
+
+    func testBelowFullForceTheDropFadesInAndStillComesToRest() throws {
+        // 第一格就整個換掉畫面的主題。
+        for theme in [ThemeID.phoenix, .dragon, .cover, .popup] {
+            func jump(_ force: Double) throws -> (Int, SceneRenderer) {
+                let renderer = try makeRenderer(theme, SceneSettings(palette: .glacier, force: force))
+                for i in 0..<30 { renderer.advance(frame: Self.steady(i), dt: dt) }
+                let before = try XCTUnwrap(renderer.renderOffscreen(frame: Self.steady(30), dt: dt, width: 402, height: 156))
+                let after = try XCTUnwrap(renderer.renderOffscreen(frame: Self.steady(31, drop: 0.9), dt: dt, width: 402, height: 156))
+                return (distance(before, after), renderer)
+            }
+            let full = try jump(1).0, (soft, renderer) = try jump(0.6)
+            XCTAssertLessThan(Double(soft), 0.6 * Double(full), "\(theme) \(soft) \(full)")
+            for _ in 0..<200 { renderer.advance(frame: .silent(bandCount: 48), dt: dt) }
+            XCTAssertTrue(renderer.isAtRest, "\(theme)")
         }
     }
 

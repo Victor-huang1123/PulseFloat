@@ -27,7 +27,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private var presentationItems: [NSMenuItem] = []
     private var qualityItems: [NSMenuItem] = []
     private var surfaceItems: [NSMenuItem] = []
-    private lazy var forceRow = SliderRow(title: "跳動力度", range: 0...2, detent: 1, help: "大鼓與爆點讓畫面跳多大；關掉就只跟著頻譜動。所有主題共用。") { [weak self] in
+    private lazy var forceRow = SliderRow(title: "跳動力度", range: 0...2, detent: 1, help: "大鼓與爆點讓畫面跳多大。低於 50% 時爆點不演大場面，只當成一下重拍；關掉就只跟著頻譜動。所有主題共用。") { [weak self] in
         self?.panelController.setForce($0)
     }
     private lazy var opacityRow = SliderRow(title: "透明度", range: 0.3...1, help: "浮動視窗的透明度。") { [weak self] in

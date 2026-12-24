@@ -88,7 +88,7 @@ final class LiquidTheme: GPUTheme {
         var uniforms = Uniforms(
             view: SIMD4(width / 2, height / 2, 1 / unit, min(0.09, 10 * pass.scale / unit)),
             surface: SIMD4(cohesion, Float(balls.count), Float(pool.ripples.count), detail),
-            lights: SIMD4(0.30 * beat.wave(0.23) * still, 0.10 * beat.wave(0.17) * still, 0.45 * beat.kick * min(1, settings.amount), look.film),
+            lights: SIMD4(0.30 * beat.wave(0.23) * still, 0.10 * beat.wave(0.17) * still, 0.45 * beat.kick, look.film),
             material: SIMD4(look.roughness, look.exposure * (1 - 0.26 * scene.gather), look.tint, 0.34),
             phase0: SIMD4(beat.wave(8.7), beat.wave(10.1, 1.3), beat.wave(11.9, 2.6), 0.9 * scene.gather),
             phase1: SIMD4(beat.wave(14.3), beat.wave(16.9, 0.8), beat.wave(19.1, 2.1), 0),

@@ -45,7 +45,7 @@ struct BarsDrop {
 
     /// 收緊到原本寬度的幾成。
     private func span(_ tightness: Float) -> Float {
-        1 - (1 - (amount < 1 ? 0.5 : (amount > 1 ? 0.3 : 0.34))) * BarsWave.smooth(0, 1, tightness)
+        1 - (1 - (0.38 - 0.04 * amount)) * BarsWave.smooth(0, 1, tightness)
     }
 
     /// 離中央 d 的柱子這一刻在哪裡（1 是最外側柱的原位）。浪頭之內回到原位並微微晃一下，之外仍然擠成一束。
@@ -101,7 +101,7 @@ struct BarsDrop {
         return exp(-since / 0.125) * cos(max(0, since - 0.018) * 17) * lift
     }
 
-    private var lift: Float { strength.squareRoot() * (amount < 1 ? 0.8 : 1) }
+    private var lift: Float { strength.squareRoot() }
 
     /// 每柱最高衝到哪裡（可用高度的倍數）：中央最高，相鄰的柱子略有參差。
     func crown(_ index: Int, _ d: Float) -> Float { 1 - 0.1 * d * d - 0.07 * Self.noise(index, seed + 0.61) }

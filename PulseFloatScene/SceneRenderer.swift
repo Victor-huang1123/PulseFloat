@@ -43,8 +43,9 @@ public final class SceneRenderer {
     private struct Transition {
         var from: any MTLTexture
         var style: TransitionPass.Style
+        var duration: Double
         var elapsed: Double = 0
-        var seed: Float
+        var seed: Float = 0
     }
     private var transition: Transition?
     private lazy var transitionPass = TransitionPass(context: context)
@@ -255,13 +256,14 @@ public final class SceneRenderer {
         let dt = Self.clampDT(rawDT)
         var frame = frame
         weigh(&frame.features)
+        soften(frame.features.drop)
         advancePointer(dt: dt, size: size)
         gpuTheme?.setOccasion(occasion, calm: prefersReducedMotion)
         gpuTheme?.update(frame: frame, dt: dt)
         lastKick = max(BeatField.unit(frame.features.kick), lastKick * exp(-Float(dt) / 0.11))
         if var active = transition {
             active.elapsed += dt * transitionSpeed
-            transition = active.elapsed < active.style.duration ? active : nil
+            transition = active.elapsed < active.duration ? active : nil
         }
         if songWave.strength > 0 {
             songWave.age += Float(dt)
@@ -280,23 +282,44 @@ public final class SceneRenderer {
             transition = nil
             return
         }
-        guard hasTheme, let size = lastLiveSize else { return }
+        guard hasTheme, lastLiveSize != nil else { return }
         songWave = BeatPulse()
-        guard let snapshot = context.texture(width: size.width, height: size.height, format: .bgra8Unorm, label: "transition from"),
-              let commandBuffer = queue.makeCommandBuffer() else { return }
-        encode(commandBuffer, target: snapshot)
-        commandBuffer.commit()
+        guard let from = freeze() else { return }
         // 換主題的粒子轉場進行中又換配色：維持粒子轉場的樣子，只從目前畫面重新開始。
         transitionCount &+= 1
         let seed = (Float(transitionCount) * 0.618_034).truncatingRemainder(dividingBy: 1)
-        transition = Transition(from: snapshot, style: style, seed: seed)
+        transition = Transition(from: from, style: style, duration: style.duration, seed: seed)
         renderedAtRest = false
         needsRender = true
     }
 
-    /// 套用跳動力度。小於 1 時鼓點與爆點變輕，0 就完全不演；大於 1 時連輕的鼓點也打得更重（幅度另外由 `SceneSettings.amount` 放大）。
+    /// 把目前的狀態畫成一張貼圖；還沒有畫過任何畫面時為 nil。
+    private func freeze() -> (any MTLTexture)? {
+        guard let size = lastLiveSize,
+              let texture = context.texture(width: size.width, height: size.height, format: .bgra8Unorm, label: "transition from"),
+              let commandBuffer = queue.makeCommandBuffer() else { return nil }
+        encode(commandBuffer, target: texture)
+        commandBuffer.commit()
+        return texture
+    }
+
+    /// 力度低於標準時，爆點由前一刻的畫面融進來，不在一格之內炸開；力度越低融得越慢。
+    private func soften(_ drop: Float) {
+        let length = TransitionPass.Style.soften.duration * (1 - settings.force)
+        guard drop > 0, length > 0, transition == nil, songWave.strength == 0, let from = freeze() else { return }
+        transition = Transition(from: from, style: .soften, duration: length)
+    }
+
+    /// 低於這個力度時爆點不演大場面，只當成最重的一拍。
+    private static let showForce: Float = 0.5
+
+    /// 套用跳動力度。小於 1 時鼓點與爆點變輕，0 就完全不跳；大於 1 時連輕的鼓點也打得更重（幅度另外由 `SceneSettings.amount` 放大）。
     private func weigh(_ features: inout AudioFeatures) {
         let force = Float(settings.force)
+        if force < Self.showForce {
+            features.kick = max(features.kick, features.drop)
+            (features.drop, features.tension) = (0, 0)
+        }
         if force < 1 {
             let scale = pow(force, 0.75)
             features.kick *= scale
@@ -337,7 +360,7 @@ public final class SceneRenderer {
             return
         }
         transitionPass.encode(commandBuffer, from: transition.from, to: stageTexture, target: target, style: transition.style,
-                              progress: Float(transition.elapsed / transition.style.duration), scale: contentScale, seed: transition.seed,
+                              progress: Float(transition.elapsed / transition.duration), scale: contentScale, seed: transition.seed,
                               kick: lastKick, amount: settings.amount, accent: accent)
     }
 

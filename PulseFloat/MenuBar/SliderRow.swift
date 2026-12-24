@@ -62,6 +62,7 @@ final class SliderRow: NSView {
     private func show() {
         let percent = Int((slider.doubleValue * 100).rounded())
         number.stringValue = percent == 0 ? "關" : "\(percent)%"
+        slider.setAccessibilityValueDescription(number.stringValue)
     }
 
     @objc private func changed() {
