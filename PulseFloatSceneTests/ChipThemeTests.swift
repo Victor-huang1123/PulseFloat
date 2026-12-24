@@ -62,12 +62,13 @@ final class ChipThemeTests: XCTestCase {
             XCTAssertEqual(scene(0).stretch(amount: 1), before.stretch(amount: 1), accuracy: 1e-4)
             XCTAssertEqual(scene(0).zoom, before.zoom, accuracy: 1e-4)
             XCTAssertGreaterThan(scene(0.4).stretch(amount: 1), 1.6, "金屬層要明顯拉開")
-            // 最上層離地約 7.9 單位、一單位約 2.25 pt：整場戲裡一幀都不能跳。
+            // 最上層離地 7 單位、一單位約 2.25 pt：整場戲裡一幀都不能跳（張力在一秒後歸零，那時不能看得出來）。
             for amount: Float in [1, 2] {
-                for i in 0..<144 {
-                    let step = abs(scene(Float(i + 1) / 60).stretch(amount: amount) - scene(Float(i) / 60).stretch(amount: amount)) * 7.9 * 2.25
-                    XCTAssertLessThan(step, 2.2, "第 \(i) 幀")
+                let top = (0...144).map { i in
+                    let age = Float(i) / 60, now = ChipDrop(gate: age > 1 ? 0 : gate, drop: BeatPulse(age: age, strength: 1, seed: 0.3))
+                    return (7 + now.hover(playing: 1)) * now.stretch(amount: amount) * 2.25
                 }
+                for (i, step) in zip(top, top.dropFirst()).enumerated() { XCTAssertLessThan(abs(step.1 - step.0), 2.3, "第 \(i) 幀") }
             }
             let end = scene(BeatField.dropLifetime)
             XCTAssertEqual(end.stretch(amount: 1.6), 1, accuracy: 1e-3)

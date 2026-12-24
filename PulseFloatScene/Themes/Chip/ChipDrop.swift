@@ -34,6 +34,9 @@ struct ChipDrop {
     /// 各區的供電 0...1：張力越高城市越低越暗，爆點時一起恢復。
     var supply: Float { 1 - 0.7 * gate * (strength > 0 ? 1 - Self.smooth(age / 0.12) : 1) }
 
+    /// 演奏時整疊金屬浮高多少單位，底下的樓才有升起的空間。
+    func hover(playing: Float) -> Float { 0.9 * playing * supply }
+
     /// 這個距離（0...1）的一棟在爆點時升起多少。
     func surge(reach: Float) -> Float {
         guard strength > 0 else { return 0 }

@@ -200,9 +200,7 @@ final class ChipTheme: GPUTheme {
         let aspect = size.x / max(1, size.y), tall = max(52, 112 / max(0.2, aspect)) * scene.zoom
         let sy = 2 / tall, sx = sy / aspect, stretch = scene.stretch(amount: amount)
         let isSmall = pass.isThumbnail
-        // 演奏時整疊金屬浮高一點，底下的樓才有升起的空間。
-        let hover = 0.9 * motion.playing * (1 - 0.7 * scene.gate)
-        func z(_ base: Float, _ layer: Int) -> Float { (base + hover) * stretch + motion.lift(layer: layer, beat: beat, amount: amount) }
+        func z(_ base: Float, _ layer: Int) -> Float { (base + scene.hover(playing: motion.playing)) * stretch + motion.lift(layer: layer, beat: beat, amount: amount) }
         let drift = motion.sway * 2.6 * beat.wave(0.17)
         return Uniforms(
             right: SIMD4(right, sx), up: SIMD4(up, sy), forward: SIMD4(forward, 1 / 120), target: SIMD4(drift, 1.5, 0, 0.02),
