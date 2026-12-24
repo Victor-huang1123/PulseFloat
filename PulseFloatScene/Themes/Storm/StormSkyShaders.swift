@@ -63,13 +63,13 @@ extension StormShaders {
         return float2(line, line * spark);
     }
 
-    fragment float4 storm_scene(FullscreenOut in [[stage_in]], constant StormUniforms &u [[buffer(0)]], constant StormLight *lights [[buffer(1)]],
-                                constant GPUAudio &audio [[buffer(2)]], texture2d<float> cloud [[texture(0)]], texture2d<float> bolts [[texture(1)]],
-                                texture2d<float> halo [[texture(2)]]) {
+    template <bool T>
+    inline float4 storm_view(FullscreenOut in, constant StormUniforms &u, constant StormLight *lights, constant GPUAudio &audio, texture2d<float> cloud,
+                             texture2d<float> bolts, texture2d<float> halo, constant StormTouchUniforms *touch, constant float4 *vapour) {
         float2 q = float2((in.uv.x - 0.5) * u.view.x, 1.0 - in.uv.y);
         float base = u.levels.x, ground = u.levels.y;
         float3 tint = storm_tint(u, q.x);
-        float4 body = cloud.sample(linearClamp, in.uv);
+        float4 body = cloud.sample(linearClamp, T ? storm_lean(in.uv, u, *touch) : in.uv);
         body.rgb = softClip(body.rgb);
         float4 result = 0;
         int count = int(u.mood.w);
@@ -124,9 +124,9 @@ extension StormShaders {
         result = storm_over(result, float4(mix(cool, hot, core), 1) * core);
 
         if (u.phase.w > 0 && under > 0) {
-            float2 r = storm_rain(q, 34.0, 2.6, 3.0, 1.0, u, audio) * 0.9;
-            r += storm_rain(q, 58.0, 3.7, 3.0, 2.0, u, audio) * 0.6;
-            r += storm_rain(q, 96.0, 5.0, 2.0, 3.0, u, audio) * 0.38;
+            float2 r = storm_rain(T ? storm_slant(q, *touch) : q, 34.0, 2.6, 3.0, 1.0, u, audio) * 0.9;
+            r += storm_rain(T ? storm_slant(q, *touch) : q, 58.0, 3.7, 3.0, 2.0, u, audio) * 0.6;
+            r += storm_rain(T ? storm_slant(q, *touch) : q, 96.0, 5.0, 2.0, 3.0, u, audio) * 0.38;
             float a = saturate(r.x) * under * sides;
             float3 c = mix(u.shade.rgb * 2.6 + tint * 0.16, float3(0.8), 0.10) + near * 1.3 + tint * r.y * 1.4;
             // 停在半空的雨珠映著洞裡的月光。
@@ -136,7 +136,9 @@ extension StormShaders {
             result = storm_over(result, float4(softClip(c), 1) * a * 0.75);
         }
 
+        if (T) result = storm_night(result, q, in.uv, u, *touch, vapour);
         result = storm_over(result, body * 0.94);
+        if (T) result = storm_over(result, storm_beam(q, in.uv, u, *touch, vapour));
 
         if (u.hole.w > 0) {
             // 月光穿過洞口的光束：沿著往月亮的方向累加雲沒有遮住的部分。
@@ -220,6 +222,17 @@ extension StormShaders {
 
         result *= edge_mask(in.position.xy * u.view.z / u.view.w, float2(u.view.x, 1.0) / u.view.w, 14.0);
         return dither(result, in.position.xy);
+    }
+    fragment float4 storm_scene(FullscreenOut in [[stage_in]], constant StormUniforms &u [[buffer(0)]], constant StormLight *lights [[buffer(1)]],
+                                constant GPUAudio &audio [[buffer(2)]], texture2d<float> cloud [[texture(0)]], texture2d<float> bolts [[texture(1)]],
+                                texture2d<float> halo [[texture(2)]]) {
+        return storm_view<false>(in, u, lights, audio, cloud, bolts, halo, nullptr, nullptr);
+    }
+    fragment float4 storm_scene_touch(FullscreenOut in [[stage_in]], constant StormUniforms &u [[buffer(0)]], constant StormLight *lights [[buffer(1)]],
+                                      constant GPUAudio &audio [[buffer(2)]], constant StormTouchUniforms &touch [[buffer(3)]],
+                                      constant float4 *vapour [[buffer(4)]], texture2d<float> cloud [[texture(0)]], texture2d<float> bolts [[texture(1)]],
+                                      texture2d<float> halo [[texture(2)]]) {
+        return storm_view<true>(in, u, lights, audio, cloud, bolts, halo, &touch, vapour);
     }
 
     """

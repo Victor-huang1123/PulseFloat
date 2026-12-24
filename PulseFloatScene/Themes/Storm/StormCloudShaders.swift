@@ -68,8 +68,12 @@ extension StormShaders {
         p.xy -= r / l * u.shock.y * exp(-w * w);
         return p;
     }
-    inline StormAir storm_air(float3 p, float lift, bool fine, constant StormUniforms &u, constant StormLight *lights, texture3d<float> noise) {
+    // T：滑鼠正在撥雲（見 `StormTouchShaders`）；沒有人碰的版本和原本逐字相同。
+    template <bool T>
+    inline StormAir storm_air(float3 p, float lift, bool fine, constant StormUniforms &u, constant StormLight *lights, texture3d<float> noise,
+                              StormRift rift) {
         p = storm_push(p, u);
+        if (T) p.xy -= rift.drag;
         StormAir air;
         air.grain = 0.5;
         float swell = 0;
@@ -84,6 +88,7 @@ extension StormShaders {
             float wall = (gap - 0.055) / 0.075;
             swell += u.hole.z * 0.42 * exp(-wall * wall);
         }
+        if (T) swell += rift.pile;
         air.body = storm_body(p, lift, u) + swell;
         if (air.body < -0.14) { air.d = air.body + 0.06; return air; }
         // 轉一個角度取樣，雜訊貼圖的重複才不會沿著雲底排成一列。
@@ -102,13 +107,15 @@ extension StormShaders {
         if (u.hole.z > 0) {
             d = smin(d, gap + (big - 0.55) * 0.085, 0.03);
         }
+        // 往後略為收窄，看得到裂縫裡面的壁；邊緣順著雲朵撕開。
+        if (T) d = smin(d, rift.gap - 0.30 * min(p.z, 0.0) + (big - 0.52) * 0.46, 0.03);
         air.d = d;
         return air;
     }
 
     // MARK: 步進
-    fragment float4 storm_cloud(FullscreenOut in [[stage_in]], constant StormUniforms &u [[buffer(0)]],
-                                constant StormLight *lights [[buffer(1)]], texture3d<float> noise [[texture(0)]]) {
+    template <bool T>
+    inline float4 storm_march(FullscreenOut in, constant StormUniforms &u, constant StormLight *lights, texture3d<float> noise, StormRift rift) {
         float2 q = float2((in.uv.x - 0.5) * u.view.x, 1.0 - in.uv.y);
         if (q.y < u.levels.x - 0.10) return 0;
         float3 dir = normalize(float3(q, 0) - storm_eye);
@@ -129,16 +136,16 @@ extension StormShaders {
         int lit = int(u.mood.w);
         for (int i = 0; i < steps && t < last; i++) {
             float3 p = (storm_eye + dir * t) * squeeze;
-            StormAir air = storm_air(p, lift, true, u, lights, noise);
+            StormAir air = storm_air<T>(p, lift, true, u, lights, noise, rift);
             if (air.d <= 0) { t += max(fine * 0.8, -air.d * 0.75); continue; }
             // 雲頂紮實、邊緣與兩端鬆散。
             float loose = smoothstep(0.70, 1.15, abs(p.x));
             float density = smoothstep(0.0, mix(0.016, 0.075, loose), air.d) * mix(95.0, 28.0, loose);
             float a = 1.0 - exp(-density * fine);
             // 往月亮的方向走三步：近的刻出每一朵的明暗，遠的是整座塔的影子。
-            float shadow = max(0.0, storm_air(p + sun * 0.030, lift, false, u, lights, noise).d + 0.012) * 17.0;
-            shadow += max(0.0, storm_air(p + sun * 0.085, lift, false, u, lights, noise).d) * 13.0;
-            shadow += max(0.0, storm_air(p + sun * 0.20, lift, false, u, lights, noise).d) * 9.0;
+            float shadow = max(0.0, storm_air<T>(p + sun * 0.030, lift, false, u, lights, noise, storm_toward<T>(rift, sun.xy * 0.030)).d + 0.012) * 17.0;
+            shadow += max(0.0, storm_air<T>(p + sun * 0.085, lift, false, u, lights, noise, storm_toward<T>(rift, sun.xy * 0.085)).d) * 13.0;
+            shadow += max(0.0, storm_air<T>(p + sun * 0.20, lift, false, u, lights, noise, storm_toward<T>(rift, sun.xy * 0.20)).d) * 9.0;
             float direct = exp(-shadow);
             // 光滑外形在縫隙處較深：那裡比較暗，也比較看得到裡面的光。
             float deep = saturate(air.body * 11.0 + 0.35);
@@ -161,12 +168,26 @@ extension StormShaders {
                 float gap = storm_gap(p, u);
                 c += (u.moon.rgb * 0.75 + glowTint * 0.25) * u.hole.w * smoothstep(0.30, 0.68, air.grain) * (1.05 * exp(-max(0.0, gap) * 48.0) + 0.10 * exp(-max(0.0, gap) * 9.0) * deep);
             }
+            if (T) {
+                // 月光從背後照進來，裂縫的邊緣鑲著一圈銀。
+                float rim = exp(-max(0.0, air.d) * 34.0) * smoothstep(0.32, 0.62, air.grain) * (0.35 + 0.65 * smoothstep(-0.30, 0.30, -p.z));
+                c += (u.moon.rgb * 0.8 + glowTint * 0.2) * rift.silver * (rim * 1.25 + 0.10 * (1.0 - deep));
+            }
             sum += through * a * c;
             through *= 1.0 - a;
             if (through < 0.02) { through = 0; break; }
             t += fine;
         }
         return float4(sum, 1.0 - through);
+    }
+    fragment float4 storm_cloud(FullscreenOut in [[stage_in]], constant StormUniforms &u [[buffer(0)]],
+                                constant StormLight *lights [[buffer(1)]], texture3d<float> noise [[texture(0)]]) {
+        return storm_march<false>(in, u, lights, noise, StormRift());
+    }
+    fragment float4 storm_cloud_touch(FullscreenOut in [[stage_in]], constant StormUniforms &u [[buffer(0)]],
+                                      constant StormLight *lights [[buffer(1)]], constant StormTouchUniforms &touch [[buffer(3)]],
+                                      constant float4 *vapour [[buffer(4)]], texture3d<float> noise [[texture(0)]]) {
+        return storm_march<true>(in, u, lights, noise, storm_rift(in.uv, u, touch, vapour));
     }
 
     """

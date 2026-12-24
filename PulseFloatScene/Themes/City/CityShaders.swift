@@ -1,7 +1,7 @@
 /// 城市煙火的 MSL（自動接在 `GPUShaders.common` 後面）：共用結構、煙火、大樓、合成四段組成一份。
 enum CityShaders {
     static let source = GPUShader(types + CityDropShader.lights + CityFireworkShader.source + CityDropShader.sparks + CitySeasonShader.source
-        + CityBuildingShader.source + CityCompositeShader.source)
+        + CityBuildingShader.source + CityCompositeShader.source + CityTouchShader.source)
 
     /// 與 `CityTheme` 填入的 float4 陣列逐位元相同。長度單位是設計點（畫面高 155）。
     private static let types = """

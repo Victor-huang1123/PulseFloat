@@ -1,7 +1,7 @@
 /// 天燈的著色器：共用的結構，加上紙燈、山谷與燈海三段。
 enum LanternShaders {
     static let source = GPUShader(shared + LanternPaperShaders.source + LanternBakeShaders.source + LanternValleyShaders.source
-        + LanternFlightShaders.source)
+        + LanternFlightShaders.source + LanternTouchShader.source)
 
     /// 座標：x 以畫面中央為 0、y 由上緣 0 到下緣 1，單位都是畫面高。
     private static let shared = """

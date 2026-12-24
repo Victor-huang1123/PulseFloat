@@ -52,6 +52,9 @@ final class StormTheme: GPUTheme {
     private var aspect: Float = 2.6
     private var segments: [StormSegment] = []
     private var lights: [StormLight] = []
+    private var pointer = PointerField()
+    private var touch: StormTouch?
+    private var vapourRing: GPURing?
 
     private static let calmLevel: Float = 0.40
     /// 飄移與翻湧繞回 0 的圈數。雲的貼圖每圈都接得起來，低霧與雨幕的雜訊卻不重複，
@@ -67,7 +70,9 @@ final class StormTheme: GPUTheme {
         lights.reserveCapacity(Self.strikeLimit)
     }
 
-    var isAtRest: Bool { beat.isAtRest && strikes.isEmpty && levelsAreCalm && rain == 0 && live == 0 && gloom == 0 }
+    func setPointer(_ pointer: PointerField) { self.pointer = pointer }
+
+    var isAtRest: Bool { touch == nil && beat.isAtRest && strikes.isEmpty && levelsAreCalm && rain == 0 && live == 0 && gloom == 0 }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings
@@ -99,6 +104,17 @@ final class StormTheme: GPUTheme {
         if let hit = beat.dropHit { salvo(hit) } else if let hit = beat.kickHit { thunder(hit) }
         if let hit = beat.snapHit { crawl(hit) }
         spark(dt: dt)
+        react(dt: dt)
+    }
+
+    private func react(dt: Float) {
+        guard touch != nil || !pointer.isIdle else { return }
+        // 爆點的洞與張力的沉默留給劇情。
+        let story = max(beat.tension, beat.drop.strength * max(0, 1 - beat.drop.age / BeatField.dropLifetime))
+        var hand = touch ?? StormTouch()
+        touch = nil
+        hand.update(pointer, aspect: aspect, base: base, ground: Self.ground, weight: 1 - 0.6 * min(1, story * 1.5), amount: settings.effects.amount, dt: dt)
+        if hand.isActive { touch = hand }
     }
 
     private func updateLevels(_ values: [Float], dt: Float) {
@@ -242,16 +258,20 @@ final class StormTheme: GPUTheme {
             halo = glow.blur(bolts, commandBuffer: pass.commandBuffer, levels: low ? 5 : 6, spread: 0.72)
         }
 
-        pass.fullscreen(context.renderPipeline(StormShaders.source, fragment: "storm_cloud", format: .rgba16Float), to: cloud, label: "storm cloud") { encoder in
+        let vapour = uploadVapour(), variant = vapour == nil ? "" : "_touch"
+        pass.fullscreen(context.renderPipeline(StormShaders.source, fragment: "storm_cloud" + variant, format: .rgba16Float), to: cloud,
+                        label: "storm cloud") { encoder in
             encoder.setUniforms(uniforms, index: 0, vertex: false)
             bindLights(encoder)
+            bindTouch(encoder, vapour)
             encoder.setFragmentTexture(noise, index: 0)
         }
         let palette = (uniforms.tint0.xyz, uniforms.tint1.xyz, uniforms.tint2.xyz)
         let audio = beat.uniforms(pass, colors: palette, effects: settings.effects)
-        pass.fullscreen(context.renderPipeline(StormShaders.source, fragment: "storm_scene"), label: "storm") { encoder in
+        pass.fullscreen(context.renderPipeline(StormShaders.source, fragment: "storm_scene" + variant), label: "storm") { encoder in
             encoder.setUniforms(uniforms, index: 0, vertex: false)
             bindLights(encoder)
+            bindTouch(encoder, vapour)
             encoder.setUniforms(audio, index: 2, vertex: false)
             encoder.setFragmentTexture(cloud, index: 0)
             // 沒有閃電時 shader 不會取樣這兩張。
@@ -266,6 +286,19 @@ final class StormTheme: GPUTheme {
         }
     }
 
+    private func uploadVapour() -> (any MTLBuffer)? {
+        guard let touch else { return nil }
+        let ring = vapourRing ?? GPURing(device: context.device, label: "storm vapour")
+        vapourRing = ring
+        return ring.upload(touch.vapour)
+    }
+
+    private func bindTouch(_ encoder: any MTLRenderCommandEncoder, _ vapour: (any MTLBuffer)?) {
+        guard let vapour, let touch else { return }
+        encoder.setUniforms(touch.uniforms, index: 3, vertex: false)
+        encoder.setFragmentBuffer(vapour, offset: 0, index: 4)
+    }
+
     /// 這一幀亮著的線段與光源。
     private func collect() {
         segments.removeAll(keepingCapacity: true)
@@ -273,22 +306,32 @@ final class StormTheme: GPUTheme {
         let colors = Self.colors(settings.palette)
         var index = 0
         while index < strikes.count {
-            let strike = strikes[index], light = strike.glow * strike.power
+            collect(strikes[index], colors)
             index += 1
-            guard light > 0.004 else { continue }
-            let t = min(1, max(0, (strike.place.x + 1.05) / 2.1)) * 2
-            let tint = t < 1 ? simd_mix(colors.0, colors.1, SIMD3(repeating: t)) : simd_mix(colors.1, colors.2, SIMD3(repeating: t - 1))
-            let hot = simd_mix(tint, SIMD3(repeating: 1), SIMD3(repeating: 0.35)) * light * (strike.kind == .spider ? 0.55 : 1.9)
-            let swell = strike.kind == .spider ? 0 : 0.030 * strike.power * sin(min(1, max(0, strike.age) / 0.34 + 0.16) * .pi)
-            lights.append(StormLight(place: SIMD4(strike.place, strike.radius), color: SIMD4(hot, strike.kind.rawValue),
-                                     life: SIMD4(max(0, strike.age), strike.power, strike.foot, swell)))
-            var piece = 0
-            while piece < strike.segments.count {
-                var segment = strike.segments[piece]
-                segment.look.z *= strike.glow * min(1.25, 0.6 + 0.5 * strike.power)
-                segments.append(segment)
-                piece += 1
-            }
+        }
+        guard let touch else { return }
+        index = 0
+        while index < touch.strikes.count {
+            collect(touch.strikes[index], colors)
+            index += 1
+        }
+    }
+
+    private func collect(_ strike: StormStrike, _ colors: (SIMD3<Float>, SIMD3<Float>, SIMD3<Float>)) {
+        let light = strike.glow * strike.power
+        guard light > 0.004 else { return }
+        let t = min(1, max(0, (strike.place.x + 1.05) / 2.1)) * 2
+        let tint = t < 1 ? simd_mix(colors.0, colors.1, SIMD3(repeating: t)) : simd_mix(colors.1, colors.2, SIMD3(repeating: t - 1))
+        let hot = simd_mix(tint, SIMD3(repeating: 1), SIMD3(repeating: 0.35)) * light * (strike.kind == .spider ? 0.55 : 1.9)
+        let swell = strike.kind == .spider ? 0 : 0.030 * strike.power * sin(min(1, max(0, strike.age) / 0.34 + 0.16) * .pi)
+        lights.append(StormLight(place: SIMD4(strike.place, strike.radius), color: SIMD4(hot, strike.kind.rawValue),
+                                 life: SIMD4(max(0, strike.age), strike.power, strike.foot, swell)))
+        var piece = 0
+        while piece < strike.segments.count {
+            var segment = strike.segments[piece]
+            segment.look.z *= strike.glow * min(1.25, 0.6 + 0.5 * strike.power)
+            segments.append(segment)
+            piece += 1
         }
     }
 

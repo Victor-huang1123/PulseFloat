@@ -69,14 +69,16 @@ enum LanternFlightShaders {
         return lantern_place(lantern_drift(iid, f), vid, f);
     }
     // 小燈在河裡的倒影：以遠岸鏡射，被波紋推得左右搖。
-    vertex LanternOut lantern_drift_mirror_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], constant LanternFrame &f [[buffer(0)]]) {
-        LanternLight l = lantern_drift(iid, f);
+    inline LanternLight lantern_drift_down(LanternLight l, uint iid, constant LanternFrame &f) {
         float down = (f.sparkle.w - l.place.y) * 0.62;
         l.place.xy = float2(l.place.x + 0.006 * sin(f.clock.z * 2.0 + float(iid) * 2.4) * down * 6.0, f.sparkle.w + down + l.place.z);
         l.place.zw = float2(-l.place.z, 0);
         l.air.x *= 0.42 * smoothstep(0.0, 0.02, down);
         l.air.y = 0.0022;
-        return lantern_place(l, vid, f);
+        return l;
+    }
+    vertex LanternOut lantern_drift_mirror_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], constant LanternFrame &f [[buffer(0)]]) {
+        return lantern_place(lantern_drift_down(lantern_drift(iid, f), iid, f), vid, f);
     }
 
     // 月面的明暗：雨海、澄海、靜海、豐富海、風暴洋、雲海、危海，邊緣用噪聲打散。

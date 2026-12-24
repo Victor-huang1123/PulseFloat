@@ -1,6 +1,6 @@
 /// 雷雲的 MSL（自動接在 `GPUShaders.common` 後面）。座標以視窗高為 1、x 置中、y 向上、z 朝向觀眾。
 enum StormShaders {
-    static let source = GPUShader(shared + cloud + sky)
+    static let source = GPUShader(shared + rift + cloud + night + sky)
 
     /// 結構與 `StormUniforms`、`StormLight`、`StormSegment` 逐位元相同。
     private static let shared = """
