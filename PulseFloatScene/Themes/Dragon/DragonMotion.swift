@@ -142,6 +142,8 @@ struct DragonMotion {
         let drop = beat.drop.strength > 0, t = beat.drop.age
         let home = stance(beat: beat, coil: coil, amount: amount)
         controls.removeAll(keepingCapacity: true)
+        // 平常也用航線的最後一點決定尾端的彎度，爆點落地時兩邊的曲線才完全相同。
+        let lead = DragonDrop.flight.last ?? .zero, idle = 0.05 + 0.09 * swing + min(0.20, 0.16 * max(0, nod.x) * amount)
         var head: Float, forward = home.forward
         var up = SIMD3<Float>(0, 1, 0)
         let pearlHome = simd_mix(SIMD3<Float>(2.20, 0.00 + swing * 0.035 * beat.wave(1.1, 2) , 0.42), SIMD3(0.62, -0.30, 0.85), SIMD3(repeating: simd_smoothstep(0, 1, coil)))
@@ -154,7 +156,7 @@ struct DragonMotion {
             controls.append(contentsOf: DragonDrop.flight)
             let entry = controls.count
             append(home, beat: beat, coil: 0, amount: amount)
-            spine.lay(controls)
+            spine.lay(controls, lead: lead)
             let start = spine.marks[first], rush = spine.marks[first + 1 + DragonDrop.rushMark], bitten = spine.marks[entry + 4] + 0.18, end = spine.length
             head = DragonDrop.head(t, start: start, rush: rush, bite: bitten, end: end)
             var cursor = 0
@@ -169,16 +171,16 @@ struct DragonMotion {
                 pearl = SIMD4(pearlHome, size * k)
                 pearlPower = calm * k
             }
-            jaw = 0.09 + 0.50 * DragonDrop.jaw(t)
+            jaw = idle + 0.48 * DragonDrop.jaw(t)
             roar = DragonDrop.roar(t)
         } else {
             append(home, beat: beat, coil: coil, amount: amount)
-            spine.lay(controls)
+            spine.lay(controls, lead: lead)
             head = spine.length
             bite = pearlHome
             pearl = SIMD4(pearlHome, size)
             pearlPower = calm * (1 - 0.45 * coil)
-            jaw = 0.05 + 0.09 * swing + min(0.20, 0.16 * max(0, nod.x) * amount)
+            jaw = idle
             roar = 0
         }
 
@@ -193,11 +195,13 @@ struct DragonMotion {
         if drop {
             let ahead = spine.position(head + 0.04, &cursor), behind = spine.position(head - 0.14, &cursor)
             let flying = simd_normalize(ahead - behind + SIMD3(1e-6, 0, 0)), homing = DragonDrop.homing(t), facing = DragonDrop.facing(t)
-            let track = simd_normalize(simd_mix(flying, simd_normalize(SIMD3(0.24, 0.13, 1)), SIMD3(repeating: facing)))
+            // 咬住龍珠以後頭保持水平，由脖子帶著起伏。
+            let level = SIMD3(flying.x, flying.y * (1 - 0.72 * DragonDrop.step(1.16, 1.42, t)), flying.z)
+            let track = simd_normalize(simd_mix(level, simd_normalize(SIMD3(0.24, 0.13, 1)), SIMD3(repeating: facing)))
             forward = simd_normalize(simd_mix(track, home.forward, SIMD3(repeating: homing)))
             // 側飛時頭略轉向鏡頭，看得到眼睛。
             forward = simd_normalize(forward + SIMD3(0, 0, 0.28 * (1 - homing) * (1 - facing)))
-            up = simd_mix(up, SIMD3(0, 1, 0), SIMD3(repeating: max(homing, facing)))
+            up = simd_mix(up, SIMD3(0.10, 1, 0.05), SIMD3(repeating: max(homing, facing)))
         } else {
             up = SIMD3(0.10, 1, 0.05)
         }

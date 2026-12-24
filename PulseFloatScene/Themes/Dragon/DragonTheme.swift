@@ -175,13 +175,13 @@ final class DragonTheme: GPUTheme {
         let unit = min(width / 5.2, height / 2), axes = motion.headAxes, waves = DragonMotion.waves(beat, amount: amount)
         let shake = drop ? 0.030 * exp(-t / 0.22) * sin(t * 62) * min(1.3, amount) : 0
         let halo = drop && t >= DragonDrop.catchTime, ring = drop ? (halo ? DragonDrop.halo(t) : DragonDrop.ring(t)) : .zero, gold = drop ? DragonDrop.gold(t) * min(1.3, amount) : 0
-        let ambient = (0.80 + 0.20 * swing) * (1 - 0.86 * coil) + (drop ? 0.25 * exp(-t / 0.5) : 0)
-        let gaze = drop ? exp(-t / 0.05) : simd_smoothstep(0.35, 0.95, motion.coil)
+        let ambient = (0.80 + 0.20 * swing) * (1 - 0.955 * coil) + (drop ? 0.25 * exp(-t / 0.5) : 0)
+        let gaze = drop ? 0 : simd_smoothstep(0.35, 0.95, motion.coil)
         let eyes = 0.55 + 0.35 * swing + 0.7 * beat.kick * amount + 1.1 * coil + 1.5 * motion.roar
         let light = motion.pearlPower + gold * 5
         return Uniforms(
             view: SIMD4(2 * unit / width, 2 * unit / height, Self.distance, unit),
-            eye: SIMD4(swing * 0.05 * beat.wave(0.31) + shake, swing * 0.02 * beat.wave(0.23, 1) + shake * 0.6, Float(beat.angle(3)), swing),
+            eye: SIMD4(swing * 0.05 * beat.wave(0.31) + shake, swing * 0.02 * beat.wave(0.23, 1) + shake * 0.6, Float(beat.angle(0.5)), swing),
             headX: SIMD4(axes.columns.0, motion.jaw), headY: SIMD4(axes.columns.1, DragonMotion.headSize), headZ: SIMD4(axes.columns.2, eyes),
             headP: SIMD4(motion.headPlace, motion.roar),
             pearl: gold > 0.02 && motion.pearl.w < 0.01 ? SIMD4(motion.bite, motion.pearl.w) : motion.pearl, pearlLight: SIMD4(tones.pearl.x, tones.pearl.y, tones.pearl.z, light),

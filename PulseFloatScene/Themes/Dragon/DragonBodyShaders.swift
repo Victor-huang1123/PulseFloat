@@ -91,16 +91,16 @@ enum DragonBodyShaders {
         // 背鰭的光滲進旁邊的鱗片，沿著鱗縫流下來。
         float bleed = level * level * exp(-turn * 2.3) * (0.55 + 0.75 * rim + 0.5 * (1 - scale.lift) * detail);
         float3 emit = s.glow.rgb * bleed * 1.1;
-        emit += mix(s.glow.rgb, s.metal.rgb, 0.4) * wave * (1 - belly * 0.7) * (0.05 + 0.75 * rim * height + 0.30 * step(0.72, scale.seed) * detail);
+        emit += mix(s.glow.rgb, s.metal.rgb, 0.4) * wave * (1 - belly * 0.7) * (0.05 + 0.75 * rim * height + 0.55 * pow(scale.seed, 4.0) * smoothstep(0.0, 0.5, scale.edge) * detail);
         // hi-hat：少數幾片鱗各閃一下。
         float spark = 0;
         for (int i = 0; i < 6; i++) {
             float4 hit = audio.snaps[i];
             if (hit.y <= 0) continue;
             float pick = fract(scale.seed * 7.31 + hit.w + scale.id.y * 0.37);
-            spark += step(0.965, pick) * hit.y * exp(-hit.x / 0.09);
+            spark += step(0.984, pick) * hit.y * exp(-hit.x / 0.09);
         }
-        float3 glint = (s.metal.rgb * 0.6 + 0.4) * spark * detail * (1 - belly) * smoothstep(0.0, 0.35, scale.edge) * 2.2 * audio.clock.w;
+        float3 glint = (s.metal.rgb * 0.6 + 0.4) * spark * detail * (1 - belly) * smoothstep(0.10, 0.75, scale.edge) * 4.0 * audio.clock.w;
         c += emit + glint;
         DragonPixel out;
         out.color = dragon_encode(dragon_haze(c, in.world, s) + emit * 0.4);
@@ -126,7 +126,7 @@ enum DragonBodyShaders {
         float wave = dragon_wave(0.035 + at * 0.925, s);
         float tall = size * (0.060 + 0.40 * level * level * (1.4 - 0.4 * level) + 0.05 * wave);
         // 往尾巴彎的火焰形；底寬略大於間距，低音量時仍是一整排連續的鰭。
-        float sway = 0.10 * sin(s.eye.z * 2 - float(which) * 0.42) * s.eye.w;
+        float sway = 0.10 * sin(s.eye.z * 9 - float(which) * 0.42) * s.eye.w;
         float lean = tall * (0.18 * h + (0.52 + sway) * h * h);
         float wide = 0.044 * mix(0.7, 1.0, size) * pow(1 - h, 0.62) * (1 + 0.55 * h * (1 - h));
         float3 p = f.p + f.n * (f.radius * 1.08 + tall * h) - f.t * (lean - float(column) * wide);

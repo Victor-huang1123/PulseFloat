@@ -7,9 +7,9 @@ enum DragonDrop {
 
     /// 由正面衝刺到繞著視窗一圈的航線，接在起始姿勢之後、游動姿勢之前。第 `rushMark` 個是離鏡頭最近的點。
     static let flight: [SIMD3<Float>] = [
-        SIMD3(0.00, 0.00, 1.05), SIMD3(-0.02, -0.02, 1.80), SIMD3(0.00, -0.02, 2.30), SIMD3(0.52, -0.26, 2.20), SIMD3(1.22, -0.50, 1.35),
+        SIMD3(0.00, 0.00, 1.05), SIMD3(-0.02, -0.02, 1.90), SIMD3(-0.02, -0.02, 2.46), SIMD3(0.50, -0.26, 2.30), SIMD3(1.22, -0.50, 1.35),
         SIMD3(1.86, -0.48, 0.40), SIMD3(2.12, 0.02, 0.05), SIMD3(1.80, 0.52, 0), SIMD3(1.05, 0.66, -0.05), SIMD3(0.05, 0.62, -0.10),
-        SIMD3(-1.05, 0.68, -0.05), SIMD3(-1.85, 0.66, 0), SIMD3(-2.18, 0.60, 0)
+        SIMD3(-0.95, 0.68, -0.05), SIMD3(-1.70, 0.68, 0.05), SIMD3(-2.02, 0.58, 0)
     ]
     static let rushMark = 2
 
@@ -19,7 +19,7 @@ enum DragonDrop {
     static func head(_ t: Float, start: Float, rush: Float, bite: Float, end: Float) -> Float {
         let run = rush - start, hunt = bite - rush
         return track(t, [(0, start + run * 0.36), (0.10, start + run * 0.72), (0.26, start + run * 0.95), (roarTime, rush),
-                         (0.66, rush + hunt * 0.13), (1.0, rush + hunt * 0.56), (catchTime, bite), (1.8, bite + (end - bite) * 0.76), (landing, end)])
+                         (0.66, rush + hunt * 0.13), (1.0, rush + hunt * 0.56), (catchTime, bite), (1.56, bite + (end - bite) * 0.24), (1.92, bite + (end - bite) * 0.78), (landing, end)])
     }
 
     /// 龍珠永遠在前面一段，差距越來越小，最後在嘴裡。

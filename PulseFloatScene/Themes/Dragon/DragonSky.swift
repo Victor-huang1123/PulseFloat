@@ -38,8 +38,8 @@ struct DragonSky {
         Seat(x: -1.55, y: -0.88, z: 0.75, half: 0.62, alpha: 0.98, shade: 0.46), Seat(x: -0.42, y: -0.92, z: 0.80, half: 0.60, alpha: 0.98, shade: 0.46),
         Seat(x: 0.62, y: -0.90, z: 0.78, half: 0.60, alpha: 0.98, shade: 0.48), Seat(x: 1.55, y: -0.90, z: 0.82, half: 0.58, alpha: 0.98, shade: 0.46),
         Seat(x: -2.35, y: -0.84, z: 0.80, half: 0.50, alpha: 0.96, shade: 0.42), Seat(x: 2.30, y: -0.82, z: 0.80, half: 0.52, alpha: 0.96, shade: 0.42),
-        Seat(x: -0.10, y: 0.42, z: 1.15, half: 0.72, alpha: 0.98, shade: 0.12), Seat(x: -0.72, y: 0.06, z: 1.20, half: 0.80, alpha: 0.98, shade: 0.14),
-        Seat(x: 0.74, y: 0.08, z: 1.20, half: 0.80, alpha: 0.98, shade: 0.14), Seat(x: -0.05, y: 0.08, z: 1.25, half: 0.78, alpha: 1, shade: 0.16),
+        Seat(x: -0.10, y: 0.30, z: 1.15, half: 0.80, alpha: 0.98, shade: 0.12), Seat(x: -0.78, y: 0.00, z: 1.20, half: 0.80, alpha: 0.98, shade: 0.14),
+        Seat(x: 0.80, y: 0.02, z: 1.20, half: 0.80, alpha: 0.98, shade: 0.14), Seat(x: -0.05, y: 0.08, z: 1.25, half: 0.78, alpha: 1, shade: 0.16),
         Seat(x: -1.05, y: -0.36, z: 1.30, half: 0.78, alpha: 0.98, shade: 0.20), Seat(x: 1.02, y: -0.38, z: 1.30, half: 0.78, alpha: 0.98, shade: 0.20),
         Seat(x: 0.02, y: -0.34, z: 1.35, half: 0.86, alpha: 1, shade: 0.22)
     ]

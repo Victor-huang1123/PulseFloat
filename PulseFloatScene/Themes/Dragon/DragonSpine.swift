@@ -41,8 +41,8 @@ struct DragonSpine {
 
     var length: Float { lengths.last ?? 0 }
 
-    /// 重新取樣整條軌道（Catmull-Rom）。
-    mutating func lay(_ controls: [SIMD3<Float>]) {
+    /// 重新取樣整條軌道（Catmull-Rom）。lead 是第一點之前的假想點，決定尾端的彎度。
+    mutating func lay(_ controls: [SIMD3<Float>], lead: SIMD3<Float>) {
         points.removeAll(keepingCapacity: true)
         lengths.removeAll(keepingCapacity: true)
         marks.removeAll(keepingCapacity: true)
@@ -50,7 +50,7 @@ struct DragonSpine {
         var i = 0, sum: Float = 0
         while i < controls.count - 1 {
             let b = controls[i], c = controls[i + 1]
-            let a = i > 0 ? controls[i - 1] : b * 2 - c, d = i + 2 < controls.count ? controls[i + 2] : c * 2 - b
+            let a = i > 0 ? controls[i - 1] : lead, d = i + 2 < controls.count ? controls[i + 2] : c * 2 - b
             marks.append(sum)
             var k = 0
             while k < Self.steps {

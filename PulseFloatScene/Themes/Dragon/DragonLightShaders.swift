@@ -21,15 +21,15 @@ enum DragonLightShaders {
         // 珠：內裡有緩緩轉的光紋，邊緣一圈反光。
         float ball = smoothstep(1.03, 0.97, r);
         float3 n = float3(in.uv, sqrt(max(0.0, 1 - r * r)));
-        float swirl = 0.5 + 0.5 * sin(5 * n.x + 4 * n.y * n.z + 3 * sin(2.5 * n.y + s.eye.z * 0.7) + s.eye.z);
+        float swirl = 0.5 + 0.5 * sin(5 * n.x + 4 * n.y * n.z + 3 * sin(2.5 * n.y + s.eye.z * 2) + s.eye.z * 4);
         float shine = pow(saturate(dot(n, normalize(DRAGON_KEY + float3(0, 0, 1)))), 60.0);
-        float3 core = mix(tint * 0.80, tint * 0.25 + 0.75, saturate(n.z * n.z * 0.75 + 0.12 * swirl)) * (0.40 + 0.75 * power);
+        float3 core = mix(tint * tint * 0.80, tint * 0.72 + 0.28, saturate(n.z * n.z * 0.70 + 0.22 * swirl - 0.05)) * (0.40 + 0.62 * power);
         core += tint * pow(1 - n.z, 2.5) * 0.7 + shine * 0.8 * s.look.x;
         // 火焰：三道往後上方飄的火舌，貼著珠的邊緣。
         float flame = 0;
         for (int k = 0; k < 3; k++) {
             float side = float(k) - 1, y = in.uv.y - 0.35, tall = (k == 1 ? 2.3 : 1.65) * (0.62 + 0.38 * min(power, 1.4));
-            float h = saturate(y / tall), sway = side * (0.75 - 0.35 * h) - 0.42 * h * h + 0.16 * h * sin(h * 5 - s.eye.z * 2 + side * 2);
+            float h = saturate(y / tall), sway = side * (0.75 - 0.35 * h) - 0.42 * h * h + 0.16 * h * sin(h * 5 - s.eye.z * 12 + side * 2);
             float wide = 0.42 * pow(1 - h, 0.8) * smoothstep(-0.9, 0.3, y);
             float d = abs(in.uv.x - sway) / max(wide, 0.02);
             flame = max(flame, smoothstep(1.0, 0.25, d) * smoothstep(0.0, 0.12, 1 - h) * step(-0.9, y) * (0.95 - 0.55 * h));
@@ -85,15 +85,16 @@ enum DragonLightShaders {
     }
     fragment DragonPixel dragon_ring_fragment(DragonQuadOut in [[stage_in]], constant DragonScene &s [[buffer(1)]], depth2d<float> depth [[texture(1)]]) {
         float r = length(in.uv), a = atan2(in.uv.y, in.uv.x) / TAU, front = s.burst.x;
-        float rough = vnoise(float2(cos(a * TAU), sin(a * TAU)) * 5 + 3) - 0.5;
-        float d = r - front + rough * 0.22 * smoothstep(0.0, 1.5, front);
-        float wall = exp(-d * d * 34) + 0.30 * exp(-max(-d, 0.0) * 3.2) * smoothstep(0.05, -0.05, d);
-        float curl = vnoise(in.uv * 6.5 + 11);
+        float rough = fbm(float2(cos(a * TAU), sin(a * TAU)) * 2.6 + 3, 3) - 0.45;
+        float d = r - front + rough * 0.9 * (1 - 0.85 * s.center.w) * smoothstep(0.0, 1.5, front);
+        float wall = exp(-d * d * mix(34.0, 130.0, s.center.w)) * mix(1.0, 0.75, s.center.w) + (1 - 0.7 * s.center.w) * 0.30 * exp(-max(-d, 0.0) * 3.2) * smoothstep(0.05, -0.05, d);
+        float2 warp = float2(fbm(in.uv * 1.7 + 4, 3), fbm(in.uv * 1.7 + 19, 3)) * 1.6;
+        float curl = smoothstep(0.25, 0.75, fbm(in.uv * 2.6 - normalize(in.uv + 1e-4) * front * 0.8 + warp, 4));
         float3 tint = mix(mix(s.pearlLight.rgb, s.cloudHigh.rgb, saturate(front * 0.45)), s.gold.rgb * 1.4, s.center.w);
-        float3 c = tint * wall * (0.45 + 0.9 * curl) * s.burst.y;
+        float3 c = tint * wall * mix(0.18 + 1.15 * curl, 0.75, s.center.w) * s.burst.y;
         // 光束：由中心往外的長條。
         float rays = pow(0.5 + 0.5 * sin(a * TAU * 9 + 2 * sin(a * TAU * 4)), 5.0) * exp(-r * 0.9) * smoothstep(front + 0.6, front - 0.2, r) * smoothstep(0.0, 0.35, r);
-        c += mix(s.pearlLight.rgb, s.gold.rgb, s.center.w) * rays * s.burst.y * (0.45 + 0.8 * s.center.w) + s.gold.rgb * s.center.w * s.burst.y * 1.8 * exp(-r * r * 16);
+        c += mix(s.pearlLight.rgb, s.gold.rgb, s.center.w) * rays * s.burst.y * (0.45 + 0.8 * s.center.w) + s.gold.rgb * s.center.w * s.burst.y * (2.6 * exp(-r * r * 20) + 0.55 * exp(-r * 2.6));
         c *= dragon_border(in.position.xy, s) * smoothstep(-0.15, 0.25, dragon_distance(depth.read(uint2(in.position.xy))) - in.away);
         float3 e = dragon_encode(c).rgb;
         DragonPixel out;

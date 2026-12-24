@@ -37,8 +37,8 @@ enum DragonLimbShaders {
         p = dragon_attach(p, in.look.x, in.look.y, s, stations);
         if (in.look.z > 3.5) {
             // 龍鬚：由根部傳到末端的行波，小鼓時一甩。
-            float side = in.look.w, phase = h * 6.2 - s.eye.z + side * 0.9;
-            float3 sway = s.headY.xyz * sin(phase) + s.headZ.xyz * cos(phase * 0.8 + 1.1) * 0.6;
+            float side = in.look.w, phase = h * 6.2 - s.eye.z * 6 + side * 0.9;
+            float3 sway = s.headY.xyz * sin(phase) + s.headZ.xyz * cos(h * 5.0 - s.eye.z * 5 + side * 0.7 + 1.1) * 0.6;
             p += sway * h * s.headY.w * (0.16 * s.eye.w + 0.02);
             p += s.headY.xyz * s.wind.w * h * 0.30 * sin(h * 8.5 + side) * s.headY.w + s.wind.xyz * h * h * 0.8;
         }
@@ -123,8 +123,8 @@ enum DragonLimbShaders {
         // 先順著彎曲方向垂下，尾端再捲回來。
         p += bend * len * (0.42 * h * h - 0.30 * h * h * h * h * h);
         float swing = s.eye.w * (0.10 + 0.05 * soft);
-        p += bend * len * h * swing * sin(h * 5.0 - s.eye.z + phase);
-        p += cross(dir, bend) * len * h * (0.10 * sin(phase * 3 + h * 2.6) + 0.6 * swing * sin(h * 4.0 - s.eye.z + phase * 1.7));
+        p += bend * len * h * swing * sin(h * 5.0 - s.eye.z * 6 + phase);
+        p += cross(dir, bend) * len * h * (0.10 * sin(phase * 3 + h * 2.6) + 0.6 * swing * sin(h * 4.0 - s.eye.z * 5 + phase * 1.7));
         // 風：速度越快整束越貼往後方，長度大致不變。
         float3 blown = p + s.wind.xyz * len * h * (0.35 + 0.65 * h) * soft;
         float3 way = blown - root;
@@ -159,7 +159,7 @@ enum DragonLimbShaders {
         float3 n = normalize(v * sqrt(max(0.05, 1 - x * x * 0.85)) + normalize(in.side) * x * 0.9);
         float strand = 0.5 + 0.5 * sin((x * 9 + in.seed * 40 + h * 2.2));
         float detail = saturate(1.5 - fwidth(x) * 4);
-        float3 base = mix(mix(s.mane.rgb * 0.5, s.deep.rgb, 0.72), s.mane.rgb * 0.92, smoothstep(0.0, 0.75, h)) * in.shade;
+        float3 base = mix(mix(s.mane.rgb * 0.5, s.deep.rgb, 0.72), s.mane.rgb * 1.15, smoothstep(0.0, 0.70, h)) * in.shade;
         base *= mix(1.0, 0.42 + 0.72 * strand, detail);
         base = mix(base, s.metal.rgb, smoothstep(0.72, 1.0, abs(x)) * 0.28 * detail);
         float3 c = dragon_shade(in.world, n, v, base, 0.0, 0.2, mix(0.42, 1.0, smoothstep(0.0, 0.45, h)), s);

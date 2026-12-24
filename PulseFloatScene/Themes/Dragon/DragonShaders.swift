@@ -8,7 +8,7 @@ enum DragonShaders {
     private static let shared = """
     struct DragonScene {
         float4 view;       // xy 投影比例、z 鏡頭到 z = 0 的距離、w 每單位的像素數
-        float4 eye;        // xy 鏡頭平移、z 毛髮的相位、w 動態量 0…1（靜止為 0）
+        float4 eye;        // xy 鏡頭平移、z 飄動的相位 0…2π（只能乘整數）、w 動態量 0…1（靜止為 0）
         float4 headX, headY, headZ, headP; // 頭的座標軸與位置；w：下顎角度、大小、眼睛的光、吼叫 0…1
         float4 pearl;      // xyz、w 半徑
         float4 pearlLight; // 線性 rgb、w 亮度
