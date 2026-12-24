@@ -42,16 +42,16 @@ struct PopupPose {
 
 /// 四章的主角，都是真的紙結構：片狀交叉的熱氣球與火箭、一節節的龍、一層層疊起來的鯨魚。
 enum PopupHero {
-    struct Stance { let place: SIMD3<Float>, scale, roll, yaw, closeScale, distance: Float; let middle: SIMD3<Float>, closeYaw, closePitch: Float; var isLooping = false }
+    struct Stance { let place: SIMD3<Float>, scale, roll, yaw, closeScale, distance: Float; let middle: SIMD3<Float>, closeYaw, closePitch, closeRoll: Float; var isLooping = false }
 
     /// 平常的位置，以及爆點時放大多少、離鏡頭多遠、哪一點對準畫面中央、停在哪個角度；
     /// isLooping 的主角翻一個筋斗出場（側面朝向觀看者的龍），其他的繞自己的軸轉一圈。
     static func stance(_ chapter: PopupChapter) -> Stance {
         switch chapter {
-        case .city: Stance(place: [2.72, 1.64, -0.30], scale: 0.92, roll: 0.05, yaw: 0.2, closeScale: 1.75, distance: 12.6, middle: [0, 0.86, 0], closeYaw: 0.15, closePitch: 0.16)
-        case .forest: Stance(place: [1.45, 1.95, -0.30], scale: 0.92, roll: -0.10, yaw: 0.25, closeScale: 1.75, distance: 12.2, middle: [-0.02, 0.50, 0], closeYaw: 0.42, closePitch: 0.10, isLooping: true)
-        case .sea: Stance(place: [2.20, 1.95, -0.30], scale: 1.0, roll: -0.26, yaw: 0.25, closeScale: 1.75, distance: 8.0, middle: [-0.02, 0.52, 0], closeYaw: 0.42, closePitch: 0.12)
-        case .space: Stance(place: [1.95, 1.35, -0.30], scale: 0.98, roll: -0.20, yaw: 0.3, closeScale: 1.75, distance: 14.0, middle: [0, 0.72, 0], closeYaw: 0.2, closePitch: 0.14)
+        case .city: Stance(place: [2.72, 1.64, -0.30], scale: 0.92, roll: 0.05, yaw: 0.2, closeScale: 1.75, distance: 12.2, middle: [0, 0.84, 0], closeYaw: 0.15, closePitch: 0.16, closeRoll: 0.04)
+        case .forest: Stance(place: [1.45, 1.95, -0.30], scale: 0.92, roll: -0.10, yaw: 0.25, closeScale: 1.75, distance: 12.2, middle: [-0.02, 0.50, 0], closeYaw: 0.42, closePitch: 0.10, closeRoll: -0.06, isLooping: true)
+        case .sea: Stance(place: [2.20, 1.95, -0.30], scale: 1.0, roll: -0.26, yaw: 0.25, closeScale: 1.75, distance: 8.0, middle: [-0.02, 0.52, 0], closeYaw: 0.42, closePitch: 0.12, closeRoll: -0.15)
+        case .space: Stance(place: [1.95, 1.35, -0.30], scale: 0.98, roll: -0.20, yaw: 0.3, closeScale: 1.75, distance: 13.4, middle: [0, 0.74, 0], closeYaw: 0.2, closePitch: 0.10, closeRoll: -0.80)
         }
     }
 
@@ -128,7 +128,7 @@ enum PopupHero {
                 add(.rocketFin, around(a) * 0.36 + [0, -0.06, 0], right: around(a), up: up, scale: 0.92, papers: paper(.accent, .foil, .cream))
             }
             for k in 0..<3 {
-                let a = Float(k) / 3 * .pi * open + 0.2, long = 0.62 + 0.30 * bounce + 0.10 * swing * sin(phase * 9 + Float(k) * 2)
+                let a = Float(k) / 3 * .pi * open + 0.2, long = 0.74 + 0.30 * bounce + 0.10 * swing * sin(phase * 9 + Float(k) * 2)
                 add(.flame, [0, 0.10 - max(0.2, long), 0], right: around(a), up: up, scale: max(0.2, long), papers: paper(.accent, .foil, .cream), valley: true)
             }
             for k in 0..<planes {

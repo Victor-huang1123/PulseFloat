@@ -62,9 +62,10 @@ struct PopupStage {
             let piece = pieces[i]
             i += 1
             // 翻頁途中左半邊還壓在舊的一頁上：紙快落下時才畫，剛好被它蓋住。
-            if isTurning, !isOld, piece.x < 0.3, beat.drop.age < 0.38 { continue }
+            if isTurning, !isOld, piece.x < 0.3, beat.drop.age < 0.42 { continue }
             let state = fold(layer: piece.layer, x: piece.x, isOld: isOld), size = atlas.size(piece.art) * piece.scale
-            let bounce = bounces[piece.layer]
+            // 平躺的紙不會跳。
+            let bounce = bounces[piece.layer] * (1 - state.x), press = isDropping ? PopupDrop.press(beat.drop.age, x: piece.x, isOld: isOld) : 0
             var x = piece.x, y = piece.y, slide: Float = 0, width = size.x, height = size.y, turn: Float = 0, shrink: Float = 1, isWhole = false
             var card = PopupCard()
             card.more = SIMD4(rides, 1 - state.x, 1, piece.isFlipped ? -1 : 1)
@@ -118,7 +119,7 @@ struct PopupStage {
             height *= shrink
             if width < 0.01 || height - slide < 0.01 { continue }
             var right = SIMD3<Float>(cos(turn), 0, sin(turn)), up = SIMD3<Float>(0, cos(pitch), sin(pitch))
-            var base = SIMD3(x, PopupLayout.pageHeight(x) + y, piece.z)
+            var base = SIMD3(x, PopupLayout.pageHeight(x) + y + 0.003, piece.z)
             if case .rosette = piece.role {
                 // 繞自己的中心轉。
                 let a = -motion.wheel.x, center = base + SIMD3(0, height / 2, 0)
@@ -138,7 +139,7 @@ struct PopupStage {
             card.right = SIMD4(right, width)
             if isWhole { card.more.y = 0 }
             card.up = SIMD4(up, height)
-            card.fold = SIMD4(isWhole ? 0 : state.x * 1.50 + max(0, -bounce) * 0.10, piece.creases, piece.fold, isWhole ? 0 : 0.03 * bounce)
+            card.fold = SIMD4(isWhole ? 0 : state.x * (1.50 + 0.07 * press) + max(0, -bounce) * 0.10, piece.creases, piece.fold, isWhole ? 0 : 0.03 * bounce)
             card.rect = atlas.cells[piece.art.rawValue].rect
             cards.append(card)
         }
@@ -225,7 +226,7 @@ struct PopupStage {
         let scale = stance.scale + (stance.closeScale - stance.scale) * near
         var pose = PopupPose(origin: rest + (close - rest) * near, yaw: stance.yaw + (stance.closeYaw - stance.yaw) * near + (stance.isLooping ? 0 : spin) + 0.30 * sway * beat.wave(0.37) * (1 - near),
                              pitch: stance.closePitch * near,
-                             roll: stance.roll * (1 - 0.4 * near) + 0.06 * bounce + 0.03 * sway * beat.wave(0.55, 1.2) - (stance.isLooping ? spin : 0),
+                             roll: stance.roll + (stance.closeRoll - stance.roll) * near + 0.06 * bounce + 0.03 * sway * beat.wave(0.55, 1.2) - (stance.isLooping ? spin : 0),
                              scale: scale * (1 - 0.82 * down), open: 1 - down)
         pose.origin -= pose.direction(stance.middle) * (scale * near)
         if near < 0.02, leaving < 0.05 {

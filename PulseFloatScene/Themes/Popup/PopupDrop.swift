@@ -31,6 +31,12 @@ enum PopupDrop {
         return SIMD2(max(0, ring), max(0, -ring))
     }
 
+    /// 左頁上的紙被翻過來的書頁完全壓平的程度：舊的一章在紙落下之前，新的一章到開始立起來為止。
+    static func press(_ age: Float, x: Float, isOld: Bool) -> Float {
+        guard x < 0.3 else { return 0 }
+        return isOld ? smooth(0.16, 0.30, age) : 1 - smooth(turned, turned + 0.10, age)
+    }
+
     /// 主角離鏡頭多近：0 在書裡的位置，1 在最靠近觀看者的地方。
     static func approach(_ age: Float) -> Float {
         let out = min(1, max(0, (age - 0.52) / 0.40)), back = smooth(1.42, 2.20, age)

@@ -28,7 +28,10 @@ enum PopupCardShaders {
         z -= abs(x) * sin(open);
         x *= cos(open);
         float3 n = cross(c.right.xyz, c.up.xyz);
-        return popup_ride(c.origin.xyz + c.right.xyz * x + c.up.xyz * y + n * z, c.more.x, s);
+        float3 p = c.origin.xyz + c.right.xyz * x + c.up.xyz * y + n * z;
+        // 摺平之後貼著書頁的弧度，靠近書背才不會架空。
+        p.y += (page_height(p.x) - page_height(c.origin.x)) * smoothstep(1.2, 1.5, angle);
+        return popup_ride(p, c.more.x, s);
     }
 
     inline float2 card_corner(uint vid, uint cols, thread float2 &middle) {
@@ -137,7 +140,7 @@ enum PopupCardShaders {
             open *= mix(1.0, 0.62 + 0.38 * smoothstep(0.0, 0.55, up), smoothstep(0.02, 0.25, r));
         }
         // 片狀交叉的立體：越靠近軸心越照不到光。
-        if (in.look.z < 0) open *= 0.40 + 0.60 * smoothstep(0.0, 0.36, abs(in.local.x));
+        if (in.look.z < 0) open *= 0.48 + 0.52 * smoothstep(0.0, 0.34, abs(in.local.x));
         if (!isFront) n = -n;
         color *= 0.93 + 0.10 * grain.x + (0.075 * (grain.y - 0.5) + 0.03 * (grain.z - 0.5)) * u.fine.y;
         // 摺線：一道壓痕，下緣暗、上緣亮。
