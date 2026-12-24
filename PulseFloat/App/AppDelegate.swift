@@ -48,6 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self, !usesNowPlayingArtwork else { return }
             floatingPanelController?.visualizerView.songChanged()
         }
+        let dropNotes = DropNotesMenu(notebook: DropNotebook(tape: { [weak source] in source?.dropTape }, song: { [weak nowPlaying] in nowPlaying?.summary }))
+        floatingPanel.contextMenu = dropNotes.context
         let statusItem = StatusItemController(
             panelController: floatingPanel,
             audioStatus: { [weak source, weak tap] in
@@ -57,7 +59,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             setDockIconVisible: { [weak self] visible in self?.setDockIconVisible(visible) },
             isNowPlayingArtworkEnabled: { UserDefaults.standard.bool(forKey: Self.nowPlayingArtworkKey) },
             setNowPlayingArtworkEnabled: { [weak self] enabled in self?.setNowPlayingArtworkEnabled(enabled) },
-            nowPlayingSummary: { [weak nowPlaying] in nowPlaying?.summary }
+            nowPlayingSummary: { [weak nowPlaying] in nowPlaying?.summary },
+            dropNotes: dropNotes
         )
         let clock = FrameClock(
             source: source,

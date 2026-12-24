@@ -33,6 +33,9 @@ public final class LiveSpectrumSource: SpectrumSource {
         didSet { if listensForNotes, !oldValue { bank.reset() } }
     }
 
+    /// 最近兩三分鐘的音量起伏，以及對每一下大鼓的判斷；給「爆點筆記」用。
+    public var dropTape: DropTape? { drops.tape }
+
     private let ring: SampleRingBuffer
     private let pipeline: SpectrumPipeline
     private let analyzer: SpectrumAnalyzer
@@ -58,6 +61,7 @@ public final class LiveSpectrumSource: SpectrumSource {
         analyzer = SpectrumAnalyzer(fftSize: fftSize, sampleRate: sampleRate, layout: pipeline.bandLayout)
         drums = DrumDetector(sampleRate: sampleRate)
         drops = DropDetector(sampleRate: sampleRate)
+        drops.startTape()
         bank = NoteBank(sampleRate: sampleRate)
         // 192 kHz、每秒 30 幀時一幀有 6400 個新樣本，比 FFT 還長；留到 ring 一次能讀的上限，鼓點與爆點才不會漏聽。
         fresh = [Float](repeating: 0, count: ring.capacity)

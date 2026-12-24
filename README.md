@@ -62,6 +62,8 @@ PulseFloat 是 macOS 選單列頻譜小工具：用 Core Audio Process Tap 擷�
 
 選單裡可以調整配色（10 種）、材質與畫質；**跳動力度**是一條 0–200% 的滑桿，決定每一拍與爆點用多大的力：低於 100% 時爆點柔和地展開，低於 50% 時不演大場面、只當成一下重拍，拉到底就只跟著頻譜動。主題選單的每一張縮圖都會跟著正在播放的音樂即時跳動；滑過選項時，浮動視窗也會直接預覽，沒選就換回來。系統的「減少動態效果」開啟時，轉場改成短淡入，也不演爆點。
 
+**爆點筆記**：聽歌時覺得漏了爆點或不該爆，在浮動視窗上按右鍵（或從選單）按一下，就把剛才兩三分鐘的音量起伏與當時的判斷存在這台 Mac 上（`~/Library/Application Support/PulseFloat/爆點筆記`），之後用來把爆點調準。不錄聲音，也不會上傳。`PulseFloatShots --drop-notes <資料夾>` 列出每一下大鼓當時的分數，以及現在的程式會怎麼判斷。
+
 視窗被完全遮住、在別的桌面空間或螢幕睡眠時不會繪製；沒有聲音且畫面靜止後，更新頻率會從 60 降到 10 fps。
 
 ## 需求
@@ -75,9 +77,12 @@ PulseFloat 是 macOS 選單列頻譜小工具：用 Core Audio Process Tap 擷�
 ```bash
 scripts/build.sh
 scripts/test.sh
+scripts/install.sh     # 編譯正式版、備份舊版，換到 /Applications
 ```
 
 腳本可由任意工作目錄執行，會自動以 XcodeGen 產生專案，輸出至 `build/DerivedData`。`scripts/test.sh` 執行 Core 與 Scene 兩組測試（`scripts/test.sh core`／`scene` 只跑一組）。
+
+`scripts/install.sh` 用鑰匙圈裡名為 PulseFloat Local Signing 的自簽憑證簽名：macOS 靠簽章認得 App，同一張憑證簽的新版沿用原本的錄音權限，更新後不會再問。沒有這張憑證時改用 ad-hoc 簽章。
 
 `scripts/shots.sh <資料夾> --themes fluid --strip --perf` 用真正的 renderer 產生截圖、連續動作影格、影片（`--video 10`）與效能數據；所有選項見 [Tools/PulseFloatShots/main.swift](Tools/PulseFloatShots/main.swift) 開頭。
 

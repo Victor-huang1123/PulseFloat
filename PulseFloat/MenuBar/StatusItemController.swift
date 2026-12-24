@@ -42,6 +42,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let sceneTimingItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private var previewTask: Task<Void, Never>?
     private var isPreviewing = false
+    private let dropNotes: DropNotesMenu?
     private let audioStatus: () -> String
     private let audioStatusItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let isDockIconVisible: () -> Bool
@@ -62,9 +63,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         setDockIconVisible: @escaping (Bool) -> Void,
         isNowPlayingArtworkEnabled: @escaping () -> Bool,
         setNowPlayingArtworkEnabled: @escaping (Bool) -> Void,
-        nowPlayingSummary: @escaping () -> String?
+        nowPlayingSummary: @escaping () -> String?,
+        dropNotes: DropNotesMenu? = nil
     ) {
         self.panelController = panelController
+        self.dropNotes = dropNotes
         self.audioStatus = audioStatus
         self.isDockIconVisible = isDockIconVisible
         self.setDockIconVisible = setDockIconVisible
@@ -156,6 +159,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             item.view = row
             menu.addItem(item)
         }
+        if let dropNotes { menu.addItem(dropNotes.item) }
         let modes = NSMenu()
         modes.autoenablesItems = false
         for mode in WindowMode.allCases {
@@ -260,6 +264,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         guard menu === statusItem.menu else { return }
+        dropNotes?.refresh()
         audioStatusItem.title = audioStatus()
         dockIconItem?.state = isDockIconVisible() ? .on : .off
         let artworkEnabled = isNowPlayingArtworkEnabled()

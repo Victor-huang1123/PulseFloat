@@ -35,6 +35,8 @@ import UniformTypeIdentifiers
 //   --mirror --gap 0.28 --bands 64   直條的鏡像、柱間距與頻段數。--presentation sculpture 雕塑模式；--surface surface 音訊地形的曲面。
 //   --artwork <圖檔>（預設是程式畫的示範封面；--artwork app 是 App 圖示；--no-artwork 不放）
 //   --pipelines <檔案>  （取代輸出資料夾）重新產生 PipelineCatalog.swift：背景預先編譯的 pipeline 清單。
+//   --drop-notes <資料夾>  （取代輸出資料夾）使用者存下的「爆點筆記」：每一下大鼓當時的分數與門檻，以及現在的程式會怎麼判斷。
+//   --drops <音檔>      （取代輸出資料夾）列出一首歌裡找到的爆點。
 // 效能：每個主題 × 畫質 × 呈現方式，量 CPU update、CPU encode、GPU（離屏，等 GPU 完成，精確到該幀）。
 
 let arguments = CommandLine.arguments
@@ -44,10 +46,18 @@ if arguments.count == 3, arguments[1] == "--pipelines" {
     print("wrote \(arguments[2])")
     exit(0)
 }
+if arguments.count == 3, arguments[1] == "--drop-notes" {
+    try DropReport.printNotes(in: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    exit(0)
+}
+if arguments.count == 3, arguments[1] == "--drops" {
+    DropReport.printDrops(in: decodeAudio(arguments[2]), rate: 48_000)
+    exit(0)
+}
 guard arguments.count >= 2, !arguments[1].hasPrefix("-") else {
     print("usage: PulseFloatShots <outDir> [--themes a,b|all] [--strip] [--rest] [--drop] [--song] [--pointer sweep|circle|press|hold|shake|demo] [--pointer-fuzz n] [--cursor] [--calm] [--light] [--styles] [--video s] [--reel s] [--showcase a:s,b:s] [--transition a,b] [--cells] [--perf] [--perf-drop] [--no-sheet]")
     print("       [--audio file] [--score prelude|ballad|storm] [--at s] [--palette id] [--style id] [--force 0...2] [--quality id] [--size WxH] [--artwork file|app] [--no-artwork] [--step ms] [--silence] [--mirror] [--gap f] [--bands n] [--occasion christmas|newyear:s]（說明見 main.swift 開頭）")
-    print("       PulseFloatShots --pipelines <PipelineCatalog.swift>")
+    print("       PulseFloatShots --pipelines <PipelineCatalog.swift> | --drop-notes <資料夾> | --drops <音檔>")
     exit(2)
 }
 let outDir = URL(fileURLWithPath: arguments[1], isDirectory: true)

@@ -132,14 +132,38 @@ public struct DropDetector: Sendable {
     private var brisk = SIMD2<Float>(repeating: -100), calm = SIMD2<Float>(repeating: -100)
     private var build: Float = 0, lag: Float = 0, climb: Float = 0, faint: Float = 0, tension: Float = 0
     private var sampleRate = 48_000.0
+    /// 最近聽到的起伏與判斷；`startTape` 之後才有。
+    public private(set) var tape: DropTape?
 
     public init(sampleRate: Double = 48_000) { setSampleRate(sampleRate) }
+
+    /// 從現在起記下聽到的起伏與每一下的判斷。會配置記憶體。
+    public mutating func startTape() { tape = DropTape(sampleRate: sampleRate) }
+
+    /// 把記下的起伏重新判斷一次；結果的順序與 `tape.events` 相同。記錄的開頭之前聽過什麼已經不知道，最前面一分鐘左右的分數會和當時不同。
+    public static func replay(_ tape: DropTape) -> [DropTape.Verdict] {
+        var detector = DropDetector(sampleRate: tape.sampleRate), next = 0
+        return tape.events.map { event in
+            while next < event.block {
+                detector.advance(tape.blocks[next])
+                next += 1
+            }
+            guard event.kick > 0 else {
+                detector.reset()
+                return DropTape.Verdict()
+            }
+            (detector.part, detector.filled) = (event.part, event.filled)
+            defer { (detector.part, detector.filled) = (.zero, 0) }
+            return detector.judge(kick: event.kick)
+        }
+    }
 
     /// 取樣率（Hz）改變時清空狀態；非正或非有限值忽略。
     public mutating func setSampleRate(_ rate: Double) {
         guard rate.isFinite, rate > 0 else { return }
         sampleRate = rate
         reset()
+        if tape != nil { startTape() }
     }
 
     /// 回到剛開始聽的狀態。
@@ -155,6 +179,7 @@ public struct DropDetector: Sendable {
         (brisk, calm) = (SIMD2(repeating: -100), SIMD2(repeating: -100))
         tension = 0
         forgetSong()
+        tape?.restart()
     }
 
     /// 換了一首歌：先前的節奏與音量都不再有參考價值。
@@ -182,14 +207,16 @@ public struct DropDetector: Sendable {
             if filled >= blockLength { finishBlock() }
             index += 1
         }
-        let drop = kick > 0 ? judge(kick: kick) : 0
-        return Arc(drop: drop, tension: tension)
+        guard kick > 0 else { return Arc(tension: tension) }
+        let verdict = judge(kick: kick)
+        tape?.mark(kick: kick, part: part, filled: filled, verdict: verdict)
+        return Arc(drop: verdict.drop, tension: tension)
     }
 
     private static func db(_ amplitude: Float) -> Float { 20 * log10f(max(1e-7, amplitude)) }
 
     /// 判斷這一下大鼓是不是爆點，並記進這首歌的節奏。
-    private mutating func judge(kick: Float) -> Float {
+    private mutating func judge(kick: Float) -> DropTape.Verdict {
         // 剛打下的這一刻：最近 9 格加上還沒滿的這一格的峰值，減去最近 28 格的低點。
         var sub = part.x, peak = part.y, floor = Float.infinity, high: Float = 0
         var loud: Float = filled * 2 > blockLength ? (part.w / Float(filled)).squareRoot() : 0
@@ -206,14 +233,14 @@ public struct DropDetector: Sendable {
             back += 1
         }
         let punch = max(0, peak - floor)
-        guard punch > 1e-6 else { return 0 }
+        guard punch > 1e-6 else { return DropTape.Verdict() }
         let level = usual > 0 ? Self.db(punch / usual) : 12
         let isReturn = hasBeat && steadiest >= 2 && level <= 10
         let input = features(punch: punch, sub: sub, loud: loud, high: high, level: level)
         let isAway = isReturn && input[13] <= 0.25 * input[14]
         let score = (input * (isAway ? Self.returning : isReturn ? Self.continuing : Self.entering)).sum()
 
-        var drop: Float = 0
+        var verdict = DropTape.Verdict(score: score)
         if kick > 0.3, sinceDrop > Self.cooldown, heard > Self.shortestIntro, isReturn ? input[7] > -1.5 : level > 3, input[11] < Self.chatterLimit || !isReturn && level > 11 {
             let eager = min(1, max(0, (min(sinceDrop, heard) - Self.patience) / (Self.longest - Self.patience)))
             // 節奏才停不到三秒（過門、一小節的停頓）：剛有過爆點時不算，隔得越久越可以。
@@ -222,7 +249,8 @@ public struct DropDetector: Sendable {
             let usualBar = isAway ? Self.strictBar : isReturn ? Self.continuingBar : Self.entranceBar
             let bar = usualBar + max(0, -4 - level) * 0.8 + (isBrief ? 3.5 * (1 - eager) : 0)
             let isSpecial = eager > 0 && isReturn && steadiest > 3 && score > max(scores.max(), freshScore) + 0.5
-            if score > (isSpecial ? bar + (Self.relaxedBar - bar) * eager : bar) { drop = min(1, 0.8 + 0.06 * max(0, score - bar)) }
+            verdict.bar = isSpecial ? bar + (Self.relaxedBar - bar) * eager : bar
+            if score > verdict.bar { verdict.drop = min(1, 0.8 + 0.06 * max(0, score - bar)) }
         }
 
         // 記住平常的大鼓：重得多的一下代表之前那些不是這首歌的大鼓，從它重新數起；輕很多的不是大鼓。
@@ -239,8 +267,8 @@ public struct DropDetector: Sendable {
         freshPunch = max(freshPunch, punch)
         freshScore = max(freshScore, score)
         freshAge = 0
-        if drop > 0 { (sinceDrop, away, tension, build, climb) = (0, 0, 0, 0, 0) }
-        return drop
+        if verdict.drop > 0 { (sinceDrop, away, tension, build, climb) = (0, 0, 0, 0, 0) }
+        return verdict
     }
 
     /// 最近三秒裡聲音最連貫的時候，功率平均與 dB 平均差多少（÷10）；爆點前停一拍不會變大，說話一直都大。
@@ -293,20 +321,26 @@ public struct DropDetector: Sendable {
     }
 
     private mutating func finishBlock() {
-        let rms = SIMD2<Float>((part.z / Float(blockLength)).squareRoot(), (part.w / Float(blockLength)).squareRoot())
+        let levels = SIMD4(part.x, part.y, (part.z / Float(blockLength)).squareRoot(), (part.w / Float(blockLength)).squareRoot())
+        (part, filled) = (.zero, 0)
+        tape?.add(levels)
+        advance(levels)
+    }
+
+    /// 一格過去了；levels 是這一格 75 Hz 與 120 Hz 以下的峰值、高頻與整體的 RMS。
+    private mutating func advance(_ levels: SIMD4<Float>) {
         // 滿 onsetBlocks 的舊格才算「之前」。
         let old = (cursor - Self.onsetBlocks) & 31
         peaks.slots[slot] = max(peaks.slots[slot], totals[old])
         highs.slots[slot] = max(highs.slots[slot], treble[old])
         powers.slots[slot] += totals[old] * totals[old]
         subPowers.slots[slot] += subs[old] * subs[old]
-        envelope = max(rms.y, envelope * 0.9)
+        envelope = max(levels.w, envelope * 0.9)
         troughs.slots[slot] = min(troughs.slots[slot], envelope)
-        subs[cursor] = part.x
-        lows[cursor] = part.y
-        totals[cursor] = rms.y
-        treble[cursor] = rms.x
-        (part, filled) = (.zero, 0)
+        subs[cursor] = levels.x
+        lows[cursor] = levels.y
+        treble[cursor] = levels.z
+        totals[cursor] = levels.w
         cursor = (cursor + 1) & 31
         if freshAge >= 0 {
             freshAge += 1
@@ -315,8 +349,8 @@ public struct DropDetector: Sendable {
         slotFilled += 1
         if slotFilled >= Self.blocksPerSlot { nextSlot() }
 
-        loudest = max(rms.y, loudest * (1 - Self.blockSeconds / 60))
-        let isSilent = rms.y < max(2e-6, loudest * 0.0015)
+        loudest = max(levels.w, loudest * (1 - Self.blockSeconds / 60))
+        let isSilent = levels.w < max(2e-6, loudest * 0.0015)
         silent = isSilent ? silent + Self.blockSeconds : 0
         if !isSilent { heard += Self.blockSeconds }
         sinceDrop += Self.blockSeconds
@@ -324,12 +358,12 @@ public struct DropDetector: Sendable {
         density *= 1 - Self.blockSeconds / 4
         usual *= 1 - Self.blockSeconds / 90
         usualBody *= 1 - Self.blockSeconds / 90
-        let audible = max(rms.y, loudest * 0.02)
+        let audible = max(levels.w, loudest * 0.02)
         let amount = meanPower == 0 ? 1 : Self.blockSeconds / min(5, max(0.3, heard))
         meanPower += (audible * audible - meanPower) * amount
         meanDb += (Self.db(audible) - meanDb) * amount
         if silent > Self.songGap { forgetSong() }
-        updateTension(high: Self.db(rms.x), total: Self.db(rms.y))
+        updateTension(high: Self.db(levels.z), total: Self.db(levels.w))
     }
 
     /// 一下鼓打完了：量它 75 Hz 以下有多重，夠重的才是這首歌的大鼓。

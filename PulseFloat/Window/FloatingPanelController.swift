@@ -8,6 +8,11 @@ final class FloatingPanelController {
     private(set) var isLocked = false
     var isVisible: Bool { panel.isVisible }
     let visualizerView: VisualizerView
+    /// 在視窗上按右鍵的選單。
+    var contextMenu: NSMenu? {
+        get { chromeView.menu }
+        set { chromeView.menu = newValue }
+    }
 
     private let panel = FloatingPanel()
     private let chromeView: FloatingChromeView

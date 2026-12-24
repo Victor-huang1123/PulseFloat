@@ -65,7 +65,8 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
         config.look.theme = steps.lazy.compactMap { ThemeID(rawValue: $0.name) }.first ?? .bars
         let panel = FloatingPanelController(config: config)
         let status = StatusItemController(panelController: panel, audioStatus: { "音訊：示範音樂" }, isDockIconVisible: { false }, setDockIconVisible: { _ in },
-                                          isNowPlayingArtworkEnabled: { true }, setNowPlayingArtworkEnabled: { _ in }, nowPlayingSummary: { nil })
+                                          isNowPlayingArtworkEnabled: { true }, setNowPlayingArtworkEnabled: { _ in }, nowPlayingSummary: { nil },
+                                          dropNotes: DropNotesMenu(notebook: DropNotebook(tape: { nil }, song: { nil })))
         let clock = FrameClock(source: source, visualizerView: panel.visualizerView, statusItemController: status, isCapturing: { false })
         panel.visualizerView.artwork = DemoArtwork.artwork(0)
         self.panel = panel
