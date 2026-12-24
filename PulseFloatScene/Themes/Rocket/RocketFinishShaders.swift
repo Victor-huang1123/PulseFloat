@@ -49,7 +49,8 @@ enum RocketFinishShaders {
             // 水線的一道反光。
             c.rgb += (v.tone[1].rgb * 0.05 + sum * 0.25) * exp(-deep * 26);
         } else {
-            float move = v.camera.w * v.camera.z * v.frame.z;
+            // 雲層自己算好了每一片的拖影，火箭又跟著鏡頭走：在雲裡幾乎不再抹一次。
+            float move = v.camera.w * v.camera.z * v.frame.z * (1 - 0.85 * v.deck.x * rocket_cover(p.y));
             if (abs(move) > 1.0) {
                 float4 sum = 0;
                 float dim = hash21(px) - 0.5;

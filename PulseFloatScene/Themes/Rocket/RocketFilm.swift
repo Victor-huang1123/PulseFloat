@@ -49,6 +49,15 @@ enum RocketFilm {
     /// 鏡頭在軌道場景裡的比例 0...1。
     static func space(_ t: Float) -> Float { smooth(36, 58, climb(t)) }
 
+    /// 雲層的濃度：回到地面就完全沒有，視窗再高也看不到它憑空消失；到了軌道讓給地球的弧線。
+    static func deck(_ t: Float) -> Float { smooth(1.5, 9, climb(t)) * (1 - smooth(0.72, 0.86, t) + smooth(1.30, 1.40, t)) }
+
+    /// 雲海多沉下去的距離：火箭進了軌道，雲頂還要繼續往下退出畫面。
+    static func sink(_ t: Float) -> Float { 30 * (smooth(0.66, 0.86, t) - smooth(1.30, 1.43, t)) }
+
+    /// 倒數的火光：點火就被火焰蓋過，落地之後才讓下一次倒數接手。
+    static func pilot(_ t: Float) -> Float { max(exp(-t * 12), smooth(2.05, 2.36, t)) }
+
     /// 日出的進度：上面級點火時太陽剛好露出弧線。
     static func sunrise(_ t: Float) -> Float { smooth(0.84, 1.20, t) }
 
@@ -64,10 +73,11 @@ enum RocketFilm {
 
     // MARK: - 火箭
 
-    private static func ascent(_ t: Float, x: Float) -> (SIMD3<Float>, blend: Float) {
-        let lift = 75 * max(0, t - 0.05) * max(0, t - 0.05), blend = smooth(0.42, 0.72, t)
-        let ground = SIMD3(x, standing + pivot + lift, 0), high = SIMD3(-4.4 + 8 * (t - 0.7), orbit + 2.1 + 1.6 * (t - 0.7), 0)
-        return (ground + (high - ground) * blend, blend)
+    /// 火箭竄出畫面之後高度跟著鏡頭走：穿過雲層時箭尾與火焰一直在畫面裡，再慢慢落到軌道上的位置。
+    private static func ascent(_ t: Float, x: Float) -> SIMD3<Float> {
+        let ground = standing + pivot + 75 * max(0, t - 0.05) * max(0, t - 0.05)
+        let high = climb(t) + 2.1 + 1.6 * (t - 0.7) + 7 * (1 - smooth(0.44, 0.80, t))
+        return SIMD3(x + (-4.4 + 8 * (t - 0.7) - x) * smooth(0.42, 0.72, t), ground + (high - ground) * smooth(0.40, 0.54, t), 0)
     }
 
     private static func turning(_ t: Float) -> Pose {
@@ -77,11 +87,17 @@ enum RocketFilm {
     /// 推進器：分離後翻身，最後拖著火焰落回發射台。
     static func booster(_ t: Float, x: Float) -> Pose {
         var pose = turning(t)
-        let up = ascent(min(t, separation), x: x).0, after = max(0, t - separation)
+        let up = ascent(min(t, separation), x: x), after = max(0, t - separation)
         let drift = SIMD3(8 * after / (1 + 7 * after) - 4.2 * after * after, 1.6 * after / (1 + 5 * after) - 3.4 * after * after, 0)
         let fall = 40 * max(0, 2.06 - t) * max(0, 2.06 - t), home = smooth(1.38, 1.62, t)
         let high = up + drift, low = SIMD3(x, standing + pivot + fall, 0)
-        pose.position = t <= separation ? up : high + (low - high) * home
+        if t <= separation {
+            pose.position = up
+        } else {
+            // 俯衝時鏡頭與推進器一起往下掉，出了雲底鏡頭先到地面等它。
+            let dive = climb(t) + 1.9 + 4.7 * smooth(1.33, 1.50, t), y = high.y + (dive - high.y) * smooth(1.26, 1.36, t)
+            pose.position = SIMD3(high.x + (low.x - high.x) * home, y + (low.y - y) * smooth(1.545, 1.66, t), 0)
+        }
         let flip = smoother(0.90, 1.52, t)
         pose.tilt += (2 * .pi - 1.13) * flip
         pose.yaw *= 1 - flip
@@ -93,7 +109,7 @@ enum RocketFilm {
     static func upper(_ t: Float, x: Float, sun: Float) -> Pose {
         guard t > separation else { return booster(t, x: x) }
         var pose = turning(t)
-        let start = ascent(separation, x: x).0, after = t - separation, far = smooth(0.08, 0.72, after)
+        let start = ascent(separation, x: x), after = t - separation, far = smooth(0.08, 0.72, after)
         let near = start + SIMD3(8 * after + 7 * after * after, 1.6 * after + 0.6 * after * after, 0)
         pose.position = near + (SIMD3(sun, orbit + 0.95, -4) - near) * far
         pose.tilt += 0.24 * far

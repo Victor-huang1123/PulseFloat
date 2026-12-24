@@ -10,7 +10,7 @@ final class RocketTheme: GPUTheme {
     /// 與 MSL 的 `RocketView` 逐位元相同；欄位說明見 `RocketShaders`。
     private struct View: BitwiseCopyable {
         var frame, camera, anchor, mood, film, fire, blast, steam, flow: SIMD4<Float>
-        var ring0, ring1, ring2, key, keyTone, tone0, tone1, tone2, night, grade: SIMD4<Float>
+        var ring0, ring1, ring2, deck, key, keyTone, tone0, tone1, tone2, night, grade: SIMD4<Float>
     }
 
     private let context: GPUContext
@@ -69,6 +69,8 @@ final class RocketTheme: GPUTheme {
 
         if let encoder = targets.vapourEncoder(pass) {
             encoder.label = "rocket vapour"
+            let part = Double(view.steam.w)
+            encoder.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(targets.back?.width ?? 1) * part, height: Double(targets.back?.height ?? 1) * part, znear: 0, zfar: 1))
             encoder.setRenderPipelineState(targets.vapour)
             encoder.setUniforms(view, index: 0, vertex: false)
             encoder.setFragmentTexture(targets.solid, index: 0)
@@ -95,6 +97,7 @@ final class RocketTheme: GPUTheme {
         encoder.label = "rocket scene"
         encoder.setFragmentTexture(targets.solid, index: 0)
         encoder.setUniforms(view, index: 0, vertex: false)
+        encoder.setUniforms(view.steam.w, index: 4, vertex: false)
         rows.withUnsafeBytes { raw in
             if let base = raw.baseAddress { encoder.setFragmentBytes(base, length: raw.count, index: 1) }
         }
@@ -159,7 +162,7 @@ final class RocketTheme: GPUTheme {
         let shake = flying ? RocketFilm.shake(t) * min(1.2, amount) : .zero
         let tall = Float(pass.height) / unit / 10, middle = (3.9 - 1.7 * space) * tall, focus = x * (1 - space)
         let engine = rig.engine, nozzle = rig.booster.point(0)
-        let glow = 0.16 * countdown * countdown * (flying ? exp(-t * 12) : 1)
+        let glow = 0.16 * countdown * countdown * (flying ? RocketFilm.pilot(t) : 1)
         // 熄火之後，蒸氣裡還留著一會兒餘火。
         let ember = flying ? 0.42 * RocketFilm.smooth(2.0, 2.08, t) * (1 - RocketFilm.smooth(2.12, 2.36, t)) : 0
         let bottom = max(0.30, nozzle.y - engine.length * 0.7)
@@ -167,7 +170,8 @@ final class RocketTheme: GPUTheme {
         let phase = Float(beat.angle(0.105 * 2 * .pi) / (2 * .pi))
         let launch = flying ? RocketFilm.launchSmoke(t) : .zero, landing = flying ? RocketFilm.landingSmoke(t) : .zero
         let steam = flying ? RocketFilm.steam(t) : 0, sunrise = flying ? RocketFilm.sunrise(t) : 0
-        let vapourScale = Float(targets.back?.width ?? pass.width) / width
+        // 落地的蒸氣又厚又軟：越濃解析度越低，看不出差別，GPU 省下三分之一。
+        let coarse = 1 - 0.22 * max(steam, landing.y), vapourScale = Float(targets.back?.width ?? pass.width) * coarse / width
         let work = SIMD3<Float>(1.0, 0.94, 0.84) * simd_mix(SIMD3(repeating: 1), tones.1 / max(1e-3, tones.1.max()), SIMD3(repeating: 0.10))
         return View(
             frame: SIMD4(width, 7.3 * tall, unit, quality == .high ? 2 : quality == .medium ? 1 : 0),
@@ -177,12 +181,14 @@ final class RocketTheme: GPUTheme {
             film: SIMD4(age ?? -1, space, sunrise, show * (0.45 + 0.55 * motion.energy)),
             fire: SIMD4(nozzle.x, max(nozzle.y, 0.32), bottom, (engine.power * (1 - space) * (0.82 + 0.18 * min(1.4, amount)) * (1 + 0.9 * exp(-t * 10)) + glow + ember) * (1 + 0.08 * (flying ? sin(t * 97) : 0))),
             blast: SIMD4(launch.x, launch.y, landing.x, landing.y),
-            steam: SIMD4(steam, (0.62 + 0.38 * show + 0.5 * countdown) * (1 - space) * (pass.isThumbnail ? 0.3 : 1), 1 - 0.55 * engine.power * min(1, t * 6), flying ? engine.power + 0.12 : 0),
+            steam: SIMD4(steam, (0.62 + 0.38 * show + 0.5 * countdown) * (1 - space) * (pass.isThumbnail ? 0.3 : 1), 1 - 0.55 * engine.power * min(1, t * 6), coarse),
             flow: SIMD4(phase, 0.05 * beat.wave(0.17) * show, 0.10 * beat.wave(0.06) * show, 0.12 * beat.wave(0.23) * show),
             ring0: ring.0, ring1: ring.1, ring2: ring.2,
+            deck: SIMD4(flying ? RocketFilm.deck(t) : 0, climb + (flying ? RocketFilm.sink(t) : 0), nozzle.y - engine.length, engine.power),
             key: SIMD4(simd_normalize(SIMD3(0.80, 0.16, 0.30)), space * (0.30 + 0.70 * sunrise)),
             keyTone: SIMD4(work, (0.72 + 0.28 * show) * (1 - space)),
             tone0: SIMD4(tones.0, 1), tone1: SIMD4(tones.1, 1), tone2: SIMD4(tones.2, 1), night: SIMD4(night, 0.035),
-            grade: SIMD4(saturation, 1.15, 0.125, pass.scale))
+            // 點火的頭幾幀收一點光暈，火焰的芯才有硬邊。
+            grade: SIMD4(saturation, 1.15, 0.125 * (flying ? 1 - 0.5 * exp(-t * 9) : 1), pass.scale))
     }
 }

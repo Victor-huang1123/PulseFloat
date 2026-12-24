@@ -43,7 +43,7 @@ enum RocketVapourShaders {
     struct RocketDust { float density, fire; };
 
     // 從導焰槽往外翻滾的煙頭：噪聲跟著煙頭的中心走、一邊繞著它轉，看起來才是往前滾，不是原地變大。
-    inline float rocket_billow(float3 p, float t, float reach, float height, texture3d<float> solid) {
+    inline float rocket_billow(float3 p, float t, float reach, float height, texture3d<float> solid, bool fine) {
         // 兩側不對稱；中央的噪聲連續地過渡，看不出鏡射的接縫。
         float side = smoothstep(-0.9, 0.9, p.x);
         reach *= mix(1.0, 1.18, side);
@@ -59,8 +59,8 @@ enum RocketVapourShaders {
         r = float2(r.x * cos(spin) - r.y * sin(spin), r.x * sin(spin) + r.y * cos(spin));
         float3 q = float3(r * scale, p.z * scale) + float3(mix(0.31, 0.77, side), t * 0.10, 0.2 + 0.3 * side);
         float2 n = solid.sample(rocketSolid, q).rg;
-        float fine = solid.sample(rocketSolid, q * 2.7 + 0.4).g;
-        return saturate((shape * 1.25 + (n.r - 0.52) * 1.30 - (1 - fine) * 0.42 + 0.16) * 3.4);
+        float edge = fine ? solid.sample(rocketSolid, q * 2.7 + 0.4).g : 0.5;
+        return saturate((shape * 1.25 + (n.r - 0.52) * 1.30 - (1 - edge) * 0.42 + 0.16) * 3.4);
     }
 
     inline float rocket_ambient(float3 p, constant RocketView &v, texture3d<float> solid) {
@@ -91,13 +91,18 @@ enum RocketVapourShaders {
         return d * smoothstep(-0.02, 0.05, p.y);
     }
 
-    inline float rocket_dust(float3 p, constant RocketView &v, texture3d<float> solid) {
+    // 引擎的煙與蒸氣。fine 為 false 時省掉邊緣的細節，打光時取樣用。
+    inline float rocket_smoke(float3 p, constant RocketView &v, texture3d<float> solid, bool fine) {
         float d = 0;
-        if (v.steam.y > 0) d += rocket_ambient(p, v, solid) * (1 - 0.75 * v.blast.y);
         // 噴流正下方的煙被火焰推開，點火那一刻看得到火。
         float jet = v.blast.x > 0 ? mix(1.0, smoothstep(0.30, 1.15, length(float2(p.x, max(0.0, p.z + 0.2) * 0.35)) + 0.10 * p.y), 1 - smoothstep(0.25, 0.7, v.blast.x)) : 1.0;
-        if (v.blast.y > 0) d += 3.6 * v.blast.y * jet * rocket_billow(p, v.blast.x, 9.5, 3.7, solid);
-        if (v.blast.w > 0) d += 2.7 * v.blast.w * v.blast.w * rocket_billow(p, v.blast.z * 1.5, 7.0, 2.0, solid);
+        // 頭幾幀連導焰槽兩側的噴流也讓出來：第一眼就看到火焰的芯，而不只是發亮的煙。
+        if (v.blast.y > 0 && v.blast.x < 0.4 && p.z > -0.4) {
+            float core = length(float2(max(0.0, abs(p.x) - 0.20), max(0.0, p.y - 0.80))), side = length(float2(max(0.0, abs(p.x) - 2.1), (p.y - 0.20) * 1.2));
+            jet *= mix(smoothstep(0.10, 0.62, min(core, side)), 1.0, smoothstep(0.12, 0.4, v.blast.x));
+        }
+        if (v.blast.y > 0) d += 3.6 * v.blast.y * jet * rocket_billow(p, v.blast.x, 9.5, 3.7, solid, fine);
+        if (v.blast.w > 0) d += 2.7 * v.blast.w * v.blast.w * rocket_billow(p, v.blast.z * 1.5, 7.0, 2.0, solid, fine);
         if (v.steam.x > 0) {
             // 由下往上湧的一座蒸氣塔：一團一團往外鼓，底部接到往兩側滾開的煙。
             float age = v.film.x - 1.98, top = 1.5 + 6.5 * smoothstep(-0.02, 0.14, age), lump = sin(p.y * 1.55 - age * 9.0 + 0.6) * 0.5 + sin(p.y * 2.9 - age * 13.0 + p.x) * 0.22;
@@ -109,6 +114,9 @@ enum RocketVapourShaders {
         }
         return d;
     }
+    inline float rocket_dust(float3 p, constant RocketView &v, texture3d<float> solid) {
+        return (v.steam.y > 0 ? rocket_ambient(p, v, solid) * (1 - 0.75 * v.blast.y) : 0) + rocket_smoke(p, v, solid, true);
+    }
 
     struct RocketVapourOut { float4 back [[color(0)]]; float4 front [[color(1)]]; };
 
@@ -118,25 +126,16 @@ enum RocketVapourShaders {
         out.front = 0;
         float2 px = in.position.xy / v.anchor.w * v.frame.z;   // anchor.w：這張貼圖每單位的像素
         float2 w = rocket_world(rocket_screen(px, v), v);
-        float cloud = smoothstep(9.0, 21.0, w.y) * (1 - smoothstep(38.0, 50.0, w.y));
-        if (cloud > 0 && v.film.x > 0) {
-            // 衝過雲層：快門時間裡移動的距離把雲拉成直的條紋。
-            float smear = 1 / (1 + abs(v.camera.w) * 0.9);
-            float2 q = float2(w.x * 0.055, w.y * 0.05 * smear);
-            float a = solid.sample(rocketSolid, float3(q, 0.2)).r, b = solid.sample(rocketSolid, float3(q * 2.3 + 0.3, 0.6)).r;
-            float d = smoothstep(0.34, 0.86, a * 0.62 + b * 0.38 + 0.14 * cloud) * cloud;
-            float3 light = (v.night.rgb * 1.5 + v.tone[1].rgb * 0.045) * (0.25 + 1.5 * b * a);
-            float2 e = (w - float2(v.fire.x, v.fire.y)) * float2(0.34, 0.050);
-            light += float3(1.0, 0.36, 0.085) * v.steam.w * (0.012 + 0.85 * exp(-dot(e, e))) * (0.10 + 2.0 * a * a * b);
-            out.front = float4(light, 1) * d * 0.93;
-            return out;
-        }
+        if (v.deck.x > 0) rocket_deck(rocket_screen(px, v), v, solid, out.back, out.front);
         float3 p = float3(w.x - v.anchor.z, w.y, 0);
-        bool big = v.blast.y > 0 || v.blast.w > 0 || v.steam.x > 0;
-        float wide = big ? 13.0 : 8.6, tall = v.steam.x > 0 ? 7.4 : big ? 6.4 : 4.7;
-        if (p.y < -0.03 || p.y > tall || abs(p.x) > wide) return out;
-        float depth = big ? 2.9 : 1.5;
-        int steps = v.frame.w > 1.5 ? (big ? 30 : 16) : v.frame.w > 0.5 ? (big ? 20 : 12) : (big ? 12 : 8);
+        // 大團的煙要走得更深、更密，打光的方式也不同；依煙的濃度漸漸換過去，散盡的那一格才不會跳。
+        float smoke = max(v.steam.x, max(v.blast.y, v.blast.w)), big = smoothstep(0.0, 0.45, smoke);
+        float wide = smoke > 0 ? 13.0 : 8.6, tall = v.steam.x > 0 ? 7.4 : smoke > 0 ? 6.4 : 4.7;
+        if (p.y < -0.03 || p.y > tall || abs(p.x) > wide || v.film.y >= 1) return out;
+        // 剛點火時煙還很薄，不必走到底。
+        float reach = v.blast.y > 0 ? min(2.9, 1.7 + 4.5 * v.blast.x) : 2.9, depth = mix(1.5, reach, big);
+        float2 dense = v.frame.w > 1.5 ? float2(16, 8.0) : v.frame.w > 0.5 ? float2(12, 6.0) : float2(8, 4.0);
+        int steps = int(ceil(mix(dense.x, dense.y * depth, big)));
         float span = 2 * depth / steps, jitter = fract(52.9829189 * fract(dot(floor(in.position.xy), float2(0.06711056, 0.00583715))));
         float3 sum = 0;
         float through = 1;
@@ -155,35 +154,39 @@ enum RocketVapourShaders {
             float3 toward;
             float3 fire = rocket_fire_light(p + float3(v.anchor.z, 0, 0), v, toward);
             float shade = 0, sky = 0;
-            if (big) {
-                shade = rocket_dust(p + toward * 0.38, v, solid) * 0.5 + (v.frame.w > 0.5 ? rocket_dust(p + toward * 0.95, v, solid) * 0.6 : 0);
-                sky = rocket_dust(p + float3(-0.25, 0.42, 0.35), v, solid);
-            } else if (v.frame.w > 0.5) {
-                sky = rocket_dust(p + float3(0.30, 0.30, 0.20), v, solid);
-            }
+            if (big > 0) shade = rocket_smoke(p + toward * 0.38, v, solid, false) * 0.5 + (v.frame.w > 0.5 ? rocket_smoke(p + toward * 0.95, v, solid, false) * 0.6 : 0);
+            if (big < 1 && v.frame.w > 0.5) sky = rocket_dust(p + float3(0.30, 0.30, 0.20), v, solid) * (1 - big);
+            if (big > 0) sky += rocket_smoke(p + float3(-0.25, 0.42, 0.35), v, solid, false) * big;
             // 泛光燈從低處照上來；越高越弱。
             float2 e = p.xy * float2(0.30, 0.26);
-            float3 light = lamp * (0.40 * exp(-dot(e, e)) + 0.24 * v.steam.x) * (big ? 0.12 + 0.88 * exp(-(shade * 0.35 + sky * 0.45)) : 0.22 + 0.98 * exp(-sky * 1.3));
+            float3 light = lamp * (0.40 * exp(-dot(e, e)) + 0.24 * v.steam.x) * mix(0.22 + 0.98 * exp(-sky * 1.3), 0.12 + 0.88 * exp(-(shade * 0.35 + sky * 0.45)), big);
             // 靠近火焰的煙很快就過曝：先壓縮再打光，紋理才留得住。
-            fire /= 1 + 0.55 * max(fire.r, 0.0);
+            // 點火那幾幀壓得更深、更紅，白熱的只有火焰自己。
+            float young = v.blast.y * exp(-v.blast.x * 6.0);
+            fire *= mix(float3(1), float3(1.0, 0.62, 0.36), young) / (1 + (0.55 + 3.0 * young) * max(fire.r, 0.0));
             light += fire * float3(1.0, 0.86, 0.72) * (exp(-shade * 1.45) * 1.9 + 0.22 * exp(-shade * 0.25));
             light += (v.night.rgb * 1.1 + v.tone[1].rgb * v.night.w) * (0.25 + 0.95 * exp(-sky * 1.1));
-            light += v.tone[1].rgb * (0.03 + 0.13 * v.mood.z * v.mood.w) * v.mood.x * (big ? 0.4 : exp(-sky * 0.8));
+            light += v.tone[1].rgb * (0.03 + 0.13 * v.mood.z * v.mood.w) * v.mood.x * mix(exp(-sky * 0.8), 0.4, big);
             float alpha = 1 - exp(-d * span * 1.55);
             sum += light * alpha * through;
             through *= 1 - alpha;
-            if (through < 0.01) { through = 0; if (behind) break; }
+            if (through < 0.02) {
+                // 前面已經全被擋住：後面那一層誰也看不到。
+                through = 0;
+                if (!behind) { out.front = float4(sum, 1); return out; }
+                break;
+            }
         }
         out.back = float4(sum, 1 - through);
         return out;
     }
 
-    // 把霧疊回場景；front 為 1 時畫前面那一層。
-    fragment float4 rocket_layer_fragment(FullscreenOut in [[stage_in]], texture2d<float> layer [[texture(0)]]) {
+    // 把霧疊回場景；part 是這一幀用到貼圖的幾成。
+    fragment float4 rocket_layer_fragment(FullscreenOut in [[stage_in]], constant float &part [[buffer(4)]], texture2d<float> layer [[texture(0)]]) {
         // 四個雙線性取樣剛好平均掉行進起點的抖動。
-        float2 t = 0.8 / float2(layer.get_width(), layer.get_height());
-        return 0.25 * (layer.sample(linearClamp, in.uv + t * float2(-1, -1)) + layer.sample(linearClamp, in.uv + t * float2(1, -1))
-                     + layer.sample(linearClamp, in.uv + t * float2(-1, 1)) + layer.sample(linearClamp, in.uv + t));
+        float2 t = 0.8 / float2(layer.get_width(), layer.get_height()), uv = min(in.uv * part, part - t * 1.7);
+        return 0.25 * (layer.sample(linearClamp, uv + t * float2(-1, -1)) + layer.sample(linearClamp, uv + t * float2(1, -1))
+                     + layer.sample(linearClamp, uv + t * float2(-1, 1)) + layer.sample(linearClamp, uv + t));
     }
 
     """
