@@ -7,7 +7,7 @@ import XCTest
 @MainActor
 final class PointerContractTests: XCTestCase {
     /// 已經有滑鼠反應的主題，按下與劃過都要看得到。
-    private static let reactive: [ThemeID] = [.bars, .rain, .hud]
+    private static let reactive: [ThemeID] = [.bars, .rain, .hud, .led]
     private let width = 268, height = 104, dt = 1.0 / 60
 
     override func tearDown() async throws {

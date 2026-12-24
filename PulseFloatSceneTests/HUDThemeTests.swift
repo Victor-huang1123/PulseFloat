@@ -44,10 +44,14 @@ final class HUDThemeTests: XCTestCase {
             }
             return tempo.beatsPerMinute
         }
-        XCTAssertEqual(Double(tempo((1...24).map { Double($0) * 60 / 128 }) ?? 0), 128, accuracy: 1)
-        XCTAssertEqual(Double(tempo((1...20).map { Double($0) * 60 / 92 }) ?? 0), 92, accuracy: 1)
-        var time = 0.0, random = SplitMix(seed: 5)
-        XCTAssertNil(tempo((1...24).map { _ in time += 0.2 + 0.7 * Double(random.next()); return time }), "亂打不是一個速度")
+        XCTAssertEqual(Double(tempo((1...40).map { Double($0) * 60 / 128 }) ?? 0), 128, accuracy: 1)
+        XCTAssertEqual(Double(tempo((1...30).map { Double($0) * 60 / 92 }) ?? 0), 92, accuracy: 1)
+        // 亂打：二十種打法裡最多容許一次碰巧。
+        let fooled = (1...20).count { seed in
+            var time = 0.0, random = SplitMix(seed: UInt64(seed))
+            return tempo((1...60).map { _ in time += 0.2 + 0.7 * Double(random.next()); return time }) != nil
+        }
+        XCTAssertLessThanOrEqual(fooled, 1, "亂打不是一個速度")
     }
 
     /// 準線讀出來的響度量自波形：1 kHz、−12 dBFS 的正弦波在 1 kHz 讀到約 −12，在別處小很多。

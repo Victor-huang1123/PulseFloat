@@ -9,8 +9,9 @@ struct HUDTempo {
     private var hits: [(time: Double, weight: Double)] = []
     private var clock = 0.0
     private var smooth = 0.0
-    /// 最近幾次估計連續同意（正）或不同意（負）目前的速度幾次。
-    private var streak = 0
+    /// 從什麼時候起每次估計都同意目前的速度；連續不同意了幾次。
+    private var since: Double?
+    private var misses = 0
 
     private static let span = 9.0, slowest = 72.0, fastest = 176.0
 
@@ -48,12 +49,17 @@ struct HUDTempo {
             if score > best { (best, found) = (score, bpm) }
             bpm += 0.5
         }
-        // 切分的貝斯會拉低整齊度，但真正的速度每次算出來都一樣：連續六下都同意才顯示，連續六下不同意才收回。
-        let agrees = best > 0.34 && abs(found - smooth) < 2.5
-        streak = agrees ? min(6, max(0, streak) + 1) : max(-6, min(0, streak) - 1)
-        smooth = agrees ? smooth + (found - smooth) * 0.25 : streak <= -2 || beatsPerMinute == nil ? found : smooth
-        if streak == -6 { beatsPerMinute = nil }
+        // 亂打的鼓點也總有某個速度碰巧整齊，而相鄰幾次估計用的幾乎是同一批鼓點：
+        // 要連續同意超過一整個取樣窗，等於換過一批鼓點還是同一個答案，才算數。
+        if best > 0.55, abs(found - smooth) < 2.5 {
+            (since, misses) = (since ?? clock, 0)
+            smooth += (found - smooth) * 0.25
+        } else {
+            (since, misses) = (nil, misses + 1)
+            if beatsPerMinute == nil || misses >= 2 { smooth = found }
+            if misses >= 6 { beatsPerMinute = nil }
+        }
         // 四捨五入的邊界上來回跳的數字很煩：差到 0.8 才換。
-        if streak == 6, abs(smooth - Double(beatsPerMinute ?? -10)) > 0.8 { beatsPerMinute = Int(smooth.rounded()) }
+        if let since, clock - since >= Self.span, abs(smooth - Double(beatsPerMinute ?? -10)) > 0.8 { beatsPerMinute = Int(smooth.rounded()) }
     }
 }
