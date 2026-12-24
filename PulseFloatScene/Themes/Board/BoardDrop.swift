@@ -9,12 +9,10 @@ import simd
 struct BoardDrop {
     var age: Float = 0
     var strength: Float = 0
-    var seed: Float = 0
 
     init(_ pulse: BeatPulse) {
         age = pulse.age
         strength = min(1, pulse.strength / 0.8)
-        seed = pulse.seed
     }
 
     /// 三層扣上的時刻。
