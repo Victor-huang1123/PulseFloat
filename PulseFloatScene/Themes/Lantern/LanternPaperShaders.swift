@@ -47,7 +47,9 @@ enum LanternPaperShaders {
     inline float3 lantern_tone(float3 paper, float3 flame, float light) {
         light = light > 0.85 ? 0.85 + 0.45 * (1.0 - exp((0.85 - light) / 0.45)) : light;
         float3 low = paper * mix(float3(1.0, 0.30, 0.16), float3(1), saturate(light * 2.2));
-        return softClip(low * min(light, 1.0) + flame * mix(lantern_hue(paper), float3(1), 0.25) * max(0.0, light - 0.50) * 0.62);
+        // 越亮越留住紙自己的顏色：藍紙燒旺了是亮藍，不是白。
+        float own = mix(0.25, 0.04, saturate((light - 0.85) * 3.0));
+        return softClip(low * min(light, 1.0) + flame * mix(lantern_hue(paper), float3(1), own) * max(0.0, light - 0.50) * 0.62);
     }
 
     // 夜裡的空氣透視：燈變暗、蒙上一層被附近的光染過的霧，但不發白。

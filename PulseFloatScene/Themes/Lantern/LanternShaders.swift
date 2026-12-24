@@ -7,7 +7,7 @@ enum LanternShaders {
     private static let shared = """
     struct LanternFrame {
         float4 view;     // 寬 px、高 px、寬高比、一個像素的大小（畫面高 = 1）
-        float4 camera;   // 鏡頭升起的量、山谷開口的 x、細節 0…2、光暈強度
+        float4 camera;   // 鏡頭看遠處時升起的量（近岸另計，見 sparkle.z）、山谷開口的 x、細節 0…2、光暈強度
         float4 fire;     // 整排燈的火光、熄燈的程度、活躍度、點火的閃光
         float4 drop;     // 爆點秒數（沒有時 -1）、月亮、燈海的脈動、燈海的盞數
         float4 clock;    // 四個 0…2π 的相位（各自轉整數圈，只能再乘整數）
@@ -27,6 +27,8 @@ enum LanternShaders {
         x = saturate((x - a) / (b - a));
         return x * x * x * (x * (x * 6.0 - 15.0) + 10.0);
     }
+    // 燈聚成的月亮：中心 x、y 與半徑。掛在山谷上空，下面留給村子與河。
+    constant float3 LANTERN_MOON = float3(0.0, 0.405, 0.305);
     inline float2 lantern_clip(float2 p, constant LanternFrame &f) {
         return float2(p.x / f.view.z * 2.0, 1.0 - 2.0 * p.y);
     }

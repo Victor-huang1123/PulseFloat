@@ -54,8 +54,8 @@ final class LanternTheme: GPUTheme {
     func encode(_ pass: GPUPass) {
         aspect = min(12, max(0.4, Float(pass.width) / Float(max(1, pass.height))))
         row.fit(aspect: aspect, thumbnail: pass.isThumbnail)
-        let uniforms = makeUniforms(pass)
-        row.arrange(beat: beat, aspect: aspect, lift: uniforms.camera.x, vanish: Self.vanish, thumbnail: pass.isThumbnail)
+        let rise = rise, uniforms = makeUniforms(pass)
+        row.arrange(beat: beat, aspect: aspect, lift: rise, vanish: Self.vanish, thumbnail: pass.isThumbnail)
         guard prepare(pass), let glyphs, let heights, let town, let bright, let lights = rowRing.upload(row.lights) else {
             pass.encoder(label: "lantern")?.endEncoding()
             return
@@ -157,7 +157,8 @@ final class LanternTheme: GPUTheme {
         var bloom = 0.62 + 0.30 * beat.kick * amount * (age >= 0 ? glide(1.4, 2.3, age) : 1)
         var lift: Float = 0, moon: Float = 0, flash = 0.26 * beat.kick * beat.kick * amount * (1 - row.hush)
         if age >= 0 {
-            lift = 1.28 * (glide(0.06, 0.72, age) - glide(1.56, 2.34, age))
+            // 升到燈海裡；燈往月亮聚的時候鏡頭往下看，山谷與河回到畫面下緣。
+            lift = 1.28 * glide(0.06, 0.72, age) - 1.23 * glide(0.72, 1.20, age) - 0.05 * glide(1.56, 2.34, age)
             moon = glide(0.92, 1.28, age) * (1 - glide(1.44, 1.80, age))
             bloom -= 0.24 * exp(-age / 0.15) * (1 - glide(1, 2, age))
             flash += 1.15 * exp(-age / 0.28) * (1 - glide(0.6, 1.2, age))
@@ -171,8 +172,14 @@ final class LanternTheme: GPUTheme {
             fire: SIMD4(row.glow + 0.35 * beat.kick * amount, row.hush, row.presence, flash),
             drop: SIMD4(age, moon, beat.kick * amount, pass.isThumbnail ? 260 : sea),
             clock: SIMD4(Float(beat.angle(0.085)), Float(beat.angle(0.75)), Float(beat.angle(1.15)), Float(beat.angle(0.9))),
-            sparkle: SIMD4(min(1, beat.snap * amount), glint, LanternRow.bank + lift * 1.25, 0.715 + lift),
+            sparkle: SIMD4(min(1, beat.snap * amount), glint, LanternRow.bank + rise * 1.25, 0.715 + lift),
             tones: tones)
+    }
+
+    /// 近岸與前排的燈離鏡頭多遠：整段短片都在畫面下方，最後才升回來。
+    private var rise: Float {
+        let age = beat.drop.strength > 0 ? beat.drop.age : 0
+        return 1.28 * (glide(0.06, 0.72, age) - glide(1.56, 2.34, age))
     }
 
     private func glide(_ a: Float, _ b: Float, _ x: Float) -> Float {

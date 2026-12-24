@@ -1,5 +1,5 @@
 import PulseFloatCore
-import PulseFloatScene
+@testable import PulseFloatScene
 import XCTest
 
 /// 天燈：頻段讓左右的燈升起、爆點的那一幀整個山谷就亮起來、演到一半靜音也回到同一排安靜的燈。
@@ -92,5 +92,22 @@ final class LanternThemeTests: XCTestCase {
             XCTAssertTrue(renderer.isAtRest, "dt \(step)：3 秒內要停下來")
             XCTAssertTrue(image.pixels == calm.pixels, "dt \(step)：回到同一排安靜的燈")
         }
+    }
+
+    /// 爆點快結束時的重拍不放手：那時脫手的燈看不見，會在短片結束的那一幀憑空冒出來。
+    func testKickNearTheEndOfTheDropReleasesNoHiddenLantern() {
+        var beat = BeatField(), row = LanternRow(), flying = 0
+        for index in 0..<240 {
+            let age = Double(index - 60) * dt
+            let kick: Float = index == 60 || abs(age - 2.1) < dt / 2 || abs(age - 2.8) < dt / 2 ? 1 : 0
+            let frame = music(index, kick: kick, drop: index == 60 ? 1 : 0)
+            beat.update(frame: frame, dt: dt)
+            row.update(beat: beat, values: frame.values, amount: 1, aspect: 2.6)
+            row.arrange(beat: beat, aspect: 2.6, lift: 0, vanish: 0.34, thumbnail: false)
+            let visible = row.lights.prefix(8).filter { $0.air.x > 0 }.count
+            if age > 0.7, age < 2.7 { XCTAssertEqual(visible, 0, "\(age) 秒") }
+            flying = visible
+        }
+        XCTAssertEqual(flying, 1, "短片之後的重拍照常放一盞")
     }
 }

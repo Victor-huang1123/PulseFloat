@@ -76,7 +76,8 @@ struct LanternRow {
         let dt = beat.dt, quiet = beat.activity <= 0
         presence = approach(presence, quiet ? 0 : 1, dt: dt, attack: 0.25, release: 0.32, snap: 0.004)
         hush = beat.dropHit != nil ? 0 : approach(hush, beat.tension, dt: dt, attack: 0.18, release: 0.28, snap: 0.004)
-        let staging = beat.drop.strength > 0 && beat.drop.age < 2.0
+        // 爆點的整段短片都不放手：前排還沒點好，脫手的燈也看不見。
+        let staging = beat.drop.strength > 0
         if let hit = beat.kickHit, beat.dropHit == nil { kick(hit, amount: amount, staging: staging, aspect: aspect) }
 
         let steps = max(1, Int((dt / 0.0085).rounded(.up))), step = dt / Float(steps)
@@ -113,7 +114,8 @@ struct LanternRow {
         while index < escapes.count {
             if escapes[index].alive {
                 escapes[index].age += dt
-                if escapes[index].age >= Self.flight { escapes[index] = Escape() }
+                // 爆點之前放走的在 0.6 秒內融進燈海，不能在短片結束時又冒出來。
+                if escapes[index].age >= Self.flight || (staging && beat.drop.age > 0.6) { escapes[index] = Escape() }
                 settled = settled && !escapes[index].alive
             }
             index += 1
