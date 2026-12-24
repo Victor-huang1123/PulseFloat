@@ -36,7 +36,7 @@ final class PixelPainter {
         if let drop { bossInDrop(game, drop) } else if game.bossRise > 0 { bossRising(game, beat) }
         ground(game, beat, drop)
         if fine, height > 60 { weather(game, drop) }
-        road(game)
+        road(game, drop)
         if let drop {
             film(game, drop)
         } else {
@@ -184,11 +184,13 @@ final class PixelPainter {
         canvas.stamp(stamp, x, y, anchorX: 1 + sprite.width / 2, anchorY: sprite.height)
     }
 
-    private func road(_ game: PixelGame) {
+    /// 爆點期間只畫在已經翻開的地方。
+    private func road(_ game: PixelGame, _ drop: Float?) {
+        func shown(_ x: Int) -> Bool { stage(min(width - 1, max(0, x)), game, drop) == game.stage }
         var i = 0
         while i < game.coins.count {
             let c = game.coins[i], x = heroX + Int(c.x.rounded())
-            if x > -6, x < width + 6 {
+            if x > -6, x < width + 6, shown(x) {
                 let y = floor(heroX) - Int(c.y) - (c.taken > 0 ? Int(c.taken * 46) : 0)
                 let phase = Int(game.spin * (c.taken >= 0 ? 2 : 1)) + i
                 if c.taken < 0.2 { put(PixelArt.coin[phase & 3], x, y, on: world) } else { put(PixelArt.spark, x, y, on: world) }
@@ -198,14 +200,14 @@ final class PixelPainter {
         i = 0
         while i < game.crates.count {
             let x = heroX + 19 + Int((game.crates[i].due * PixelGame.pace).rounded())
-            if x < width + 8 { put(PixelArt.crate, x, floor(x) + 1, on: world) }
+            if x < width + 8, shown(x) { put(PixelArt.crate, x, floor(x) + 1, on: world) }
             i += 1
         }
         i = 0
         let set = PixelArt.foes[game.stage.rawValue]
         while i < game.walkers.count {
             let w = game.walkers[i], x = heroX + Int((w.due * PixelGame.pace).rounded())
-            if x > -8, x < width + 8 {
+            if x > -8, x < width + 8, shown(x) {
                 let step = Int(game.clock * (game.bossRise > 0.05 ? 14 : 7)) + w.seed
                 let hop = step & 1 == 0 ? 0 : (game.stage == .castle ? 2 : 1)
                 put(set[step & 1], x, floor(x) + 1 - hop, on: world)

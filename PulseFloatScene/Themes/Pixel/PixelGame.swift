@@ -112,7 +112,10 @@ struct PixelGame {
         slashAge = min(9, slashAge + dt)
         lunge = approach(lunge, 0, dt: dt, attack: 0.16, release: 0.16, snap: 0.1)
         advanceEvents(dt)
-        let scattering = charging || !playing || (inDrop && age < 2)
+        // 翻牌露出的下一關已經有小怪與金幣在等。
+        let settled = !inDrop || age >= PixelDrop.flipStart
+        let scattering = charging || !playing || !settled
+        if inDrop, playing, settled, age - dt < PixelDrop.flipStart { populate() }
         advanceRoad(dt, scattering: scattering, silent: !playing)
         if running, beat.dropHit == nil { spawn() }
         if let hit = beat.kickHit { kick(hit.strength * min(1.25, 0.6 + amount * 0.4), raw: hit.strength, busy: scattering || inDrop) }
@@ -230,7 +233,7 @@ struct PixelGame {
                 // 大王要來了，小怪往左邊逃命；音樂停了就地散掉。
                 due -= dt * 2.6
             } else {
-                due += max(-0.4 * dt, min(0.4 * dt, kicks.beat(near: due) - due))
+                due += max(-0.4 * dt, min(0.4 * dt, kicks.beat(near: due) - due)) * speed
             }
             walkers[i].due = due
             let lost = silent && idle > 0.25 + 0.05 * Float(i)
@@ -240,7 +243,7 @@ struct PixelGame {
         i = 0
         while i < crates.count {
             var due = crates[i].due - dt * speed
-            if !scattering { due += max(-0.3 * dt, min(0.3 * dt, claps.beat(near: due) - due)) }
+            if !scattering { due += max(-0.3 * dt, min(0.3 * dt, claps.beat(near: due) - due)) * speed }
             crates[i].due = due
             if scattering {
                 emit(.puff, due * Self.pace + 19, 4, value: 0)
@@ -255,6 +258,31 @@ struct PixelGame {
             coins[i].x -= dt * speed * Self.pace
             if coins[i].taken >= 0 { coins[i].taken += dt } else if scattering { coins[i].taken = 0 } else if coins[i].x < 3 { take(i) }
             if coins[i].taken > 0.35 { coins.remove(at: i) } else { i += 1 }
+        }
+    }
+
+    private mutating func populate() {
+        walkers.removeAll(keepingCapacity: true)
+        let horizon = (reach + 12) / Self.pace
+        var due: Float = 0.95
+        while due < horizon, walkers.count < 8 {
+            serial &+= 1
+            walkers.append(Walker(due: due, seed: serial))
+            due += kicks.step
+        }
+        crates.append(Walker(due: 1.2 + kicks.step * 0.5, seed: serial))
+        addCoins(from: 62)
+    }
+
+    private mutating func addCoins(from start: Float) {
+        serial &+= 1
+        let shape = serial % 3
+        var i = 0
+        while i < 6 {
+            let t = Float(i) / 5 * 2 - 1
+            let y: Float = shape == 0 ? 30 - 7 * t * t : (shape == 1 ? 25 : 23 + Float(i % 2) * 6)
+            coins.append(Coin(x: start + Float(i) * 10, y: y))
+            i += 1
         }
     }
 
@@ -273,16 +301,6 @@ struct PixelGame {
             serial &+= 1
             crates.append(Walker(due: claps.beat(near: horizon), seed: serial))
         }
-        if coins.isEmpty || (coins.count < 14 && (coins.last?.x ?? 0) < reach - 46) {
-            serial &+= 1
-            let shape = serial % 3
-            var i = 0
-            while i < 6 {
-                let t = Float(i) / 5 * 2 - 1
-                let y: Float = shape == 0 ? 30 - 7 * t * t : (shape == 1 ? 25 : 23 + Float(i % 2) * 6)
-                coins.append(Coin(x: reach + 14 + Float(i) * 10, y: y))
-                i += 1
-            }
-        }
+        if coins.isEmpty || (coins.count < 14 && (coins.last?.x ?? 0) < reach - 46) { addCoins(from: reach + 14) }
     }
 }

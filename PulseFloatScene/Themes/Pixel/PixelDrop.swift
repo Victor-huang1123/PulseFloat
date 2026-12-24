@@ -346,7 +346,7 @@ extension PixelPainter {
     private func banner(_ t: Float) {
         guard t > 0.6, t < 2.05 else { return }
         let total = 60
-        var x = min(width - total - 12, max(12, Int(Float(width) * 0.55) - total / 2)), i = 0
+        var x = min(width - total - 12, max(12, Int(Float(width) * 0.6) - total / 2)), i = 0
         while i < PixelArt.clearBanner.count {
             let glyph = PixelArt.clearBanner[i], enter = (t - 0.62 - 0.11 * Float(i)) / 0.42, leave = max(0, (t - 1.72 - 0.06 * Float(i)) / 0.22)
             if enter > 0, leave < 1 {
