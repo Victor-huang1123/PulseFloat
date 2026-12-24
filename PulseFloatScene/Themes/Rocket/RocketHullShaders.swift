@@ -57,7 +57,7 @@ enum RocketHullShaders {
             albedo = mix(albedo, float3(0.90, 0.94, 1.0), frost * 0.8);
             // 靠近引擎的地方有返航留下的煙燻。
             albedo *= 1 - 0.32 * (1 - smoothstep(0.5, 1.5, y)) * step(y, 3.3);
-            gloss = mix(0.30, 0.04, frost); power = 42;
+            gloss = mix(0.42, 0.05, frost); power = 34;
             break;
         }
         case 1: albedo = float3(0.030, 0.032, 0.036); gloss = 0.32; power = 36; break;
@@ -87,7 +87,7 @@ enum RocketHullShaders {
             float3 l = lamp - rel;
             float d2 = dot(l, l);
             l /= sqrt(d2);
-            float reach = (k == 0 ? 1.0 : 0.20) * 25.0 / (11.0 + d2) * (distant ? 0.16 : 1.0);
+            float reach = (k == 0 ? 1.0 : 0.20) * 25.0 / (4.0 + d2) * (distant ? 0.16 : 1.0);
             light += v.keyTone.rgb * ground * reach * saturate(dot(n, l));
             shine += v.keyTone.rgb * ground * reach * pow(saturate(dot(n, normalize(l + eye))), power);
         }

@@ -1,0 +1,92 @@
+import PulseFloatCore
+@testable import PulseFloatScene
+import simd
+import XCTest
+
+/// 火箭發射：影片的每一段都接得上、鏡頭裡看得到主角、打擊當下就看得到，靜止畫面不受音樂時鐘影響。
+@MainActor
+final class RocketThemeTests: XCTestCase {
+    private typealias Film = RocketFilm
+    private let x: Float = -2.6, sun: Float = 5.7
+    private let dt = 1.0 / 60
+
+    /// 頭尾和平常的姿勢完全相同，中間沒有任何一段是瞬間移動。
+    func testTheFlightLeavesThePadAndLandsExactlyWhereItStood() {
+        let home = SIMD3<Float>(x, Film.standing + Film.pivot, 0)
+        for t: Float in [0, 2.2, Film.length] {
+            XCTAssertLessThan(simd_distance(Film.booster(t, x: x).position, home), 1e-4, "\(t) 秒")
+        }
+        XCTAssertLessThan(simd_distance(Film.booster(Film.length, x: x).direction, SIMD3(0, 1, 0)), 1e-4)
+        for value in [Film.climb(Film.length), Film.legs(Film.length), Film.fins(Film.length), Film.arm(2, Film.length), Film.steam(Film.length),
+                      Film.landingSmoke(Film.length).y, Film.launchSmoke(Film.length).y, Film.engine(Film.length).power, Film.zoom(Film.length) - 1] {
+            XCTAssertEqual(value, 0, accuracy: 1e-5)
+        }
+        XCTAssertGreaterThan(Film.engine(0).power, 0.99, "爆點那一幀就要點火")
+
+        // 鏡頭看得到的距離裡，每 1/240 秒的移動都很小（穿過雲層時鏡頭和火箭一起走，所以量相對位置）。
+        var t: Float = 0
+        while t < Film.length {
+            for pose in [Film.booster, { Film.upper($0, x: $1, sun: self.sun) }] {
+                let a = pose(t, x), b = pose(t + 1 / 240, x)
+                let moved = simd_distance(a.position - SIMD3(0, Film.climb(t), 0), b.position - SIMD3(0, Film.climb(t + 1 / 240), 0))
+                XCTAssertLessThan(moved, 0.6, "\(t) 秒跳了 \(moved)")
+            }
+            t += 1 / 240
+        }
+        // 分離前兩節是同一枚火箭；軌道上兩節都在畫面裡。
+        XCTAssertLessThan(simd_distance(Film.booster(0.8, x: x).position, Film.upper(0.8, x: x, sun: sun).position), 1e-5)
+        for pose in [Film.booster(1.1, x: x), Film.upper(1.1, x: x, sun: sun)] {
+            XCTAssertLessThan(abs(pose.position.x), 9)
+            XCTAssertLessThan(abs(pose.position.y - Film.climb(1.1) - 2.2), 3.3)
+        }
+        // 上面級只在蒸氣最濃的時候換回原位。
+        XCTAssertEqual(Film.upperFade(2.10), 0)
+        XCTAssertGreaterThan(Film.steam(2.16), 0.95)
+    }
+
+    private func image(_ renderer: SceneRenderer, _ frame: SpectrumFrame) throws -> SceneImage {
+        try XCTUnwrap(renderer.renderOffscreen(frame: frame, dt: dt, width: 402, height: 155))
+    }
+
+    private func renderer() throws -> SceneRenderer {
+        let renderer = try XCTUnwrap(SceneRenderer(), "這台機器沒有 Metal 裝置")
+        renderer.setTheme(.rocket, settings: SceneSettings())
+        return renderer
+    }
+
+    /// 霧、海浪與光柱都跟著時鐘漂；停下來之後必須回到和直接打開時一樣的畫面。
+    func testRestLooksTheSameAfterMusicAsWhenOpenedInSilence() throws {
+        let played = try renderer(), opened = try renderer(), audio = DemoAudio(seed: 11), silence = SpectrumFrame.silent(bandCount: 64)
+        for index in 0..<200 {
+            var frame = audio.next(dt: dt)
+            (frame.features.drop, frame.features.tension) = (index == 150 ? 1 : 0, 0)
+            played.advance(frame: frame, dt: dt)
+        }
+        for _ in 0..<180 { played.advance(frame: silence, dt: dt) }
+        XCTAssertTrue(played.isAtRest)
+        opened.advance(frame: silence, dt: dt)
+        XCTAssertTrue(try image(played, silence).pixels == image(opened, silence).pixels)
+    }
+
+    func testAKickChangesThePictureOnItsOwnFrameAndScalesWithStrength() throws {
+        func change(_ strength: Float) throws -> Int {
+            let hit = try renderer(), plain = try renderer(), audio = DemoAudio(seed: 5)
+            for _ in 0..<90 {
+                var frame = audio.next(dt: dt)
+                (frame.features.kick, frame.features.snap, frame.features.drop, frame.features.tension) = (0, 0, 0, 0)
+                hit.advance(frame: frame, dt: dt)
+                plain.advance(frame: frame, dt: dt)
+            }
+            var frame = audio.next(dt: dt)
+            (frame.features.kick, frame.features.snap, frame.features.drop, frame.features.tension) = (0, 0, 0, 0)
+            let b = try image(plain, frame)
+            frame.features.kick = strength
+            let a = try image(hit, frame)
+            return zip(a.pixels, b.pixels).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) } / 1000
+        }
+        let strong = try change(1), weak = try change(0.35)
+        XCTAssertGreaterThan(weak, 0)
+        XCTAssertGreaterThan(strong, weak * 2)
+        XCTAssertGreaterThan(strong, 402 * 155 * 4 / 1000, "平均每個通道至少差一階")
+    }
+}

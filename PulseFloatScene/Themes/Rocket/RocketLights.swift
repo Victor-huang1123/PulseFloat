@@ -64,8 +64,8 @@ enum RocketLights {
                 }
                 k += 1
             }
-            list.append(RocketSpark(.lamp, at: SIMD3(s.x + RocketParts.towerX + (i % 2 == 0 ? 0.30 : -0.30), y, 0.6), radius: 0.055,
-                                    color: simd_mix(warm, white, SIMD3(repeating: min(1, run))), gain: (i % 2 == 0 ? 0.50 : 0.20) + 2.2 * min(1.4, run) * s.amount))
+            list.append(RocketSpark(.lamp, at: SIMD3(s.x + RocketParts.towerX + (i % 2 == 0 ? 0.30 : -0.30), y, 0.6), radius: 0.055 + 0.035 * min(1.2, run),
+                                    color: simd_mix(warm, white, SIMD3(repeating: min(1, run))), gain: (i % 2 == 0 ? 0.40 : 0.15) + 4.0 * min(1.4, run) * s.amount))
             i += 1
         }
         var strobe: Float = 0
