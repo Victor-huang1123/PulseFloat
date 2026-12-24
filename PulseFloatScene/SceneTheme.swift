@@ -88,7 +88,6 @@ extension SceneTheme {
 public enum SceneThemeFactory {
     public static func make(_ theme: ThemeID) -> (any SceneTheme)? {
         switch theme {
-        case .blackHole: BlackHoleTheme()
         case .particleSphere: ParticleSphereTheme()
         case .terrain: TerrainTheme()
         default: nil
