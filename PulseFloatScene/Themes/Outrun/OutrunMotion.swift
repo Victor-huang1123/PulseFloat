@@ -94,9 +94,9 @@ struct OutrunMotion {
     private mutating func updateTravel(_ beat: BeatField, playing: Bool, dt: Float) {
         var step: Float = 0
         if playing {
-            // 大場面裡鏡頭停在原地看車繞圈，回到地面時路才重新退後。
+            // 大場面裡鏡頭放慢，跟著迴圈一起往夕陽飛；回到地面時才恢復全速。
             let staged = beat.drop.strength > 0 ? Self.smooth(0.0, 0.12, beat.drop.age) * (1 - Self.smooth(1.55, 2.2, beat.drop.age)) : 0
-            let target = (7 + 15 * energy) * (1 - 0.86 * tension) * (1 - 0.97 * staged)
+            let target = (7 + 15 * energy) * (1 - 0.86 * tension) * (1 - 0.35 * staged)
             speed = approach(speed, target, dt: dt, attack: 0.30, release: 0.22)
             step = speed * dt
         } else {

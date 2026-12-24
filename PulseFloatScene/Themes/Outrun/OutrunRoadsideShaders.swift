@@ -47,7 +47,7 @@ enum OutrunRoadsideShaders {
         out.uv = float2((h > 0.5 ? corner.x : -corner.x) * 0.5 + 0.5, 1 - corner.y);
         out.mirror = corner.y;
         // 快到鏡頭時淡出，遠的融進薄霧。
-        float show = smoothstep(2.6, 5.5, v.z) * smoothstep(74.0, 40.0, v.z) * (1 - 0.85 * S.drop.z);
+        float show = smoothstep(2.6, 5.5, v.z) * smoothstep(74.0, 40.0, v.z) * (1 - S.drop.z);
         out.look = float4(S.lights[pair], show, exp(-v.z / 46.0), h);
         if (kind == 0 || v.z < 0.6 || show <= 0) { return out; }
         out.position = outrun_clip(v, S, outrun_size(S));
@@ -88,7 +88,7 @@ enum OutrunRoadsideShaders {
         v.xy += float2(-way.y, way.x) * (over ? thick : -thick) + way * (end ? thick : -thick) * 0.3;
         out.position = outrun_clip(v, S, outrun_size(S));
         out.uv = float2(0, over ? 3.0 : -3.0);
-        float show = smoothstep(3.0, 6.0, v.z) * smoothstep(80.0, 42.0, v.z) * (1 - 0.9 * S.drop.z) * min(1.0, thick / 3.0 / (0.7 * unit) + 0.2);
+        float show = smoothstep(3.0, 6.0, v.z) * smoothstep(80.0, 42.0, v.z) * (1 - S.drop.z) * min(1.0, thick / 3.0 / (0.7 * unit) + 0.2);
         out.look = float4(S.lights[pair], show, inner ? 1 : 0, exp(-v.z / 50.0));
         out.mirror = (end ? b.y : a.y) / 5.3;
         return out;

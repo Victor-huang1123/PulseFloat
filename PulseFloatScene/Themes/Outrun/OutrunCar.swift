@@ -178,10 +178,13 @@ struct OutrunCar {
         addGrid(points, columns: segments + 1, part: part, center: center)
     }
 
-    /// 車底的暗箱：從輪拱與保險桿下方看不到對面。
+    /// 車底的暗箱與輪拱的內壁：從輪拱與保險桿下方看不到對面。
     private mutating func addUnderbody() {
         for (z, x): (Float, Float) in [(-1.25, 0.94), (1.1, 0.88)] {
             addGrid([SIMD3(-x, 0.13, z), SIMD3(x, 0.13, z), SIMD3(-x, 0.55, z), SIMD3(x, 0.55, z)], columns: 2, part: .under, center: SIMD3(0, 0.3, 0))
+        }
+        for x: Float in [-0.61, 0.61] {
+            addGrid([SIMD3(x, 0.14, -1.80), SIMD3(x, 0.14, 1.72), SIMD3(x, 0.60, -1.80), SIMD3(x, 0.60, 1.72)], columns: 2, part: .under, center: SIMD3(0, 0.3, 0))
         }
     }
 

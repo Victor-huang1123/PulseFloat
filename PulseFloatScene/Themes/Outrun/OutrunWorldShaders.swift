@@ -99,6 +99,23 @@ enum OutrunWorldShaders {
         return sum * (0.4 + 0.6 * amount);
     }
 
+    // 爆點裡夕陽放出的光：慢慢轉的光芒，加上每一下大鼓往外擴的一圈日冕。q 以夕陽的中心為原點。
+    inline float3 outrun_corona(float2 q, constant OutrunScene &S, constant GPUAudio &A) {
+        float r = length(q), out_ = max(r - S.sun.z, 0.0);
+        float2 ray = q / max(r, 1e-3);
+        float turn = S.drop.x * 0.55, c = cos(turn), s = sin(turn);
+        ray = float2(ray.x * c - ray.y * s, ray.x * s + ray.y * c);
+        float beam = smoothstep(0.42, 0.85, vnoise(ray * 5.0 + 9.0)) + 0.5 * smoothstep(0.5, 0.9, vnoise(ray * 13.0 + 3.0));
+        float3 light = S.color[4].rgb * beam * 0.34 * exp(-out_ / 0.34);
+        for (int i = 0; i < 6; i++) {
+            float4 k = A.kicks[i];
+            if (k.y <= 0 || k.x > 0.8) { continue; }
+            float d = (out_ - (k.x + 0.02) * 1.5) / (0.020 + 0.05 * k.x);
+            light += (S.color[4].rgb * 0.7 + S.color[9].rgb * 0.3) * exp(d < 0 ? d * 0.45 : -d * d) * k.y * k.y * 0.75 * exp(-k.x / 0.28) * (0.4 + 0.6 * S.mood.y);
+        }
+        return light * S.drop.z;
+    }
+
     fragment float4 outrun_world_fragment(OutrunWorldOut in [[stage_in]], constant OutrunScene &S [[buffer(0)]], constant GPUAudio &A [[buffer(1)]],
                                           texture2d<float> mirror [[texture(0)]], texture2d<float> asphalt [[texture(1)]]) {
         constexpr sampler ground(filter::linear, mip_filter::linear, address::repeat, max_anisotropy(8));
@@ -109,6 +126,7 @@ enum OutrunWorldShaders {
         if (ray.y > 0) {
             float disc;
             float3 c = outrun_sky(s, pixel * outrunLens / S.camera.w, S, S.frame.z > 0.5, disc);
+            if (S.drop.z > 0) { c += outrun_corona(s - S.sun.xy, S, A) * (1 - disc); }
             return float4(c * 0.95, 0.95) * max(mask, disc * outrun_rim(px, S));
         }
         if (mask < 0.002) { return float4(0); }
@@ -205,10 +223,19 @@ enum OutrunWorldShaders {
         // 落地與彈射各掀起一圈貼地的光。
         if (S.drop.y > 0) {
             float2 from = float2(p.x + 1.05, p.z - outrunCarZ + 2.2);
-            float r = length(from), t0 = S.drop.x, t1 = S.drop.x - 1.95;
+            float r = length(from), t0 = S.drop.x + 0.017, t1 = S.drop.x - 1.95;
             float ring = exp(-sq((r - 46.0 * t0) / (0.35 + 5.0 * t0))) * exp(-t0 / 0.22);
             if (t1 > 0) { ring += 0.5 * exp(-sq((r - 26.0 * t1) / (0.3 + 3.0 * t1))) * exp(-t1 / 0.10) * smoothstep(0.45, 0.25, t1); }
             c += mix(neon, S.color[9].rgb, 0.4) * ring * (0.3 + 0.9 * stone.r) * 1.6;
+            // 繞圈時的大鼓：由圈底往四面八方推開的光環，掃過的格線一起亮。
+            float foot = length(float2(p.x, p.z - outrunGate.z)), wave = 0;
+            for (int i = 0; i < 6 && S.drop.z > 0; i++) {
+                float4 k = A.kicks[i];
+                if (k.y <= 0 || k.x > 0.9) { continue; }
+                float d = (foot - (k.x + 0.02) * 48.0) / (0.5 + 4.0 * k.x);
+                wave += exp(d < 0 ? d * 0.8 : -d * d) * k.y * k.y * exp(-k.x / 0.35);
+            }
+            c += neon * wave * S.drop.z * (0.4 + 0.6 * amount) * (0.22 + 7.0 * grid);
         }
         float3 haze = S.color[2].rgb * 0.42 * (1 - 0.7 * S.mood.x) * mix(1.0, 0.42, smoothstep(0.25, 1.35, abs(s.x)));
         c = mix(haze, c, saturate(exp(-dist / 240.0) + 0.10));

@@ -75,12 +75,10 @@ enum OutrunCarShaders {
         float gloss = 1, dark = 1;
         float3 glow = 0, paint = S.color[8].rgb;
         if (part == 0) {
-            float arch = min(length(float2(p.z + 1.33, p.y - 0.345)), length(float2(p.z - 1.32, p.y - 0.325)) + 0.02);
-            float below = step(p.y, 0.74) * step(0.70, ax);
-            float hole = smoothstep(0.405, 0.392, arch) * below;
-            dark *= 1 - 0.97 * hole;
-            gloss *= 1 - hole;
-            dark *= 1 - 0.8 * smoothstep(0.004, 0.0, abs(arch - 0.425)) * below;
+            // 輪拱是真的開孔，看得到裡面的輪子；開口外緣往內壓暗。
+            float arch = min(length(float2(p.z + 1.33, p.y - 0.345)), length(float2(p.z - 1.32, p.y - 0.325)) + 0.02) - 0.385;
+            if (arch < 0 && ax > 0.86) { discard_fragment(); }
+            dark *= 1 - 0.75 * smoothstep(0.030, 0.0, arch) * smoothstep(0.84, 0.88, ax);
             // 鈑金縫：引擎蓋、車門、側面的進氣口。
             float seam = min(abs(ax - 0.60) + 10 * step(-0.62, p.z), abs(p.z + 1.93) + 10 * step(0.60, ax));
             seam = min(seam, abs(p.z + 0.62 + 0.25 * (p.y - 0.5)) + 10 * step(ax, 0.80));

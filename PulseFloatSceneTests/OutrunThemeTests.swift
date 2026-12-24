@@ -3,7 +3,7 @@ import PulseFloatCore
 import simd
 import XCTest
 
-/// 合成波公路專屬的測試：大鼓當幀點亮車尾而且幅度跟著強度、停車的位置與先前的音樂無關、
+/// 合成波公路專屬的測試：大鼓當幀點亮車尾而且幅度跟著強度、音樂停了車只會越來越慢、
 /// 爆點結束時的鏡頭與夕陽剛好接回平常的畫面。
 @MainActor
 final class OutrunThemeTests: XCTestCase {
@@ -53,19 +53,24 @@ final class OutrunThemeTests: XCTestCase {
         XCTAssertGreaterThan(strong - still, (weak - still) * 2, "輕的一下只是小小一閃")
     }
 
-    func testTheCarAlwaysParksInTheSamePlace() throws {
+    func testTheCarOnlySlowsDownWhenTheMusicStops() {
         let silence = SpectrumFrame.silent(bandCount: 64)
-        let fresh = try renderer(), rest = try XCTUnwrap(fresh.renderOffscreen(frame: silence, dt: dt, width: 520, height: 200))
-        for (length, step) in [(37, dt), (101, 0.05), (173, dt)] {
-            let played = try renderer()
-            var i = 0
-            while i < length { played.advance(frame: frame(i, kick: i % 20 == 0 ? 1 : 0, tension: Float(i) / 173), dt: dt); i += 1 }
-            played.advance(frame: frame(i, kick: 1, drop: 1), dt: dt)
-            var t = 0.0
-            while t < 3 { played.advance(frame: silence, dt: step); t += step }
-            XCTAssertTrue(played.isAtRest, "三秒內停好車")
-            let parked = try XCTUnwrap(played.renderOffscreen(frame: silence, dt: dt, width: 520, height: 200))
-            XCTAssertTrue(parked.pixels == rest.pixels, "停下來的畫面與一開始在靜音中打開的相同")
+        // 停在一圈裡的任何位置、平常或張力最高時，放開油門之後都不能再加速。
+        for tension: Float in [0, 0.9] {
+            for (length, step) in [(37, dt), (71, 0.05), (101, dt), (173, dt)] {
+                var beat = BeatField(), motion = OutrunMotion()
+                func advance(_ frame: SpectrumFrame, _ dt: Double) { beat.update(frame: frame, dt: dt); motion.update(frame: frame, beat: beat, amount: 1) }
+                var i = 0
+                while i < length { advance(frame(i, tension: tension), dt); i += 1 }
+                var speed = motion.speed, t = 0.0
+                while t < 3 {
+                    advance(silence, step)
+                    XCTAssertLessThanOrEqual(motion.speed, speed, "只會越來越慢")
+                    speed = motion.speed
+                    t += step
+                }
+                XCTAssertTrue(motion.isAtRest, "三秒內停好車")
+            }
         }
     }
 

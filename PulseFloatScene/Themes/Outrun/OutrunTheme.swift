@@ -202,7 +202,7 @@ final class OutrunTheme: GPUTheme {
         }
         if let flare = stage("outrun_flare_vertex", "outrun_flare_fragment") {
             encoder.setRenderPipelineState(flare)
-            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: beat.drop.strength > 0 ? 123 : 3)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: beat.drop.strength > 0 ? 123 + 210 : 3)
         }
     }
 
