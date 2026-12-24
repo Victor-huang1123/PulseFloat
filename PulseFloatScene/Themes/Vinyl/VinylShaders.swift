@@ -1,7 +1,7 @@
 /// 黑膠唱機的 MSL（自動接在 `GPUShaders.common` 後面）：每幀重畫會動的東西（唱片、唱臂、指針、燈管），
 /// 疊在 `VinylBake` 預先算好的唱機上。
 enum VinylShaders {
-    static let source = GPUShader(VinylGeometry.source + VinylBake.source + parts + scene)
+    static let source = GPUShader(VinylGeometry.source + VinylBake.source + parts + scene + touch)
 
     /// 唱片、VU 表與燈管。顏色都是線性、premultiplied。
     private static let parts = """

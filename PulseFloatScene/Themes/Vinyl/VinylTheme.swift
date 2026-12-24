@@ -36,6 +36,9 @@ final class VinylTheme: GPUTheme {
     private var settings = SceneSettings()
     private var beat = BeatField()
     private var motion = VinylMotion()
+    private var pointer = PointerField()
+    /// 只在有人碰、還沒平復時存在。
+    private var touch: VinylTouch?
     private var bands = [SIMD4<Float>](repeating: .zero, count: 8)
     private var tones = Tones(.glacier)
 
@@ -54,7 +57,9 @@ final class VinylTheme: GPUTheme {
 
     init(context: GPUContext) { self.context = context }
 
-    var isAtRest: Bool { beat.isAtRest && motion.isSettled && waiting == nil && bandsAreZero && !bakeIsStale }
+    var isAtRest: Bool { beat.isAtRest && motion.isSettled && waiting == nil && bandsAreZero && !bakeIsStale && touch == nil }
+
+    func setPointer(_ pointer: PointerField) { self.pointer = pointer }
 
     private var bandsAreZero: Bool {
         var index = 0
@@ -92,6 +97,11 @@ final class VinylTheme: GPUTheme {
             label = next
             waiting = nil
         }
+        if !pointer.isIdle || touch != nil {
+            if touch == nil { touch = VinylTouch() }
+            touch?.update(pointer, motion: motion, gain: beat.drop.strength > 0 || beat.tension > 0.05 ? 0.4 : 1, dt: beat.dt)
+            if touch?.isActive == false { touch = nil }
+        }
         var index = 0, mean: Float = 0
         while index < 32 {
             mean += BeatField.resample(frame.values, index, of: 32) / 32
@@ -124,6 +134,13 @@ final class VinylTheme: GPUTheme {
             encoder.setFragmentTexture(art, index: 3)
             encoder.setFragmentTexture(dials, index: 4)
         }
+        guard let touch else { return }
+        let light = (SIMD4<Float>(touch.contact, touch.turn.velocity), SIMD4<Float>(touch.tubes.x, touch.tubes.y, touch.ring.x, touch.ring.y))
+        pass.fullscreen(context.renderPipeline(VinylShaders.source, fragment: "vinyl_touch", format: pass.target.pixelFormat, blend: .additive), clear: false, label: "vinyl touch") { encoder in
+            encoder.setUniforms(uniforms, index: 0, vertex: false)
+            encoder.setUniforms(audio, index: 1, vertex: false)
+            encoder.setUniforms(light, index: 2, vertex: false)
+        }
     }
 
     // MARK: - 圓標與預先計算
@@ -137,11 +154,7 @@ final class VinylTheme: GPUTheme {
         return printed
     }
 
-    private func worldPerPoint(_ size: SIMD2<Float>) -> Float {
-        max(VinylGeometry.frameWidth / max(1, size.x), VinylGeometry.frameHeight / max(1, size.y))
-    }
-
-    private func viewVector(_ pass: GPUPass) -> SIMD4<Float> { SIMD4(pass.size.x, pass.size.y, pass.scale, worldPerPoint(pass.size)) }
+    private func viewVector(_ pass: GPUPass) -> SIMD4<Float> { SIMD4(pass.size.x, pass.size.y, pass.scale, VinylView.scale(pass.size)) }
 
     /// 尺寸、畫質或配色改變時重算唱機本體；其餘每幀直接沿用。
     private func bake(_ pass: GPUPass) {
@@ -201,10 +214,10 @@ final class VinylTheme: GPUTheme {
         let heat = 0.30 + 0.70 * warmth
         // 燈泡調暗時色溫變低：靜止的錶面是溫暖的餘光。
         let meter = tones.meter + (SIMD3<Float>(1.0, 0.56, 0.21) - tones.meter) * 0.88 * (1 - warmth)
-        return Uniforms(
+        var uniforms = Uniforms(
             view: viewVector(pass),
             disc: SIMD4(motion.slide, motion.height, motion.opacity, motion.angle),
-            stylus: SIMD4(motion.stylus, detail),
+            stylus: SIMD4(motion.stylus(), detail),
             needles: SIMD4(motion.left.value, motion.right.value, motion.left.peak, motion.right.peak),
             lamps: SIMD4(0.54 + 0.32 * warmth + 0.30 * motion.drop.rush * motion.warmth, heat, 0.03 + motion.plasma, motion.strobe),
             label: SIMD4(kind, Float(art.width), pass.isThumbnail ? 1 : 0, 0.62),
@@ -212,6 +225,24 @@ final class VinylTheme: GPUTheme {
             low: SIMD4(tones.lines.0, 1), mid: SIMD4(tones.lines.1, 1), high: SIMD4(tones.lines.2, 1),
             band0: bands[0], band1: bands[1], band2: bands[2], band3: bands[3], band4: bands[4], band5: bands[5], band6: bands[6], band7: bands[7],
             drop: SIMD4(motion.drop.hold, motion.smear, motion.drop.rush * beat.activity, 0))
+        if let touch { apply(touch, to: &uniforms) }
+        return uniforms
+    }
+
+    /// 手指的那一份疊在音樂上面。
+    private func apply(_ touch: VinylTouch, to u: inout Uniforms) {
+        u.disc.w += touch.turn.value
+        u.stylus = SIMD4(motion.stylus(turned: touch.turn.value) + touch.arm, u.stylus.w)
+        u.needles.x = min(1, max(0, u.needles.x + touch.left.offset.value))
+        u.needles.y = min(1, max(0, u.needles.y + touch.right.offset.value))
+        u.needles.z = max(u.needles.z, touch.left.peak)
+        u.needles.w = max(u.needles.w, touch.right.peak)
+        u.lamps += SIMD4(0.32 * touch.wake, 0.40 * touch.wake, 0.05 * touch.wake, 0.10 * touch.wake + 0.55 * touch.scratch)
+        func lift(_ band: inout SIMD4<Float>, _ row: Int) {
+            band = simd_max(band, SIMD4(touch.groove(row * 4), touch.groove(row * 4 + 1), touch.groove(row * 4 + 2), touch.groove(row * 4 + 3)))
+        }
+        lift(&u.band0, 0); lift(&u.band1, 1); lift(&u.band2, 2); lift(&u.band3, 3)
+        lift(&u.band4, 4); lift(&u.band5, 5); lift(&u.band6, 6); lift(&u.band7, 7)
     }
 }
 
