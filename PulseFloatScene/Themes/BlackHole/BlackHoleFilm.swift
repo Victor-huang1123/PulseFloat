@@ -112,7 +112,7 @@ struct BlackHoleFilm: Equatable {
         guard isPlaying else { return .zero }
         if age < Self.burst {
             let spark = pow(Self.ramp(1.36, Self.burst, age), 2)
-            return spark > 0 ? SIMD4(9, 0, 1, spark * 0.9) : .zero
+            return spark > 0 ? SIMD4(9, 0, 1, spark * 1.6) : .zero
         }
         let t = age - Self.burst
         guard t < 0.55 else { return .zero }

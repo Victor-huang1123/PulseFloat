@@ -128,7 +128,7 @@ extension BlackHoleShaders {
         float tongue = saturate(1.12 - v - 0.85 * v * (1 - n.r) - 0.3 * (1 - fine.x) * v);
         float ends = smoothstep(0.90, 0.72, abs(side));
         float body = tongue * tongue * ends * smoothstep(0.02, 0.16, loud + leap);
-        float core = body * (0.35 + 1.25 * fine.x * n.r) * (0.38 + 1.15 * smoothstep(0.0, 0.55, v));
+        float core = body * (0.35 + 1.25 * fine.x * n.r) * (0.18 + 1.35 * smoothstep(0.0, 0.55, v));
         float heat = (0.26 + 0.62 * tongue * loud + 0.35 * leap) * mix(1.0, shift, 0.5 * f.light.z);
         float power = core * (0.25 + 1.6 * loud + 1.4 * leap) * f.light.w * (sheet == 0 ? 1.0 : 0.6) * (1 - 0.6 * f.mood.x);
         return float4(hole_heat(f, heat) * power, saturate(body * 0.5) * smoothstep(0.0, 0.4, v));

@@ -90,6 +90,8 @@ extension BlackHoleShaders {
             float s = sin(end), c = cos(end);
             float lean = c * upright.x + s * upright.y;
             float rho1 = u1 > 0.02 ? sqrt(max(0.0, 1 - lean * lean)) / u1 : 60.0;
+            // 同一步裡在盤面後面的火舌要等盤面畫完再疊。
+            float4 hidden = 0;
             if (f.light.w > 0) for (int k = 0; k < 2; k++) {
                 float at = sheets[k];
                 if ((rho - at) * (rho1 - at) >= 0) continue;
@@ -106,8 +108,12 @@ extension BlackHoleShaders {
                 if (abs(y) > f.shape.w * 2.2) continue;
                 float omega = sqrt(0.5 / (at * at * at));
                 float4 flame = hole_flame(f, audio, levels, noise, y, dot(spot, f.axisX.xyz) / at, 1 / (1 - omega * spin), k);
-                color += through * flame.rgb;
-                through *= 1 - flame.a;
+                if (angle > nextDisk) {
+                    hidden += (1 - hidden.a) * flame;
+                } else {
+                    color += through * flame.rgb;
+                    through *= 1 - flame.a;
+                }
             }
 
             // 噴流與恆星：這一步裡比盤面先遇到的先疊。
@@ -160,6 +166,8 @@ extension BlackHoleShaders {
                 nextDisk += PI;
                 image++;
             }
+            color += through * hidden.rgb;
+            through *= 1 - hidden.a;
 
             if (u1 >= 1) { captured = true; break; }
             if (u1 <= 0) { escaped = true; exitAngle = phi + h * saturate(u / max(u - u1, 1e-6)); break; }
