@@ -14,9 +14,11 @@ enum PixelDrop {
         return 1 - smooth(1.55, 2.1, age)
     }
 
-    /// 和 shader 的翻牌同一個公式（底排）。
+    /// 和 shader 的翻牌同一個公式（底排）：這一欄已經露出下一關了嗎。
     static func flipped(_ x: Int, _ width: Int, _ age: Float) -> Bool {
-        age - flipStart >= 0.56 * Float(x / tile * tile) / Float(max(1, width)) + 0.1
+        let inside = x % tile, start = 0.56 * Float(x - inside) / Float(max(1, width))
+        let turn = min(1, max(0, (age - flipStart - start) / 0.24))
+        return Float(inside) >= Float(tile) * (1 - turn * turn)
     }
 
     /// 這一枚金幣什麼時候飛回主角手上。
@@ -183,10 +185,15 @@ extension PixelPainter {
         let core = (x: bossX - PixelBoss.width / 2 + PixelBoss.coreX + 5, y: bossFloor - PixelBoss.height + PixelBoss.coreY)
         blasts(core.x, core.y, t)
         coins(core.x, core.y, t, game)
-        if height > 60 { confetti(t); banner(t) }
+        if height > 60 {
+            confetti(t)
+            banner(t)
+            // 血條跟著光束見底，再滑出畫面。
+            if t < 0.75, game.riseAtDrop > 0.2 { nameplate(game.previous, level: 1 - PixelDrop.smooth(0, 0.42, t), slide: 1 - PixelDrop.smooth(0.5, 0.75, t)) }
+        }
         lead(game, t)
         if t < 0.62 { ray(t) }
-        light(core.x, core.y, 70, 2.4 * (1 - PixelDrop.smooth(0.55, 1.0, t)))
+        light(core.x, core.y, 64, 1.7 * (1 - PixelDrop.smooth(0.55, 1.0, t)))
     }
 
     private func lead(_ game: PixelGame, _ t: Float) {
@@ -304,7 +311,7 @@ extension PixelPainter {
                 let vx = (pixelHash(i, 61) - 0.68) * 150, up = 78 + 82 * pixelHash(i, 62)
                 // 落地後越滾越慢。
                 let run = min(u, 0.75) + max(0, u - 0.75) * 0.3
-                var px = Float(x) + vx * run
+                var px = Float(x) + (pixelHash(i, 64) - 0.5) * 22 + vx * run
                 px = px < 8 ? 16 - px : (px > Float(width - 8) ? Float(2 * width - 16) - px : px)
                 let ground = floor(Int(px))
                 var py = Float(ground) - PixelDrop.hop(u, from: Float(max(0, ground - y)), speed: up, gravity: g)
@@ -314,7 +321,7 @@ extension PixelPainter {
                     py += (Float(floor(heroX) - 14) - py) * e
                 }
                 let frame = Int(t * 15 + pixelHash(i, 63) * 4) & 3
-                if u < 0.05 { put(PixelArt.spark, Int(px), Int(py), on: actors) } else { put(PixelArt.coin[frame], Int(px), Int(py) + 1, on: actors) }
+                if u < 0.09 { actors.rect(Int(px), Int(py) - 3, 3, 3, i & 1 == 0 ? Ink.gold + 2 : Ink.white) } else { put(PixelArt.coin[frame], Int(px), Int(py) + 1, on: actors) }
             }
             i += 1
         }

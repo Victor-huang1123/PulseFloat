@@ -104,7 +104,7 @@ struct PixelGame {
         speed = approach(speed, running ? 1 : 0, dt: dt, attack: 0.1, release: 0.14, snap: 0.02)
         distance += Double(speed * Self.pace * dt)
         let resting = max(0, min(1, (idle - 0.7) / 0.9))
-        let night = inDrop ? (age < 0.5 ? duskAtDrop : 0) : max(bossRise * 2.1, resting)
+        let night = inDrop ? (age < 0.5 ? duskAtDrop : 0) : max(bossRise * 2, resting)
         dusk = approach(dusk, night, dt: dt, attack: 0.12, release: 0.2, snap: 0.01)
 
         kicks.advance(dt); claps.advance(dt)
