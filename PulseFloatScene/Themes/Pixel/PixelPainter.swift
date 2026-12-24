@@ -210,11 +210,22 @@ final class PixelPainter {
             if x > -8, x < width + 8, shown(x) {
                 let step = Int(game.clock * (game.bossRise > 0.05 ? 14 : 7)) + w.seed
                 let hop = step & 1 == 0 ? 0 : (game.stage == .castle ? 2 : 1)
-                put(set[step & 1], x, floor(x) + 1 - hop, on: world)
-                if game.bossRise > 0.05 { put(PixelArt.bang, x, floor(x) - 14, on: world) }
+                // 和木箱走到同一個位置時，就站到箱子上。
+                let feet = floor(x) + 1 - hop - ride(x, game)
+                put(set[step & 1], x, feet, on: world)
+                if game.bossRise > 0.05 { put(PixelArt.bang, x, feet - 14, on: world) }
             }
             i += 1
         }
+    }
+
+    private func ride(_ x: Int, _ game: PixelGame) -> Int {
+        var i = 0
+        while i < game.crates.count {
+            if abs(heroX + 19 + Int((game.crates[i].due * PixelGame.pace).rounded()) - x) < 10 { return 10 }
+            i += 1
+        }
+        return 0
     }
 
     // MARK: 主角
@@ -330,7 +341,7 @@ final class PixelPainter {
             }
             i += 1
         }
-        if e.age < 0.45 { put(PixelArt.coin[Int(e.age * 20) & 3], x + Int(e.age * 14), y - 8 - Int(110 * e.age - 190 * e.age * e.age), on: actors) }
+        if e.age < 0.45 { put(PixelArt.coin[Int(e.age * 20) & 3], x + 8 + Int(e.age * 70), y - 8 - Int(110 * e.age - 190 * e.age * e.age), on: actors) }
     }
 
     private func dust(_ x: Int, _ y: Int, _ age: Float, count: Int) {

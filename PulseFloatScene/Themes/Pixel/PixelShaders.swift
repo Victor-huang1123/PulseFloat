@@ -92,20 +92,21 @@ enum PixelShaders {
 
         // 夜色與光：以抖動決定這一格要在色盤裡走幾階。
         float level = actor != 0 || awake ? 0.0 : -(behind ? u.stage.w : min(u.stage.w, 1.0));
-        if (u.view.w > 0.5) {
+        // 主角、特效與大王保持乾淨的色塊，光只落在世界上。
+        if (u.view.w > 0.5 && actor == 0 && !awake) {
             float2 at = float2(p) + 0.5;
             for (int i = 0; i < 6; i++) {
                 float4 l = u.lights[i];
                 if (l.w <= 0.0) continue;
                 float fall = 1.0 - length(at - l.xy) / max(l.z, 1.0);
-                if (fall > 0.0) level += l.w * fall * (actor != 0 ? 0.35 : 1.0);
+                if (fall > 0.0) level += l.w * fall;
             }
             if (u.beam.z > 0.0) {
                 // 光束左端是圓的，光不會被切成一條直線。
                 float fall = 1.0 - length(float2(max(u.beam.w - at.x, 0.0), at.y - u.beam.x)) / max(u.beam.y, 1.0);
-                if (fall > 0.0) level += u.beam.z * fall * (actor != 0 ? 0.0 : 1.0);
+                if (fall > 0.0) level += u.beam.z * fall;
             }
-            level = min(level, awake ? 0.0 : (actor != 0 ? 0.6 : 1.6));
+            level = min(level, 1.6);
         }
         int steps = int(floor(level + bayer4(p)));
         for (int i = 0; i < min(steps, 2); i++) ink = pixelLit[ink];

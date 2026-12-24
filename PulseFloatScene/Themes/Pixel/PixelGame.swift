@@ -234,6 +234,8 @@ struct PixelGame {
                 due -= dt * 2.6
             } else {
                 due += max(-0.4 * dt, min(0.4 * dt, kicks.beat(near: due) - due)) * speed
+                // 節奏改變時兩隻可能被拉到同一拍：後面那隻讓一步。
+                if i > 0, due < walkers[i - 1].due + 0.24 { due += dt * 0.9 }
             }
             walkers[i].due = due
             let lost = silent && idle > 0.25 + 0.05 * Float(i)
