@@ -38,13 +38,20 @@ enum BlossomTreeShaders {
         float core = 1 - abs(b.more.z);
         float glow = 0.12 + 0.11 * (1 - f.state.z) * f.state.x + 0.12 * (fract(info.z * 37.7 + info.y * 11.3) - 0.5) * (0.4 + lit) + 0.50 * lamps * (0.55 + 0.6 * smoothstep(0.1, 0.65, seat.y)) * (0.72 + 0.28 * b.more.z * sign(1.45 - seat.x)) + lit * (0.20 + 0.30 * core) + lead * 0.22;
         // 大鼓：一道光跟著陣風的前緣由樹幹往兩側走。
-        float away = distance(seat * float2(1, 0.55), trunkHeart * float2(1, 0.55)), wave = 0;
+        float away = shockAway(seat), wave = 0;
         for (int i = 0; i < 6; i++) {
             float4 k = audio.kicks[i];
             float front = 0.06 + k.x * 4.0;
             wave += k.y * k.y * exp(-pow((away - front) / (0.13 + 0.10 * k.x), 2.0)) * exp(-k.x * 2.4);
         }
         glow += min(1.0, wave) * 0.60 * audio.clock.w;
+        if (audio.drop.y > 0) {
+            // 震波的前緣最亮，掃過之後的花還亮著一會兒；整片樹冠是由內往外點亮，不是同時閃一下。
+            float gap = shockFront(audio.drop.x) - away;
+            float shock = (exp(-gap * gap / 0.012) + 0.55 * smoothstep(0.0, 0.08, gap) * exp(-max(gap, 0.0) / 0.7)) * exp(-audio.drop.x / 0.30) * audio.drop.y;
+            glow += 0.62 * shock * min(1.3, audio.clock.w);
+            size *= 1 + 0.30 * shock;
+        }
         float spark = 0;
         for (int i = 0; i < 8; i++) {
             float2 d = seat - f.flash[i].xy;
@@ -64,7 +71,7 @@ enum BlossomTreeShaders {
 
         if (audio.drop.y > 0) {
             Flight flight = blossomFlight(b, nodes, info, at, audio.drop.x, audio.drop.y);
-            at = flight.at; size = flight.size; angle = mix(angle, flight.angle, flight.loose); flip = flight.flip;
+            at = flight.at; size = mix(size, flight.size, flight.loose); angle = flight.angle - lean * 0.8 * (1 - flight.loose); flip = flight.flip;
             loose = flight.loose; heart = flight.heart;
             glow = mix(glow, flight.light, loose);
             depth = mix(depth, 0.5, loose);
@@ -174,6 +181,8 @@ enum BlossomTreeShaders {
         float ember = exp(-pow(distance(in.at, trunkHeart + float2(0.03, 0.06)) / 0.17, 2.0)) * saturate(1 - f.state.x);
         float3 inner = mix(f.lamp.rgb, f.body[1].rgb, 0.55);
         c += inner * ember * (0.05 + 0.75 * pow(saturate(1 - ridge), 4.0));
+        // 爆點：光從樹皮的裂縫裡迸出來，命中的那一幀最亮。
+        c += mix(inner, f.pale.rgb, 0.45) * audio.drop.y * exp(-audio.drop.x / 0.13) * (0.04 + 1.7 * pow(saturate(1 - ridge), 2.6) + 0.45 * left * shade) * exp(-pow(distance(in.at, trunkHeart) / 0.34, 2.0));
         c += inner * audio.beat.x * (0.04 + 0.40 * left + 0.25 * right) * shade * exp(-pow(distance(in.at, trunkHeart) / 0.28, 2.0)) * audio.clock.w;
         return float4(softClip(c), 1) * a;
     }

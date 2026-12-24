@@ -55,7 +55,8 @@ enum ConcertScreenShaders {
         float wave = mix(signal[64 + k], signal[65 + k], fract(at)) * v.mood.w;
         float level = signal[int(turn * 63)] * v.mood.w;
         float3 c = palette3(v.tone, saturate(0.5 + 0.5 * s.y)) * (0.10 + 0.05 * s.x * s.x);
-        float rays = 0.5 + 0.5 * sin(a * 12 + v.cell.w);
+        // 散場時光柵淡成均勻的底色：停下來的角度每次都不同，靜止的畫面不能看得出來。
+        float rays = 0.5 + 0.5 * sin(a * 12 + v.cell.w) * v.mood.w;
         c += palette3(v.tone, turn) * smoothstep(0.3, 0.9, rays) * 0.2 * smoothstep(0.45, 1.6, r) * (0.4 + level);
         float disc = 0.52 + 0.13 * wave + 0.03 * level + 0.06 * v.cell.y;
         float fill = smoothstep(0.02, -0.02, r - disc);

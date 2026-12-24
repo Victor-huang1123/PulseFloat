@@ -52,9 +52,10 @@ struct WatchMotion {
     }
 
     mutating func update(frame: SpectrumFrame, beat: BeatField, amount: Float) {
-        let dt = beat.dt, playing = beat.activity > 0.001, tension = beat.tension > 0.002 ? beat.tension : 0
+        let dt = beat.dt, playing = beat.activity > 0.02, tension = beat.tension > 0.002 ? beat.tension : 0
         tight = approach(tight, tension, dt: dt, attack: 0.10, release: 0.09)
-        focus = approach(focus, tension, dt: dt, attack: 0.10, release: 0.05)
+        // 爆點時燈一下全開；沒有爆點就退掉的張力慢慢亮回來。
+        focus = approach(focus, tension, dt: dt, attack: 0.10, release: beat.drop.strength > 0 ? 0.05 : 0.22)
         swing = approach(swing, playing ? 1 : 0, dt: dt, attack: 0.25, release: 0.30, snap: 2e-3)
         wound += Double(tension * dt) * 2.6
         if let hit = beat.kickHit { steps += Self.stride(hit.strength) }

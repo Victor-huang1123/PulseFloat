@@ -2,7 +2,7 @@ import Foundation
 import PulseFloatCore
 import simd
 
-/// 公路的時間狀態：里程、頻譜山脈、懸吊、燈、路邊的門架與棕櫚。值型別，靜音後 3 秒內全部收斂到同一個停車位置。
+/// 公路的時間狀態：里程、頻譜山脈、懸吊、燈、路邊的門架與棕櫚。值型別，靜音後 3 秒內全部收斂。
 struct OutrunMotion {
     static let columns = 72
     static let ranges = 3
@@ -10,11 +10,10 @@ struct OutrunMotion {
     static let lap: Float = 24
     static let pairSpacing: Float = 8
     static let pairCount = 12
-    private static let brakeTime: Float = 2.0
 
     /// 三層山脈的高度（0...1），前面的一層是現在，後面的是剛才。
     private(set) var ridge = [Float](repeating: 0, count: columns * ranges)
-    /// 里程 0..<lap；靜止時一定是 0。
+    /// 里程 0..<lap；車停在哪裡就留在哪裡。
     private(set) var travel: Float = 0
     private(set) var speed: Float = 0
     /// 音樂的有無與響度。
@@ -30,7 +29,6 @@ struct OutrunMotion {
     private(set) var yaw: Float = 0
     /// 每一對路邊物件還亮著多少，由近到遠。
     private(set) var lights = [Float](repeating: 0, count: pairCount)
-    private var brake: (from: Float, distance: Float, speed: Float, age: Float)?
 
     struct Spring {
         var value: Float = 0
@@ -51,7 +49,7 @@ struct OutrunMotion {
     }
 
     var isAtRest: Bool {
-        guard life == 0, energy == 0, tension == 0, speed == 0, travel == 0, lamp == 0, sway == 0, yaw == 0,
+        guard life == 0, energy == 0, tension == 0, speed == 0, lamp == 0, sway == 0, yaw == 0,
               heave.isStill, pitch.isStill, roll.isStill else { return false }
         var i = 0
         while i < ridge.count {
@@ -96,32 +94,15 @@ struct OutrunMotion {
     private mutating func updateTravel(_ beat: BeatField, playing: Bool, dt: Float) {
         var step: Float = 0
         if playing {
-            brake = nil
-            // 大場面裡鏡頭停在原地看車繞圈，回到地面時路才重新退後。
+            // 大場面裡鏡頭放慢，跟著迴圈一起往夕陽飛；回到地面時才恢復全速。
             let staged = beat.drop.strength > 0 ? Self.smooth(0.0, 0.12, beat.drop.age) * (1 - Self.smooth(1.55, 2.2, beat.drop.age)) : 0
-            let target = (7 + 15 * energy) * (1 - 0.86 * tension) * (1 - 0.97 * staged)
+            let target = (7 + 15 * energy) * (1 - 0.86 * tension) * (1 - 0.35 * staged)
             speed = approach(speed, target, dt: dt, attack: 0.30, release: 0.22)
             step = speed * dt
-        } else if speed > 0 || travel > 0 {
-            // 停車點固定在週期的整數倍，任何一首歌停下來都是同一張圖。
-            var now = brake ?? {
-                let least = 1.0 + speed * 0.55, whole = ((travel + least) / Self.lap).rounded(.up) * Self.lap
-                return (from: travel, distance: whole - travel, speed: speed, age: 0)
-            }()
-            func path(_ age: Float) -> Float {
-                let t = min(1, age / Self.brakeTime), t2 = t * t, t3 = t2 * t
-                return (t3 - 2 * t2 + t) * now.speed * Self.brakeTime + (3 * t2 - 2 * t3) * now.distance
-            }
-            let before = path(now.age)
-            now.age += dt
-            step = max(0, path(now.age) - before)
-            brake = now
-            if now.age >= Self.brakeTime {
-                (travel, speed, step) = (0, 0, 0)
-                brake = nil
-            } else {
-                speed = max(1e-3, dt > 0 ? step / dt : speed)
-            }
+        } else {
+            // 放開油門滑行到停：只會越來越慢，最快的車速也在兩秒左右停住。
+            speed = max(0, speed - (speed / 0.5 + 0.8) * dt)
+            step = speed * dt
         }
         let before = Int(travel / Self.pairSpacing)
         travel += step

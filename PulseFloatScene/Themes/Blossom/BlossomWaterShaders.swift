@@ -17,7 +17,15 @@ enum BlossomWaterShaders {
     fragment float4 blossom_scene(FullscreenOut in [[stage_in]], constant BlossomFrame &f [[buffer(0)]], constant GPUAudio &audio [[buffer(1)]],
                                   texture2d<float> tree [[texture(0)]], texture2d<float> glow [[texture(1)]]) {
         float2 px = in.uv * f.view.xy, p = toUnit(f, px);
-        float4 object = tree.sample(linearZero, in.uv);
+        // 爆點的震波把畫面往外推：一圈看得見的空氣，由樹幹跑到兩端；岸與水線不動。
+        float shock = 0;
+        float2 pushed = in.uv;
+        if (audio.drop.y > 0 && audio.drop.x < 0.4) {
+            float gap = (shockAway(p) - shockFront(audio.drop.x) - 0.02) / (0.055 + 0.18 * audio.drop.x);
+            shock = exp(-gap * gap) * exp(-audio.drop.x / 0.11) * audio.drop.y * smoothstep(0.4, 0.3, audio.drop.x);
+            pushed -= normalize(p - trunkHeart + 1e-4) * shock * 0.030 * smoothstep(waterline - 0.02, waterline - 0.20, p.y) * f.view.z / f.view.xy;
+        }
+        float4 object = tree.sample(linearZero, pushed);
         float4 blur = glow.sample(linearClamp, in.uv) * 0.30;
         float edge = edge_mask(px / f.place.y, f.view.xy / f.place.y, 24);
         float lamp = f.state.x;
@@ -33,6 +41,7 @@ enum BlossomWaterShaders {
         // 屏息時只剩樹幹的一點光。
         float2 e = p - trunkHeart - float2(0.02, 0.06);
         air = air * lamp + f.lamp.rgb * 0.20 * exp(-dot(e, e) * 26) * saturate(1 - lamp);
+        air += mix(f.lamp.rgb, f.body[1].rgb, 0.4) * audio.drop.y * (0.85 * exp(-dot(e, e) * 16) * exp(-audio.drop.x / 0.12)) + mix(f.pale.rgb, f.body[1].rgb, 0.5) * 0.42 * shock;
         float4 back = float4(f.night.rgb * haze, haze);
         back = back + coloured(air * edge * (0.35 + 0.65 * cover)) * float4(float3(1), 1 - back.a);
         float4 result = back;
@@ -58,8 +67,9 @@ enum BlossomWaterShaders {
             for (int i = 0; i < 12; i++) {
                 float4 r = f.rings[i];
                 if (r.w <= 0) continue;
+                // 音樂停下來時漣漪跟著花瓣一起淡掉（presence），不會在最後一幀整批消失。
                 float x = length((p - r.xy) * float2(1, 3.0)) - 0.008 - r.z * 0.085;
-                float ring = r.w * exp(-x * x * 26000) * smoothstep(1.5, 0.2, r.z);
+                float ring = r.w * f.state.z * exp(-x * x * 26000) * smoothstep(1.5, 0.2, r.z);
                 slope.y += ring * 1.6;
                 crest += ring * 0.75;
             }

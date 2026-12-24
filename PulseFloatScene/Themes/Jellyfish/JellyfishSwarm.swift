@@ -142,7 +142,7 @@ struct JellyfishSwarm {
             return
         }
         tension = approach(tension, beat.tension, dt: dt, attack: 0.12, release: 0.05)
-        drift = (drift + dt * beat.activity * (0.022 + 0.02 * beat.energy) * (1 - 0.8 * tension)).truncatingRemainder(dividingBy: 4)
+        drift = (drift + dt * beat.activity * (0.022 + 0.02 * beat.energy) * (1 - 0.8 * tension)).truncatingRemainder(dividingBy: 8)
 
         strike(beat, amount: amount)
         let steps = max(1, Int((dt / 0.0175).rounded(.up))), h = dt / Float(steps)

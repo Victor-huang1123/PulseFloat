@@ -169,7 +169,7 @@ struct PianoRenderer {
             let ribbon = motion.ribbons[i]
             if ribbon.isAlive {
                 let key = PianoLayout.keys[ribbon.key]
-                ribbons.append(Ribbon(place: SIMD4(key.x, key.halfWidth * (key.isBlack ? 1.25 : 1.0), max(0, ribbon.gone) * PianoMotion.speed, min(PianoMotion.reach, ribbon.since * PianoMotion.speed)),
+                ribbons.append(Ribbon(place: SIMD4(key.x, key.halfWidth * (key.isBlack ? 1.25 : 1.0), max(0, ribbon.gone) * PianoMotion.speed, ribbon.since * PianoMotion.speed),
                                       look: SIMD4(key.tone, ribbon.strength, ribbon.gone < 0 ? 1 : 0, Float(i) * 0.618)))
             }
             i += 1

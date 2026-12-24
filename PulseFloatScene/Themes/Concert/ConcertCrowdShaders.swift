@@ -32,11 +32,11 @@ enum ConcertCrowdShaders {
         out.position = stage_clip(v, audio, s.xy);
         float pose = abs(p.look.x) - 1;
         float u = p.look.x < 0 ? 1 - k.x : k.x;
-        out.uv = float2((pose + u) / 8, k.y);
-        out.still = float2(((p.look.z < 0.5 ? 4 : 7) + u) / 8, k.y);
+        out.uv = float2((pose + u) / 16, k.y);
+        out.still = float2((p.look.z + u) / 16, k.y);
         out.pt = s.xy;
         float3 head = stage_project(v, p.place.xyz);
-        out.light = stage_tone(glow.sample(linearZero, stage_uv(v, audio, float2(head.x, mix(97.0, 88.0, p.look.w))), level(0)).rgb * 1.5);
+        out.light = stage_tone(glow.sample(linearZero, stage_uv(v, audio, float2(head.x, mix(97.0, 88.0, p.look.w))), level(0)).rgb * 1.5) * mix(0.45, 1.15, fract(p.look.y * 7.7));
         out.depth = p.look.w;
         out.fine = 1 / (0.24 * v.cam.z / s.z * p.place.w * v.frame.z);
         return out;
@@ -46,8 +46,10 @@ enum ConcertCrowdShaders {
         float up = 0.022;
         float d = people.sample(linearClamp, in.uv).r, above = people.sample(linearClamp, in.uv - float2(0, up)).r;
         if (v.mood.w < 1) {
-            d = mix(people.sample(linearClamp, in.still).r, d, v.mood.w);
-            above = mix(people.sample(linearClamp, in.still - float2(0, up)).r, above, v.mood.w);
+            // 比燈光早一點放下手：輪廓很利，最後歸零的那一小步也看得出來。
+            float pose = saturate((v.mood.w - 0.02) / 0.98);
+            d = mix(people.sample(linearClamp, in.still).r, d, pose);
+            above = mix(people.sample(linearClamp, in.still - float2(0, up)).r, above, pose);
         }
         float a = saturate((d - 0.5) / in.fine + 0.5);
         if (a <= 0) discard_fragment();

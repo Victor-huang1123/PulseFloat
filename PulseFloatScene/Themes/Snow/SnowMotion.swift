@@ -6,6 +6,8 @@ import simd
 struct SnowMotion {
     /// 相位繞一圈的長度（與 shader 的 64 相同）；所有速率都是整數倍，繞回來沒有接縫。
     private static let cycle: Float = 64
+    /// 煙的雜訊不重複，繞回來會換一個形狀，所以好幾小時才繞一圈。
+    private static let smokeCycle = 16_384.0
     /// 爆點光環每秒走多遠（設計點），先快後慢。
     private static let ringSpeed: Float = 430
     private static let meteorLife: Float = 0.75
@@ -18,7 +20,7 @@ struct SnowMotion {
     private(set) var density: Float = 0
     private(set) var fall: Float = 0
     private(set) var drift: Float = 0
-    private(set) var smoke: Float = 0
+    private(set) var smoke: Double = 0
     private(set) var tension: Float = 0
     /// 爆點那一刻的張力：燈從這個暗度開始被點亮。
     private(set) var held: Float = 0
@@ -54,7 +56,7 @@ struct SnowMotion {
         let wind = air * max(0, 1 - 1.12 * tension)
         fall = Self.wrap(fall + step * wind * (0.62 + 0.75 * beat.energy))
         drift = Self.wrap(drift + step * wind * (0.35 + 0.65 * beat.energy + 0.8 * beat.bass * beat.bass))
-        smoke = Self.wrap(smoke + step * (0.35 + 0.65 * wind))
+        smoke = (smoke + Double(step * (0.35 + 0.65 * wind))).truncatingRemainder(dividingBy: Self.smokeCycle)
 
         meteorWait = max(0, meteorWait - step)
         if meteor.strength > 0 {

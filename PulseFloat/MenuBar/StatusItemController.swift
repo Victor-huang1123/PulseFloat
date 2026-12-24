@@ -97,7 +97,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
         // 目前主題才用得到的設定（menuNeedsUpdate 依主題顯示／隱藏）。
         let artwork = makeItem(title: "使用歌曲封面", action: #selector(toggleNowPlayingArtwork))
-        artwork.toolTip = "圓環放射、黑洞與黑膠唱機放在中央，封面粒子把它打散成粒子。"
+        artwork.toolTip = "圓環放射、黑洞與黑膠唱機放在中央，封面粒子把它打散成粒子，演唱會放在大螢幕上。"
         nowPlayingArtworkItem = artwork
         menu.addItem(artwork)
 

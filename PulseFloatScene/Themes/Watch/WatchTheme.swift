@@ -13,6 +13,7 @@ final class WatchTheme: GPUTheme {
     private let context: GPUContext
     private let pipelines: WatchPipelines?
     private let bloom: GlowPass
+    private let lens: WatchLens
     private let partRing, streakRing: GPURing
     private var settings = SceneSettings()
     private var tones = (SIMD3<Float>(repeating: 1), SIMD3<Float>(repeating: 1), SIMD3<Float>(repeating: 1))
@@ -29,6 +30,7 @@ final class WatchTheme: GPUTheme {
         self.context = context
         pipelines = WatchPipelines.shared(context)
         bloom = GlowPass(context: context)
+        lens = WatchLens(context: context)
         partRing = GPURing(device: context.device, label: "watch parts")
         streakRing = GPURing(device: context.device, label: "watch streaks")
     }
@@ -65,7 +67,8 @@ final class WatchTheme: GPUTheme {
         encodeHeights(pass, pipelines, scene, parts)
         if scene.look.z > 0 { encodeShadows(pass, pipelines, scene, parts) }
 
-        guard let encoder = sceneEncoder(pass) else { return }
+        let focus = lensFocus(scene, isThumbnail: small).flatMap { lens.prepare(pass) ? $0 : nil }
+        guard let encoder = sceneEncoder(pass, isLensOpen: focus != nil) else { return }
         encoder.label = "watch"
         encoder.setUniforms(scene, index: 1)
         encoder.setUniforms(SIMD4(Float(pass.width), Float(pass.height), pass.scale, 0), index: 4)
@@ -96,6 +99,7 @@ final class WatchTheme: GPUTheme {
             }
         }
         encoder.endEncoding()
+        if let focus { lens.encode(pass, pipelines, focus) }
         if settings.quality != .low, let glow, let light = bloom.blur(glow, commandBuffer: pass.commandBuffer, levels: small ? 3 : 5, spread: 0.55) {
             bloom.composite(light, over: pass.target, commandBuffer: pass.commandBuffer, intensity: 0.50, haze: 0.85, edge: 8, scale: pass.scale)
         }
@@ -163,9 +167,21 @@ final class WatchTheme: GPUTheme {
         encoder.endEncoding()
     }
 
-    private func sceneEncoder(_ pass: GPUPass) -> (any MTLRenderCommandEncoder)? {
+    /// 爆點中的景深；平常、縮圖與低畫質為 nil。
+    private func lensFocus(_ scene: Uniforms, isThumbnail: Bool) -> WatchLens.Focus? {
+        guard beat.drop.strength > 0, settings.quality != .low, !isThumbnail else { return nil }
+        let library = WatchParts.shared
+        func away(_ part: Int) -> Float {
+            let p = instances[part].place, back = scene.back
+            return back.w - simd_dot(SIMD3(p.x, p.y, p.z), SIMD3(back.x, back.y, back.z))
+        }
+        return WatchLens.focus(age: beat.drop.age, close: WatchDrop.camera(beat.drop.age).close, unit: scene.fine.y,
+                               balance: away(library.balance), barrel: away(library.barrel), quality: settings.quality)
+    }
+
+    private func sceneEncoder(_ pass: GPUPass, isLensOpen: Bool) -> (any MTLRenderCommandEncoder)? {
         let descriptor = MTLRenderPassDescriptor()
-        for (index, (texture, resolve)) in [(colorMSAA, pass.target as (any MTLTexture)?), (glowMSAA, glow)].enumerated() {
+        for (index, (texture, resolve)) in [(colorMSAA, isLensOpen ? lens.sharp : pass.target), (glowMSAA, glow)].enumerated() {
             descriptor.colorAttachments[index].texture = texture
             descriptor.colorAttachments[index].resolveTexture = resolve
             descriptor.colorAttachments[index].loadAction = .clear
@@ -174,7 +190,12 @@ final class WatchTheme: GPUTheme {
         }
         descriptor.depthAttachment.texture = depthMSAA
         descriptor.depthAttachment.loadAction = .clear
-        descriptor.depthAttachment.storeAction = .dontCare
+        descriptor.depthAttachment.storeAction = isLensOpen ? .multisampleResolve : .dontCare
+        if isLensOpen {
+            descriptor.depthAttachment.resolveTexture = lens.depth
+            // 輪廓上的像素算前面那個零件的，焦外的輪廓才不會留下一圈銳利的碎邊。
+            descriptor.depthAttachment.depthResolveFilter = .min
+        }
         descriptor.depthAttachment.clearDepth = 1
         return pass.commandBuffer.makeRenderCommandEncoder(descriptor: descriptor)
     }

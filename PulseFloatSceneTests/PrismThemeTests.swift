@@ -106,4 +106,22 @@ final class PrismThemeTests: XCTestCase {
         XCTAssertTrue(spectrum.isSettled)
         XCTAssertTrue(spectrum.rays.allSatisfy { $0.data == .zero })
     }
+
+    /// 張力往旋轉的反方向上緊，爆點就從那個角度放開；每一次輪流換方向。
+    func testPrismUnwindsFromTheAngleItWasWoundTo() {
+        var beat = BeatField(), drop = PrismDrop(), directions: [Bool] = []
+        for index in 0..<1200 {
+            let at = index % 300, before = drop.roll
+            var features = AudioFeatures()
+            (features.activity, features.tension) = (1, at < 120 ? 1 : 0)
+            if at == 120 { (features.kick, features.drop) = (1, 1) }
+            beat.update(frame: SpectrumFrame(values: [0.4], peaks: [0.4], bass: 0.5, features: features), dt: dt)
+            drop.update(beat: beat)
+            guard at == 120 else { continue }
+            directions.append(before > 0)
+            let change = abs(drop.roll - before)
+            XCTAssertLessThan(min(change, abs(change - 2 * .pi)), 0.20, "第 \(directions.count) 次")
+        }
+        XCTAssertEqual(directions, [directions[0], !directions[0], directions[0], !directions[0]])
+    }
 }

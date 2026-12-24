@@ -86,7 +86,7 @@ final class PhoenixTheme: GPUTheme {
         let levels = pass.isThumbnail ? 3 : (settings.quality == .high ? 5 : 4)
         let glow = glowPass.blur(emission, commandBuffer: pass.commandBuffer, levels: levels, spread: 0.55) ?? emission
         pass.fullscreen(context.renderPipeline(PhoenixShaders.source, fragment: "phoenix_compose", format: pass.target.pixelFormat), label: "phoenix compose") {
-            $0.setUniforms(SIMD4(Float(pass.width), Float(pass.height), pass.scale, beat.drop.strength > 0 ? 20 : 13), index: 0, vertex: false)
+            $0.setUniforms(SIMD4(Float(pass.width), Float(pass.height), pass.scale, beat.drop.strength > 0 ? PhoenixRebirth.margin(beat.drop.age) : 13), index: 0, vertex: false)
             $0.setFragmentTexture(scene, index: 0)
             $0.setFragmentTexture(glow, index: 1)
         }

@@ -24,7 +24,7 @@ struct TerrainDrop: Equatable {
         age = strength > 0 ? beat.drop.age : 0
         seed = strength > 0 ? beat.drop.seed : 0
         // 大場面演完之前不理會新的張力，結束時才不會跳
-        pull = approach(pull, strength > 0 ? 0 : beat.tension, dt: beat.dt, attack: 0.25, release: 0.5)
+        pull = approach(pull, strength > 0 ? 0 : beat.tension, dt: beat.dt, attack: 0.25, release: 0.5, snap: 4e-3)
         if strength == 0 { held = 0 }
         hum = pull > 0 ? Float(beat.angle(5)) : 0
     }

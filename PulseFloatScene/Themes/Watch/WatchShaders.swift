@@ -1,7 +1,7 @@
 /// 機械錶芯的 MSL（自動接在 `GPUShaders.common` 後面）：資料結構與頂點、陰影、高度圖、光點。
-/// 金屬的著色在 `WatchMetalShaders`，兩段接成同一份來源。
+/// 金屬的著色在 `WatchMetalShaders`，景深在 `WatchLens`，接成同一份來源。
 enum WatchShaders {
-    static let source = GPUShader(geometry + WatchMetalShaders.studio + WatchMetalShaders.surfaces)
+    static let source = GPUShader(geometry + WatchMetalShaders.studio + WatchMetalShaders.surfaces + WatchLens.source)
 
     private static let geometry = """
     constant int MAT_BRIDGE = 0, MAT_PLATE = 1, MAT_GILT = 2, MAT_STEEL = 3, MAT_BLUED = 4, MAT_RUBY = 5, MAT_GOLD = 6, MAT_SPRING = 7, MAT_COMB = 8, MAT_DRUM = 9;

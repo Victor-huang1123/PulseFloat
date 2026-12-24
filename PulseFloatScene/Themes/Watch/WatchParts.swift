@@ -34,6 +34,8 @@ struct WatchParts {
     private(set) var axes: [Point] = []
     /// 最後鎖緊的那顆藍螺絲在 `parts` 裡的位置。
     private(set) var lastScrew = 0
+    /// 擺輪與發條盒的索引（景深的焦點在這兩個零件之間移動）。
+    private(set) var balance = 0, barrel = 0
 
     private init() {
         plates()
@@ -207,6 +209,8 @@ struct WatchParts {
         // 最大的一顆在擺輪夾板上：爆點最後鎖緊的就是它。
         place(screw, Point(10.55, 2.98), z: 2.32, layer: 8, phase: 0.75, scale: 1.45)
         lastScrew = parts.count - 1
+        self.balance = parts.firstIndex { $0.role == .turning(.balance) } ?? 0
+        self.barrel = parts.firstIndex { $0.role == .turning(.barrel) } ?? 0
     }
 
     // MARK: 音梳

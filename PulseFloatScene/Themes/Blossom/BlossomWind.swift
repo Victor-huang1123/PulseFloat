@@ -5,6 +5,8 @@ import simd
 struct BlossomWind {
     /// 陣風的速度（每秒幾個畫面高）：0.35 秒吹到兩側。
     static let speed: Float = 4.3
+    /// 爆點的震波快得多：命中的那一幀已經掃到樹幹旁的枝條，0.2 秒內到兩端。與 MSL 的 `shockFront` 相同。
+    static func shock(_ age: Float) -> Float { 0.17 + 6.6 * age }
     static let joints = 4
     private static let columns = 40
 
@@ -85,12 +87,15 @@ struct BlossomWind {
         guard dt > 0 else { return }
         let steps = max(1, Int((dt / 0.0085).rounded(.up))), part = dt / Float(steps)
         let kicks = beat.kicks.slots, breath = beat.angle(0.62), rustle = beat.angle(2.3)
-        let damping: Float = playing ? 3.4 : 9
+        // 靜音後擺得短一點、停得快一點：剛被震波甩到最高的枝條也要在 3 秒內垂直停好。
+        let damping: Float = playing ? 3.4 : 13, tight: Float = playing ? 1 : 1.8
+        let blast = beat.drop.strength > 0 ? Self.shock(beat.drop.age) : -1
+        let swept = beat.dropHit == nil ? Self.shock(beat.drop.age - dt) : 0
         var s = 0
         while s < strands.count {
             let strand = strands[s], offset = strand.root.x - BlossomTree.trunk.x
             let side = max(-1, min(1, offset * 9)), delay = abs(offset) / Self.speed
-            let stiffness = 24 / (0.35 + strand.length * 1.5)
+            let stiffness = tight * 24 / (0.35 + strand.length * 1.5)
             let loudness = level(at: strand.band)
             let phase = strand.root.x * 1.9, own = strand.seed * 6.28
             var parent: Float = 0, j = 0
@@ -111,6 +116,8 @@ struct BlossomWind {
                 force += idle * stiffness * presence
                 force *= depth
                 var a = angles[i], v = speeds[i], step = 0
+                // 震波剛掃過的枝條往外甩起來，越往枝梢甩得越快。
+                if abs(offset) <= blast, abs(offset) > swept || beat.dropHit != nil { v += side * beat.drop.strength * (5 + 12 * depth) * (0.75 + 0.5 * strand.seed) }
                 while step < steps {
                     v += (force - stiffness * a + 34 * (parent - a) * (j == 0 ? 0 : 1) - damping * v) * part
                     a += v * part

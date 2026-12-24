@@ -22,7 +22,7 @@ struct MobiusCut {
 
     mutating func update(_ beat: BeatField) {
         burst = beat.drop
-        tension = approach(tension, beat.tension, dt: beat.dt, attack: 0.40, release: burst.strength > 0 ? 0.09 : 0.55)
+        tension = approach(tension, beat.tension, dt: beat.dt, attack: 0.40, release: burst.strength > 0 ? 0.09 : 0.50, snap: 4e-3)
     }
 
     /// 鏡頭擺動的倍率：張力越高轉得越慢；環帶展開時也收斂，不會甩出視窗。
@@ -99,6 +99,12 @@ enum MobiusCutShaders {
         return float3(p.x, p.y * k - p.z * s, p.y * s + p.z * k);
     }
 
+    // 小視窗與平常一樣每隔幾片畫一片：instance → 兩倍長的環上的第幾片。
+    inline uint strandIndex(uint iid, constant Scene &s) {
+        uint count = uint(s.viewport.w), skip = uint(s.offset.w), n = count / skip;
+        return iid % n * skip + iid / n * count;
+    }
+
     // 半片鰭片：中心、三個軸、半長；rail 是發光的線所在的位置。
     struct Strand { float3 p, mid, rail, w, n, t, k; float half_, open, since, v; };
     inline Strand strand(uint j, constant Scene &s, constant Cut &c, const device FinFrame *frames, const device FinState *states) {
@@ -161,20 +167,20 @@ enum MobiusCutShaders {
         float3 across = a.w * x + a.n * y;
         float spread = clamp(1 - dot(a.k, a.p + across - a.mid), 0.34, 1.6);
         StrandPoint o;
-        o.p = a.p + across + a.t * (v.shape.w * s.shape.z * mix(1.0, spread, 0.85));
+        o.p = a.p + across + a.t * (v.shape.w * s.shape.z * s.offset.w * mix(1.0, spread, 0.85));
         float full = a.half_ + x;
         float bow = mix(full / max(2 * a.half_, 1e-3), end, e);
         o.n = normalize(a.w * (v.normal.x * (end < -0.5 ? e : 1.0) + bow * abs(v.normal.z) * 0.50) + a.n * v.normal.y + a.t * v.normal.z);
         o.local = float3(mix(full, x, e), y, v.normal.z);
-        o.gap = f.n.w * spread;
+        o.gap = f.n.w * s.offset.w * spread;
         o.seam = full;
         return o;
     }
 
-    vertex StrandOut strand_vertex(uint vid [[vertex_id]], uint j [[instance_id]], const device FinVertex *vertices [[buffer(0)]],
+    vertex StrandOut strand_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], const device FinVertex *vertices [[buffer(0)]],
                                    constant Scene &s [[buffer(1)]], const device FinFrame *frames [[buffer(2)]], const device FinState *states [[buffer(3)]],
                                    constant Cut &c [[buffer(4)]]) {
-        uint i = j % uint(s.viewport.w);
+        uint j = strandIndex(iid, s), i = j % uint(s.viewport.w);
         Strand a = strand(j, s, c, frames, states);
         StrandPoint q = strandPoint(vertices[vid], a, frames[i], s);
         const device FinState &st = states[i];
@@ -272,17 +278,19 @@ enum MobiusCutShaders {
         return float4(toSRGB(glowColor(s, in.dims.z)) * saturate(in.state.y + in.state.z * 0.7 + seam.y + 1.6 * seam.x) * s.pulse.w, 1);
     }
 
-    vertex DepthOut strand_depth_vertex(uint vid [[vertex_id]], uint j [[instance_id]], const device FinVertex *vertices [[buffer(0)]],
+    vertex DepthOut strand_depth_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], const device FinVertex *vertices [[buffer(0)]],
                                         constant Scene &s [[buffer(1)]], const device FinFrame *frames [[buffer(2)]], const device FinState *states [[buffer(3)]],
                                         constant Cut &c [[buffer(4)]]) {
+        uint j = strandIndex(iid, s);
         float3 p = strandPoint(vertices[vid], strand(j, s, c, frames, states), frames[j % uint(s.viewport.w)], s).p / s.lightRight.w;
         DepthOut out;
         out.position = float4(dot(p, s.lightRight.xyz), dot(p, s.lightUp.xyz), 0.5 - 0.5 * dot(p, s.lightDir.xyz), 1);
         return out;
     }
-    vertex GroundOut strand_ground_vertex(uint vid [[vertex_id]], uint j [[instance_id]], const device FinVertex *vertices [[buffer(0)]],
+    vertex GroundOut strand_ground_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], const device FinVertex *vertices [[buffer(0)]],
                                           constant Scene &s [[buffer(1)]], const device FinFrame *frames [[buffer(2)]], const device FinState *states [[buffer(3)]],
                                           constant Cut &c [[buffer(4)]]) {
+        uint j = strandIndex(iid, s);
         float3 p = strandPoint(vertices[vid], strand(j, s, c, frames, states), frames[j % uint(s.viewport.w)], s).p;
         return groundShadow(p, s);
     }

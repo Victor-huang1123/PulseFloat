@@ -28,9 +28,23 @@ enum PhoenixRebirth {
         let breath = 0.07 * sin(max(0, age - 0.27) * 3.2) + 0.13 * PhoenixMotion.smooth(0.52, 0.76, age)
         pose.arm += SIMD3(0.8, 0.6, 0.6) * breath
         pose.fan += SIMD4(0.3, 0.6, 0.9, 1.0) * breath
-        let swept = min(1, max(0, (age - sweepStart) / 0.40))
-        return PhoenixPose.mix(pose, .sweep, swept * swept * (3 - 2 * swept))
+        return PhoenixPose.mix(pose, .sweep, PhoenixMotion.smooth(sweepStart, sweepStart + 0.40, age))
     }
+
+    /// 火浪開始之前，巨翼的肩膀先對齊鳥自己的肩膀（0...1）。
+    static func aligned(_ age: Float) -> Float { PhoenixMotion.smooth(0.50, 0.86, age) }
+
+    /// 鳥自己的翅膀：火浪經過時與巨翼疊在同一副骨架上，看起來是一對翅膀燒成另一對，之後才揚回原來的姿勢 own。
+    /// 0.42 秒以前羽毛還是卵的碎片，不能換姿勢。
+    static func birdPose(_ age: Float, _ own: PhoenixPose) -> PhoenixPose {
+        guard age >= 0.42, age < 1.62 else { return own }
+        var pose = PhoenixPose.mix(giantPose(age), own, PhoenixMotion.smooth(1.02, 1.62, age))
+        pose.reach = own.reach
+        return pose
+    }
+
+    /// 視窗邊緣淡出的寬度（pt）：巨翼與火浪衝出視窗時放寬，落定前慢慢收回。
+    static func margin(_ age: Float) -> Float { 13 + 7 * (1 - PhoenixMotion.smooth(1.2, 2.2, age)) }
 
     static func giantOpacity(_ age: Float) -> Float {
         PhoenixMotion.smooth(0.02, 0.09, age + 0.017) * (1 - PhoenixMotion.smooth(0.98, 1.20, age))

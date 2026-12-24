@@ -68,6 +68,24 @@ final class FountainThemeTests: XCTestCase {
         while age < 2.4 { XCTAssertGreaterThan(FountainMotion.dropClock(age + 0.01), FountainMotion.dropClock(age)); age += 0.01 }
     }
 
+    /// 爆點結束、交回平常畫面的那一幀，變化量和前後幾幀差不多（光柱曾經在這裡一次全部變亮）。
+    func testTheDropHandsBackToNormalPlayWithoutAJump() throws {
+        let renderer = try renderer()
+        var i = 0, last: [UInt8] = [], changes: [Double] = []
+        while i < 200 {
+            let image = try XCTUnwrap(renderer.renderOffscreen(frame: frame(i, kick: i == 30 ? 1 : 0, drop: i == 30 ? 1 : 0), dt: dt, width: width, height: height))
+            if i > 30 + 130 {
+                var sum = 0, k = 0
+                while k < last.count { sum += abs(Int(last[k]) - Int(image.pixels[k])); k += 1 }
+                changes.append(Double(sum) / Double(last.count))
+            }
+            last = image.pixels
+            i += 1
+        }
+        let typical = changes.sorted()[changes.count / 2]
+        XCTAssertLessThan(try XCTUnwrap(changes.max()), typical * 1.8)
+    }
+
     func testSilenceAfterMusicLeavesTheSamePictureAsOpeningInSilence() throws {
         let silent = SpectrumFrame.silent(bandCount: 64), fresh = try renderer()
         let opened = try XCTUnwrap(fresh.renderOffscreen(frame: silent, dt: dt, width: width, height: height))

@@ -27,10 +27,14 @@ enum FountainWaterShaders {
         float2 q = float2(float(vid & 1) * 2 - 1, float(vid >> 1));
         float x = jet.place.x / v.basin.x;
         FountainBeamOut out;
-        out.tall = 24 + 34 * exp(-x * x * 3.2) * (1 - 0.5 * v.drop.z);
+        // 水幕在空中時光柱讓開，場景結束前慢慢接回平常的亮度。
+        float veiled = v.drop.z * smoothstep(0.08, 0.40, v.drop.x) * (1 - smoothstep(1.55, 2.30, v.drop.x));
+        // 水升起來之前，光先衝上去：爆點那一幀所有光柱拉長、往兩側張開成扇形。
+        float blaze = v.drop.z * exp(-v.drop.x / 0.13);
+        out.tall = 24 + 34 * exp(-x * x * 3.2) * (1 - 0.5 * veiled) + 16 * blaze;
         out.p = float2(q.x * 9, q.y * out.tall * 2.6);
-        out.position = fountainClip(v, float2(jet.place.x + out.p.x, fountainFront(v, jet.place.x) - out.p.y));
-        out.color = jet.lamp.rgb * min(jet.lamp.w, 1.5) * (1 - 0.35 * v.drop.z) * (1.55 - 0.55 * v.mood.z);
+        out.position = fountainClip(v, float2(jet.place.x + out.p.x + 0.75 * x * blaze * out.p.y, fountainFront(v, jet.place.x) - out.p.y));
+        out.color = jet.lamp.rgb * min(jet.lamp.w, 1.5 + 1.2 * blaze) * (1 - 0.35 * veiled) * (1.55 - 0.55 * v.mood.z);
         return out;
     }
 
@@ -39,7 +43,9 @@ enum FountainWaterShaders {
         float shaft = exp(-in.p.x * in.p.x / (w * w)) / (1 + 0.035 * y) * exp(-y / in.tall) * smoothstep(1.0, 0.7, y / (in.tall * 2.6));
         float pearl = exp(-dot(in.p, in.p) / 1.6);
         float rim = smoothstep(1.0, 0.6, abs(in.p.x) / 9);
-        return float4(in.color * (shaft * 0.62 + pearl * 1.8) * rim, 0);
+        float3 light = in.color * (shaft * 0.62 + pearl * 1.8) * rim;
+        // alpha 記下有多少是光、不是水：合成時光不多遮桌布，淺色桌布上才不會變成深色條紋。
+        return float4(light, max(light.r, max(light.g, light.b)));
     }
 
     // MARK: 水柱

@@ -5,19 +5,24 @@ enum ConcertDropShaders {
         float4 position [[position]];
         float2 at;                  // 相對於噴口（公尺）
         float age [[flat]], seed [[flat]], power [[flat]];
+        float4 shape [[flat]];      // 氣柱：高度、粗細、噴多久（秒）、散得多快
         float3 light [[flat]];
         float2 pt;
     };
-    // 前 8 個是氣柱（舞台前緣，由左到右依序噴），後 8 個是火焰（舞台後方，由中間往外）。
+    // 8 支氣柱（舞台前緣，由左到右依序噴）或 8 道火焰（舞台後方，由中間往外）。
     vertex JetOut concert_jet_vertex(uint id [[vertex_id]], uint i [[instance_id]], constant ConcertView &v [[buffer(0)]], constant GPUAudio &audio [[buffer(1)]],
                                      constant int &fire [[buffer(3)]], texture2d<float> glow [[texture(0)]]) {
         float2 k = float2(id & 1 ? 1 : -1, id >> 1);
         float n = float(i) / 7 * 2 - 1, seed = hash11(float(i) * 3.7 + v.drop.z * 41 + float(fire) * 17);
-        float3 base = fire ? float3(n * 9.6, 0, -2.2) : float3(n * 10.4, 0, 3.6);
-        float delay = fire ? 0.10 + 0.17 * abs(n) : float(i) * 0.042;
-        float2 local = fire ? float2(k.x * 2.1, k.y * 8.2) : float2(k.x * 3.2, k.y * 9.6);
-        float3 s = stage_project(v, base + float3(local, 0));
+        float g = hash11(seed * 57 + float(i)), outer = smoothstep(0.1, 0.9, abs(n));
+        // 火焰與氣柱都讓出中央的封面。氣柱越外面越高、越粗、噴得越久，稍微往外倒；沒有兩支一樣。
+        float3 base = fire ? float3(sign(n) * (3.3 + 6.4 * abs(n)), 0, -2.2) : float3(sign(n) * (2.9 + 8.4 * abs(n)) + (g - 0.5) * 0.5, 0, 3.6);
+        float delay = fire ? 0.10 + 0.17 * abs(n) : float(i) * 0.040 + 0.05 * g;
+        float lean = fire ? 0.0 : n * 0.13 + sign(n) * 0.05 + (seed - 0.5) * 0.09;
+        float2 local = fire ? float2(k.x * 2.1, k.y * 8.2) : float2(k.x * 3.4, k.y * 10.4);
+        float3 s = stage_project(v, base + float3(local.x + lean * local.y, local.y, 0));
         JetOut out;
+        out.shape = float4(mix(5.0, 8.0, outer) * (0.80 + 0.42 * seed), mix(0.72, 1.05, outer) * (0.8 + 0.45 * g), mix(0.30, 0.56, outer) + 0.10 * seed, mix(1.55, 1.0, outer));
         out.age = v.drop.x - delay;
         out.position = out.age > 0 ? stage_clip(v, audio, s.xy) : float4(2, 2, 0, 1);
         out.at = local;
@@ -29,32 +34,39 @@ enum ConcertDropShaders {
         return out;
     }
     // 氣體的濃度：一衝就到頂、頭部翻滾膨脹，關掉以後由下往上散開。
-    inline float jet_density(texture2d<float> noise, float2 p, float age, float seed, float2 shift) {
-        p += shift;
-        float front = 8.2 * (1 - exp(-age * 7.5)) * (0.86 + 0.28 * seed);
-        float tail = max(0.0, age - 0.62) * 7.5;
+    inline float jet_density(texture2d<float> noise, float2 p, float age, float seed, float4 shape) {
+        float front = shape.x * (1 - exp(-age * 7.5)) + 1.1 * age;
+        float tail = (age - shape.z) * 7.5 - 1.2;
         float rise = 11 * (1 - exp(-age * 2.2));
-        float2 q = float2(p.x * 0.23 + seed * 5, (p.y - rise) * 0.12);
+        // 整支慢慢扭動，頭部一團團往兩側翻。
+        p.x += 0.22 * sin(p.y * 0.9 - age * 5 + seed * 20) * smoothstep(0.5, 5.0, p.y);
+        float2 q = float2(p.x * 0.23 + seed * 5, (p.y - rise) * 0.17);
         float n = noise.sample(linearRepeat, q).b, m = noise.sample(linearRepeat, q * 2.6 + 0.31).a;
-        float warp = (n - 0.5) * 1.5 + (m - 0.5) * 0.6;
-        float old = saturate(age - 0.45);
-        float wide = 0.2 + 0.125 * p.y + 0.85 * smoothstep(front - 3.0, front - 0.4, p.y) + old * (0.3 + 0.10 * p.y);
-        float d = 1 - smoothstep(0.35, 1.0, (abs(p.x) - warp * (0.10 + 0.085 * p.y)) / wide);
-        d *= 1 - smoothstep(front - 0.9, front + 0.15, p.y + warp * 1.1);
-        d *= smoothstep(tail - 1.6, tail + 1.2, p.y + 0.01 + step(age, 0.62) * 4);
-        return d * mix(1.0, smoothstep(0.15, 0.75, n * 0.65 + m * 0.4), saturate(0.12 + old * 1.3));
+        float warp = (n - 0.5) * 1.7 + (m - 0.5) * 0.8;
+        float old = max(0.0, age - shape.z * 0.7) * shape.w;
+        float head = smoothstep(front - 0.42 * shape.x, front - 0.4, p.y);
+        float wide = (0.17 + 0.115 * p.y + 1.15 * head) * shape.y + min(old, 1.0) * (0.3 + 0.10 * p.y);
+        float d = 1 - smoothstep(0.30, 1.0, (abs(p.x) - warp * (0.10 + 0.10 * p.y)) / wide);
+        d *= 1 - smoothstep(front - 0.9, front + 0.15, p.y + warp * 1.3);
+        d *= smoothstep(tail - 1.6, tail + 1.2, p.y);
+        // 開始散開後先從薄的地方破洞。
+        return d * mix(1.0, smoothstep(0.04 + 0.22 * min(old, 1.0), 0.80, n * 0.75 + m * 0.3), saturate(0.10 + 0.12 * head + old * 1.4));
     }
-    fragment float4 concert_jet_fragment(JetOut in [[stage_in]], constant ConcertView &v [[buffer(0)]], constant GPUAudio &audio [[buffer(1)]], texture2d<float> noise [[texture(0)]]) {
-        float d = jet_density(noise, in.at, in.age, in.seed, float2(0));
+    fragment float4 concert_jet_fragment(JetOut in [[stage_in]], constant ConcertView &v [[buffer(0)]], constant GPUAudio &audio [[buffer(1)]], texture2d<float> noise [[texture(0)]],
+                                       texture2d<float> glow [[texture(1)]]) {
+        float d = jet_density(noise, in.at, in.age, in.seed, in.shape);
         if (d < 0.004) discard_fragment();
         // 上方較薄的地方被光照亮，厚的地方有陰影。
-        float over = jet_density(noise, in.at, in.age, in.seed, float2(0.22, 0.5));
+        float over = jet_density(noise, in.at + float2(0.22, 0.5), in.age, in.seed, in.shape);
         float shade = saturate(0.62 + (d - over) * 0.9);
-        float3 white = mix(float3(0.90, 0.93, 0.97), v.tone[3].rgb, 0.25);
-        float3 c = white * mix(0.46, 0.97, shade) + in.light * 0.3 * shade;
-        float a = d * in.power * (1 - smoothstep(0.6, 1.6, in.age)) * 0.86;
+        // 背後的大螢幕與光束把煙染成同一個顏色，薄的地方透得過去。
+        float3 behind = stage_tone(glow.sample(linearZero, in.position.xy / audio.view.xy).rgb * 1.6), lamp = in.light + behind + 0.12;
+        float3 white = mix(float3(0.90, 0.93, 0.97), v.tone[3].rgb, 0.4) * mix(float3(1), lamp / max(lamp.r, max(lamp.g, lamp.b)), 0.32);
+        float3 c = white * mix(0.56, 0.96, shade) + (in.light * 0.15 + behind * 0.45) * (1 - 0.6 * d);
+        c /= max(1.0, max(c.r, max(c.g, c.b)));
+        float a = d * in.power * (1 - smoothstep(0.6, 1.6, in.age * in.shape.w)) * mix(0.66, 0.84, d);
         a *= edge_mask(in.position.xy / v.frame.z, audio.view.xy / v.frame.z, 14);
-        return float4(min(c, 1.0) * a, a);
+        return float4(c * a, a);
     }
     fragment float4 concert_fire_fragment(JetOut in [[stage_in]], constant ConcertView &v [[buffer(0)]], texture2d<float> noise [[texture(0)]]) {
         float life = in.age / 0.85;

@@ -94,6 +94,8 @@ final class LiquidTheme: GPUTheme {
             phase1: SIMD4(beat.wave(14.3), beat.wave(16.9, 0.8), beat.wave(19.1, 2.1), 0),
             key: SIMD4(look.key, 1), fill: SIMD4(look.fill, 1), rim: SIMD4(look.rim, 1), metal: SIMD4(look.metal, 1))
         setRipples(&uniforms, spread: spread)
+        // 圓球砸進水池之後有幾幀一顆液滴也沒有：緩衝區仍然要綁定。
+        if balls.isEmpty { balls.append(Ball(body: .zero, shape: .zero, look: .zero)) }
 
         let descriptor = MTLRenderPassDescriptor()
         var index = 0
@@ -130,7 +132,7 @@ final class LiquidTheme: GPUTheme {
         balls.removeAll(keepingCapacity: true)
         // 張力與爆點期間平常的晃動收起來；平常 calm 是 1，算出來的值與沒有這個場面時相同。
         let calm = scene.calm
-        let capillary = 0.085 * pool.motion * (0.6 + 0.4 * settings.effects.amount) * (1 - 0.72 * scene.gather)
+        let capillary = 0.085 * pool.motion * (0.6 + 0.4 * settings.effects.amount) * (1 - 0.72 * scene.gather) * scene.landed
         var index = 0
         while index < pool.bodies.count {
             let body = pool.bodies[index], shown = scene.place(body, index: index, beat: beat)
@@ -163,7 +165,7 @@ final class LiquidTheme: GPUTheme {
             }
             index += 1
         }
-        return 0.0115 + 0.030 * pool.pull * (1 - 0.8 * scene.gather)
+        return 0.0115 + 0.030 * pool.pull * (1 - 0.8 * scene.gather) * scene.landed
     }
 
     /// 爆點甩出去的水珠。

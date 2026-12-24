@@ -28,6 +28,8 @@ struct UkiyoMotion {
     private(set) var draw: Float = 0
     /// 每一列浪往右漂了幾個間距。
     private(set) var phases = [Float](repeating: 0, count: UkiyoSea.rows.count)
+    /// 每一列停下來時會落在第幾個間距。播放中跟著相位走；還看得見靜止的形狀時（life < 1）不換，換了浪會變形。
+    private(set) var stops = [Float](repeating: 0, count: UkiyoSea.rows.count)
     private(set) var boats = [Boat](repeating: Boat(), count: UkiyoMotion.boats.count)
     private(set) var drops: [Drop] = []
     /// 上一次繪製的畫面寬度；浪要傳多遠、飛沫從哪裡出來都要用。
@@ -59,9 +61,9 @@ struct UkiyoMotion {
         followSpectrum(frame, playing: playing, dt: dt)
         if beat.drop.strength > 0 {
             // 巨浪站著的時候海還是低的，讓出富士山；被白沫蓋住時才放回來。
-            draw = approach(draw, 0.9 * (1 - UkiyoSea.smooth(1.25, 1.8, beat.drop.age)), dt: dt, attack: 0.12, release: 0.12, snap: 0.003)
+            draw = approach(draw, 0.9 * (1 - UkiyoSea.smooth(1.25, 1.8, beat.drop.age)), dt: dt, attack: 0.12, release: 0.12, snap: 0.001)
         } else {
-            draw = approach(draw, beat.tension, dt: dt, attack: 0.22, release: playing ? 0.35 : 0.2, snap: 0.003)
+            draw = approach(draw, beat.tension, dt: dt, attack: 0.22, release: playing ? 0.35 : 0.2, snap: 0.001)
         }
         drift(playing: playing, dt: dt)
         rideBoats(dt)
@@ -81,17 +83,18 @@ struct UkiyoMotion {
         }
     }
 
-    /// 停下來時滑到最近的整數個間距：那裡和一開始是同一張圖。
+    /// 停下來時滑到 `stops`：那裡和一開始是同一張圖。
     private mutating func drift(playing: Bool, dt: Float) {
         let speeds: [Float] = [0.09, 0.12, 0.19, 0.11]
         var i = 0
         while i < phases.count {
             if playing {
                 phases[i] += speeds[i] * dt * (1 - 1.9 * draw)
-                if phases[i] > 512 { phases[i] -= 512 }
+                if life == 1 { stops[i] = phases[i].rounded() }
+                if phases[i] > UkiyoSea.lap { phases[i] -= UkiyoSea.lap; stops[i] -= UkiyoSea.lap }
             } else {
-                let next = approach(phases[i], phases[i].rounded(), dt: dt, attack: 0.26, release: 0.26, snap: 0.002)
-                phases[i] = next == next.rounded() && life == 0 ? 0 : next
+                phases[i] = approach(phases[i], stops[i], dt: dt, attack: 0.26, release: 0.26, snap: 0.002)
+                if phases[i] == stops[i], life == 0 { phases[i] = 0; stops[i] = 0 }
             }
             i += 1
         }

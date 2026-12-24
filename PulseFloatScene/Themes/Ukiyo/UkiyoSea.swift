@@ -44,6 +44,8 @@ struct UkiyoSea {
     ]
     /// 主浪那一列在 `rows` 的位置。
     static let main = 2
+    /// 相位每漂這麼多個間距就扣掉一圈，浪的亂數也以它為週期，繞回去的那一格才接得上。
+    static let lap: Float = 512
 
     /// 一道浪此刻的樣子。
     struct Crest {
@@ -60,9 +62,13 @@ struct UkiyoSea {
 
     static func crest(_ row: Int, _ index: Int, width: Float, motion: UkiyoMotion) -> Crest {
         let r = rows[row], phase = motion.phases[row], whole = phase.rounded(.down)
-        let seed = hash(Float(index) - whole + Float(row) * 17.3), life = motion.life
-        // 靜止時每道浪只看所在的位置；播放中跟著浪走的差異才慢慢出現，停在哪裡都是同一張圖。
-        let place = hash(Float(index) * 1.7 + Float(row) * 5.1)
+        var wave = Float(index) - whole
+        let slot = wave + motion.stops[row], life = motion.life
+        // 同時看得到的浪最多 64 道：比這更早的編號就是下一圈的浪。
+        if wave < 65 - lap { wave += lap }
+        let seed = hash(wave + Float(row) * 17.3)
+        // 靜止時每道浪只看它停下來的位置；播放中跟著浪走的差異才慢慢出現，停在哪裡都是同一張圖。
+        let place = hash(slot * 1.7 + Float(row) * 5.1)
         let varied = place + (seed - place) * life
         var crest = Crest()
         // 停下來時每道浪在不同的時刻換回靜止的線條，像手繪動畫重畫一格。

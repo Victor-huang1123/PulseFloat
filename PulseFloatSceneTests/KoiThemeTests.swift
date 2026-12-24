@@ -38,6 +38,20 @@ final class KoiThemeTests: XCTestCase {
         XCTAssertLessThan(speedAfter(0.3, distance: 15), 15, "輕的不會驚動魚")
     }
 
+    func testThePectoralFinsScullWithoutJumping() {
+        var fish = KoiFishState()
+        fish.pose = 0
+        fish.speed = 60
+        var last = fish.scull, step: Float = 0
+        for _ in 0..<600 {
+            fish.beatTail(length: 40, dt: Float(dt))
+            step = max(step, abs(fish.scull - last))
+            last = fish.scull
+        }
+        XCTAssertGreaterThan(step, 0.002, "胸鰭一直在划")
+        XCTAssertLessThan(step, 0.03, "相位歸零時胸鰭不能突然換角度")
+    }
+
     func testTheDragonLeavesAndReturnsThroughTheWater() {
         var dragon = KoiDragon()
         let gate = SIMD2<Float>(185, 79)

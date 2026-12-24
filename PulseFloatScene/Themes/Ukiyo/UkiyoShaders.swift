@@ -65,7 +65,9 @@ enum UkiyoShaders {
         } else if (out.part == 1) {
             p = uk_curve(h, m.y, m.z, tangent);
             float2 n = normalize(float2(-tangent.y, tangent.x) + float2(0, 1e-5));
-            float press = 0.55 + 0.75 * vnoise(float2(m.y * 9 + h.look.w * 40, m.z * 3 + floor(v.sea.y / 2) * v.sea.z * 3.1));
+            // 有沒有音樂只決定混合的份量，不能乘進格數：收尾時每一幀都會換一張線稿。
+            float2 at = float2(m.y * 9 + h.look.w * 40, m.z * 3);
+            float press = 0.55 + 0.75 * mix(vnoise(at), vnoise(at + float2(0, floor(v.sea.y / 2) * 3.1)), v.sea.z);
             p += n * m.w * 0.5 * uk_line(h.size.y, v) * press * smoothstep(0.0, 0.22, m.y);
             out.st = float2(m.y, m.w);
         } else {
@@ -125,7 +127,7 @@ enum UkiyoShaders {
         // 每一列一塊底色：越遠越淡。
         float3 deep = v.ink[2].rgb, mid = v.ink[3].rgb, pale = v.ink[4].rgb;
         float3 c = row < 0.5 ? mix(mid, pale, 0.62) : row < 1.5 ? mix(mid, pale, 0.18) : row < 2.5 ? mid : row < 3.5 ? mix(deep, mid, 0.25) : mix(deep, mid, 0.62);
-        float body = max(s, 0.0), hand = v.sea.y * 0.37 * v.sea.z;
+        float body = max(s, 0.0);
         if (s < 0) {
             // 浪底以下：平塗的水，疊上順著海面起伏的長線。
             float level = -s / 4.6 + 0.30 * sin(in.p.x * 0.055 + row * 2.1) + 0.12 * sin(in.p.x * 0.13 + row) + 0.35, line = floor(level);
@@ -135,7 +137,7 @@ enum UkiyoShaders {
             c = mix(c, g > 0.62 ? foamInk : g > 0.34 ? pale : deep, saturate(0.5 + (w - abs(fract(level) - 0.5)) / max(fwidth(level), 1e-4)) * step(0.015, w));
             return float4(c, 1) * inside;
         }
-        float bend = t + 0.045 * sin(body * 7 + seed * 30) + 0.008 * sin(body * 31 + hand * 5);
+        float bend = t + 0.045 * sin(body * 7 + seed * 30) + 0.008 * mix(sin(body * 31), sin(body * 31 + v.sea.y * 1.85), v.sea.z);
         float n = great ? 11 : row < 0.5 ? 3 : row < 1.5 ? 4 : 5.5;
         if (row > 0.5) {
             // 深色的寬條、淺色的細條交錯，順著浪身往浪尖收攏。
