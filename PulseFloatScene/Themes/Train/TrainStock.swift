@@ -83,6 +83,36 @@ enum TrainStock {
         return m
     }
 
+    /// 車廂之間的風擋：沿著 u 由前一節車的後端走到後一節車的前端，一摺一摺像手風琴，轉彎時跟著張開。
+    static func bellows() -> TrainMesh {
+        var m = TrainMesh()
+        let steps = 12, low: Float = 1.10, high: Float = 3.46, half: Float = 1.16, round: Float = 0.30
+        var outline: [SIMD2<Float>] = [], corner = 0
+        while corner < 4 {
+            let sx: Float = corner == 0 || corner == 3 ? 1 : -1, sy: Float = corner < 2 ? 1 : -1
+            for k in 0...3 {
+                let a = (Float(corner) + Float(k) / 3) * .pi / 2
+                outline.append(SIMD2(sx * (half - round) + cos(a) * round, (low + high) / 2 + sy * ((high - low) / 2 - round) + sin(a) * round))
+            }
+            corner += 1
+        }
+        for i in 0...steps {
+            let fold: Float = i % 2 == 0 ? 0.90 : 1
+            for p in outline {
+                let c = SIMD2(p.x, p.y - (low + high) / 2) * fold
+                m.vertex(P(-carLength, c.y + (low + high) / 2, c.x), P(fold < 1 ? 0.5 : -0.5, c.y, c.x), .bellows, u: Float(i) / Float(steps))
+            }
+        }
+        let n = UInt32(outline.count)
+        for i in 0..<UInt32(steps) {
+            for k in 0..<n {
+                let a = i * n + k, b = i * n + (k + 1) % n
+                m.triangles([a, b, b + n, a, b + n, a + n])
+            }
+        }
+        return m
+    }
+
     /// 左右兩個輪子一根軸。
     static func axle(radius: Float, paint: TrainMaterial) -> TrainMesh {
         var m = TrainEngine.wheel(radius: radius, spokes: 9, weighted: false, paint: paint)

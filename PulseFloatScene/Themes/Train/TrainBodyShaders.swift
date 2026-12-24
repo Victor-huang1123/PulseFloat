@@ -20,6 +20,13 @@ enum TrainBodyShaders {
         TrainBodyOut out;
         out.world = float3(dot(m.row0, p), dot(m.row1, p), dot(m.row2, p));
         out.normal = float3(dot(m.row0.xyz, n), dot(m.row1.xyz, n), dot(m.row2.xyz, n));
+        if (v.code > 14.5) {
+            // 風擋：u 由 0 到 1，從這節車的後端走到下一節車的前端。
+            TrainInstance next = I[id + uint(m.info.x)];
+            float4 q = float4(0, p.yz, 1);
+            out.world = mix(out.world, float3(dot(next.row0, q), dot(next.row1, q), dot(next.row2, q)), v.u);
+            out.normal = mix(out.normal, float3(dot(next.row0.xyz, n), dot(next.row1.xyz, n), dot(next.row2.xyz, n)), v.u);
+        }
         out.local = p.xyz;
         out.uvw = float3(v.u, v.v, v.w);
         out.code = v.code;
@@ -96,11 +103,12 @@ enum TrainBodyShaders {
         float3 R = reflect(-V, N);
         int code = int(in.code + 0.5);
         // 在橋上時才有橋面反射上來的窗光；飛行中的車廂由自己的光帶照亮。
-        float pool = code == 10 ? 0 : max(train_pool(in.world.x, S), S.light.z * 0.5 * smoothstep(9.0, 0.0, abs(in.world.x - 8.0))) * in.info.w + S.rail.w * 0.6;
+        float pool = code == 10 ? 0 : max(train_pool(in.world.x, S), S.light.z * 0.5 * smoothstep(9.0, 0.0, abs(in.world.x - 8.0 - train_slip(S)))) * in.info.w + S.rail.w * 0.6;
         float key = saturate(dot(N, normalize(trainKey)));
         float3 night = (0.35 + 0.65 * S.sky.y) * (1 + 0.8 * S.sky.x) * float3(1);
         float3 amb = mix(S.tint[0].rgb * 1.6 + trainWarm * pool * 0.35, S.tint[1].rgb * 1.6 + S.tint[2].rgb * 0.9, N.y * 0.5 + 0.5) * night;
         float3 keyLight = (S.tint[2].rgb * 1.2 + 0.30) * key * night;
+        float smear = S.presence[1].z > 0 ? 0.86 * saturate(S.presence[1].z / 1.2) * smoothstep(30.0, 15.0, dist) : 0;
         float3 c;
         switch (code) {
         case 0: c = (float3(0.010, 0.012, 0.017) + S.tint[7].rgb * 0.02) * (amb * 5 + keyLight * 2) + train_env(R, 0.10, pool, S) * (0.13 + 0.87 * F); break;
@@ -111,7 +119,7 @@ enum TrainBodyShaders {
         case 5: {
             float plank = in.local.y < 1.9 || in.local.y > 3.1 ? abs(fract(in.local.x / 0.186) - 0.5) * 2 : 0;
             float grain = 0.86 + 0.28 * vnoise(float2(in.local.x * 9 + in.info.z * 31, in.local.y * 1.3));
-            float3 paint = S.tint[7].rgb * grain * (1 - 0.45 * smoothstep(0.80 - px * 2, 1.0, plank) * saturate(1.5 - px * 9));
+            float3 paint = S.tint[7].rgb * grain * (1 - 0.45 * smoothstep(0.80 - px * 2, 1.0, plank) * saturate(1.5 - px * 9) * (1 - smear));
             c = paint * (amb * 2.4 + keyLight * 1.7) + train_env(R, 0.22, pool, S) * (0.05 + 0.7 * F);
             break;
         }
@@ -128,11 +136,12 @@ enum TrainBodyShaders {
             break;
         }
         case 8: c = float3(1.0, 0.80, 0.50) * (0.25 + 5.5 * S.light.y) * (0.55 + 0.45 * NV); break;
+        case 15: c = float3(0.050, 0.046, 0.050) * (amb * 2.4 + keyLight * 1.8) * (0.55 + 0.45 * abs(2 * fract(in.uvw.x * 6.0) - 1)) + train_env(R, 0.6, pool, S) * 0.05; break;
         case 9: c = float3(0.022, 0.023, 0.028) * (amb * 3 + keyLight * 2) + train_env(R, 0.30, pool, S) * 0.10; break;
         case 10: {
             float shade = 1;
             float3 stone = train_stone(in.local, in.world, N, in.info.z, px * 0.5, S, shade);
-            float lit = train_pool(in.world.x, S), fire = S.light.z * smoothstep(7.0, 0.0, abs(in.world.x - 8.0));
+            float lit = train_pool(in.world.x, S), fire = S.light.z * smoothstep(7.0, 0.0, abs(in.world.x - 8.0 - train_slip(S)));
             // 簷口接住車窗的光，往下很快變弱；拱腹由水面的反光微微照亮。
             float fall = exp((in.world.y + 0.2) * 1.05), out_ = smoothstep(0.0, 0.7, abs(N.z) + max(N.y, 0.0));
             float3 bounce = S.tint[2].rgb * 0.9 * saturate(-N.y * 0.7 + 0.3) * exp(-(in.world.y - S.water.x) * 0.5);
@@ -149,6 +158,14 @@ enum TrainBodyShaders {
         case 11: c = float3(0.72, 0.30, 0.15) * (amb * 0.8 + keyLight * 0.8) + float3(0.92, 0.48, 0.28) * train_env(R, 0.22, pool, S) * 1.1; break;
         case 13: c = float3(0.95, 0.62, 0.26) * (amb * 1.3 + keyLight * 1.1) + float3(0.9, 0.6, 0.3) * train_env(R, 0.4, pool, S) * 0.35; break;
         default: c = in.info.y > 0 ? S.tint[6].rgb * (0.25 + 5.0 * S.drop.z) : float3(1.0, 0.50, 0.17) * (0.05 + 1.4 * S.light.x); break;
+        }
+        // 貼著鏡頭掠過的車廂：快門裡移動的距離比一扇窗還長，窗與窗柱糊成一條橫貫畫面的光。
+        if (smear > 0 && (code == 5 || code == 7 || code == 13)) {
+            float y = (in.local.y - 2.02) / 0.98, band = smoothstep(-0.04, 0.03, y) * smoothstep(1.04, 0.97, y);
+            float hem = 0.78 + 0.45 * exp(-sq((y - 0.86) / 0.30)) - 0.30 * exp(-sq((y - 0.70) / 0.035)) - 0.22 * exp(-sq((y - 0.24) / 0.10));
+            float drift = vnoise(float2(in.local.x * 0.35 + in.info.z * 40, y * 13.0)), thread_ = vnoise(float2(in.local.x * 0.2 + in.info.z * 70, y * 31.0));
+            float3 river = mix(float3(1.0, 0.36, 0.08), float3(1.0, 0.64, 0.30), drift) * hem * (0.45 + 2.2 * drift * drift + 3.4 * sq(sq(thread_)));
+            c = mix(c, river * 2.0, smear * band);
         }
         // 遠處溶進地平線的光裡。
         float fog = code == 7 ? 0 : (1 - exp(-max(0.0, dist - 58) * 0.0085)) * 0.8;

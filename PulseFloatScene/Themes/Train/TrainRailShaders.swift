@@ -76,7 +76,7 @@ enum TrainRailShaders {
         out.kind = float4(0);
         float t = hit.x / (0.16 + 0.14 * h.z);
         float w = h.x * 49;
-        float3 p = float3(trainCarFront - 42.5 + w * 0.85 + 0.4, 2.95 + 0.05 * h.y, 1.45);
+        float3 p = float3(trainCarFront - 42.5 + w * 0.85 + 0.4 + train_slip(S), 2.95 + 0.05 * h.y, 1.45);
         float4 at = train_project(p, S);
         float2 sky = float2(mix(0.06, 0.94, h.x), mix(0.05, 0.42, h.y));
         if (k >= 3) at = float4(sky.x * 2 - 1, 1 - sky.y * 2, 0, 1);
@@ -131,19 +131,26 @@ enum TrainRailShaders {
     }
     // 枕木：每 1.25 m 一根，依序彈出來。
     vertex TrainGlowOut train_sleeper_vertex(uint vid [[vertex_id]], uint id [[instance_id]], constant TrainScene &S [[buffer(0)]], const device TrainPathSample *P [[buffer(2)]]) {
-        float s = float(id) * 1.25 + 0.4;
+        // 每根有兩面：平躺的頂面與朝外的側面，光軌側對著鏡頭時也看得出是枕木。
+        float s = float(id / 2) * 1.25 + 0.4;
+        bool face = id % 2 == 1;
         float x = (s + S.arcs.w) / S.arcs.z;
         int i = int(x);
         TrainPathSample a = P[i], b = P[i + 1];
         float3 at = mix(a.place.xyz, b.place.xyz, x - i), z = cross(a.along.xyz, a.up.xyz);
-        float pop = saturate((S.rail.x - s) / 5.0), grow = 1 + 0.5 * (1 - pop) * step(0.001, pop);
+        float pop = saturate((S.rail.x - s) / 5.0), grow = 0.35 + 0.65 * pop;
         float2 c = float2(vid & 1, vid >> 1) * 2 - 1;
         TrainGlowOut out;
         out.uv = c;
         out.kind = float4(0);
-        float3 p = at + z * c.x * 1.35 * grow + a.along.xyz * c.y * 0.20 * grow - a.up.xyz * (0.14 + 0.9 * (1 - pop));
+        // 哪一面朝著鏡頭就只看得到那一面；快要側對時淡掉，才不會剩一排尖角。
+        float turned = abs(dot(a.up.xyz, normalize(S.eye.xyz - at))), seen = face ? 1 - smoothstep(0.15, 0.5, turned) : smoothstep(0.10, 0.30, turned);
+        float3 p = at + z * c.x * 1.25 * grow + (face ? a.up.xyz * c.y * 0.10 : a.along.xyz * c.y * 0.20) - a.up.xyz * (face ? 0.24 : 0.14);
         out.position = train_project(p, S);
-        out.color = float4((S.tint[6].rgb * 0.75 + 0.10 + 1.6 * (1 - pop)) * train_rail_fade(s, S) * train_near(at, S) * 0.75, 0);
+        // 正對著鏡頭時枕木擠在一起，加總會變成一團白：依畫面上的間距淡掉。
+        float4 here = train_project(at, S), ahead = train_project(at + a.along.xyz * 1.25, S);
+        float gap = length((ahead.xy / ahead.w - here.xy / here.w) * S.size.xy * 0.5) / S.back.w;
+        out.color = float4((S.tint[6].rgb * 0.75 + 0.10 + 1.1 * (1 - pop)) * train_rail_fade(s, S) * train_near(at, S) * 0.75 * seen * smoothstep(0.4, 3.0, gap), 0);
         return out;
     }
     fragment float4 train_sleeper_fragment(TrainGlowOut in [[stage_in]]) { return float4(in.color.rgb * smoothstep(1.0, 0.6, abs(in.uv.x)), 0); }
@@ -163,6 +170,10 @@ enum TrainRailShaders {
         int w = clamp(int((58.0 - behind) / 0.85), 0, 49);
         float level = 0.55 + 0.45 * train_level(w, S);
         float off = smoothstep(1.0, 6.0, s) * smoothstep(S.arcs.y - 2, S.arcs.y - 26, s);
+        // 急彎裡車廂走的是弦，光帶走的是弧：彎得太急就只留車窗自己的光。
+        uint far_ = uint(S.arcs.y + 2 * S.arcs.w) * 2 - 1;
+        float bend = dot(P[max(vid / 2, 7u) - 7].along.xyz, P[min(vid / 2 + 7, far_)].along.xyz);
+        inside *= smoothstep(0.93, 0.985, bend);
         out.color = float4(mix(float3(1.0, 0.52, 0.17), S.tint[6].rgb * 1.2 + float3(0.15), smoothstep(60.0, 100.0, behind)) * (inside * 0.8 * level + trail * 1.7) * S.rail.w * off * train_near(a.place.xyz, S), 0);
         return out;
     }

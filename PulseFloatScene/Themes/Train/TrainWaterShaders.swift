@@ -73,7 +73,7 @@ enum TrainWaterShaders {
     // 每扇車窗在水裡的光柱：由橋墩腳往觀看者伸展，長度就是頻譜。
     vertex TrainStreakOut train_streak_vertex(uint vid [[vertex_id]], uint id [[instance_id]], constant TrainScene &S [[buffer(0)]]) {
         int car = id / 10;
-        float x = trainCarFront - 8.5 * (4 - car) - 4.075 + (float(id % 10) - 4.5) * 0.745;
+        float x = trainCarFront - 8.5 * (4 - car) - 4.075 + (float(id % 10) - 4.5) * 0.745 + train_slip(S);
         float2 c = float2(vid & 1, vid >> 1);
         float level = train_level(id, S), here = S.presence[car >> 2][car & 3];
         float4 top = train_project(float3(x, S.water.x, 2.3), S);

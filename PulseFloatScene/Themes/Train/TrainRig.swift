@@ -4,7 +4,7 @@ import simd
 /// 所有網格與每一幀的擺放：機車、連桿、車廂、橋。同一種網格的實例相鄰，一次畫完。
 @MainActor
 struct TrainRig {
-    enum Part: Int, CaseIterable { case bay, signal, body, driver, bogie, coupling, connecting, piston, tender, axle, carriage }
+    enum Part: Int, CaseIterable { case bay, signal, body, driver, bogie, coupling, connecting, piston, tender, axle, bellows, carriage }
     struct Range { var first = 0, count = 0 }
 
     static let shared = TrainRig()
@@ -25,6 +25,7 @@ struct TrainRig {
             case .piston: TrainEngine.piston()
             case .tender: TrainStock.tender()
             case .axle: TrainStock.axle(radius: TrainWorld.car, paint: .iron)
+            case .bellows: TrainStock.bellows()
             case .carriage: TrainStock.carriage()
             }
             ranges.append(Range(first: all.indices.count, count: made.indices.count))
@@ -42,11 +43,8 @@ struct TrainRig {
         var cars = [TrainPose](repeating: TrainPose(), count: TrainWorld.cars)
         var presence = [Float](repeating: 1, count: TrainWorld.cars)
 
-        /// 飛行中的車不照亮橋與水面；x 是它平常停的位置，只有回到自己那一格附近才算在橋上。
-        static func presence(_ p: TrainPose, x: Float) -> Float {
-            let d = p.origin - SIMD3(x, 0, 0)
-            return exp(-(d.y * d.y + d.z * d.z) / 5 - d.x * d.x / 90) * max(0, p.y.y)
-        }
+        /// 飛行中的車不照亮橋與水面。
+        static func presence(_ p: TrainPose) -> Float { exp(-(p.origin.y * p.origin.y + p.origin.z * p.origin.z) / 5) * max(0, p.y.y) }
 
         mutating func place(_ beat: BeatField, amount: Float) {
             let path = TrainPath.shared
@@ -59,7 +57,7 @@ struct TrainRig {
             while j < TrainWorld.cars {
                 let s = head + TrainWorld.carFront - TrainWorld.carPitch * Float(j) + shunt(j + 2)
                 cars[j] = path.pose(s, front: TrainStock.carAxles[0] - 0.6, rear: TrainStock.carAxles[3] + 0.6)
-                presence[TrainWorld.cars - 1 - j] = Self.presence(cars[j], x: TrainWorld.nose + TrainWorld.carFront - TrainWorld.carPitch * Float(j))
+                presence[TrainWorld.cars - 1 - j] = Self.presence(cars[j])
                 j += 1
             }
         }
@@ -71,14 +69,15 @@ struct TrainRig {
         while part < Part.allCases.count {
             let first = out.count
             append(Part.allCases[part], to: &out, consist: consist, motion: motion)
-            starts[part] = Range(first: first, count: out.count - first)
+            // 風擋的每一個實例後面還跟著它另一端的車。
+            starts[part] = Range(first: first, count: (out.count - first) / (Part.allCases[part] == .bellows ? 2 : 1))
             part += 1
         }
     }
 
     private func append(_ part: Part, to out: inout [TrainInstance], consist: Consist, motion: TrainMotion) {
         typealias E = TrainEngine
-        let r = TrainWorld.driver, angle = motion.crankAngle, engine = consist.engine, here = TrainRig.Consist.presence(engine, x: TrainWorld.nose)
+        let r = TrainWorld.driver, angle = motion.crankAngle, engine = consist.engine, here = TrainRig.Consist.presence(engine)
         let bay = Double(TrainWorld.bay), first = (motion.travel / bay).rounded(.down), slide = Float(motion.travel - first * bay)
         /// 左右兩側的動輪組：右側的曲柄領先 90 度。
         func sides(_ place: (TrainPose, Float) -> TrainPose) {
@@ -136,6 +135,14 @@ struct TrainRig {
             while j < TrainWorld.cars {
                 for x in TrainStock.carAxles { out.append(consist.cars[j].part(SIMD3(x, TrainWorld.car, 0), angle: motion.carAngle).instance(SIMD4(0, 0, 0, 1))) }
                 j += 1
+            }
+        case .bellows:
+            // 前半是前一節車、後半是後一節車；頂點著色器把風擋撐在兩個端面之間。
+            let gaps = TrainWorld.cars - 1
+            var k = 0
+            while k < gaps * 2 {
+                out.append(consist.cars[k < gaps ? k : k - gaps + 1].instance(SIMD4(Float(gaps), 0, 0, 1)))
+                k += 1
             }
         case .carriage:
             var j = 0

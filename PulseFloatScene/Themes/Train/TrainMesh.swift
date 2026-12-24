@@ -8,7 +8,7 @@ struct TrainVertex: BitwiseCopyable {
 
 /// 材質編號，與 MSL 的 `MAT_…` 相同。
 enum TrainMaterial: Float {
-    case lacquer = 0, brass, red, steel, iron, wood, roof, window, lens, coal, stone, copper, cabin, line, lamp
+    case lacquer = 0, brass, red, steel, iron, wood, roof, window, lens, coal, stone, copper, cabin, line, lamp, bellows
 }
 
 /// 建立列車與橋的網格：方塊、旋轉體、管線、弧形板。單位公尺。
@@ -34,6 +34,8 @@ struct TrainMesh {
         vertex(d, n, m, u: 0, v: 1, w: w)
         indices += [base, base + 1, base + 2, base, base + 2, base + 3]
     }
+
+    mutating func triangles(_ list: [UInt32]) { indices += list }
 
     mutating func box(_ lo: P3, _ hi: P3, _ m: TrainMaterial) {
         quad(P3(lo.x, lo.y, hi.z), P3(hi.x, lo.y, hi.z), hi, P3(lo.x, hi.y, hi.z), P3(0, 0, 1), m)
