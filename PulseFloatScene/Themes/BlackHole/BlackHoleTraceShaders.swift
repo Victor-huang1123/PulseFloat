@@ -259,7 +259,7 @@ extension BlackHoleShaders {
         c.a = saturate(max(c.a + max(halo.r, max(halo.g, halo.b)) * (1 - c.a), max(c.r, max(c.g, c.b))));
         float2 gap = min(at, size - at);
         float soft = min(24.0, size.y * 0.15) * f.cool.w;
-        float mask = smoothstep(0.0, soft * 1.5, gap.x) * smoothstep(0.0, soft, gap.y) * edge_mask(at, size, 14);
+        float mask = smoothstep(0.0, min(soft * 1.5, size.x * 0.25), gap.x) * smoothstep(0.0, soft, gap.y) * edge_mask(at, size, min(14.0, size.x * 0.25));
         return dither(c * mask, in.position.xy);
     }
     """
