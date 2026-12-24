@@ -195,14 +195,14 @@ struct BoardLayout {
     private mutating func placeParts() {
         // 兩側走廊、前後的楔形空地：都順著晶片的 45 度擺。
         capacitor(at: SIMD2(-97, 5.5), angle: 1); capacitor(at: SIMD2(-104, -1.5), angle: 1)
-        chip(at: SIMD2(-128, 0), half: SIMD2(8.5, 8.5), height: 3.4, legs: 4)
+        chip(at: SIMD2(-128, 0), half: 8.5)
         resistor(at: SIMD2(-148, 6), angle: 3); resistor(at: SIMD2(-155, -1), angle: 3); resistor(at: SIMD2(-162, -8), angle: 3)
         capacitor(at: SIMD2(98, -5), angle: 3); capacitor(at: SIMD2(105, 2), angle: 3)
         coil(at: SIMD2(131, 0), half: 10, height: 8.5)
         can(at: SIMD2(163, 1), half: SIMD2(11, 4.6), height: 5)
         coil(at: SIMD2(4, 116), half: 11, height: 10)
         capacitor(at: SIMD2(-22, 122), angle: 1); capacitor(at: SIMD2(-29, 129), angle: 1)
-        chip(at: SIMD2(34, 132), half: SIMD2(9, 9), height: 3.4, legs: 4)
+        chip(at: SIMD2(34, 132), half: 9)
         capacitor(at: SIMD2(-8, -88), angle: 1); capacitor(at: SIMD2(8, -88), angle: 3)
     }
 
@@ -237,17 +237,17 @@ struct BoardLayout {
         map.mark(p, p, radius: half.x + 4)
     }
 
-    private mutating func chip(at p: SIMD2<Float>, half: SIMD2<Float>, height: Float, legs: Int) {
-        let turn = Float.pi / 4
-        parts.append(Solid(p, turn: turn, half: half, low: 0.7, high: height, round: 0.8, bevel: 0.6, part: .resin))
+    /// 旁邊的小晶片，每邊四隻腳。
+    private mutating func chip(at p: SIMD2<Float>, half: Float) {
+        parts.append(Solid(p, turn: .pi / 4, half: SIMD2(half, half), low: 0.7, high: 3.4, round: 0.8, bevel: 0.6, part: .resin))
         for side in 0..<4 {
             let (n, t) = Self.side(side)
-            for leg in 0..<legs {
-                let q = p + n * (half.x + 1.2) + t * (Float(leg) - Float(legs - 1) / 2) * 3.7
+            for leg in 0..<4 {
+                let q = p + n * (half + 1.2) + t * (Float(leg) - 1.5) * 3.7
                 parts.append(Solid(q, turn: atan2(n.y, n.x), half: SIMD2(1.5, 0.85), low: 0.2, high: 0.95, round: 0.3, bevel: 0.25, part: .metal))
             }
         }
-        map.mark(p, p, radius: half.x * 1.42 + 3)
+        map.mark(p, p, radius: half * 1.42 + 3)
     }
 
     // MARK: 裝飾走線

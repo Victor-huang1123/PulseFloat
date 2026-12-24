@@ -21,6 +21,7 @@ enum BoardShaders {
 
     constant float HALF = 49;            // 晶片半邊長
     constant float WAVE = 560;           // 心跳的光每秒走幾個單位
+    constant float SPACING = 44;         // 電流亮段的間隔，與 `BoardMotion.spacing` 相同
     constant float R2 = 0.70710678;
 
     inline float4 project(float3 p, constant Board &b) {
@@ -57,8 +58,8 @@ enum BoardShaders {
     // 張力升高時電流倒著流回晶片：一顆顆朝著核心衝的彗星，尾巴拖在外側。
     inline float inflow(float arc, float seed, constant Board &b) {
         if (b.state.z <= 0) return 0;
-        float t = fract((arc - b.state.y) / 44 + 0.4 * seed) * 44;
-        return (exp(-t / 9) + exp(-(44 - t) / 1.1)) * smoothstep(0.0, 0.35, b.state.z);
+        float t = fract((arc - b.state.y) / SPACING + 0.4 * seed) * SPACING;
+        return (exp(-t / 9) + exp(-(SPACING - t) / 1.1)) * smoothstep(0.0, 0.35, b.state.z);
     }
     // 爆點掃過板子的光環。
     inline float shock(float2 p, constant Board &b) {

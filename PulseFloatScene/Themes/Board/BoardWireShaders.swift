@@ -54,7 +54,7 @@ enum BoardWireShaders {
         float4 band = bands[uint(in.info.w)];
         float behind = band.x - arc, lit = smoothstep(-1.5, 3.0, behind), head = lit * exp(-max(behind, 0.0) / 13.0);
         // 電流是一節節往外流的亮段；張力升高時倒著流回晶片。
-        float flow = 0.5 + 0.5 * cos((arc - b.state.y) * TAU / 44), back = inflow(arc, hash11(in.info.w), b);
+        float flow = 0.5 + 0.5 * cos((arc - b.state.y) * TAU / SPACING), back = inflow(arc, hash11(in.info.w), b);
         // 離晶片越遠越亮，光走到哪裡一眼就看得出來。
         float far = 0.45 + 0.55 * saturate(1 - behind / 90) + 0.20 * saturate((arc - 60) / 200);
         float glow = (lit * (0.12 + 0.24 * band.y) * far * (1 - 0.40 * b.state.x * (1 - flow)) + head * (0.25 + 0.60 * band.y)) * (1 - 0.75 * b.state.z);

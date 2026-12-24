@@ -43,10 +43,11 @@ struct BoardMotion {
         loudness = approach(loudness, presence * min(1, 0.12 + 1.0 * beat.energy), dt: dt, attack: 0.10, release: 0.30, snap: 0.003)
         charge = approach(charge, beat.drop.strength > 0 ? 0 : beat.tension, dt: dt, attack: 0.20, release: 0.16, snap: 0.004)
         let back = Self.smooth(charge / 0.35), turns = Self.spacing * 64
-        flow += dt * presence * ((1 - back) * (24 + 40 * beat.energy) - back * (60 + 190 * charge))
+        // 爆點前那一小段安靜裡，電流也要繼續往晶片流。
+        flow += dt * (presence * (1 - back) * (24 + 40 * beat.energy) - back * (60 + 190 * charge))
         flow = (flow + turns).truncatingRemainder(dividingBy: turns)
         // 全部熄滅之後才歸零：播放中歸零會整批跳動。
-        if playing == 0 { flow = 0 }
+        if playing == 0, charge == 0 { flow = 0 }
     }
 
     static func smooth(_ x: Float) -> Float { let t = min(1, max(0, x)); return t * t * (3 - 2 * t) }

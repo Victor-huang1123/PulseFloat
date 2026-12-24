@@ -67,7 +67,7 @@ enum BoardSolidShaders {
         float cell = smoothstep(0.46, 0.36, max(f.x, f.y)), own = hash21(id + 3.1);
         float wide = 0.34 + 0.34 * swell + 0.12 * b.state.w, hot = exp(-r * r / (wide * wide));
         float spread = exp(-r * r / (wide * wide * 5.0));
-        float lively = 0.62 + 0.38 * sin(own * TAU + b.state.y * 0.11) * b.state.x;
+        float lively = 0.62 + 0.38 * sin((own + b.state.y / SPACING) * TAU) * b.state.x;
         float3 c = mix(b.rim.rgb, b.glow.rgb, saturate(spread * 1.3)) * spread * (0.10 + 0.90 * cell) * lively * (0.9 + 1.6 * swell + 0.9 * b.state.w);
         c += mix(b.core.rgb, float3(1), b.heart.y) * hot * (1.5 + 3.4 * swell + 1.3 * b.state.w + 2.4 * b.heart.y);
         float3 rimLight = b.glow.rgb * frame * (0.45 + 1.8 * swell + 0.6 * b.state.w);
@@ -213,7 +213,7 @@ enum BoardSolidShaders {
     }
     fragment float4 board_thread(ThreadOut in [[stage_in]], constant Board &b [[buffer(1)]]) {
         float t = in.local.x, core = saturate(in.half_ + 0.5 - abs(in.local.y)), halo = exp(-abs(in.local.y) / (0.45 * b.view.y)) * 0.25;
-        float climb = smoothstep(0.0, 0.12, in.info.y * 1.15 + 0.10 - t), run = 0.6 + 0.4 * cos((t * 3 - b.state.y / 11) * TAU * 0.5);
+        float climb = smoothstep(0.0, 0.12, in.info.y * 1.15 + 0.10 - t), run = 0.6 + 0.4 * cos((t * 1.5 - b.state.y * 2 / SPACING) * TAU);
         float light = (0.10 + climb * (0.5 + in.info.y) * run + b.heart.z * (1 - t)) * smoothstep(0.0, 0.25, b.die.w) * (1 - 0.6 * t);
         return float4(mix(b.core.rgb, b.glow.rgb, t) * light * (core + halo), 0);
     }
