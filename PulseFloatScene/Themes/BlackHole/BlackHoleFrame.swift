@@ -33,7 +33,7 @@ struct BlackHoleLens: Equatable {
         let isSculpture = camera.presentation == .sculpture
         let ratio = aspect.isFinite ? min(8, max(0.3, aspect)) : 2.6
         // 精簡模式左右剛好放得下整個盤；雕塑模式四周多留一些天空。
-        let tall = isSculpture ? max(7.4, 17.5 / ratio) / Self.sculptureBase : max(5.85, 15.0 / ratio) / Self.base
+        let tall = isSculpture ? max(6.7, 16.6 / ratio) / Self.sculptureBase : max(5.85, 15.0 / ratio) / Self.base
         var camera = camera
         camera.compact.fov = 2 * atan(tall) * 180 / .pi
         camera.sculpture.fov = camera.compact.fov

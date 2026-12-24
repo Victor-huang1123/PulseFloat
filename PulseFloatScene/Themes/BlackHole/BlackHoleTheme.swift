@@ -102,7 +102,7 @@ final class BlackHoleTheme: GPUTheme {
         front = simd_length(front) > 1e-3 ? simd_normalize(front) : depth
         let azimuth = atan2(depth.x, depth.z), phases = motion.phases, ignition = film.ignition, ripple = film.ripple
         let steps: Float = settings.quality == .high ? 84 : (settings.quality == .medium ? 66 : 48)
-        let glow = 0.88 + 0.34 * motion.loudness
+        let glow = 0.92 + 0.16 * motion.loudness
         let ring = 0.9 + 0.25 * motion.loudness + 0.9 * beat.kick * amount + film.ring + touch.flash + touch.glow
         let isCover = artwork.current != nil, fade = artwork.progress * artwork.progress * (3 - 2 * artwork.progress)
         // 靠近視界的地方看不到井底的封面。

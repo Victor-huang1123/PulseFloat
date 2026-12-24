@@ -45,7 +45,7 @@ extension BlackHoleShaders {
             float gap = abs((r - path) * side.x) / max(length(side), 0.15);
             float along = saturate((x - s.x) / max(s.y - s.x, 1e-3));
             float inside = smoothstep(s.x - 0.012, s.x + 0.02, x) * smoothstep(s.y + 0.012, s.y - 0.02, x) * smoothstep(1.4, 2.4, r);
-            float width = mix(0.11, 0.05, along) + 0.16 * s.w * (1 - along) * (1 - along);
+            float width = mix(0.15, 0.07, along) + 0.16 * s.w * (1 - along) * (1 - along);
             float strand = 0.65 + 0.7 * noise.sample(holeNoise, float2(x * 0.5 - f.jet.w * 0.6, gap * 0.35), level(0)).r;
             float line = exp(-gap * gap / (width * width)) + 0.16 * exp(-gap / (width * 3.2));
             color += hole_heat(f, 0.75 + 0.6 * along) * line * inside * strand * (1.4 + 1.8 * along) * s.z;

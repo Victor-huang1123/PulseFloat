@@ -18,7 +18,7 @@ struct BlackHoleTouch: Equatable {
         var strand: SIMD4<Float> {
             guard age >= 0, !isQuiet else { return .zero }
             let head = 0.02 + 1.02 * pow(min(1, age / 1.0), 1.25), tail = 1.02 * pow(min(1, max(0, age - 0.06) / 1.5), 1.7)
-            return SIMD4(tail, max(head, tail + 0.01), 1.25 * (1 - BlackHoleFilm.ramp(1.4, 1.62, age)), 0.62 * exp(-age * 2.2) * (1 - BlackHoleFilm.ramp(0.7, 1.2, age)))
+            return SIMD4(tail, max(head, tail + 0.01), 1.9 * (1 - BlackHoleFilm.ramp(1.4, 1.62, age)), 0.62 * exp(-age * 2.2) * (1 - BlackHoleFilm.ramp(0.7, 1.2, age)))
         }
 
         /// 落到視界邊緣的閃光。
@@ -31,17 +31,16 @@ struct BlackHoleTouch: Equatable {
 
     private(set) var stars = [Star(), Star()]
     /// 仰角與側傾的增量（弧度）、滑鼠帶來的光、盤面法線的傾斜（x 左右、y 前後）。
-    private var pitch = TouchSpring(), roll = TouchSpring(), light = TouchSpring(), nod = TouchSpring()
-    private var sway = SIMD2<Float>.zero
+    private var pitch = TouchSpring(), roll = TouchSpring(), light = TouchSpring(), tip = TouchSpring(), nod = TouchSpring()
 
     var elevation: Float { pitch.value }
     var lean: Float { roll.value }
     var glow: Float { light.value }
-    var tilt: SIMD2<Float> { SIMD2(sway.x * 0.30, nod.value) }
+    var tilt: SIMD2<Float> { SIMD2(tip.value, nod.value) }
     var flash: Float { stars[0].flash + stars[1].flash }
 
     var isStill: Bool {
-        pitch.isStill && roll.isStill && light.isStill && nod.isStill && sway == .zero && stars[0].age < 0 && stars[1].age < 0
+        pitch.isStill && roll.isStill && light.isStill && nod.isStill && tip.isStill && stars[0].age < 0 && stars[1].age < 0
     }
 
     /// locate 把 pt 換成黑洞中心座標（史瓦西半徑、畫面的右與上），axes 是畫面的右、上、朝向鏡頭。
@@ -51,12 +50,13 @@ struct BlackHoleTouch: Equatable {
         let calmness: Float = isFilm ? 0.3 : 1, hold = pointer.calm ? 0 : pointer.presence * calmness
         let place = pointer.position / simd_max(pointer.size, SIMD2(repeating: 1)) * 2 - 1
         // 滑鼠往上，視線就抬高、從更上面看盤；左右讓整個系統側傾。
-        pitch.advance(dt: dt, to: hold * (place.y < 0 ? -place.y * 0.24 : -place.y * 0.10), frequency: 1.6, damping: 0.62, snap: 4e-4)
-        roll.advance(dt: dt, to: hold * place.x * -0.13, frequency: 1.6, damping: 0.62, snap: 4e-4)
-        light.advance(dt: dt, to: pointer.presence * 0.22 * calmness, frequency: 2.6, damping: 0.9, snap: 2e-3)
-        sway = pointer.sway * calmness
+        pitch.advance(dt: dt, to: hold * (place.y < 0 ? -place.y * 0.24 : -place.y * 0.10), frequency: 1.6, damping: 0.62, snap: 5e-5)
+        roll.advance(dt: dt, to: hold * place.x * -0.13, frequency: 1.6, damping: 0.62, snap: 5e-5)
+        light.advance(dt: dt, to: pointer.presence * 0.22 * calmness, frequency: 2.6, damping: 0.9, snap: 5e-4)
+        let sway = pointer.sway * calmness
+        tip.advance(dt: dt, to: sway.x * 0.30, frequency: 5, damping: 0.8, snap: 5e-5)
         // 前後的點頭落後左右四分之一圈，合起來就是進動。
-        nod.advance(dt: dt, to: sway.y * 0.26 + sway.x * 0.10, frequency: 1.5, damping: 0.5, snap: 1e-3)
+        nod.advance(dt: dt, to: sway.y * 0.26 + sway.x * 0.10, frequency: 1.5, damping: 0.5, snap: 5e-5)
         var i = 0
         while i < stars.count {
             if stars[i].age >= 0 { stars[i].age += dt }
@@ -71,7 +71,7 @@ struct BlackHoleTouch: Equatable {
 
     private static func thrown(at place: SIMD2<Float>, axes: (SIMD3<Float>, SIMD3<Float>, SIMD3<Float>), pole: SIMD3<Float>, isQuiet: Bool) -> Star {
         // 光線彎曲讓影像比實際的半徑往外約半個史瓦西半徑。
-        let seen = simd_length(place), radius = min(17, max(3.6, seen - 0.5))
+        let seen = simd_length(place), radius = min(17, max(4.4, seen - 0.5))
         let flat = seen > 0.05 ? place / seen : SIMD2(1, 0)
         let start = axes.0 * flat.x + axes.1 * flat.y
         // 跟著盤面的方向繞，軌道略朝鏡頭打開，光絲才看得出是一圈。
