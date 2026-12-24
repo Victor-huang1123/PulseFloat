@@ -2,7 +2,7 @@
 enum RocketFinishShaders {
     static let source = """
     fragment float4 rocket_halo_fragment(FullscreenOut in [[stage_in]], texture2d<float> scene [[texture(0)]]) {
-        float2 t = 0.5 / float2(scene.get_width(), scene.get_height()) * 2.0;
+        float2 t = 1.0 / float2(scene.get_width(), scene.get_height());
         float3 c = 0;
         for (int k = 0; k < 4; k++) c += scene.sample(linearClamp, in.uv + t * (float2(k & 1, k >> 1) * 2 - 1)).rgb;
         c *= 0.25;

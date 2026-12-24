@@ -20,7 +20,7 @@ struct RocketMotion {
 
     mutating func update(frame: SpectrumFrame, beat: BeatField) {
         let dt = beat.dt, live: Float = beat.activity > 0.02 ? 1 : 0
-        show = approach(show, live, dt: dt, attack: 0.25, release: 0.42, snap: 2e-3)
+        show = approach(show, live, dt: dt, attack: 0.25, release: 0.36, snap: 2e-3)
         energy = approach(energy, beat.energy * live, dt: dt, attack: 0.08, release: 0.35, snap: 2e-3)
         countdown = approach(countdown, beat.tension, dt: dt, attack: 0.10, release: 0.30, snap: 2e-3)
         blackout = approach(blackout, beat.tension, dt: dt, attack: 0.08, release: 0.25, snap: 2e-3)

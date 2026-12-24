@@ -86,7 +86,7 @@ enum RocketVapourShaders {
             float radius = 0.8 + 7.0 * (1 - exp(-ring.x * 2.7)), thick = 0.42 + 0.62 * ring.x;
             float2 c = float2(length(p.xz * float2(1, 1.7)) - radius, (p.y - 0.30 - 0.75 * ring.x) * 0.95);
             float shape = 1 - length(c) / thick;
-            d += ring.y * saturate(shape * 1.0 + (n - 0.56) * 2.6) * exp(-ring.x * 2.1) * (1 - smoothstep(0.9, 1.4, ring.x)) * 4.6;
+            d += ring.y * saturate(shape * 1.0 + (n - 0.56) * 2.6) * exp(-ring.x * 2.1) * (1 - smoothstep(0.45, 1.15, ring.x)) * 4.8;
         }
         return d * smoothstep(-0.02, 0.05, p.y);
     }

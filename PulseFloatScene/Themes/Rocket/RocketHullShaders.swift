@@ -32,7 +32,7 @@ enum RocketHullShaders {
     // 反鋸齒的細線：x 是離線的距離，w 是線寬。
     inline float rocket_line(float x, float w) { float f = fwidth(x); return (1 - smoothstep(w, w + max(f, 1e-5) * 1.2, abs(x))) * saturate(w * 2.2 / max(f, 1e-5)); }
 
-    fragment float4 rocket_hull_fragment(RocketHullOut in [[stage_in]], bool front [[front_facing]], constant RocketView &v [[buffer(1)]],
+    fragment float4 rocket_hull_fragment(RocketHullOut in [[stage_in]], constant RocketView &v [[buffer(1)]],
                                          constant float4 *levels [[buffer(4)]], texture3d<float> solid [[texture(0)]]) {
         float3 n = normalize(in.normal), p = in.world, eye = float3(0, 0, 1);
         if (n.z < 0) n = -n;
@@ -63,7 +63,7 @@ enum RocketHullShaders {
         case 1: albedo = float3(0.030, 0.032, 0.036); gloss = 0.32; power = 36; break;
         case 2: {
             albedo = float3(0.24, 0.22, 0.21); gloss = 0.9; power = 18; metal = 1;
-            glow = float3(1.0, 0.30, 0.06) * in.look.y * (front ? 1.0 : 1.0) * 1.8 * (1 - smoothstep(0.0, 0.3, in.local.y));
+            glow = float3(1.0, 0.30, 0.06) * in.look.y * 1.8 * (1 - smoothstep(0.0, 0.3, in.local.y));
             break;
         }
         case 3: albedo = mix(float3(0.24, 0.25, 0.27), float3(0.36, 0.13, 0.08), 0.35); gloss = 0.22; power = 20; break;

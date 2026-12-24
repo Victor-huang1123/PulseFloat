@@ -175,7 +175,7 @@ final class RocketTheme: GPUTheme {
             anchor: SIMD4(focus, middle, x, vapourScale),
             mood: SIMD4(show, countdown, motion.surge, amount),
             film: SIMD4(age ?? -1, space, sunrise, show * (0.45 + 0.55 * motion.energy)),
-            fire: SIMD4(nozzle.x, max(nozzle.y, 0.32), bottom, (engine.power * (1 - space) * (1 + 0.9 * exp(-t * 10)) + glow + ember) * (1 + 0.08 * (flying ? sin(t * 97) : 0))),
+            fire: SIMD4(nozzle.x, max(nozzle.y, 0.32), bottom, (engine.power * (1 - space) * (0.82 + 0.18 * min(1.4, amount)) * (1 + 0.9 * exp(-t * 10)) + glow + ember) * (1 + 0.08 * (flying ? sin(t * 97) : 0))),
             blast: SIMD4(launch.x, launch.y, landing.x, landing.y),
             steam: SIMD4(steam, (0.62 + 0.38 * show + 0.5 * countdown) * (1 - space) * (pass.isThumbnail ? 0.3 : 1), 1 - 0.55 * engine.power * min(1, t * 6), flying ? engine.power + 0.12 : 0),
             flow: SIMD4(phase, 0.05 * beat.wave(0.17) * show, 0.10 * beat.wave(0.06) * show, 0.12 * beat.wave(0.23) * show),

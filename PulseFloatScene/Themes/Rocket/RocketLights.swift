@@ -161,7 +161,7 @@ enum RocketLights {
             list.append(RocketSpark(.flame, at: nozzle, radius: age < 1 ? 0.25 : 0.15, axis: thrust, length: engine.length * flat, gain: engine.power,
                                     time: age, ground: age < 0.6 || age > 1.5 ? RocketParts.deck - 0.1 : -1000))
         }
-        let jets = (1 - RocketFilm.smooth(0.12, 0.42, age)) + 0.0
+        let jets = 1 - RocketFilm.smooth(0.12, 0.42, age)
         if jets > 0 {
             let reach = 1.6 + 3.4 * RocketFilm.smooth(0, 0.12, age)
             for side: Float in [-1, 1] {
