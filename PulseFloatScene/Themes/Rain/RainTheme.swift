@@ -161,7 +161,8 @@ final class RainTheme: GPUTheme {
     /// 手指擦過的地方畫成一張距離場；沒有人碰過時回傳 nil。
     private func drawStroke(_ pass: GPUPass, _ uniforms: RainUniforms, _ audio: GPUAudio) -> (any MTLTexture)? {
         guard let touch = motion.touch else { return nil }
-        let w = max(4, pass.width / 2), h = max(4, pass.height / 2)
+        // 距離場很平滑，兩百行就夠；霧的邊緣在玻璃的 shader 裡才加上細節。
+        let k = max(2, pass.height / 200), w = max(4, pass.width / k), h = max(4, pass.height / k)
         if stroke?.width != w || stroke?.height != h { stroke = context.texture(width: w, height: h, format: .rg16Float, label: "rain stroke") }
         guard let stroke else { return nil }
         touch.fill(&strokeList)

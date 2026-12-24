@@ -6,10 +6,10 @@ import simd
 /// 全部疊在原本的雨上面：被擦掉的雨滴只是藏起來，霧爬回來時凝結在原處。原本的雨因此一步也沒有走偏，
 /// 沒有音樂時一定回得到同一個畫面。
 struct RainTouch {
-    /// 擦過的一小段（膠囊形）；age 0...1，到 1 完全起霧。
+    /// 擦過的一小段（膠囊形）；age 0...1，到 1 完全起霧。drawn 是這一段畫了幾秒。
     struct Mark: BitwiseCopyable {
         var a: SIMD2<Float>, b: SIMD2<Float>
-        var r: Float, age: Float = 0
+        var r: Float, age: Float = 0, drawn: Float = 0
     }
 
     /// 指印；time 是按下後的秒數，age 0...1。
@@ -53,7 +53,7 @@ struct RainTouch {
     init(aspect: Float, seed: Int) {
         self.aspect = aspect
         spill = RainDrops(emptyWithSeed: UInt32(truncatingIfNeeded: seed &* 7919 &+ 0x51ED), aspect: aspect)
-        marks.reserveCapacity(512)
+        marks.reserveCapacity(256)
         veils = [SIMD2<Float>](repeating: SIMD2(1, 0), count: RainDrops.capacity)
     }
 
@@ -70,7 +70,10 @@ struct RainTouch {
         if let place = lifted, simd_distance(place, to) > 2.2 * Self.pad * scale { (lifted, isTouching) = (nil, false) }
         if pointer.presence > 0, lifted == nil {
             let from = isTouching ? pointer.previous * unit : to
-            if from != to || !isTouching { wipe(from: from, to: to, radius: reach, pad: Self.pad * scale, calm: pointer.calm, rain) }
+            if from != to || !isTouching {
+                mark(from: from, to: to, radius: reach, dt: dt)
+                wipe(from: from, to: to, radius: reach, pad: Self.pad * scale, calm: pointer.calm, rain)
+            }
         }
         isTouching = pointer.presence > 0
         finger = SIMD4(to.x, to.y, lifted == nil ? pointer.presence * min(1, pointer.speed / 160) : 0, reach)
@@ -134,14 +137,19 @@ struct RainTouch {
 
     // MARK: 擦
 
-    private mutating func wipe(from a: SIMD2<Float>, to b: SIMD2<Float>, radius r: Float, pad: Float, calm: Bool, _ rain: RainDrops) {
+    /// 幾乎是直線的幾幀併成一段：重疊的膠囊越少，畫起來越便宜。
+    private mutating func mark(from a: SIMD2<Float>, to b: SIMD2<Float>, radius r: Float, dt: Float) {
         quiet = 0
-        if let last = marks.last, last.age < 0.03, last.b == a, simd_distance(last.a, b) < 0.03 {
-            (marks[marks.count - 1].b, marks[marks.count - 1].r, marks[marks.count - 1].age) = (b, r, 0)
+        if var last = marks.last, last.b == a, last.drawn < 0.12, Self.distance(a, last.a, b) < 0.003 {
+            (last.b, last.r, last.age, last.drawn) = (b, r, 0, last.drawn + dt)
+            marks[marks.count - 1] = last
         } else {
-            if marks.count == 512 { marks.removeFirst() }
+            if marks.count == 256 { marks.removeFirst() }
             marks.append(Mark(a: a, b: b, r: r))
         }
+    }
+
+    private mutating func wipe(from a: SIMD2<Float>, to b: SIMD2<Float>, radius r: Float, pad: Float, calm: Bool, _ rain: RainDrops) {
         // 滑過舊的指印就把它擦掉。
         prints.removeAll { $0.time > 0.2 && Self.distance($0.place, a, b) < r + 0.3 * pad }
         let k = aspect / rain.aspect

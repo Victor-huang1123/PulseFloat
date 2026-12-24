@@ -85,7 +85,7 @@ extension BarsTheme {
     }
 
     /// 柱子離開等距的位置、或被滑鼠推彎時用另一組 shader；平常的那一組完全不受影響。
-    private var variant: String { touch.isActive ? "_touch" : (drop.isActive ? "_drop" : "") }
+    private var variant: String { (drop.isActive ? "_drop" : "") + (touch.isActive ? "_touch" : "") }
 
     private func encodeLight(_ pass: GPUPass, _ quality: LightQuality, uniforms: Uniforms, bands: (any MTLBuffer)?,
                              motes: (any MTLBuffer)?) -> (any MTLTexture)? {

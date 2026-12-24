@@ -4,9 +4,9 @@ enum RainTouchShaders {
     // 與 Swift 的 RainTouch.Uniforms 相同。
     struct RainTouched {
         float4 finger;     // x、y、有多用力 0…1、半徑
-        float4 drift;      // 拖動視窗時，外面的街道慢半拍（xy）
+        float4 drift;      // 拖動視窗時，外面的街道慢半拍（xy）；z 是指印有幾個
         float4 prints[4];  // x、y、按下後的秒數（−1 表示沒有）、還剩多清楚 0…1
-        float4 pads[4];    // 指腹的半寬、半高、傾斜、亂數
+        float4 pads[4];    // 指腹的半寬（半高是 1.3 倍）、傾斜的 cos 與 sin、亂數
     };
 
     vertex QuadOut rain_stroke_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], constant RainUniforms &u [[buffer(1)]],
@@ -37,7 +37,7 @@ enum RainTouchShaders {
         float film;     // 剛擦過時殘留的水膜：順著筆觸的細紋 −1…1
     };
 
-    inline Wiped rain_wiped(float2 uv, float2 p, texture2d<float> stroke, constant RainTouched &t) {
+    inline Wiped rain_wiped(float2 uv, float2 p, texture2d<float> stroke, float height, constant RainTouched &t) {
         Wiped w = { 0, 0, float2(0), 0 };
         float2 s = stroke.sample(linearClamp, uv).rg;
         if (s.x <= 0) return w;
@@ -45,23 +45,22 @@ enum RainTouchShaders {
         float ragged = 0.65 * vnoise(p * 27.0) + 0.35 * vnoise(p * 73.0);
         w.open = smoothstep(0.0, mix(0.42, 0.13, s.y), s.x - ragged * mix(0.34, 0.06, s.y));
         if (s.y <= 0.01) return w;
+        // 剛擦過時殘留的水膜：順著筆觸（等深的地方）的細紋。
+        w.film = s.y * (vnoise(float2(s.x * 9.0, dot(p, float2(2.1, 1.6)))) - 0.5) * 2 * smoothstep(0.10, 0.25, s.x);
+        // 水脊：下緣最厚、手指前方也推著一道，被表面張力拉成一截一截。
+        float bow = t.finger.z * exp(-pow(distance(p, t.finger.xy) / (1.3 * t.finger.w) - 0.7, 2.0) * 9.0);
+        float beads = vnoise(p * 34.0 + 9.0), lumpy = 0.35 + 1.35 * beads * beads;
+        if (s.x >= 2 * (0.175 + 0.10 * bow) * lumpy) return w;
         float2 e = 1.5 / float2(stroke.get_width(), stroke.get_height());
         float2 inward = float2(stroke.sample(linearClamp, uv + float2(e.x, 0)).r - stroke.sample(linearClamp, uv - float2(e.x, 0)).r,
                                stroke.sample(linearClamp, uv + float2(0, e.y)).r - stroke.sample(linearClamp, uv - float2(0, e.y)).r);
         inward /= max(length(inward), 1e-4);
-        // 水脊：下緣最厚、手指前方也推著一道，被表面張力拉成一截一截。
-        float lower = saturate(-inward.y), bow = t.finger.z * exp(-pow(distance(p, t.finger.xy) / (1.3 * t.finger.w) - 0.7, 2.0) * 9.0);
-        float beads = vnoise(p * 34.0 + 9.0);
-        float thick = (0.045 + 0.13 * lower + 0.10 * bow) * (0.35 + 1.35 * beads * beads);
-        float q = (s.x - thick) / thick;
+        float thick = (0.045 + 0.13 * saturate(-inward.y) + 0.10 * bow) * lumpy, q = (s.x - thick) / thick;
         if (abs(q) < 1) {
             // 細到不足一個像素的地方淡掉，才不會變成一排虛線。
-            float pixels = thick * t.finger.w * float(stroke.get_height()) * 2;
-            w.ridge = (1 - q * q) * saturate(s.y * 1.6) * smoothstep(0.7, 1.9, pixels);
+            w.ridge = (1 - q * q) * saturate(s.y * 1.6) * smoothstep(0.7, 1.9, thick * t.finger.w * height);
             w.slope = -inward * q;
         }
-        float line = vnoise(float2(s.x * 9.0 + (inward.y < 0 ? 31.0 : 0.0), dot(p, float2(2.1, 1.6))));
-        w.film = s.y * (line - 0.5) * 2 * smoothstep(0.10, 0.25, s.x);
         return w;
     }
 
@@ -78,13 +77,13 @@ enum RainTouchShaders {
     // 指印：指腹的溫度讓四周蒙上一圈霧，紋路碰到玻璃的地方才乾淨。改寫 open；回傳那圈霧有多濃。
     inline float rain_prints(float2 p, constant RainTouched &t, thread float &open) {
         float mist = 0;
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < int(t.drift.z); i++) {
             float4 k = t.prints[i], pad = t.pads[i];
             if (k.z < 0 || k.w <= 0) continue;
             float2 d = p - k.xy;
-            float2 q = float2(cos(pad.z) * d.x + sin(pad.z) * d.y, cos(pad.z) * d.y - sin(pad.z) * d.x) / pad.xy;
+            if (dot(d, d) > 5.0 * pad.x * pad.x) continue;
+            float2 q = float2(pad.y * d.x + pad.z * d.y, (pad.y * d.y - pad.z * d.x) / 1.3) / pad.x;
             float L = length(q);
-            if (L > 2.0) continue;
             float rough = vnoise(p * 30.0 + pad.w * 40.0) - 0.5;
             float skin = smoothstep(1.03, 0.88, L + rough * 0.22) * (0.82 + 0.36 * (vnoise(p * 19.0 + 4.0) - 0.2));
             float breath = smoothstep(1.62, 1.08, L + rough * 0.35) * k.w;
@@ -98,7 +97,7 @@ enum RainTouchShaders {
     // 按下時玻璃彎了一下：一圈細細的波往外走。回傳亮度，push 是折射的位移。
     inline float rain_rings(float2 p, constant RainTouched &t, thread float2 &push) {
         float ring = 0;
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < int(t.drift.z); i++) {
             float4 k = t.prints[i];
             if (k.z < 0 || k.z > 0.7) continue;
             float2 o = p - k.xy;

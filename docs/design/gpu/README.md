@@ -115,7 +115,7 @@ A="--no-sheet --audio <歌.wav> --at 15 --size 804x310 --palette glacier --curso
 $B <out> --themes <id> --pointer sweep $A             # 有音樂；再加 --silence 看靜止時被碰到
 $B <out> --themes <id> --pointer press $A --light --cells
 $B <out> --themes <id> --pointer demo $A --video 12   # 影片一定畫游標
-$B <out> --themes <id> --perf --pointer circle        # 和不加 --pointer 的比
+$B <out> --themes <id> --perf --quick --pointer circle --size 2080x800   # 最後一行是每幀比沒碰時多花多少
 ```
 
 - 手勢：`sweep` 由左到右劃過、`circle` 繞一圈半、`press` 走過來按一下、`hold` 停住不動（看 2.5 秒後放手）、`shake` 拖動視窗、`demo` 不斷變化（影片用）。

@@ -78,6 +78,35 @@ private func restReport(_ theme: ThemeID, _ gesture: PointerGesture) -> String {
         + (changed == 0 ? "（靜音時沒有反應）" : "，平復前一幀最多差 \(pop)/255")
 }
 
+/// 碰著的時候每幀多花多少：碰著的和沒碰的輪流畫，逐幀相減再取中位數，不受 GPU 時脈忽高忽低影響。
+@MainActor
+func pointerCost(_ theme: ThemeID, _ gesture: PointerGesture, quality: RenderQuality) {
+    guard let touched = SceneRenderer(), let plain = SceneRenderer() else { return }
+    let audio = makeAudio(seed: 3), points = SIMD2(Float(width), Float(height)) / touched.contentScale
+    for renderer in [touched, plain] {
+        renderer.setTheme(theme, settings: settings(theme, quality: quality))
+        renderer.setNowPlaying(nowPlaying)
+    }
+    var hand = PointerPlayer(gesture), gpu: [(Double, Double)] = [], cpu: [(Double, Double)] = []
+    for i in 0..<480 {
+        let frame = audio.next(dt: dt)
+        if hand.time > gesture.end + 0.3 { hand = PointerPlayer(gesture) }
+        hand.advance(dt: dt, size: points, on: touched)
+        func draw(_ renderer: SceneRenderer) -> (gpu: Double, cpu: Double) {
+            let timing = renderer.renderOffscreen(frame: frame, dt: dt, width: width, height: height)?.timing
+            return (timing?.gpuMs ?? 0, timing?.cpuMs ?? 0)
+        }
+        let first = draw(i % 2 == 0 ? touched : plain), second = draw(i % 2 == 0 ? plain : touched)
+        let (a, b) = i % 2 == 0 ? (first, second) : (second, first)
+        if i >= 120 { gpu.append((a.gpu, b.gpu)); cpu.append((a.cpu, b.cpu)) }
+    }
+    func middle(_ values: [Double]) -> Double { values.sorted()[values.count / 2] }
+    func line(_ pairs: [(Double, Double)]) -> String {
+        String(format: "%.2f ms，每幀多 %.2f", middle(pairs.map(\.1)), middle(pairs.map { $0.0 - $0.1 }))
+    }
+    print("\(theme.rawValue) \(quality.rawValue) \(width)×\(height) 觸碰的成本：GPU 沒碰時 \(line(gpu))；CPU 沒碰時 \(line(cpu))")
+}
+
 /// 兩張圖每個通道最多差多少。
 private func largestDifference(_ a: [UInt8], _ b: [UInt8]) -> Int {
     guard a != b, a.count == b.count else { return a == b ? 0 : 255 }

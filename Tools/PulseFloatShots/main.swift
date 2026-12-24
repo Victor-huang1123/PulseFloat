@@ -419,6 +419,7 @@ if arguments.contains("--perf") {
             }
         }
     }
+    if let gesture { for theme in themes { pointerCost(theme, gesture, quality: option("--quality").flatMap(RenderQuality.init(rawValue:)) ?? .high) } }
     if let data = try? JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys]) {
         try? data.write(to: outDir.appendingPathComponent("perf.json"))
     }

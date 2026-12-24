@@ -146,7 +146,10 @@ struct BarsTouch {
     }
 
     /// 弦在高度 `y`（pt）彎了中段的幾倍；和 shader 的 `bars_belly` 相同。
-    static func belly(_ y: Float, maxHeight: Float) -> Float { sin(.pi * pow(min(1, max(0, y / (1.2 * maxHeight))), 0.9)) }
+    static func belly(_ y: Float, maxHeight: Float) -> Float {
+        let t = min(1, max(0, y / (1.2 * maxHeight))), s = t * (1.1 - 0.1 * t)
+        return 4 * s * (1 - s)
+    }
 }
 
 extension BarsTouch.Wire {

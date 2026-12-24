@@ -62,7 +62,7 @@ enum RainGlassShaders {
         Wiped wiped = { 0, 0, float2(0), 0 };
         float breath = 0;
         if (T) {
-            wiped = rain_wiped(uv + push * toUV * 0.4, p, stroke, *touched);
+            wiped = rain_wiped(uv + push * toUV * 0.4, p, stroke, audio.view.y, *touched);
             breath = rain_prints(p + push * 0.4, *touched, wiped.open);
             wiped.open *= 1 - 0.55 * haze;
             fog *= 1 - wiped.open;
@@ -105,7 +105,7 @@ enum RainGlassShaders {
         float twinkle = step(0.90 - 0.10 * audio.beat.w, m.w) * audio.beat.w * audio.clock.w;
         lit += cover * twinkle * smoothstep(0.75, 0.1, length(bead - float2(-0.2, -0.3))) * (inside * 1.5 + wide * 1.2);
 
-        if (T) {
+        if (T && wiped.ridge > 0) {
             // 水脊像一條細長的透鏡：把附近的燈倒過來，上緣亮、下緣暗。
             float3 bent = view.sample(mipClamp, at - wiped.slope * float2(0.06, 0.085) * toUV, level(base + 1.2)).rgb;
             float lift = 0.50 + 0.85 * smoothstep(0.7, -0.8, wiped.slope.y);

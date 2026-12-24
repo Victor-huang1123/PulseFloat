@@ -29,25 +29,36 @@ enum BarsShaders {
     }
 
     // 樣板參數 W：爆點與張力期間柱子各自移動，改用 place 查位置；平常編譯成等距的版本，不多花時間。
-    // T：滑鼠碰過，柱子還會彎（一定同時是 W）。belly 是這個高度彎了中段的幾倍。
+    // T：滑鼠碰過，柱子會彎。belly 是這個高度彎了中段的幾倍。
     template <bool T>
     inline float bars_center(int i, float belly, const device Band *bands) { return bands[i].place.x + (T ? bands[i].touch.x * belly : 0.0); }
 
     // 回傳 x 位置落在第幾格（連續），以及這裡相鄰兩柱的間距 pt。
     template <bool W, bool T>
     inline float2 bars_slot(float px, float belly, constant Bars &u, const device Band *bands) {
-        if (!W || u.grid.w < 2) { return float2((px - (T ? bands[0].touch.x * belly : 0.0) - u.grid.x) / u.grid.y, u.grid.y); }
+        if (!(W || T) || u.grid.w < 2) { return float2((px - (T ? bands[0].touch.x * belly : 0.0) - u.grid.x) / u.grid.y, u.grid.y); }
         int low = 0, high = int(u.grid.w) - 1;
-        while (high - low > 1) {
-            int middle = (low + high) / 2;
-            if (bars_center<T>(middle, belly, bands) <= px) { low = middle; } else { high = middle; }
+        if (W) {
+            while (high - low > 1) {
+                int middle = (low + high) / 2;
+                if (bars_center<T>(middle, belly, bands) <= px) { low = middle; } else { high = middle; }
+            }
+        } else {
+            // 只彎開一點點：從等距的位置出發，走幾步就找到。
+            low = clamp(int((px - u.grid.x) / u.grid.y - 0.5), 0, high - 1);
+            while (low > 0 && bars_center<T>(low, belly, bands) > px) { low -= 1; }
+            while (low < high - 1 && bars_center<T>(low + 1, belly, bands) <= px) { low += 1; }
+            high = low + 1;
         }
         float left = bars_center<T>(low, belly, bands), gap = max(bars_center<T>(high, belly, bands) - left, 0.05);
         return float2(float(low) + 0.5 + (px - left) / gap, gap);
     }
 
-    // 弦的兩端固定：下端在基線、上端在最高柱高之外，中段彎得最多。和 `BarsTouch.belly` 相同。
-    inline float bars_belly(float y, constant Bars &u) { return sin(M_PI_F * pow(saturate(y / (1.2 * u.rail.y)), 0.9)); }
+    // 弦的兩端固定：下端在基線、上端在最高柱高之外，中段彎得最多。x 彎了中段的幾倍（和 `BarsTouch.belly` 相同）、y 每 pt 的斜率。
+    inline float2 bars_belly(float y, constant Bars &u) {
+        float t = saturate(y / (1.2 * u.rail.y)), s = t * (1.1 - 0.1 * t);
+        return float2(4 * s * (1 - s), 4 * (1 - 2 * s) * (1.1 - 0.2 * t) / (1.2 * u.rail.y));
+    }
 
     // 基線下方 depth 處的倒影映的是哪個高度；和 `bars_mirror` 裡的 y 相同。
     inline float bars_mirrored(float depth) { return depth * (1 + 1.4 * depth / (max(depth, 0.0) + 8)); }
@@ -132,8 +143,8 @@ enum BarsShaders {
             c = mix(c, mix(float3(1), rim, mix(0.9, 1.0, b.wall.w) * wall), lit.y * 0.92);
             a = mix(a, 1.0, max(max(lit.x * 0.9, lit.y), max(lip, glint)));
             float power = 0.04 + b.shape.w * (0.08 + 0.55 * s * s + 0.5 * lip) + 0.4 * lit.x + 1.1 * lit.y + 1.2 * glint;
-            if (W) {
-                // 張力越高管芯越燙；管壁留著飽和的顏色，淺色桌布上才不會挖空。
+            if (W || T) {
+                // 張力越高管芯越燙，按下的波走過也會留一點；管壁留著飽和的顏色，淺色桌布上才不會挖空。
                 float heat = b.place.w * (0.35 + 0.65 * s);
                 c = mix(c, mix(b.hot.rgb, rim, saturate(0.25 + 0.75 * wall)), saturate(heat * 0.95));
                 a = mix(a, 1.0, saturate(heat));
@@ -156,14 +167,13 @@ enum BarsShaders {
     }
 
     // 倒影的一個取樣：只有輪廓、漸層、帽子與波光。soft 是邊緣糊掉的半徑 pt（橫、直）。
-    template <bool W, bool T>
+    template <bool W>
     inline Ink bars_image(float slot, float y, float2 soft, float2 lit, float pitch, const device Band *bands, constant Bars &u) {
         Ink ink = { float4(0), float3(0) };
         int m = int(floor(slot));
         if (m < 0 || m >= int(u.grid.w)) return ink;
         const device Band &b = bands[m];
         float hw = (W ? b.place.y : u.grid.z) * 0.5, h = b.shape.x, unit = u.gas.z, across = abs(slot - float(m) - 0.5) * pitch;
-        if (T) { lit = saturate(lit + bars_touched(y, h, b, u)); }
         float s = saturate(y / max(h, 1e-3)), tall = smoothstep(2.6 * hw, 12 * hw, h), dome = min(min(hw, 5 * unit), h * 0.5);
         // 這個高度的半寬：兩端跟本體一樣是圓的。
         float round_ = s > 0.5 ? dome : mix(dome, min(dome, 1.5 * unit), tall), over = max(round_ - (s > 0.5 ? h - y : y), 0.0);
@@ -185,12 +195,16 @@ enum BarsShaders {
     inline Ink bars_mirror(float slot, float depth, float2 lit, float pitch, const device Band *bands, constant Bars &u) {
         float d = max(depth, 0.0), near = 8 / (d + 8), blur = 0.25 + 0.075 * d;
         float y = depth * (1 + 1.4 * (1 - near)), slope = 1 + 1.4 * (1 - near * near);
-        if (Q < 2) { return bars_image<W, T>(slot, y, float2(blur, blur * slope), lit, pitch, bands, u); }
+        if (T) {
+            int m = clamp(int(floor(slot)), 0, int(u.grid.w) - 1);
+            lit = saturate(lit + bars_touched(y, bands[m].shape.x, bands[m], u));
+        }
+        if (Q < 2) { return bars_image<W>(slot, y, float2(blur, blur * slope), lit, pitch, bands, u); }
         Ink sum = { float4(0), float3(0) };
         float soft = 0.25 + 0.5 * blur;
         for (int i = 0; i < 10; i++) {
             float r = sqrt((float(i) + 0.5) / 10) * 1.9 * blur, angle = float(i) * 2.399963;
-            Ink one = bars_image<W, T>(slot + r * cos(angle) / pitch, y + r * sin(angle) * slope, float2(soft, soft * slope), lit, pitch, bands, u);
+            Ink one = bars_image<W>(slot + r * cos(angle) / pitch, y + r * sin(angle) * slope, float2(soft, soft * slope), lit, pitch, bands, u);
             sum.color += one.color;
             sum.light += one.light;
         }
@@ -222,7 +236,7 @@ enum BarsShaders {
     inline Ink bars_scene(float2 p, constant Bars &u, const device Band *bands) {
         Ink ink = { float4(0), float3(0) };
         int count = int(u.grid.w);
-        float above = u.rail.x - p.y, belly = T ? bars_belly(above > 0 ? above : (u.rail.z > 1.5 ? -above : bars_mirrored(-above)), u) : 0.0;
+        float above = u.rail.x - p.y, belly = T ? bars_belly(above > 0 ? above : (u.rail.z > 1.5 ? -above : bars_mirrored(-above)), u).x : 0.0;
         float2 place = bars_slot<W, T>(p.x, belly, u, bands);
         float slot = place.x, pitch = place.y, x = slot / max(u.grid.w, 1.0), k = u.view.z, unit = u.gas.z;
 
@@ -252,7 +266,7 @@ enum BarsShaders {
             }
             float2 lit = bars_wave<W>(x, max(y, 0.0) / u.rail.y, u);
             // 彎的地方沿著垂直柱身的方向量寬度，才不會越彎越細。
-            if (T) { float lean = bands[m].touch.x * (bars_belly(y + 1, u) - bars_belly(y, u)); across /= sqrt(1 + lean * lean); }
+            if (T) { float lean = bands[m].touch.x * bars_belly(y, u).y; across /= sqrt(1 + lean * lean); }
             Ink tube = bars_tube<Q, W, T>(float2(across, y), bands[m], u, k, lit, slot);
             ink.color = tube.color + ink.color * (1 - tube.color.a);
             ink.light = W ? tube.light + ink.light * (1 - tube.color.a) : tube.light;
@@ -318,6 +332,9 @@ enum BarsShaders {
         return float4(bars_scene<0, true, false>(in.uv * u.view.xy, u, bands).light, 0);
     }
     fragment float4 bars_light_touch(FullscreenOut in [[stage_in]], constant Bars &u [[buffer(0)]], const device Band *bands [[buffer(1)]]) {
+        return float4(bars_scene<0, false, true>(in.uv * u.view.xy, u, bands).light, 0);
+    }
+    fragment float4 bars_light_drop_touch(FullscreenOut in [[stage_in]], constant Bars &u [[buffer(0)]], const device Band *bands [[buffer(1)]]) {
         return float4(bars_scene<0, true, true>(in.uv * u.view.xy, u, bands).light, 0);
     }
 
@@ -357,10 +374,16 @@ enum BarsShaders {
     fragment float4 bars_main_high_drop(FullscreenOut in [[stage_in]], constant Bars &u [[buffer(0)]], const device Band *bands [[buffer(1)]],
                                   texture2d<float> bloom [[texture(0)]]) { return bars_compose<2, true, false>(in, u, bands, bloom); }
     fragment float4 bars_main_low_touch(FullscreenOut in [[stage_in]], constant Bars &u [[buffer(0)]], const device Band *bands [[buffer(1)]],
+                                  texture2d<float> bloom [[texture(0)]]) { return bars_compose<0, false, true>(in, u, bands, bloom); }
+    fragment float4 bars_main_low_drop_touch(FullscreenOut in [[stage_in]], constant Bars &u [[buffer(0)]], const device Band *bands [[buffer(1)]],
                                   texture2d<float> bloom [[texture(0)]]) { return bars_compose<0, true, true>(in, u, bands, bloom); }
     fragment float4 bars_main_medium_touch(FullscreenOut in [[stage_in]], constant Bars &u [[buffer(0)]], const device Band *bands [[buffer(1)]],
+                                  texture2d<float> bloom [[texture(0)]]) { return bars_compose<1, false, true>(in, u, bands, bloom); }
+    fragment float4 bars_main_medium_drop_touch(FullscreenOut in [[stage_in]], constant Bars &u [[buffer(0)]], const device Band *bands [[buffer(1)]],
                                   texture2d<float> bloom [[texture(0)]]) { return bars_compose<1, true, true>(in, u, bands, bloom); }
     fragment float4 bars_main_high_touch(FullscreenOut in [[stage_in]], constant Bars &u [[buffer(0)]], const device Band *bands [[buffer(1)]],
+                                  texture2d<float> bloom [[texture(0)]]) { return bars_compose<2, false, true>(in, u, bands, bloom); }
+    fragment float4 bars_main_high_drop_touch(FullscreenOut in [[stage_in]], constant Bars &u [[buffer(0)]], const device Band *bands [[buffer(1)]],
                                   texture2d<float> bloom [[texture(0)]]) { return bars_compose<2, true, true>(in, u, bands, bloom); }
     """ + BarsMoteShaders.source)
 }
