@@ -25,7 +25,7 @@ final class SceneRendererTests: XCTestCase {
         let renderer = try XCTUnwrap(SceneRenderer(), "這台機器沒有 Metal 裝置")
         renderer.setTheme(theme, settings: settings)
         XCTAssertTrue(renderer.hasTheme, "\(theme) 應該是 GPU 主題")
-        XCTAssertEqual(renderer.theme != nil, theme.isScene)
+        XCTAssertEqual(renderer.theme != nil, SceneThemeFactory.make(theme) != nil)
         return renderer
     }
 
@@ -205,7 +205,7 @@ final class SceneRendererTests: XCTestCase {
     func testUserCameraSurvivesPreviewingAMetalTheme() throws {
         let renderer = try makeRenderer(.terrain, SceneSettings(presentation: .sculpture))
         renderer.setUserCamera(yaw: 90, pitch: 20, zoom: 1.5)
-        for theme in [ThemeID.bars, .blackHole] { renderer.setTheme(theme, settings: SceneSettings(presentation: .sculpture)) }
+        for theme in [ThemeID.bars, .terrain] { renderer.setTheme(theme, settings: SceneSettings(presentation: .sculpture)) }
         let stage = try XCTUnwrap(renderer.theme?.stage)
         XCTAssertEqual([stage.userYaw, stage.userPitch, stage.userZoom], [90, 20, 1.5])
     }

@@ -154,7 +154,7 @@ public final class SceneRenderer {
         setNowPlaying(image.map { CenterArtwork(id: "image-\(ObjectIdentifier($0).hashValue)", image: $0, kind: .cover) })
     }
 
-    /// SceneKit 主題（黑洞）只放歌曲封面；Metal 主題也接受 App 圖示。
+    /// SceneKit 主題只放歌曲封面；Metal 主題也接受 App 圖示。
     private func forwardArtwork() {
         theme?.setArtwork(artwork?.kind == .cover ? artwork?.image : nil)
         gpuTheme?.setArtwork(artwork)
