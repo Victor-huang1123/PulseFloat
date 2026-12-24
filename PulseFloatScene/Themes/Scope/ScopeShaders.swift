@@ -67,7 +67,7 @@ enum ScopeShaders {
             float gap = (x + u.view.x * 0.5 - u.knot.x) / (0.62 * U);
             float swing = sound.x * u.trace.y * (1 - 0.84 * tension) * (1 - 0.74 * exp(-gap * gap * gap * gap) * (1 - tension) * saturate(u.knot.w));
             float y = u.bundle.w * tanh(swing / u.bundle.w);
-            y += tension * tension * U * 0.022 * sin(s * 61 + u.sweep.z) * sin(s * 23 - u.sweep.z * 1.7);
+            y += tension * tension * U * 0.022 * sin(s * 61 + u.sweep.z) * sin(s * 23 - u.sweep.z * 2);
             p = float2(x, y);
             bright = smoothstep(0.0, 0.05, s) * (1 - smoothstep(0.95, 1.0, s));
             bright *= 1 + 1.7 * tension;
