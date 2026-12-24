@@ -120,7 +120,8 @@ struct PopupTouch {
     private mutating func brush(_ row: Int, _ pointer: PointerField, _ lens: PopupLens, dt: Float, amount: Float) {
         let depth = Self.depths[row], from = lens.wall(pointer.previous, z: depth), to = lens.wall(pointer.position, z: depth), first = row * Self.columns
         let low = min(from.x, to.x), high = max(from.x, to.x), grip = to.y / Self.heights[row]
-        let force = pointer.calm ? 0 : pointer.presence * amount * simd_smoothstep(-0.25, 0.35, grip) * (1 - simd_smoothstep(1.0, 1.75, grip))
+        // 手指從紙的上空經過時也帶起一點風。
+        let contact = simd_smoothstep(-0.25, 0.35, grip) * (1 - simd_smoothstep(1.0, 1.75, grip)), force = pointer.calm ? 0 : pointer.presence * amount * (0.18 + 0.82 * contact)
         let speed = pointer.velocity.x / lens.unit, push = speed / (abs(speed) + 9) * 1.45, back = 0.14 + 0.40 * pointer.pace
         let sway = pointer.sway
         var c = 0, beforeLean: Float = 0, beforeTilt: Float = 0

@@ -10,11 +10,11 @@ struct DragonTouch {
 
     /// 龍珠跟著手指時在這個深度：比身體近，不會被擋住。
     private static let depth: Float = 0.72
-    /// 頭的原點到嘴、嘴到脖子末端的距離。
-    private static let mouth: Float = 0.62 * DragonMotion.headSize, neck: Float = 0.33
+    /// 頭的原點到嘴的距離。
+    private static let mouth: Float = 0.62 * DragonMotion.headSize
     /// 每一節脖子最多轉多少（弧度）。
     private static let bend: Float = 0.21
-    /// 咬住的那一刻：撲過去的時間上限。
+    /// 撲過去最多花多久，到了就算咬住。
     private static let reach: Float = 0.24
     /// 放手後游回原位的時間：先往回游，再接上原本的姿勢。
     private static let linger: Float = 0.25, landing: Float = 1.9
