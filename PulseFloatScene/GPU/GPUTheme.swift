@@ -95,7 +95,8 @@ public enum GPUThemeFactory {
         case .coaster: CoasterTheme(context: context)
         case .blackHole: BlackHoleTheme(context: context)
         case .terrain: TerrainTheme(context: context)
-        case .analysis, .particleSphere: nil
+        case .particleSphere: ParticleSphereTheme(context: context)
+        case .analysis: nil
         }
     }
 
@@ -108,7 +109,7 @@ public enum GPUThemeFactory {
          ScopeShaders.source, StormShaders.source, RainShaders.source, SnowShaders.source, KoiShaders.source, JellyfishShaders.source, RoseShaders.source,
          OutrunShaders.source, ConcertShaders.source, PhoenixShaders.source, BlossomShaders.source, UkiyoShaders.source, FountainShaders.source, PianoShaders.source, WatchShaders.source,
          TrainShaders.source, RocketShaders.source, DragonShaders.source, WhaleShaders.source, LanternShaders.source, PopupShaders.source, PixelShaders.source, CoasterShaders.source,
-         BlackHoleShaders.source, TerrainShaders.source]
+         BlackHoleShaders.source, TerrainShaders.source, ParticleSphereShaders.source]
     }
 }
 
