@@ -101,7 +101,7 @@ struct CityDrones {
             if t < end { return Move(from: .bank, to: form, t: t - start, rate: 0.40, light: CityShow.smooth(0, 0.7, t - start)) }
             return Move(from: form, to: .scattered(above: form == .huge), t: t - end, rate: 0.30, light: 1 - CityShow.smooth(0.3, 2.3, t - end))
         }
-        return stage(.huge, CityShow.yearAt, 31.4) ?? stage(.words, CityShow.wordsAt, 56.6)
+        return stage(.huge, CityShow.yearAt, 28.4) ?? stage(.words, CityShow.wordsAt, 53.6)
     }
 
     /// 動作做完了（可以靜止）。

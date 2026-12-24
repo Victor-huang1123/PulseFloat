@@ -2,7 +2,7 @@ import Metal
 import PulseFloatCore
 import simd
 
-/// 跨年的城市：無人機倒數、最後十秒熄燈、午夜的 75 秒煙火，以及元旦的爆點用煙火寫出年份。只在 12 月 31 日與 1 月 1 日建立。
+/// 跨年的城市：無人機倒數、最後十秒熄燈、午夜的 72 秒煙火，以及元旦的爆點用煙火寫出年份。只在 12 月 31 日與 1 月 1 日建立。
 ///
 /// 除了跟著大鼓加開的幾朵花以外，一切都由倒數的秒數解析計算：沒有音樂也照樣演，睡到一半醒來會接在正確的地方。
 @MainActor
@@ -104,14 +104,14 @@ final class CitySeason {
         let calmRow = view.count - 1, dropRow = view.count - 2
         view[calmRow].x = max(view[calmRow].x, dark)
         view[10].w *= 1 - 0.45 * dark
-        view[4].w = 1 + CityShow.smooth(10, 3, Float(countdown)) * (1 - CityShow.smooth(66, 74.5, t))
+        view[4].w = 1 + CityShow.smooth(10, 3, Float(countdown)) * (1 - CityShow.smooth(63, 71.5, t))
         // 皇冠點燃的那一刻，燈光從塔腳掃過全城（與爆點相同的燈光）。
         if t >= CityShow.relight, t < CityShow.relight + BeatField.dropLifetime {
             view[dropRow] = SIMD4(t - CityShow.relight, 1, 0, 0.42)
             view[calmRow].y = 1
         }
         guard t > 0 else { return }
-        let tail = 1 - CityShow.smooth(64, 74, t), burn = CityShow.burning(t)
+        let tail = 1 - CityShow.smooth(61, 71, t), burn = CityShow.burning(t)
         view[3].y = max(view[3].y, burn * (t < CityShow.relight ? 1 : 0.72) * tail)
         view[3].z = max(view[3].z, tail * (t < CityShow.climb ? 0 : 0.35 + 0.9 * exp(-(t - CityShow.climb) / 1.2)))
 
@@ -183,7 +183,7 @@ final class CitySeason {
 
     private func drawShow(_ encoder: any MTLRenderCommandEncoder, flower: any MTLRenderPipelineState, size: SIMD2<Float>, ground: Float, paint: Paint, amount: Float, quality: Int) {
         let rich: Float = quality == 0 ? 0.42 : quality == 1 ? 0.72 : 1, trail: Float = quality == 0 ? 6 : quality == 1 ? 9 : 13, fit = min(1.15, size.x / 402)
-        let haze = CityShow.smooth(4, 14, t) * (1 - CityShow.smooth(68, CityShow.end, t))
+        let haze = CityShow.smooth(2, 11, t) * (1 - CityShow.smooth(65, CityShow.end, t))
         if haze > 0, let smoke = pipeline(2) {
             encoder.setRenderPipelineState(smoke)
             encoder.setUniforms(SIMD4<Float>(t, haze, 0, 0), index: 0, fragment: false)
