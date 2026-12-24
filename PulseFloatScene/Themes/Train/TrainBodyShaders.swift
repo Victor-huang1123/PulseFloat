@@ -107,7 +107,7 @@ enum TrainBodyShaders {
         case 1: c = float3(1.0, 0.60, 0.22) * (train_env(R, 0.22, pool, S) * 1.35 + amb * 0.35 + keyLight * 0.45); break;
         case 2: c = float3(0.62, 0.030, 0.022) * (amb * 1.7 + keyLight * 1.5) + train_env(R, 0.25, pool, S) * (0.05 + 0.6 * F); break;
         case 3: c = float3(0.66, 0.70, 0.76) * (train_env(R, 0.28, pool, S) * 1.15 + amb * 0.4 + keyLight * 0.5); break;
-        case 4: c = float3(0.030, 0.032, 0.038) * (amb * 2.4 + keyLight * 1.6) + train_env(R, 0.7, pool, S) * (0.03 + 0.25 * F); break;
+        case 4: c = float3(0.030, 0.032, 0.038) * (amb * 2.4 + keyLight * 1.6) + train_env(R, 0.7, pool, S) * (0.07 + 0.25 * F); break;
         case 5: {
             float plank = in.local.y < 1.9 || in.local.y > 3.1 ? abs(fract(in.local.x / 0.186) - 0.5) * 2 : 0;
             float grain = 0.86 + 0.28 * vnoise(float2(in.local.x * 9 + in.info.z * 31, in.local.y * 1.3));

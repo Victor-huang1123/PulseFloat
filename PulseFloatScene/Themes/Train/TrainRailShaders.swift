@@ -98,6 +98,8 @@ enum TrainRailShaders {
         float built = smoothstep(0.0, 1.5, S.rail.x - s), left = exp(min(0.0, s - S.rail.y) / 34);
         return off * built * left * S.rail.z;
     }
+    // 貼近鏡頭的光會變成一大片，先淡掉。
+    inline float train_near(float3 p, constant TrainScene &S) { return smoothstep(7.0, 20.0, dot(S.eye.xyz - p, S.back.xyz)); }
     // id 0、1 是兩條鋼軌，2 是托著它們的一片微光。
     inline TrainGlowOut train_rail_point(uint vid, uint id, constant TrainScene &S, const device TrainPathSample *P, bool mirrored) {
         TrainPathSample a = P[vid / 2];
@@ -113,7 +115,7 @@ enum TrainRailShaders {
         out.uv = float2(side, s);
         out.kind = float4(float(id), 0, 0, 0);
         float tip = exp(-max(0.0, S.rail.x - s) / 6.0);
-        out.color = float4((S.tint[6].rgb * 1.5 + float3(0.25) + 2.5 * tip) * train_rail_fade(s, S) * (id == 2 ? 0.13 : 1.25), 0);
+        out.color = float4((S.tint[6].rgb * 1.5 + float3(0.25) + 2.5 * tip) * train_rail_fade(s, S) * train_near(a.place.xyz, S) * (id == 2 ? 0.13 : 1.25), 0);
         return out;
     }
     vertex TrainGlowOut train_rail_vertex(uint vid [[vertex_id]], uint id [[instance_id]], constant TrainScene &S [[buffer(0)]], const device TrainPathSample *P [[buffer(2)]]) {
@@ -140,7 +142,7 @@ enum TrainRailShaders {
         out.kind = float4(0);
         float3 p = at + z * c.x * 1.35 * grow + a.along.xyz * c.y * 0.20 * grow - a.up.xyz * (0.14 + 0.9 * (1 - pop));
         out.position = train_project(p, S);
-        out.color = float4((S.tint[6].rgb * 0.75 + 0.10 + 1.6 * (1 - pop)) * train_rail_fade(s, S) * 0.75, 0);
+        out.color = float4((S.tint[6].rgb * 0.75 + 0.10 + 1.6 * (1 - pop)) * train_rail_fade(s, S) * train_near(at, S) * 0.75, 0);
         return out;
     }
     fragment float4 train_sleeper_fragment(TrainGlowOut in [[stage_in]]) { return float4(in.color.rgb * smoothstep(1.0, 0.6, abs(in.uv.x)), 0); }
@@ -160,7 +162,7 @@ enum TrainRailShaders {
         int w = clamp(int((58.0 - behind) / 0.85), 0, 49);
         float level = 0.55 + 0.45 * train_level(w, S);
         float off = smoothstep(1.0, 6.0, s) * smoothstep(S.arcs.y - 2, S.arcs.y - 26, s);
-        out.color = float4(mix(float3(1.0, 0.52, 0.17), S.tint[6].rgb * 1.2 + float3(0.15), smoothstep(60.0, 100.0, behind)) * (inside * 0.8 * level + trail * 1.7) * S.rail.w * off, 0);
+        out.color = float4(mix(float3(1.0, 0.52, 0.17), S.tint[6].rgb * 1.2 + float3(0.15), smoothstep(60.0, 100.0, behind)) * (inside * 0.8 * level + trail * 1.7) * S.rail.w * off * train_near(a.place.xyz, S), 0);
         return out;
     }
 
@@ -196,7 +198,7 @@ enum TrainRailShaders {
         out.position = train_project(S.ring.xyz + (u * c.x + v * c.y) * R, S);
         out.uv = c;
         out.kind = float4(R, max(t, 0.0), 0, 0);
-        float on = smoothstep(-0.55, -0.05, t) * exp(-max(t, 0.0) * 5.0) * (1 + 2.2 * exp(-sq(t / 0.09)));
+        float on = smoothstep(-0.55, -0.05, t) * exp(-max(t, 0.0) * 8.0) * (1 + 2.2 * exp(-sq(t / 0.09)));
         out.color = float4((S.tint[6].rgb * 1.2 + 0.15) * on, 0);
         return out;
     }

@@ -2,7 +2,7 @@ import Foundation
 import PulseFloatCore
 import simd
 
-/// 與 MSL 的 `TrainPuff` 逐位元相同。place：中心、半徑；look：濃度、亂數、經過秒數、爐火的暖光。
+/// 與 MSL 的 `TrainPuff` 逐位元相同。place：中心、半徑；look：濃度、亂數、經過秒數、爐火的暖光（負值是汽笛自己的白光）。
 struct TrainPuffInstance: BitwiseCopyable { var place, look: SIMD4<Float> }
 
 /// 煙囪、汽缸與汽笛噴出來的蒸汽。每一團帶著自己的速度，慢慢追上迎面的風。
@@ -93,10 +93,10 @@ struct TrainSteam {
     private mutating func blowWhistle(_ engine: TrainPose) {
         let from = engine.point(TrainEngine.whistle)
         var k = 0
-        while k < 20 {
-            let t = Float(k) / 19, j = random() - 0.5, z = random() - 0.5
-            emit(from + engine.y * (0.2 + 8.6 * t) + SIMD3(j * (0.3 + 1.9 * t), 0, z * (0.3 + 1.6 * t)), SIMD3(j * 3 - 1.0, 9 * (1 - t) + 3.0, z * 3),
-                 radius: (0.26 + 1.25 * t, 1.0 + 1.9 * t), life: 0.65 + 0.55 * t, density: 0.95 - 0.25 * t)
+        while k < 26 {
+            let t = Float(k) / 25, j = random() - 0.5, z = random() - 0.5
+            emit(from + engine.y * (0.1 + 9.5 * t) + SIMD3(j * (0.2 + 2.2 * t), 0, z * (0.3 + 1.6 * t)), SIMD3(j * 3 - 1.0, 9 * (1 - t) + 3.0, z * 3),
+                 radius: (0.42 + 1.75 * t, 1.3 + 2.1 * t), life: 0.65 + 0.55 * t, density: 1.0, heat: -1)
             k += 1
         }
         vent(engine, power: 1, lumps: 7)
@@ -121,15 +121,20 @@ struct TrainSteam {
         var next = (last / gap).rounded(.down) * gap + gap, made = 0
         while next <= arc, made < 6 {
             let back = arc - next
-            if next > 4, next < TrainPath.shared.length - 6 {
+            if next > 4, next < TrainPath.shared.length - 62 {
                 emit(engine.point(TrainEngine.funnel - SIMD3(back, -0.3, 0)), engine.y * 2.5 + SIMD3(random() - 0.5, random() - 0.5, random() - 0.5) * 2,
                      radius: (0.45, 1.35 + 0.7 * random()), life: 0.55 + 0.35 * random(), density: 0.55, heat: 0.4)
             }
             next += gap
             made += 1
         }
+        // 觸到橋面以後，汽缸一路貼著軌道洩汽。
+        if age > 1.62, age < 2.12 {
+            let side: Float = random() < 0.5 ? 1 : -1
+            emit(engine.point(SIMD3(-2.2, 0.55, side * 1.3)), engine.x * 9 + engine.z * side * 2.6 + SIMD3(0, 0.6, 0), radius: (0.3, 1.25), life: 0.75, density: 0.62, heat: 0.3)
+        }
         lastArc = arc
-        if age > 2.10, !wasLanded {
+        if age > 2.06, !wasLanded {
             wasLanded = true
             vent(engine, power: 1.15, lumps: 9)
         }
@@ -152,7 +157,7 @@ struct TrainSteam {
             let p = puffs[(cursor + k) % Self.capacity]
             if p.life > 0 {
                 let u = p.age / p.life, r = p.small + (p.large - p.small) * (1 - exp(-p.age / 0.42))
-                out.append(TrainPuffInstance(place: SIMD4(p.place, r), look: SIMD4(p.density * (1 - u) * (1 - u * u), p.seed, p.age, p.heat * exp(-p.age * 3))))
+                out.append(TrainPuffInstance(place: SIMD4(p.place, r), look: SIMD4(p.density * (1 - u) * (1 - u * u), p.seed, p.age, p.heat * exp(-p.age * (p.heat < 0 ? 7 : 3)))))
             }
             k += 1
         }

@@ -26,7 +26,7 @@ enum TrainSkyShaders {
         light *= 1 - 0.82 * dust;
         float veil = 0.18 * smoothstep(0.38, 0.75, train_wrapfbm(p + float2(0, 77), 8, 5));
         float hue = train_wrapfbm(p * 1 + float2(0, 101), 8, 4);
-        return float4(saturate(light * 0.46 + veil * (1 - band)), dust, saturate((hue - 0.25) * 2), saturate(band * (1 - dust)));
+        return float4(1 - exp(-0.62 * light - veil * (1 - band)), dust, saturate((hue - 0.25) * 2), saturate(band * (1 - dust)));
     }
 
     // 一層星星：cells 是銀河一圈的格數；size 是半徑（pt）。
@@ -59,14 +59,14 @@ enum TrainSkyShaders {
         }
         float glow = ignite * wave;
         float3 nebula = mix(S.tint[3].rgb, S.tint[4].rgb, m.b);
-        c += nebula * m.r * (0.10 + 0.55 * m.r + 1.7 * glow) + mix(nebula, float3(1.0, 0.93, 0.82), 0.6) * sq(m.r) * (0.36 + 2.6 * glow);
+        c += nebula * m.r * (0.10 + 0.55 * m.r + 1.15 * glow) + mix(nebula, float3(1.0, 0.93, 0.82), 0.6) * sq(m.r) * (0.34 + 0.75 * glow);
         c *= 1 - 0.35 * m.g * (1 - 0.6 * glow);
         if (full) {
             float2 st = float2(fract(uv.x), uv.y * 0.5);
             float tw = S.sky.w, cut = smoothstep(0.004, 0.05, q.y);
             float s = 1.1 * train_stars(st, 128, 11.3, 0.40, 18, tw, pt) + 2.6 * train_stars(st, 50, 47.1, 0.62, 26, tw, pt);
             if (S.size.z > 0) s += (0.10 + 0.95 * m.a) * train_stars(st, 256, 83.7, 0.32, 9, tw, pt);
-            s *= 1 + 1.6 * glow;
+            s *= 1 + (1.5 + 3.5 * m.a) * glow;
             c += mix(float3(0.80, 0.90, 1.0), S.tint[4].rgb * 2, 0.25) * s * cut * 1.5;
         }
         return c * S.sky.y;

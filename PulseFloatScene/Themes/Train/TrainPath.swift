@@ -34,11 +34,15 @@ struct TrainPath {
     /// 鏡頭座標（右、上、朝鏡頭）的控制點，原點在鏡頭正前方 60 m。
     static let ring = SIMD3<Float>(0.5, -1.0, 31)
     private static let sky: [SIMD3<Float>] = [
-        SIMD3(21.5, 3.4, 11.5), SIMD3(23.5, 10.0, 5.0), SIMD3(17.5, 16.0, -4.0), SIMD3(9.0, 14.0, -14.0),
-        SIMD3(2.5, 5.5, -17.0), SIMD3(-4.0, 1.8, -9.0), SIMD3(-10.5, 7.5, -1.0), SIMD3(-17.0, 14.5, -5.0),
-        SIMD3(-24.0, 14.0, -12.0), SIMD3(-27.5, 8.0, -9.0), SIMD3(-21.0, 3.6, 2.0), SIMD3(-9.0, 0.8, 16.0),
-        ring, SIMD3(3.2, -2.2, 42), SIMD3(5.5, 0.0, 50), SIMD3(4.0, 8.5, 54), SIMD3(-3.0, 17.0, 48), SIMD3(-11.0, 19.0, 32),
-        SIMD3(-20.0, 15.5, 12), SIMD3(-31.0, 10.5, -10), SIMD3(-42.5, 6.5, -27.5), SIMD3(-50.0, 2.6, -34.5),
+        // 右側一個直立的迴圈，翻過頂端往左後方飛去
+        SIMD3(21.5, 3.4, 11.5), SIMD3(23.5, 10.0, 5.0), SIMD3(17.5, 15.5, -4.0), SIMD3(9.0, 13.0, -13.0),
+        SIMD3(1.5, 6.0, -18.0), SIMD3(-6.0, 4.0, -17.0), SIMD3(-14.0, 7.0, -14.0),
+        // 遠處水平繞一個彎，正面朝鏡頭衝過來
+        SIMD3(-22.5, 10.5, -17.0), SIMD3(-28.0, 10.5, -27.0), SIMD3(-24.0, 7.5, -37.0), SIMD3(-14.0, 4.6, -36.0), SIMD3(-6.5, 2.6, -23.0),
+        SIMD3(-2.5, 1.2, -6.0), SIMD3(-0.5, -0.3, 13.0), ring, SIMD3(2.9, -2.2, 42), SIMD3(5.4, -0.2, 50),
+        // 掠過鏡頭右側、從頭頂翻回去，往左邊俯衝
+        SIMD3(4.0, 7.5, 53), SIMD3(-4.0, 12.0, 45), SIMD3(-12.0, 12.5, 28), SIMD3(-20.0, 10.5, 6), SIMD3(-30.0, 8.0, -14),
+        SIMD3(-41.0, 5.0, -27.0), SIMD3(-49.0, 2.4, -34.0),
     ]
 
     private init() {
@@ -113,10 +117,10 @@ struct TrainPath {
         }
         i = 0
         while i < count {
-            var sum = SIMD3<Float>.zero, k = -9
-            while k <= 9 { sum += lean[min(count - 1, max(0, i + k))]; k += 1 }
+            var sum = SIMD3<Float>.zero, k = -14
+            while k <= 14 { sum += lean[min(count - 1, max(0, i + k))]; k += 1 }
             let along = simd_normalize(at(i + 1) - at(i - 1))
-            var up = SIMD3<Float>(0, 0.075, 0) + sum / 19
+            var up = SIMD3<Float>(0, 0.075, 0) + sum / 29
             up = simd_normalize(up - along * simd_dot(up, along))
             samples.append(Sample(place: SIMD4(places[i], 1), along: SIMD4(along, 0), up: SIMD4(up, 0)))
             i += 1

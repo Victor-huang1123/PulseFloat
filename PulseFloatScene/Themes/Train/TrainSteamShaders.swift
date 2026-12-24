@@ -32,10 +32,11 @@ enum TrainSteamShaders {
         out.position = train_project(at, S);
         out.uv = c * 1.25;
         out.look = p.look;
+        out.look.x *= smoothstep(4.0, 14.0, out.position.w);
         // 下方的暖光：窗光與爐火離得越近越強。
         float drop_ = max(0.0, p.place.y - 2.0), pool = train_pool(p.place.x, S);
         float front = exp(-sq((p.place.x - S.lamp.x - 1.5) / 3.0) - sq((p.place.y - S.lamp.y) / 2.0)) * S.light.y;
-        out.light = float4(pool * exp(-drop_ * 0.30) + p.look.w * S.light.z * 1.4, front, cs, sn);
+        out.light = float4(pool * exp(-drop_ * 0.30) + max(p.look.w, 0.0) * S.light.z * 1.4, front, cs, sn);
         return out;
     }
     fragment float4 train_puff_fragment(TrainPuffOut in [[stage_in]], constant TrainScene &S [[buffer(0)]], texture3d<float> noise [[texture(2)]]) {
@@ -62,6 +63,7 @@ enum TrainSteamShaders {
         float under = saturate(0.55 - 0.75 * N.y);
         float3 c = cool * night + trainWarm * in.light.x * under * 0.95 + float3(1.0, 0.80, 0.55) * in.light.y * 0.7 * saturate(0.6 - uv.x * 0.6);
         c += (S.tint[2].rgb * 0.8 + 0.10) * smoothstep(0.55, 0.12, body) * saturate(N.y * 0.6 + 0.5) * night;
+        c += (S.tint[6].rgb * 0.7 + 0.75) * max(-in.look.w, 0.0) * (0.45 + 0.55 * d);
         return float4(c * a, a);
     }
 
