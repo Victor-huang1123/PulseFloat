@@ -33,33 +33,37 @@ final class FloatingPanelController {
 
     // MARK: - 聽到鋼琴時琴譜自己浮出來
 
-    /// 視窗正在顯示沒有琴鍵的主題，而且使用者要琴譜自己浮出來。
-    private var watchesPiano: Bool { config.look.floatsRoll && !config.look.theme.showsNotes && visualizerView.isOnScreen }
     /// 這一刻要不要聽是不是鋼琴；畫面時鐘每次更新前問一次。
-    var listensForPiano: Bool { watchesPiano && pianoWatch.isListening }
+    var listensForPiano: Bool { config.look.floatsRoll && visualizerView.isOnScreen && pianoWatch.isListening }
+    /// 現在該在畫面上的主題：聽到鋼琴時借用琴譜；使用者選的主題本來就有琴鍵時不換。
+    private var shownTheme: ThemeID { pianoWatch.isShowing && !config.look.theme.showsNotes ? .roll : config.look.theme }
     /// 現在畫面上的設定：琴譜浮出來時只有主題不同，不存檔。
-    private var shown: VisualizerConfig {
+    var shown: VisualizerConfig {
         var shown = config
-        if pianoWatch.isShowing { shown.look.theme = .roll }
+        shown.look.theme = shownTheme
         return shown
     }
 
     /// 每一幀告訴它聽到了什麼；seconds 是真正經過的時間。
     func hear(_ frame: SpectrumFrame, seconds: TimeInterval) {
-        let before = pianoWatch.isShowing
-        if watchesPiano {
+        guard config.look.floatsRoll else { return }
+        let before = shownTheme
+        // 使用者自己在看琴譜或鋼琴時也繼續判斷：他在鋼琴聲中換掉主題，才知道這次彈完之前不要再浮出來。
+        if visualizerView.isOnScreen {
             pianoWatch.update(piano: frame.piano, isSilent: frame.features.isSilent, dt: seconds)
-        } else if pianoWatch != PianoWatch() {
-            pianoWatch = PianoWatch()
+        } else {
+            pianoWatch.wait(dt: seconds)
         }
         // 選單正在預覽別的樣子時不打斷，預覽結束自然會換過去。
-        if pianoWatch.isShowing != before, !visualizerView.isPreviewing { visualizerView.update(config: shown) }
+        if shownTheme != before, !visualizerView.isPreviewing { visualizerView.update(config: shown) }
     }
 
     /// 聽到鋼琴時琴譜要不要自己浮出來。
     func setFloatsRoll(_ floats: Bool) {
         guard config.look.floatsRoll != floats else { return }
         config.look.floatsRoll = floats
+        pianoWatch = PianoWatch()
+        visualizerView.update(config: shown)
         onConfigChange?(config)
     }
 

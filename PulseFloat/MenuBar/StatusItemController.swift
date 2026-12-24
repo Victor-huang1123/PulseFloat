@@ -238,7 +238,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     /// 主題、配色、材質：滑過選項就在浮動視窗裡用目前的音樂預覽，沒有選就換回來。
     func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
         guard menu !== statusItem.menu else { return }
-        var look = panelController.config.look
+        // 從畫面上的樣子出發：琴譜浮出來時預覽配色，看到的仍然是琴譜。
+        var look = panelController.shown.look
         guard let item, let raw = item.representedObject as? String else { return schedulePreview(nil, after: .milliseconds(250)) }
         if themeMenu?.items.contains(item) == true, let theme = ThemeID(rawValue: raw) {
             look.theme = theme

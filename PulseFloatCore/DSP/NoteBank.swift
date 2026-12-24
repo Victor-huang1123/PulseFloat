@@ -23,6 +23,7 @@ public struct NoteBank: Sendable {
     /// 有多確定現在是鋼琴或電鋼琴自己在彈 0...1；從頭開始聽的前半秒是 0。
     public var piano: Float { ear?.certainty ?? 0 }
 
+    /// 用 App 內附的權重；讀不到權重檔時聽不到任何音，也認不出鋼琴。
     public init(sampleRate: Double = 48_000) { self.init(sampleRate: sampleRate, net: NoteWeights.bundled?.net, ear: NoteWeights.bundled?.ear) }
 
     /// 換一組權重或門檻：訓練工具與測試用。net 是 nil 時聽不到任何音，ear 是 nil 時認不出鋼琴。
