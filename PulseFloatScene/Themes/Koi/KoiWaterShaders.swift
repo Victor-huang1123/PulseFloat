@@ -81,9 +81,10 @@ enum KoiWaterShaders {
     }
 
     // MARK: 合成
-    fragment float4 koi_surface(FullscreenOut in [[stage_in]], texture2d<float> under [[texture(0)]], texture2d<float> water [[texture(1)]],
-                                texture2d<float> flora [[texture(2)]], texture2d<float> shore [[texture(3)]], texture2d<float> mask [[texture(4)]],
-                                texture2d<float> front [[texture(5)]], constant KoiFrame &f [[buffer(0)]], constant GPUAudio &audio [[buffer(1)]]) {
+    // touched：手指碰著水面的那一種（KoiTouchShaders）；平常的那一種一個算式也不多。
+    template <bool touched>
+    inline float4 koi_compose(FullscreenOut in, texture2d<float> under, texture2d<float> water, texture2d<float> flora, texture2d<float> shore,
+                              texture2d<float> mask, texture2d<float> front, constant KoiFrame &f, constant GPUAudio &audio, constant KoiTouch *hand) {
         float2 p = in.uv * f.world.xy;
         float4 edge = mask.sample(linearClamp, in.uv);
         float live = f.world.w;
@@ -123,6 +124,7 @@ enum KoiWaterShaders {
                 float core = exp(-r * r / mix(6.0, 34.0, big * o.w)) * exp(-o.z * 11);
                 light += mix(f.glint.rgb, f.gold.rgb, 0.45 * big) * core * o.w * mix(0.9, 2.3, big);
             }
+            if (touched) koi_hand_rings(p, *hand, f, live, slope, light);
         }
         // 躍出水面的那一下：一圈水冠立起、散開，後面跟著掃過全池的大浪。
         if (f.surge.w > 0 && f.surge.z < 1.1) {
@@ -149,6 +151,7 @@ enum KoiWaterShaders {
             slope -= d / r * f.vortex.z * 0.42 * exp(-r * r / 260.0);
             light += f.glint.rgb * pow(saturate(arms), 9.0) * reach * f.vortex.z * 0.62;
         }
+        if (touched) lamp += koi_hand_lamp(p, *hand);
         float2 bend = clamp(-slope * 10.0, -5.0, 5.0) / f.world.xy;
         float3 color;
         if (f.look.x > 1.5) {
@@ -182,12 +185,14 @@ enum KoiWaterShaders {
         float4 out = float4(softClip(color), 1) * body;
         // 浮葉隨著長波起伏，斜面跟著明暗。
         float2 drift = clamp(-swell * 1.3, -3.0, 3.0) / f.world.xy;
+        if (touched) drift -= koi_hand_leaves(p, *hand) / f.world.xy;
         float4 leaf = flora.sample(linearClamp, in.uv + drift);
         if (leaf.a > 0) {
             leaf.rgb *= 1 + clamp(dot(swell, float2(-0.55, -0.83)) * 0.55, -0.35, 0.5);
             leaf.rgb += leaf.a * light * 0.12;
             out = leaf + out * (1 - leaf.a);
         }
+        if (touched) out = koi_hand_food(p, *hand, f, out);
         out.rgb *= 1 - 0.35 * edge.a * (1 - leaf.a);
         float4 rock = shore.sample(linearClamp, in.uv);
         rock.rgb += rock.a * light * 0.10;
@@ -201,6 +206,18 @@ enum KoiWaterShaders {
             out = top + out * (1 - saturate(top.a));
         }
         return dither(out * rim, in.position.xy);
+    }
+
+    fragment float4 koi_surface(FullscreenOut in [[stage_in]], texture2d<float> under [[texture(0)]], texture2d<float> water [[texture(1)]],
+                                texture2d<float> flora [[texture(2)]], texture2d<float> shore [[texture(3)]], texture2d<float> mask [[texture(4)]],
+                                texture2d<float> front [[texture(5)]], constant KoiFrame &f [[buffer(0)]], constant GPUAudio &audio [[buffer(1)]]) {
+        return koi_compose<false>(in, under, water, flora, shore, mask, front, f, audio, nullptr);
+    }
+    fragment float4 koi_surface_touch(FullscreenOut in [[stage_in]], texture2d<float> under [[texture(0)]], texture2d<float> water [[texture(1)]],
+                                      texture2d<float> flora [[texture(2)]], texture2d<float> shore [[texture(3)]], texture2d<float> mask [[texture(4)]],
+                                      texture2d<float> front [[texture(5)]], constant KoiFrame &f [[buffer(0)]], constant GPUAudio &audio [[buffer(1)]],
+                                      constant KoiTouch *hand [[buffer(2)]]) {
+        return koi_compose<true>(in, under, water, flora, shore, mask, front, f, audio, hand);
     }
     """
 }

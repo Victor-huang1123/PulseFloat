@@ -29,13 +29,18 @@ final class KoiTheme: GPUTheme {
     private var hasReturned = false
     private var spin: Float = 0
     private var energy: Float = 0
+    private var pointer = PointerField()
+    /// 只在有人碰、還沒平復時存在。
+    private var touch: KoiTouch?
 
     init(context: GPUContext) {
         renderer = KoiRenderer(context: context)
         water = KoiWater(context: context)
     }
 
-    var isAtRest: Bool { beat.isAtRest && live == 0 && energy == 0 && spray.isEmpty && !dragon.isFlying && school.isHome }
+    var isAtRest: Bool { beat.isAtRest && live == 0 && energy == 0 && spray.isEmpty && !dragon.isFlying && school.isHome && touch == nil }
+
+    func setPointer(_ pointer: PointerField) { self.pointer = pointer }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings
@@ -60,7 +65,9 @@ final class KoiTheme: GPUTheme {
             levels[index] = approach(levels[index], target, dt: dt, attack: 0.02, release: 0.18)
             index += 1
         }
-        water.advance(dt: dt, live: live, levels: levels, drive: awake ? 0.75 + 0.35 * amount : 0)
+        if touch == nil, !pointer.isIdle { touch = KoiTouch(live: live) }
+        touch?.wake(pointer, dt: dt)
+        water.advance(dt: dt, live: max(live, touch?.live ?? 0), levels: levels, drive: awake ? 0.75 + 0.35 * amount : 0)
 
         school.scare = 0.55 + 0.45 * amount
         school.lastDrop = beat.kickHit.map { Self.spot($0.seed, isKick: true, world: school.world) }
@@ -72,10 +79,15 @@ final class KoiTheme: GPUTheme {
         spray.update(dt: dt) { [water] place, size in
             if size > 1.0 { water.press(place, radius: 2.2, force: 0.16 * size) }
         }
+        let isBusy = dragon.isFlying || beat.tension > 0.25 || beat.dropHit != nil
+        if beat.dropHit != nil { touch?.surrenderHero(to: school) }
+        touch?.update(pointer, school: school, water: water, isBusy: isBusy, dt: dt)
+        if touch?.isActive == false { touch = nil }
         // 尾巴撥動的水。
+        let swimmers = touch?.visitors.fish ?? school.fish, isWet = max(live, touch?.live ?? 0) > 0.2
         index = 0
-        while live > 0.2, index < school.fish.count {
-            let fish = school.fish[index]
+        while isWet, index < swimmers.count {
+            let fish = swimmers[index]
             if fish.speed > 26 {
                 let tail = fish.position - fish.direction * KoiBreed.school[index].length * 0.8
                 water.stir(tail, radius: 3, force: min(0.05, fish.speed * 0.00028) * sin(fish.phase) * (1 - KoiBreed.school[index].depth * 0.6))
@@ -154,6 +166,8 @@ final class KoiTheme: GPUTheme {
         return (isLeaping ? dragon.origin : school.gate, dragon.presence > 0 ? atan2(facing.y, facing.x) : hero.heading, dragon.speed)
     }
 
+    private func drift(_ speed: Double) -> Float { Float(beat.angle(speed) / (2 * .pi)) }
+
     func encode(_ pass: GPUPass) {
         // 太扁或太窄的視窗把池子拉伸，不讓座標失控。
         let aspect = min(8, max(0.6, Float(pass.width) / Float(max(1, pass.height)))), width = KoiSchool.height * aspect
@@ -162,11 +176,19 @@ final class KoiTheme: GPUTheme {
             school.resize(width: width)
             dragon.resize(ratio: ratio)
             spray.resize(ratio: ratio)
+            touch?.resize(ratio: ratio)
+        }
+        // 被手指喚醒的靜水：焦散從原位開始，隨著音樂出現才捲到現在的位置，拖動時跟著晃。
+        var scroll = SIMD4<Float>(drift(0.20), drift(-0.13), drift(-0.17), drift(0.15))
+        if let touch {
+            if touch.wasStill { scroll = (scroll - scroll.rounded(.toNearestOrAwayFromZero)) * live }
+            let shift = touch.sway * 0.10
+            scroll -= SIMD4(shift.x, shift.y, shift.x, shift.y)
         }
         let scene = KoiScene(
             beat: beat, tones: tones, effects: settings.effects, palette: settings.palette, isFine: settings.quality != .low && !pass.isThumbnail,
-            isRich: settings.quality == .high, live: live, energy: energy, spin: spin, radiance: radiance, levels: levels,
-            school: school, dragon: dragon, spray: spray)
+            isRich: settings.quality == .high, live: max(live, touch?.live ?? 0), scroll: scroll, energy: energy, spin: spin, radiance: radiance, levels: levels,
+            school: school, dragon: dragon, spray: spray, touch: touch)
         renderer.draw(scene, water: water, pass: pass)
     }
 }
