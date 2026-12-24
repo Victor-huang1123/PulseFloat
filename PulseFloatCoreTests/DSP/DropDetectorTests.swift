@@ -53,12 +53,16 @@ final class DropDetectorTests: XCTestCase {
         }
     }
 
-    private func listen(_ song: [(Part, Double)], gain: Double = 1, block: Int = 800, rate: Double = 48_000) -> Found {
+    private func listen(_ song: [(Part, Double)], gain: Double = 1, fade: (at: Double, to: Double)? = nil, block: Int = 800, rate: Double = 48_000) -> Found {
         var drums = DrumDetector(sampleRate: rate), detector = DropDetector(sampleRate: rate), found = Found()
         var samples: [Float] = []
         for (part, length) in song {
             let offset = samples.count
             samples += (0..<Int(length * rate)).map { Float(gain * sample(part, Double(offset + $0) / rate, local: Double($0) / rate, length: length)) }
+        }
+        if let fade {
+            // 半秒內把音量調到 fade.to 倍。
+            for i in samples.indices { samples[i] *= Float(pow(fade.to, min(1, max(0, (Double(i) / rate - fade.at) * 2)))) }
         }
         var start = 0
         samples.withUnsafeBufferPointer { all in
@@ -142,6 +146,15 @@ final class DropDetectorTests: XCTestCase {
         let loud = listen(song), quiet = listen(song, gain: 0.032)
         XCTAssertEqual(loud.drops.count, 2, "\(loud.drops)")
         XCTAssertEqual(loud.drops, quiet.drops)
+    }
+
+    func testTurningTheVolumeDownIsNotABreak() throws {
+        for gain in [0.4, 0.32] {
+            let found = listen([(.beat, 24), (.riser, 8), (.beat, 6)], fade: (at: 14, to: gain))
+            XCTAssertLessThan(found.tension[140..<240].max() ?? 1, 0.35, "音量 \(gain) 倍")
+            XCTAssertEqual(found.drops.count, 1, "\(found.drops)")
+            XCTAssertEqual(try XCTUnwrap(found.drops.first), 32.03, accuracy: 0.05)
+        }
     }
 
     func testBlockSizeAndSampleRateDoNotChangeWhatIsFound() {

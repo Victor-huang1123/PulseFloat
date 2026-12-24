@@ -213,6 +213,14 @@ public enum NowPlayingParsing {
         }
     }
 
+    // MARK: - 播放通知
+
+    /// Music 與 Spotify 播放通知裡正在播的歌（歌名＋歌手）；暫停、停止或沒有歌名時為 nil。
+    public static func playingSong(in info: [AnyHashable: Any]?) -> String? {
+        guard let info, info["Player State"] as? String == "Playing", let title = info["Name"] as? String, !title.isEmpty else { return nil }
+        return "\(title)|\(info["Artist"] as? String ?? "")"
+    }
+
     // MARK: - 顯示
 
     /// 選單用的「App — 歌名 · 歌手」說明，超過 limit 個字元時截斷並加「…」；空白欄位會省略。
