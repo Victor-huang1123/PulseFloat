@@ -133,10 +133,11 @@ struct PhoenixPlumage {
             feather.fire = SIMD4(0.22 + 1.2 * snap + 0.3 * motion.live * motion.loudness + glory, 0.8, 0, 0)
             feather.look.w = min(1, head.w)
         case .egg:
-            feather.spine = SIMD4(0, 0.225, -.pi / 2, spec.length)
-            feather.form = SIMD4(spec.width, 0, 0, 1)
-            // 爆點之後卵殼的裂縫在 0.1 秒內撐開；shell 是裂開前的樣子。
+            // 爆點之後卵殼的裂縫在 0.1 秒內撐開、整顆脹大一點；shell 是裂開前的樣子。
             let formed = beat.drop.strength > 0 ? motion.shell : motion.gather, age = beat.drop.strength > 0 ? beat.drop.age + 0.017 : 0
+            let swell = 1 + 0.10 * min(1.2, age / 0.12)
+            feather.spine = SIMD4(0, 0.225 + spec.length * (swell - 1) / 2, -.pi / 2, spec.length * swell)
+            feather.form = SIMD4(spec.width * swell, 0, 0, 1)
             feather.fire = SIMD4(PhoenixMotion.smooth(0.3, 1, formed), age / 0.12, 0, 0)
             feather.look.w = PhoenixMotion.smooth(0.42, 0.80, formed) * (1 - PhoenixMotion.smooth(0.05, 0.13, age))
         default:

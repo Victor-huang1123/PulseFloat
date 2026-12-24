@@ -126,8 +126,6 @@ enum PhoenixShaders {
     // 卵：炭黑的羽毛像松果一樣一層層包起來，裡面的火由縫隙透出來。p 以卵的半寬為 1（y 向上）。
     // gather 是成形的程度，burst 0…1 是裂開的程度。
     inline float4 phoenixEgg(float2 p, float px, float gather, float burst, constant PhoenixFrame &f) {
-        float swell = 1.0 + 0.10 * burst;
-        p /= swell;
         float girth = sqrt(max(0.0, 1.0 - p.y * p.y)) * (1.0 - 0.15 * p.y) * 0.96;
         float cover = saturate((girth - abs(p.x)) * px * 0.8 + 0.5) * step(abs(p.y), 1.0);
         if (cover <= 0.0) return 0;

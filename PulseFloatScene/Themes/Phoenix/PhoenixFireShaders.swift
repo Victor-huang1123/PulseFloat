@@ -65,10 +65,10 @@ enum PhoenixFireShaders {
             cover = max(fire.r, max(fire.g, fire.b));
             // 裂開那一瞬間衝出去的一圈斷續火絲。
             float2 o = p * float2(1.0, 0.85) - float2(0, -0.02);
-            float ray = vnoise(float2(atan2(o.y, o.x) * 9.0, 4.0 + age * 6.0));
+            float ray = vnoise(o / max(length(o), 0.02) * 5.0 + float2(9.0, 4.0 + age * 6.0));
             float ring = abs(length(o) - (0.16 + age * 3.2) - 0.10 * (ray - 0.5));
             float flash = exp(-ring * ring * 5000.0 / (1.0 + age * 60.0)) * exp(-age / 0.09) * smoothstep(0.30, 0.75, ray) * 1.1;
-            c += phoenixRamp(0.85, f) * flash;
+            c += phoenixRamp(0.30 + 0.55 * flash, f) * flash;
             cover = max(cover, flash);
         }
         // 火浪：前緣是一道翻捲的火牆，後面拖著往外拉長的火絲。
