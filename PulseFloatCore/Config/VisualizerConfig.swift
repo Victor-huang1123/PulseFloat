@@ -176,7 +176,7 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
     /// 使用雕塑材質色彩的主題（無限 Möbius 與 3D 主題）。
     public var usesSculptureStyle: Bool { self == .mobius || self == .analysis || isScene }
 
-    /// 是否為有鏡頭與台座的 SceneKit 3D 主題（其餘主題由 2D 的 Metal 畫布或自訂 shader 繪製）。
+    /// 是否為有鏡頭的立體主題：可以選精簡或雕塑、用 ⌥ 拖曳轉動。音訊地形由 Metal 繪製，其他由 SceneKit 繪製。
     public var isScene: Bool {
         switch self {
         case .blackHole, .particleSphere, .terrain: true

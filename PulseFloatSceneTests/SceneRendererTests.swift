@@ -25,7 +25,7 @@ final class SceneRendererTests: XCTestCase {
         let renderer = try XCTUnwrap(SceneRenderer(), "這台機器沒有 Metal 裝置")
         renderer.setTheme(theme, settings: settings)
         XCTAssertTrue(renderer.hasTheme, "\(theme) 應該是 GPU 主題")
-        XCTAssertEqual(renderer.theme != nil, theme.isScene)
+        XCTAssertEqual(renderer.theme != nil, theme.isScene && theme != .terrain)
         return renderer
     }
 

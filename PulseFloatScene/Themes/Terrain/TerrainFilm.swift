@@ -11,7 +11,7 @@ struct TerrainFilm {
     private(set) var held: Float = 0
     private(set) var age: Float = 0
     private(set) var strength: Float = 0
-    /// 縱谷彎曲的相位，每次爆點都不同。
+    /// 縱谷彎曲的相位，每次爆點先往不同的一側彎；兩種的谷口都在畫面中央附近。
     private(set) var phase: Float = 0
 
     mutating func advance(_ beat: BeatField) {
@@ -21,7 +21,7 @@ struct TerrainFilm {
         }
         strength = beat.drop.strength
         age = strength > 0 ? beat.drop.age : 0
-        phase = strength > 0 ? (beat.drop.seed < 0.5 ? 0.6 : 0.6 + .pi) : 0
+        phase = strength > 0 ? (beat.drop.seed < 0.5 ? 5.68 : 3.74) : 0
         // 短片演完之前不理會新的張力，結束時才不會跳。
         pull = approach(pull, strength > 0 ? 0 : beat.tension, dt: beat.dt, attack: 0.22, release: 0.35, snap: 3e-3)
         if strength == 0 { held = 0 }
@@ -44,7 +44,7 @@ struct TerrainFilm {
     private var crouch: Float { isPlaying ? held * (1 - Self.ease(0, 0.45, age)) : pull }
 
     /// 月亮下沉（張力）與升高（爆點）的正切。
-    var sunRise: Float { isPlaying ? 0.055 * Self.ease(0.02, 0.5, age) * (1 - Self.ease(1.75, 2.38, age)) - 0.17 * held * (1 - Self.ease(-0.12, 0.26, age)) : -0.17 * pull }
+    var sunRise: Float { isPlaying ? 0.022 * Self.ease(0.02, 0.5, age) * (1 - Self.ease(1.75, 2.38, age)) - 0.17 * held * (1 - Self.ease(-0.12, 0.26, age)) : -0.17 * pull }
     var sunSwell: Float { isPlaying ? Self.ease(-0.05, 0.35, age) * (1 - Self.ease(1.7, 2.38, age)) : 0 }
     var rays: Float { isPlaying ? Self.ease(-0.02, 0.2, age) * (1 - Self.ease(1.5, 2.3, age)) * min(1, strength) : 0 }
     /// 地平線上的那條光：爆點那一刻最亮，然後被站起來的山接走。
@@ -78,7 +78,7 @@ struct TerrainFilm {
         let here = path(depth), ahead = path(depth + 1.9)
         pose.x = base.x + (here - base.x) * inside
         pose.yaw = base.yaw + atan((ahead - pose.x) / 1.9) * inside * 0.8
-        pose.roll = base.roll + max(-0.42, min(0.42, (path(depth + 1.6) - 2 * path(depth + 0.6) + path(depth - 0.4)) * 1.15)) * inside
+        pose.roll = base.roll + 0.44 * tanh((path(depth + 1.6) - 2 * path(depth + 0.6) + path(depth - 0.4)) * 2.6) * inside
         pose.pitch += (0.085 * sink * (1 - climb) + 0.11 * climb * (1 - over) - 0.065 * over) * (1 - back)
         pose.tall += 0.15 * Self.ease(0.05, 0.6, age) * (1 - Self.ease(1.45, 2.35, age))
         return pose

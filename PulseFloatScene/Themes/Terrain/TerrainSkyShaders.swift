@@ -22,8 +22,8 @@ enum TerrainSkyShaders {
         glow += (block ? 0.34 : 0.26) * L.sky.x * exp(-max(r - 1.0, 0.0) * 1.3);
         // 光芒：太陽越過山稜的那一刻。
         if (L.sky.w > 0.0) {
-            float angle = atan2(disc.y, disc.x);
-            float beams = 0.55 * vnoise(float2(angle * 5.0 + 20.0, L.film.x * 0.02)) + 0.45 * vnoise(float2(angle * 13.0 + 70.0, 3.0));
+            float2 spoke = disc / max(r, 1e-3);
+            float beams = 0.55 * vnoise(spoke * 3.6 + 20.0) + 0.45 * vnoise(spoke * 9.0 + 70.0);
             glow += L.sky.w * smoothstep(0.38, 0.8, beams) * exp(-max(r - 1.0, 0.0) * 0.34) * 1.1;
         }
         float3 air = mix(tint, L.moon.rgb, 0.35 * exp(-max(r - 1.0, 0.0) * 1.6));
@@ -112,7 +112,7 @@ enum TerrainSkyShaders {
         way = !glint && length(way) > 1e-4 ? normalize(way) : float2(1, 0);
         float2 corner = float2(id & 1, id >> 1) * 2.0 - 1.0;
         float size = L.front.w * (glint ? 3.0 + 3.6 * dice.x * snap.y : 1.1) * mix(1.15, 0.7, saturate((c.w - 4.0) / 9.0));
-        float2 box = glint ? float2(size) : float2(size * (2.4 + 2.0 * (1.0 - t)), size);
+        float2 box = glint ? float2(size) : float2(size * (3.0 + 2.6 * (1.0 - t)), size);
         c.xy += (way * corner.x * box.x + float2(-way.y, way.x) * corner.y * box.y) / px * c.w;
         out.position = c;
         out.corner = corner;
@@ -124,7 +124,7 @@ enum TerrainSkyShaders {
         float2 p = abs(in.corner);
         float shape = in.color.w > 0.5
             ? exp(-dot(p, p) * 22.0) + 0.75 * (exp(-p.y * 26.0) * pow(1.0 - p.x, 2.0) + exp(-p.x * 26.0) * pow(1.0 - p.y, 2.0))
-            : saturate(1.0 - p.y * p.y) * pow(saturate(0.5 + 0.5 * in.corner.x), 1.5) * saturate(1.0 - pow(p.x, 6.0));
+            : exp(-p.y * p.y * 5.0) * smoothstep(-1.0, 0.5, in.corner.x) * smoothstep(1.0, 0.45, in.corner.x);
         float3 c = in.color.rgb * shape;
         return float4(c, saturate(land_peak(c)));
     }

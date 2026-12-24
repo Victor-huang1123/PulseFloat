@@ -36,7 +36,11 @@ struct TerrainHistory {
         fast = [Float](repeating: 0, count: self.columns)
         slow = fast
         kernel = TerrainKernel(columns: self.columns, bands: 64)
-        if let old, !old.isBlank { resample(old) }
+        guard let old else { return }
+        // 稜線停在同一個地方：靜止時換畫質再換回來，畫面不變。
+        let slices = ((Double(old.count) + old.fraction) * self.rate / old.rate).truncatingRemainder(dividingBy: Double(Self.wrap))
+        (count, fraction) = (Int(slices), slices - slices.rounded(.down))
+        if !old.isBlank { resample(old) }
     }
 
     private mutating func resample(_ old: TerrainHistory) {
