@@ -23,7 +23,7 @@ enum BlackHoleShaders {
         float4 ripple;    // 爆點重力波：經過秒數、強度；z 大鼓重力波的強度、w 光子環火花的強度
         float4 iris;      // 光圈的半徑（半高 = 1）、邊緣的亮度、x 是否啟用、光點
         float4 cover;     // 現在與上一張封面的濃度、井底的視差 xy
-        float4 hot, mid, cool, dust, nebula; // hot.w 白熱的程度、mid.w 盤的不透明度
+        float4 hot, mid, cool, dust, nebula; // hot.w 白熱的程度、mid.w 盤的不透明度、cool.w 視窗邊緣淡出的寬度
         float4 starX[3];  // 恆星軌道面：θ = 0 的方向、w 起點半徑
         float4 starZ[3];  // θ = 90° 的方向、w 總共轉過的角度
         float4 star[3];   // 光絲的尾、頭（0…1 沿著路徑）、亮度、星體的大小

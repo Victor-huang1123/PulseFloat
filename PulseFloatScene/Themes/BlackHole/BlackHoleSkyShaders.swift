@@ -31,7 +31,7 @@ extension BlackHoleShaders {
     inline float4 hole_star(constant HoleFrame &f, texture2d<float> noise, int which, float r, float angle, float3 dir) {
         float4 s = f.star[which];
         float start = f.starX[which].w, total = f.starZ[which].w;
-        if (r > start * 1.25) return 0;
+        if (r > start * 1.8) return 0;
         float3 color = 0;
         float cover = 0;
         for (int m = 0; m < 3; m++) {
@@ -44,7 +44,7 @@ extension BlackHoleShaders {
             float3 side = cross(tangent, dir);
             float gap = abs((r - path) * side.x) / max(length(side), 0.15);
             float along = saturate((x - s.x) / max(s.y - s.x, 1e-3));
-            float inside = smoothstep(s.x - 0.012, s.x + 0.02, x) * smoothstep(s.y + 0.012, s.y - 0.02, x);
+            float inside = smoothstep(s.x - 0.012, s.x + 0.02, x) * smoothstep(s.y + 0.012, s.y - 0.02, x) * smoothstep(1.4, 2.4, r);
             float width = mix(0.11, 0.05, along) + 0.16 * s.w * (1 - along) * (1 - along);
             float strand = 0.65 + 0.7 * noise.sample(holeNoise, float2(x * 0.5 - f.jet.w * 0.6, gap * 0.35), level(0)).r;
             float line = exp(-gap * gap / (width * width)) + 0.16 * exp(-gap / (width * 3.2));
@@ -56,7 +56,9 @@ extension BlackHoleShaders {
             float x = s.x, path = mix(start, 1.25, pow(max(x, 1e-4), 1.55)), at = x * total;
             float2 local = float2(r * cos(angle - at) - path, r * sin(angle - at));
             float3 v = float3(local, 0);
-            v -= dir * dot(v, dir);
+            float turn = angle - at;
+            float3 view = float3(dir.x * cos(turn) - dir.y * sin(turn), dir.x * sin(turn) + dir.y * cos(turn), dir.z);
+            v -= view * dot(v, view);
             v.y /= 1 + 1.6 * x;
             float d = length(v) / s.w;
             color += (mix(f.hot.rgb, float3(1), 0.6) * exp(-d * d * 1.6) * 5.0 + f.hot.rgb * 0.55 * exp(-d * 1.1)) * s.z;
@@ -68,11 +70,11 @@ extension BlackHoleShaders {
     // 噴流：a 沿著軸、q 橫向。
     inline float3 hole_jet(constant HoleFrame &f, texture2d<float> noise, float a, float q) {
         float h = abs(a), side = a > 0 ? 0.0 : 0.37;
-        if (h < 0.9 || h > f.jet.x + 1.5) return 0;
+        if (h < 1.3 || h > f.jet.x + 1.5) return 0;
         float width = 0.16 + 0.075 * h;
         float u = q / width;
         if (abs(u) > 5) return 0;
-        float env = smoothstep(0.9, 2.0, h) * smoothstep(f.jet.y - 0.4, f.jet.y + 2.5, h) * (1 - smoothstep(f.jet.x - 1.2, f.jet.x, h));
+        float env = smoothstep(1.3, 2.6, h) * smoothstep(f.jet.y - 0.4, f.jet.y + 2.5, h) * (1 - smoothstep(f.jet.x - 1.2, f.jet.x, h));
         float4 n = noise.sample(holeNoise, float2(h * 0.045 - f.jet.w * 0.55, u * 0.07 + side), level(0.5));
         float braid = 0;
         for (int i = 0; i < 2; i++) {

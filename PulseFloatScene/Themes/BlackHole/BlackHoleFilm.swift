@@ -52,10 +52,10 @@ struct BlackHoleFilm: Equatable {
         let t = age, lean = 0.20 * held
         if t < Self.burst {
             let recoil = 1 - exp(-t * 9)
-            var shot = Shot(distance: base * (1 - 0.10 * held) * (1 + 0.32 * recoil), elevation: 0.05 * held + 0.10 * recoil)
-            shot.roll = lean + (0.98 - lean) * recoil * (1 + 0.16 * exp(-t * 6) * sin(t * 16))
+            var shot = Shot(distance: base * (1 - 0.10 * held) * (1 + 0.75 * recoil), elevation: 0.05 * held + 0.10 * recoil)
+            shot.roll = lean + (0.92 + 0.22 * t - lean) * recoil * (1 + 0.16 * exp(-t * 6) * sin(t * 16))
             // 墜落：距離在對數上加速，最後懸在視界外一點點，整片天空縮到背後。
-            let fall = Self.ramp(0.52, 1.24, t), sink = Self.ramp(1.10, Self.burst, t)
+            let fall = Self.ramp(0.46, 1.24, t), sink = Self.ramp(1.10, Self.burst, t)
             let plunge = fall * fall
             shot.distance = exp(log(shot.distance) * (1 - plunge) + log(1.42) * plunge)
             shot.distance = 1 + (shot.distance - 1) * exp(-5.4 * sink)
@@ -77,13 +77,16 @@ struct BlackHoleFilm: Equatable {
         return 1 + 0.42 * held * exp(-8 * age) * cos(11 * age) * (1 - Self.ramp(0.8, 1.4, age))
     }
 
+    /// 視窗邊緣淡出的寬度：盤面立起來超出畫面時切得更柔。
+    var softness: Float { isPlaying ? 1 + 0.7 * Self.ramp(0, 0.2, age) * (1 - Self.ramp(1.8, 2.3, age)) : 1 }
+
     /// 變暗轉紅。爆點之後還沒點燃的地方由點火波前處理。
     var dim: Float { isPlaying ? 0 : pull }
 
     /// 點火波前的半徑（0 是沒有）與熱度。
     var ignition: SIMD2<Float> {
         guard isPlaying else { return .zero }
-        return SIMD2(3.1 + 25 * age, strength * (0.35 + 0.65 * exp(-age * 1.7)) * (1 - Self.ramp(1.5, Self.end - 0.03, age)))
+        return SIMD2(3.1 + 25 * age, strength * (0.3 + 0.7 * exp(-age * 3)) * (1 - Self.ramp(1.5, Self.end - 0.03, age)))
     }
 
     /// 噴流的頭、尾、強度、時間。
@@ -108,12 +111,12 @@ struct BlackHoleFilm: Equatable {
     var iris: SIMD4<Float> {
         guard isPlaying else { return .zero }
         if age < Self.burst {
-            let spark = Self.ramp(1.40, Self.burst, age)
+            let spark = pow(Self.ramp(1.36, Self.burst, age), 2)
             return spark > 0 ? SIMD4(9, 0, 1, spark * 0.9) : .zero
         }
         let t = age - Self.burst
         guard t < 0.55 else { return .zero }
-        return SIMD4(0.03 + 7 * pow(t / 0.5, 1.7), 2.6 * exp(-t * 6.5) * (1 - Self.ramp(0.35, 0.55, t)), 1, 1.5 * exp(-t * 11) * (1 - Self.ramp(0.3, 0.5, t)))
+        return SIMD4(0.05 + 9 * pow(t / 0.5, 1.45), 2.8 * exp(-t * 6) * (1 - Self.ramp(0.35, 0.55, t)), 1, 1.6 * (1 - Self.ramp(0.02, 0.15, t)))
     }
 
     /// 頻譜的火舌：墜落時鏡頭會穿過它們，先收掉。
@@ -129,11 +132,11 @@ struct BlackHoleFilm: Equatable {
         if isPlaying {
             guard age < 0.24, held > 0.3 else { return .zero }
             // 繃緊的光絲在幾幀之內整條抽進黑洞。
-            let snap = age / 0.24, tail = 0.40 * held + (1.02 - 0.40 * held) * snap * (2 - snap)
+            let snap = age / 0.24, tail = 0.05 * held + (1.02 - 0.05 * held) * snap * (2 - snap)
             return SIMD4(tail, 1.02, 1.6 * held * (1 - snap * snap), 0.5 * held * (1 - snap) * (1 - snap))
         }
         guard pull > 0 else { return .zero }
-        let body = 0.40 * pull, stretch = Self.ramp(0.25, 0.95, pull)
-        return SIMD4(body, body + 0.03 + (0.99 - body) * stretch, Self.ramp(0.02, 0.3, pull), 0.34 + 0.22 * pull)
+        let body = 0.05 * pull, stretch = Self.ramp(0.25, 0.95, pull)
+        return SIMD4(body, body + 0.03 + (0.99 - body) * stretch, Self.ramp(0.02, 0.3, pull), 0.42 + 0.26 * pull)
     }
 }

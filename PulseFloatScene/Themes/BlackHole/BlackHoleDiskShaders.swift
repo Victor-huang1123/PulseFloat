@@ -59,8 +59,8 @@ extension BlackHoleShaders {
 
         // 頻譜：這個方位的頻段讓盤面從中段往外亮起來。
         float reach = smoothstep(0.12, 0.45, t);
-        power += band * band * reach * (0.08 + 1.3 * lane * lane * lane) * 0.4 * f.light.w;
-        heat += band * band * reach * 0.11;
+        power += band * band * reach * (0.08 + 1.3 * lane * lane * lane) * 0.26 * f.light.w;
+        heat += band * band * reach * 0.09;
 
         // 大鼓：熱物質的環由內緣往外跑，後面拖著變冷的尾巴。
         for (int i = 0; i < 6; i++) {
@@ -91,8 +91,8 @@ extension BlackHoleShaders {
         // 爆點：點火的波前掃過的地方都是白熱的，之後慢慢冷卻。
         if (f.mood.y > 0) {
             float lit = smoothstep(f.mood.y + 0.5, f.mood.y - 0.9, radius), edge = (radius - f.mood.y) / 0.8;
-            power = power * mix(0.22, 1.0 + 1.3 * f.mood.z, lit) + 5.0 * f.mood.z * exp(-edge * edge);
-            heat += lit * 0.5 * f.mood.z - (1 - lit) * 0.35 + 0.6 * f.mood.z * exp(-edge * edge);
+            power = power * mix(0.22, 1.0 + 0.7 * f.mood.z, lit) + 5.0 * f.mood.z * exp(-edge * edge);
+            heat += lit * 0.28 * f.mood.z - (1 - lit) * 0.35 + 0.6 * f.mood.z * exp(-edge * edge);
         }
         heat *= 1 - 0.5 * f.mood.x;
         power *= (1 - 0.62 * f.mood.x) * f.light.x;
@@ -128,9 +128,9 @@ extension BlackHoleShaders {
         float tongue = saturate(1.12 - v - 0.85 * v * (1 - n.r) - 0.3 * (1 - fine.x) * v);
         float ends = smoothstep(0.90, 0.72, abs(side));
         float body = tongue * tongue * ends * smoothstep(0.02, 0.16, loud + leap);
-        float core = body * (0.35 + 1.25 * fine.x * n.r) * (0.25 + 1.3 * smoothstep(0.0, 0.55, v));
-        float heat = (0.24 + 0.46 * tongue * loud + 0.35 * leap) * mix(1.0, shift, 0.5 * f.light.z);
-        float power = core * (0.25 + 1.25 * loud + 1.4 * leap) * f.light.w * (sheet == 0 ? 1.0 : 0.6) * (1 - 0.6 * f.mood.x);
+        float core = body * (0.35 + 1.25 * fine.x * n.r) * (0.04 + 1.5 * smoothstep(0.0, 0.55, v));
+        float heat = (0.26 + 0.62 * tongue * loud + 0.35 * leap) * mix(1.0, shift, 0.5 * f.light.z);
+        float power = core * (0.25 + 1.6 * loud + 1.4 * leap) * f.light.w * (sheet == 0 ? 1.0 : 0.6) * (1 - 0.6 * f.mood.x);
         return float4(hole_heat(f, heat) * power, saturate(body * 0.5) * smoothstep(0.0, 0.4, v));
     }
     """

@@ -117,16 +117,16 @@ final class BlackHoleTheme: GPUTheme {
             shape: SIMD4(3, 13.2, film.squeeze, 2.5 * (0.7 + 0.3 * amount)),
             light: SIMD4(glow * (1 + touch.glow * 0.4), ring, 0.62, film.flames * (small ? 0.8 : 1)),
             mood: SIMD4(film.dim, ignition.x, ignition.y, motion.batch),
-            jet: film.jet, ripple: SIMD4(ripple.x, ripple.y, amount, small ? 0 : motion.sparks), iris: film.iris,
+            jet: film.jet, ripple: SIMD4(ripple.x, ripple.y, amount, small ? 0 : motion.sparks * depthFade), iris: film.iris,
             cover: SIMD4(isCover ? fade * depthFade : 0, artwork.previous == nil ? 0 : (1 - fade) * depthFade, touch.lean * 0.9, touch.elevation * 0.6),
-            hot: SIMD4(palette.hot, palette.whiteHot), mid: SIMD4(palette.mid, palette.opacity), cool: SIMD4(palette.cool, 1),
+            hot: SIMD4(palette.hot, palette.whiteHot), mid: SIMD4(palette.mid, palette.opacity), cool: SIMD4(palette.cool, film.softness),
             dust: SIMD4(palette.dust, 1), nebula: SIMD4(palette.nebula, 1),
             starX0: .zero, starX1: .zero, starX2: .zero, starZ0: .zero, starZ1: .zero, starZ2: .zero, star0: film.star, star1: .zero, star2: .zero)
-        // 爆點的恆星從左上方進場，軌道比盤面立起來一些。
-        let start = simd_normalize(side * -0.93 + SIMD3(0, 0.36, 0) + depth * 0.05)
-        var ahead = simd_cross(SIMD3(0, 1, 0), start) + SIMD3(0, 0.30, 0)
+        // 爆點的恆星從右上方進場，光絲先繞到黑洞後面，被透鏡抬到陰影上方。
+        let start = simd_normalize(side * 0.93 - SIMD3(0, 0.02, 0))
+        var ahead = simd_cross(SIMD3(0, 1, 0), start) + SIMD3(0, 0.05, 0)
         ahead = simd_normalize(ahead - start * simd_dot(ahead, start))
-        (frame.starX0, frame.starZ0) = (SIMD4(start, 14.5), SIMD4(ahead, 1.55 * 2 * .pi))
+        (frame.starX0, frame.starZ0) = (SIMD4(start, 12.6), SIMD4(ahead, 1.2 * 2 * .pi))
         let turns = BlackHoleTouch.Star.turns * 2 * Float.pi, first = touch.stars[0], second = touch.stars[1]
         (frame.starX1, frame.starZ1, frame.star1) = (SIMD4(first.start, first.radius), SIMD4(first.ahead, turns), first.strand)
         (frame.starX2, frame.starZ2, frame.star2) = (SIMD4(second.start, second.radius), SIMD4(second.ahead, turns), second.strand)

@@ -35,7 +35,7 @@ struct BlackHolePalette: Equatable {
                                     nebula: tone(150, 80, 240), whiteHot: 0.45, opacity: 0.88)
         case .palette:
             // 配色的低／中／高：內緣用低頻端提亮，外緣用高頻端壓深。
-            let colors = luminous(palette, saturation: 0.5, boost: 0.35, light: 0.9)
+            let colors = luminous(palette, saturation: 0.66, boost: 0.35, light: 0.9)
             return BlackHolePalette(hot: lifted(colors.0, 0.42), mid: colors.0 * 0.45 + colors.1 * 0.55, cool: colors.2 * 0.66, dust: colors.2 * 0.13,
                                     nebula: colors.2, whiteHot: 0.75, opacity: 0.91)
         }

@@ -37,7 +37,7 @@ extension BlackHoleShaders {
             float d = far - 1.5 - f.ripple.x * 24.0;
             push += f.ripple.y * 0.85 * sin(d * 1.5) * exp(-d * d * (d > 0 ? 0.3 : 0.018)) * exp(-f.ripple.x * 2.0);
         }
-        lens += plate / max(far, 1e-3) * push * smoothstep(1.5, 4.5, far) / camera;
+        lens += plate / max(far, 1e-3) * push * smoothstep(1.5, 4.5, far) * smoothstep(5.0, 10.0, camera) / camera;
 
         float3 dir = normalize(f.forward.xyz + f.right.xyz * lens.x + f.up.xyz * lens.y);
         float3 e1 = f.eye.xyz;
@@ -48,7 +48,11 @@ extension BlackHoleShaders {
         float u = 1 / camera, still = sqrt(1 - u);
         float b = camera * sine / still;
         float w = -u * cosine / sine * still;
-        float blur = fwidth(b);
+        // 離陰影邊緣多遠（往外為正）。由角度算，鏡頭落進光子球之後也連續；遠處就是 b − 臨界值。
+        float limb = asin(min(1.0, CRITICAL * still / camera)), scale = camera / still;
+        bool deep = camera < 1.5;
+        float over = ((deep ? limb : PI - limb) - acos(clamp(cosine, -1.0, 1.0))) * scale;
+        float blur = fwidth(over);
 
         float3 n = f.axisY.xyz;
         float nextDisk = hole_crossing(dot(e1, n), dot(e2, n));
@@ -106,7 +110,32 @@ extension BlackHoleShaders {
                 through *= 1 - flame.a;
             }
 
-            if (nextDisk <= end) {
+            // 噴流與恆星：這一步裡比盤面先遇到的先疊。
+            for (int order = 0; order < 2; order++) {
+                float until = order == 0 ? min(end, nextDisk) : end;
+                if (nextJet <= until) {
+                    float2 p = hole_between(u, w, u1, w1, h, (nextJet - phi) / h);
+                    if (p.x > 0.02) {
+                        float3 spot = (cos(nextJet) * e1 + sin(nextJet) * e2) / p.x;
+                        color += through * hole_jet(f, noise, dot(spot, n), dot(spot, f.axisX.xyz));
+                    }
+                    nextJet += PI;
+                }
+                for (int k = 0; k < 3; k++) if (nextStar[k] <= until) {
+                    float2 p = hole_between(u, w, u1, w1, h, (nextStar[k] - phi) / h);
+                    if (p.x > 0.02) {
+                        float3 er = cos(nextStar[k]) * e1 + sin(nextStar[k]) * e2, ep = -sin(nextStar[k]) * e1 + cos(nextStar[k]) * e2;
+                        float3 travel = normalize(-p.y / (p.x * p.x) * er + ep / p.x);
+                        float angle = atan2(dot(er, f.starZ[k].xyz), dot(er, f.starX[k].xyz));
+                        // 路徑沿著 θ 增加的方向走（X → Z）。
+                        float3 local = float3(dot(travel, er), dot(travel, cross(er, orbit[k])), dot(travel, orbit[k]));
+                        float4 strand = hole_star(f, noise, k, 1 / p.x, angle < 0 ? angle + TAU : angle, local);
+                        color += through * strand.rgb;
+                        through *= 1 - strand.a;
+                    }
+                    nextStar[k] += PI;
+                }
+                if (order == 1 || nextDisk > end) continue;
                 float2 p = hole_between(u, w, u1, w1, h, (nextDisk - phi) / h);
                 float r = 1 / max(p.x, 1e-3);
                 if (p.x > 0.02 && r > 1.05 && image < 2) {
@@ -131,31 +160,6 @@ extension BlackHoleShaders {
                 nextDisk += PI;
                 image++;
             }
-            if (nextJet <= end) {
-                float2 p = hole_between(u, w, u1, w1, h, (nextJet - phi) / h);
-                if (p.x > 0.02) {
-                    float3 spot = (cos(nextJet) * e1 + sin(nextJet) * e2) / p.x;
-                    color += through * hole_jet(f, noise, dot(spot, n), dot(spot, f.axisX.xyz));
-                }
-                nextJet += PI;
-            }
-            for (int k = 0; k < 3; k++) if (nextStar[k] <= end) {
-                float2 p = hole_between(u, w, u1, w1, h, (nextStar[k] - phi) / h);
-                if (p.x > 0.02) {
-                    float r = 1 / p.x;
-                    float3 er = cos(nextStar[k]) * e1 + sin(nextStar[k]) * e2, ep = -sin(nextStar[k]) * e1 + cos(nextStar[k]) * e2;
-                    float3 travel = normalize(-p.y / (p.x * p.x) * er + r * ep);
-                    float angle = atan2(dot(er, f.starZ[k].xyz), dot(er, f.starX[k].xyz));
-                    float3 ring = cross(orbit[k], er);
-                    float3 local = float3(dot(travel, er), dot(travel, ring), dot(travel, orbit[k]));
-                    // 路徑沿著 θ 增加的方向走（X → Z），和 orbit 的右手方向相反。
-                    local.y = -local.y;
-                    float4 strand = hole_star(f, noise, k, r, angle < 0 ? angle + TAU : angle, local);
-                    color += through * strand.rgb;
-                    through *= 1 - strand.a;
-                }
-                nextStar[k] += PI;
-            }
 
             if (u1 >= 1) { captured = true; break; }
             if (u1 <= 0) { escaped = true; exitAngle = phi + h * saturate(u / max(u - u1, 1e-6)); break; }
@@ -164,15 +168,13 @@ extension BlackHoleShaders {
         }
 
         // 陰影：b 小於臨界值而且往裡面走；已經在光子球裡面時剛好相反。
-        bool deep = camera < 1.5;
-        float over = deep ? (cosine > 0 ? CRITICAL - b : -9.0) : (cosine < 0 ? b - CRITICAL : 9.0);
         float open = smoothstep(-0.6, 0.6, over / max(blur, 1e-4));
         float shadow = captured ? 1.0 : (escaped ? 1 - open : 0.0);
         if (escaped) {
             float3 s = cos(exitAngle) * e1 + sin(exitAngle) * e2;
             float edge = smoothstep(14.5, 6.0, far * (camera > 20 ? 1.0 : camera / 20));
             color += through * open * edge * hole_sky(f, noise, s, f.forward.w * (1 + 2.0 * camera / (b * max(over, 0.1))));
-        } else if (captured && !deep) {
+        } else if (captured && f.cover.x + f.cover.y > 0) {
             float2 q = lens / max(length(lens), 1e-5) * b / CRITICAL;
             color += through * hole_cover(f, now, last, q, blur / CRITICAL);
         }
@@ -231,20 +233,24 @@ extension BlackHoleShaders {
             float2 q = float2(in.uv.x * 2 - 1 - f.view.x, 1 - in.uv.y * 2 - f.view.y) * float2(size.x / size.y, 1);
             float d = length(q), soft = 0.03 + 0.10 * f.iris.x;
             float seen = smoothstep(f.iris.x + soft, f.iris.x - soft, d);
-            float edge = (d - f.iris.x) / (0.035 + 0.12 * f.iris.x);
+            float edge = (d - f.iris.x) / (0.03 + 0.07 * f.iris.x);
             c.rgb *= seen;
             halo *= seen;
             c.a = mix(1.0, c.a, seen);
             float3 light = mix(f.hot.rgb, float3(1), 0.55);
             c.rgb += light * (exp(-edge * edge) + 0.25 * exp(-abs(edge) * 0.55)) * f.iris.y;
-            c.rgb += light * f.iris.w * (exp(-d * d * 60.0) * 3.0 + 0.045 / (d + 0.03));
+            // 光點炸開時的光芒：長短不一的細絲。
+            float2 way = q / max(d, 1e-4);
+            float ray = pow(vnoise(way * 15.0 + 40.0) * vnoise(way * 5.0 + 9.0), 1.8);
+            float reach = d / (0.10 + 5.0 * ray * f.iris.w);
+            c.rgb += light * f.iris.w * (exp(-d * d * 160.0) * 3.0 + 0.018 / (d + 0.02) + 0.9 * exp(-reach * 1.6) * mix(1.0, 1 - seen, saturate(f.iris.x * 4 - 0.4) * step(f.iris.x, 8.9)));
         }
         c.rgb = hole_expose(c.rgb);
         halo = 1 - exp(-halo * 0.26);
         c.rgb = softClip(c.rgb + halo * (1 - 0.6 * c.rgb));
         c.a = saturate(max(c.a + max(halo.r, max(halo.g, halo.b)) * (1 - c.a), max(c.r, max(c.g, c.b))));
         float2 gap = min(at, size - at);
-        float soft = min(24.0, size.y * 0.15);
+        float soft = min(24.0, size.y * 0.15) * f.cool.w;
         float mask = smoothstep(0.0, soft * 1.5, gap.x) * smoothstep(0.0, soft, gap.y) * edge_mask(at, size, 14);
         return dither(c * mask, in.position.xy);
     }
