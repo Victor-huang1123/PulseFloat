@@ -45,7 +45,7 @@ enum LanternPaperShaders {
     }
     // 亮度換成顏色：弱的時候是炭火的暗紅，強的時候紙色被火焰燒成金黃。
     inline float3 lantern_tone(float3 paper, float3 flame, float light) {
-        light = light > 0.9 ? 0.9 + 0.55 * (1.0 - exp((0.9 - light) / 0.55)) : light;
+        light = light > 0.85 ? 0.85 + 0.45 * (1.0 - exp((0.85 - light) / 0.45)) : light;
         float3 low = paper * mix(float3(1.0, 0.30, 0.16), float3(1), saturate(light * 2.2));
         return softClip(low * min(light, 1.0) + flame * mix(lantern_hue(paper), float3(1), 0.25) * max(0.0, light - 0.50) * 0.62);
     }
@@ -103,8 +103,9 @@ enum LanternPaperShaders {
             float blur = soft + 0.006;
             light *= 1.0 + 0.12 * smoothstep(blur * 2.0, 0.0, abs(fold - 0.004)) - 0.13 * smoothstep(blur * 2.0, 0.0, abs(rows - 0.012));
             float2 at = float2((u + side * 1.7 + fmod(in.look.z, 100.0)) * 5.0, v * 6.0 + in.look.w);
-            float crease = vnoise(at) - 0.5, ridge = abs(vnoise(at * float2(1.7, 1.1) + 7.0) - 0.5);
-            light *= 1.0 + 0.34 * crease + 0.24 * smoothstep(0.07, 0.0, ridge) * smoothstep(0.02, 0.0, in.grain.y);
+            // 大片的皺，加上由頂往下繃的細紋。
+            float crease = vnoise(at) - 0.5, taut = vnoise(at * float2(5.5, 0.7) + 7.0) + 0.6 * vnoise(at * float2(12.0, 1.6)) - 0.8;
+            light *= 1.0 + 0.32 * crease + 0.20 * taut * smoothstep(0.02, 0.0, in.grain.y) * smoothstep(0.05, 0.01, in.grain.x);
             // 頂上被煙燻過，竹圈附近糊了一圈加強的紙。
             light *= 1.0 - 0.22 * smoothstep(0.72, 1.0, v) * (0.5 + vnoise(at * 0.7 + 3.0));
             light *= 1.0 - 0.34 * smoothstep(0.045 + soft, 0.030, v);
@@ -157,7 +158,8 @@ enum LanternPaperShaders {
         float strength = c.a * in.air.x * (1.0 - 0.6 * in.air.z) * saturate(in.look.y * 1.5);
         // 燈海一次上千盞（字的編號加 100 作記號），光暈要照數量調低才不會整片過曝。
         strength *= in.look.z >= 100.0 ? f.moon.w : 1.0;
-        return float4(c.rgb * strength * (0.45 + 0.55 * in.look.y), 0);
+        // 帶著 alpha：近的燈擋住後面的光，疊在一起時才不會越加越白。
+        return float4(c.rgb * strength * (0.45 + 0.55 * in.look.y), c.a * in.air.x);
     }
     """
 }

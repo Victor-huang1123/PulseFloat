@@ -65,12 +65,12 @@ final class LanternTheme: GPUTheme {
         if let encoder = pass.encoder(to: bright, label: "lantern light") {
             encoder.setUniforms(uniforms, index: 0)
             encoder.setVertexBuffer(lights, offset: 0, index: 1)
-            drawLanterns(encoder, "lantern_drift_vertex", "lantern_glow", count: drifting(pass), format: bright.pixelFormat, blend: .additive)
+            drawLanterns(encoder, "lantern_drift_vertex", "lantern_glow", count: drifting(pass), format: bright.pixelFormat)
             if flying {
-                drawLanterns(encoder, "lantern_sea_vertex", "lantern_glow", count: Int(uniforms.drop.w), format: bright.pixelFormat, blend: .additive)
-                drawLanterns(encoder, "lantern_pass_vertex", "lantern_glow", count: 10, format: bright.pixelFormat, blend: .additive)
+                drawLanterns(encoder, "lantern_sea_vertex", "lantern_glow", count: Int(uniforms.drop.w), format: bright.pixelFormat)
+                drawLanterns(encoder, "lantern_pass_vertex", "lantern_glow", count: 10, format: bright.pixelFormat)
             }
-            drawLanterns(encoder, "lantern_vertex", "lantern_glow", count: row.lights.count, format: bright.pixelFormat, blend: .additive)
+            drawLanterns(encoder, "lantern_vertex", "lantern_glow", count: row.lights.count, format: bright.pixelFormat)
             encoder.endEncoding()
         }
         let levels = pass.isThumbnail ? 3 : (settings.quality == .low ? 4 : 5)
@@ -101,8 +101,8 @@ final class LanternTheme: GPUTheme {
     }
 
     private func drawLanterns(_ encoder: any MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, count: Int,
-                              format: MTLPixelFormat = .bgra8Unorm, blend: GPUContext.Blend = .premultiplied) {
-        guard count > 0, let pipeline = context.renderPipeline(LanternShaders.source, vertex: vertex, fragment: fragment, format: format, blend: blend)
+                              format: MTLPixelFormat = .bgra8Unorm) {
+        guard count > 0, let pipeline = context.renderPipeline(LanternShaders.source, vertex: vertex, fragment: fragment, format: format, blend: .premultiplied)
         else { return }
         encoder.setRenderPipelineState(pipeline)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count)
@@ -164,7 +164,7 @@ final class LanternTheme: GPUTheme {
         }
         // 燈海的光暈：在地面時很擠，散開之後才放亮。
         var tones = tones
-        tones.moon.w = (0.07 + 0.30 * glide(0.05, 0.5, age)) * (2400 / sea).squareRoot() + 0.46 * glide(0.95, 1.25, age) * (1 - glide(1.5, 1.8, age))
+        tones.moon.w = 0.28 + 0.47 * glide(0.05, 0.5, age) + 0.55 * glide(0.95, 1.25, age) * (1 - 0.35 * glide(1.5, 1.8, age))
         return Uniforms(
             view: SIMD4(Float(pass.width), Float(pass.height), aspect, 1 / Float(max(1, pass.height))),
             camera: SIMD4(lift, Self.vanish, detail, bloom),

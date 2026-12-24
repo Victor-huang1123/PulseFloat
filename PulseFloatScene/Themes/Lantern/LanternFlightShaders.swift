@@ -140,7 +140,7 @@ enum LanternFlightShaders {
         float sway = sin(f.clock.y * 2.0 + h.z * TAU) * (1.0 - g);
         l.place = float4(at.x + sway * 0.02 * depth, at.y, size, sway * 0.12);
         float catch_ = 1.35 - 0.45 * lantern_ease(0.0, 0.5, a);
-        l.look = float4(h.y * TAU, mix(0.70 + 0.45 * k.z, 1.0, g) * mix(catch_, 0.98 + 0.46 * k.x, g) * maria + f.drop.z * 0.25, 100.0 + floor(fract(k.z * 13.7) * 11.99), lantern_paper_of(fract(h.z * 7.31)) + 0.86 * g * (1.0 - 0.5 * lantern_ease(0.1, 0.6, r)));
+        l.look = float4(h.y * TAU, mix(0.70 + 0.45 * k.z, 1.0, g) * mix(catch_, 1.12 + 0.50 * k.x, g) * maria + f.drop.z * 0.25, 100.0 + floor(fract(k.z * 13.7) * 11.99), lantern_paper_of(fract(h.z * 7.31)) + 0.86 * g * (1.0 - 0.5 * lantern_ease(0.1, 0.6, r)));
         float gone = smoothstep(0.80, 1.0, r);
         // 太近的燈只留給專門走位的那幾盞。
         l.air = float4(1.0 - gone, 0.0022 * lantern_ease(0.35, 0.62, depth) * e * (1.0 - g), (0.95 - 0.95 * pow(close, 0.4)) * (1.0 - g), 0.30);

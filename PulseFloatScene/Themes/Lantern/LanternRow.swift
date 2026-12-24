@@ -182,7 +182,8 @@ struct LanternRow {
                 var y = Self.ground - s.height - 0.032 * flare + (1 - born) * 0.07 + lift * 1.25
                 var fire = s.fire * (0.10 + 0.90 * smooth(s.born * 1.6 - 0.35)) + 0.62 * flare * (0.6 + 0.4 * s.fire)
                 fire += presence * 0.045 * (beat.wave(9.1, Double(index) * 2.3) + 0.6 * beat.wave(14.7, Double(index) * 1.1)) * min(1, s.fire * 2)
-                var alpha = min(1, s.born * 14), stretch: Float = 1
+                // 新的一盞先是攤著的紙袋，熱氣灌進去才撐開。
+                var alpha = min(1, 0.3 + s.born * 25), stretch = 0.55 + 0.45 * smooth(s.born * 2.6)
                 if age >= 0 {
                     let delay = 0.05 * Float((index * 5) % count) / Float(count)
                     if age < 0.95 {
