@@ -64,7 +64,11 @@ enum RainGlassShaders {
         if (T) {
             wiped = rain_wiped(uv + push * toUV * 0.4, p, stroke, audio.view.y, *touched);
             breath = rain_prints(p + push * 0.4, *touched, wiped.open);
-            wiped.open *= 1 - 0.55 * haze;
+            // 張力的濃霧擦不太開；剛被水幕洗過的玻璃沒有霧可以擦，等霧爬回來才看得到痕跡。
+            float veil = (1 - 0.55 * haze) * (wash >= 0 ? saturate(fog / max(1 - clear, 0.01)) : 1.0);
+            wiped.open *= veil;
+            wiped.ridge *= veil;
+            breath *= veil;
             fog *= 1 - wiped.open;
         }
 
