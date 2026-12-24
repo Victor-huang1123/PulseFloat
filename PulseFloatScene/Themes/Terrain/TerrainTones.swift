@@ -34,7 +34,7 @@ struct TerrainTones: BitwiseCopyable {
                 low: SIMD4(ink, 1), middle: SIMD4(ink, 0), high: SIMD4(ink, 0),
                 hot: SIMD4(accent, 0.6), pulse: SIMD4(accent, 1),
                 mist: SIMD4(mix(mist, base, 0.45), 0.72), skyLow: SIMD4(sky.0, 0), skyMiddle: SIMD4(sky.1, 0), skyHigh: SIMD4(sky.2, 0),
-                moon: SIMD4(mix(accent, SIMD3(1, 0.93, 0.8), 0.55), 0))
+                moon: SIMD4(mix(accent, SIMD3(1, 0.98, 0.94), 0.86), 0))
         }
         var lines = sky, hot = colors.pulse.simd, isSolid = false
         if case .solid = colors.fill { (lines, hot, isSolid) = ((ink, ink, ink), accent, true) }

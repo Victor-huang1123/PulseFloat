@@ -47,7 +47,7 @@ enum TerrainSkyShaders {
         if (cover > 0.0) {
             float sea = smoothstep(0.40, 0.66, fbm(disc * 1.5 + 3.1, 4));
             float limb = sqrt(saturate(1.0 - r * r));
-            float3 face = mix(tint, L.moon.rgb, 0.45 + 0.45 * smoothstep(-0.9, 0.7, disc.y)) * (0.80 + 0.22 * limb) * (1.0 - 0.13 * sea * (1.0 - L.sky.w));
+            float3 face = mix(tint, L.moon.rgb, 0.62 + 0.36 * smoothstep(-0.9, 0.4, disc.y)) * (pale ? 0.90 + 0.12 * limb : 0.80 + 0.22 * limb) * (1.0 - 0.13 * sea * (1.0 - L.sky.w));
             face *= min(1.0, L.sky.x) + 0.55 * L.sky.w;
             float solid = cover * mix(0.35, 1.0, smoothstep(-1.1, -0.1, disc.y));
             c = mix(c, face, solid);
@@ -130,9 +130,11 @@ enum TerrainSkyShaders {
     }
 
     // MARK: 光暈與收尾
-    fragment float4 terrain_bright_fragment(FullscreenOut in [[stage_in]], texture2d<float> scene [[texture(0)]]) {
+    fragment float4 terrain_bright_fragment(FullscreenOut in [[stage_in]], constant Land &L [[buffer(0)]], texture2d<float> scene [[texture(0)]]) {
         float3 c = scene.sample(linearClamp, in.uv).rgb;
-        return float4(min(c, 4.0) * smoothstep(0.62, 1.5, land_peak(c)), 1.0);
+        // 亮色風格的山本身就接近白色，只有稜線的光才算發光。
+        bool pale = L.low.w > 0.5;
+        return float4(min(c, 4.0) * smoothstep(pale ? 1.02 : 0.62, pale ? 2.0 : 1.5, land_peak(c)), 1.0);
     }
     fragment float4 terrain_finish_fragment(FullscreenOut in [[stage_in]], constant Land &L [[buffer(0)]],
                                             texture2d<float> scene [[texture(0)]], texture2d<float> light [[texture(1)]]) {

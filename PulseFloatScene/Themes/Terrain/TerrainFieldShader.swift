@@ -82,7 +82,8 @@ enum TerrainFieldShader {
         // 沒有音樂的地方是平緩的沙丘。
         float dune = 1.0 - abs(2.0 * vnoise(float2(across * 0.34 + D * 0.16 + 3.0, D * 0.42 + 0.35 * sin(across * 0.8))) - 1.0);
         dune = dune * dune * (3.0 - 2.0 * dune);
-        height += (0.04 + mix(0.16, 0.32, smoothstep(0.0, 3.0, D)) * dune * (1.0 + 0.05 * D)) * (1.0 - presence * aged);
+        float drift = vnoise(float2(across * 0.95 + 0.6 * D, D * 1.05 + across * 0.3));
+        height += (0.03 + mix(0.24, 0.36, smoothstep(0.0, 3.0, D)) * dune * (0.72 + 0.4 * drift) * (1.0 + 0.05 * D)) * (1.0 - presence * aged);
 
         // 最遠的一道山，月亮在它後面；月亮前面低一點。
         if (!block) {
@@ -97,7 +98,7 @@ enum TerrainFieldShader {
             float lag = L.film.x - D;
             risen = smoothstep(0.0, 1.6 + 0.12 * D, lag);
             float surge = 1.0 + 0.45 * exp(-(lag - 1.3) * (lag - 1.3) / 1.2);
-            float range = land_range(L, float2(x, D), octaves) * surge * (0.82 + 0.35 * music);
+            float range = land_range(L, float2(x, D), octaves) * surge * (0.82 + 0.35 * music) * (block ? 0.58 : 1.0);
             height = mix(height, range, risen * L.film.y);
             light += 2.2 * exp(-lag * lag / (0.35 + 0.05 * D)) * L.film.y * smoothstep(26.0, 12.0, D);
             // 飛行時兩壁上一道道的光，從隘口迎面掃過來。
@@ -122,7 +123,7 @@ enum TerrainFieldShader {
             float reach = 0.17 * (L.touch.y - L.place.y);
             float2 off = float2(x - L.touch.x, (D - L.touch.y) * 0.8) / reach;
             float hill = exp(-dot(off, off) * 1.1);
-            height += L.touch.z * hill * reach * 1.15;
+            height += L.touch.z * hill * reach * mix(1.15, 0.75, L.mood.y);
             light += L.touch.w * hill * hill * 0.8;
         }
         for (int i = 0; i < 3; i++) {

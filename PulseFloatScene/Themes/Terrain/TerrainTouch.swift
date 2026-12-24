@@ -46,7 +46,7 @@ struct TerrainTouch {
             if !pointer.calm { hill.velocity -= 9 * quiet }
         }
         let presence = pointer.presence * quiet
-        hill.advance(dt: dt, to: pointer.calm ? 0 : presence * (0.85 + 0.5 * pointer.pace), frequency: 2.6, damping: 0.42, snap: 0.004)
+        hill.advance(dt: dt, to: pointer.calm ? 0 : presence * (0.85 + 0.5 * pointer.pace), frequency: 2.6, damping: 0.42, snap: 0.0006)
         glow = presence > 0 ? presence : 0
         sway = pointer.calm ? .zero : pointer.sway * quiet
     }

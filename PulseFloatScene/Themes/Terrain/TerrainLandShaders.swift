@@ -38,7 +38,7 @@ enum TerrainLandShaders {
     inline float land_mist(constant Land &L, float height, float d) {
         if (L.place.z > 0.0) return 0.55 * exp(-height * 5.0);
         float far = 1.0 - exp(-max(d - 3.2, 0.0) * 0.095), low = exp(-height * mix(3.0, 1.05, far));
-        return saturate(low * (0.10 + 1.35 * far) + 0.55 * far * far);
+        return saturate(low * (0.18 + 1.35 * far) + 0.55 * far * far);
     }
     inline float3 land_air(constant Land &L, float3 way) {
         float turn = atan2(way.x, -way.z), sunny = atan2(L.sun.x, -L.sun.z), away = (turn - sunny) / 0.42;
@@ -101,7 +101,7 @@ enum TerrainLandShaders {
         float under = in.spot.z, D = -in.world.z, u = land_frequency(L, in.world.x, D);
         bool pale = L.low.w > 0.5, block = L.place.z > 0.0;
         float3 tone = land_tone(L, land_mirror(u));
-        float3 deep = L.ground.rgb * (pale ? 0.80 : 1.0), c = mix(L.summit.rgb * (pale ? 0.9 : 1.0), deep, smoothstep(0.0, 0.7, under));
+        float3 deep = pale ? mix(L.ground.rgb, L.summit.rgb, 0.45) : L.ground.rgb, c = mix(L.summit.rgb * (pale ? 0.92 : 1.0), deep, smoothstep(0.0, 0.7, under));
         float3 lamp = pale ? L.hot.rgb : mix(tone, L.hot.rgb, 0.35);
         c += lamp * exp(-under * (block ? 5.5 : 6.5)) * (0.13 + 0.5 * here.y + 0.22 * here.w) * (pale ? 0.5 : 1.0) * (1.0 - 0.85 * L.film.w);
         float a = L.ground.a;
@@ -119,7 +119,8 @@ enum TerrainLandShaders {
         float layer = sqrt(under * 7.0) * 1.6, w = max(fwidth(layer), 1e-4);
         float strata = saturate(1.0 - abs(fract(layer + 0.5) - 0.5) / (w * 0.6)) * saturate(0.7 / w) * smoothstep(0.02, 0.08, under);
         c = mix(c, pale ? L.low.rgb : tone, strata * 0.34 * exp(-under * 2.6) * (1.0 - L.film.w));
-        float fade = smoothstep(0.62, 0.05, under) * smoothstep(0.22, -0.05, -in.world.y);
+        a = mix(a, 1.0, 0.75);
+        float fade = max(smoothstep(0.30, 0.02, under), smoothstep(-0.20, 0.16, in.world.y)) * smoothstep(-0.26, 0.0, in.world.y);
         return float4(c * a, a) * fade;
     }
 
@@ -166,9 +167,13 @@ enum TerrainLandShaders {
         flash *= smoothstep(0.25, 0.9, h) * (0.35 + crest) * L.shape.w * exp(-D * 0.10);
         float haze = L.place.z > 0.0 ? 1.0 : exp(-max(d - 3.0, 0.0) * 0.050);
         float bright = (0.10 + 0.22 * smoothstep(0.05, 1.0, h) + 0.62 * crest * smoothstep(0.08, 0.8, h)) * haze;
+        // 月光在稜線上鋪成一條路。
+        float away = (atan2(at.x - L.eye.x, d) - atan2(L.sun.x, -L.sun.z)) / 0.20;
+        if (L.place.z < 0.5) bright *= 1.0 + 1.1 * exp(-away * away) * L.sky.x * (0.4 + 0.6 * crest);
         if (L.mood.z > 0.5) bright *= 0.42;
         float glow = here.y * 0.8 + here.z * 0.22 * haze + flash * 1.1;
-        if (index == 0) { bright = 0.80 + 0.25 * here.w; glow += 0.12 * here.w; }
+        // 雕塑模式沒有地平線：張力時剩下的那條光是最前面的稜線。
+        if (index == 0) { bright = 0.80 + 0.25 * here.w; glow += 0.12 * here.w + (L.place.z > 0.0 ? L.sky.z * 2.0 : 0.0); }
         // 新的山脈：兩壁的線整條亮起來。
         bright = mix(bright, 0.24 + 1.3 * bright, L.film.y);
         bright *= 1.0 - 0.9 * L.film.w;

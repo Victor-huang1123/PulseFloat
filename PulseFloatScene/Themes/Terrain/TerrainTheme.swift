@@ -134,6 +134,7 @@ final class TerrainTheme: GPUTheme {
         }
         encoder.endEncoding()
         pass.fullscreen(context.renderPipeline(TerrainShaders.source, fragment: "terrain_bright_fragment", format: .rgba16Float), to: bright, label: "terrain bright") {
+            $0.setUniforms(land, index: 0, vertex: false)
             $0.setFragmentTexture(scene, index: 0)
         }
         let light = bloom.blur(bright, commandBuffer: pass.commandBuffer, levels: pass.isThumbnail ? 3 : 5, spread: 0.6)
@@ -151,7 +152,7 @@ final class TerrainTheme: GPUTheme {
         base.height -= 0.035 * beat.kick * effects
         if let touch { base.roll = -0.075 * touch.sway.x; base.pitch += 0.02 * touch.sway.y }
         let stand = film.stand(base), block = layout.block
-        lens = block ? TerrainLens(orbit.view(aspect: aspect, orbit: 0.42 * sin(beat.angle(0.11)))) : TerrainLens(stand, aspect: aspect)
+        lens = block ? TerrainLens(orbit.view(aspect: aspect, orbit: 0.42 * sin(beat.angle(0.11)) + film.turn)) : TerrainLens(stand, aspect: aspect)
         lens.front.w = pass.scale
         let wide = TerrainStand().tall * aspect, rate = Float(layout.rate) / (block ? TerrainLayout.speed / 2 : TerrainLayout.speed)
         var land = TerrainLand(lens: lens, tones: tones)

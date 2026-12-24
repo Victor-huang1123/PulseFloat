@@ -50,6 +50,9 @@ struct TerrainFilm {
     /// 地平線上的那條光：爆點那一刻最亮，然後被站起來的山接走。
     var ember: Float { isPlaying ? held * 1.4 * max(0, 1 - age / 0.22) : Self.ease(0.25, 1, pull) * 1.1 }
 
+    /// 雕塑模式：爆點時整塊地轉一圈。
+    var turn: Double { isPlaying ? 2 * .pi * Double(Self.ease(0.05, 2.36, age)) : 0 }
+
     /// 縱谷中線；算式和著色器的 `land_path` 相同。
     func path(_ depth: Float) -> Float { 0.95 * sin(depth * 0.62 + phase) + 0.45 * sin(depth * 0.29 + 1.7) }
 
@@ -76,7 +79,7 @@ struct TerrainFilm {
         pose.x = base.x + (here - base.x) * inside
         pose.yaw = base.yaw + atan((ahead - pose.x) / 1.9) * inside * 0.8
         pose.roll = base.roll + max(-0.42, min(0.42, (path(depth + 1.6) - 2 * path(depth + 0.6) + path(depth - 0.4)) * 1.15)) * inside
-        pose.pitch += (0.085 * sink * (1 - climb) + 0.11 * climb * (1 - over) - 0.10 * over) * (1 - back)
+        pose.pitch += (0.085 * sink * (1 - climb) + 0.11 * climb * (1 - over) - 0.065 * over) * (1 - back)
         pose.tall += 0.15 * Self.ease(0.05, 0.6, age) * (1 - Self.ease(1.45, 2.35, age))
         return pose
     }

@@ -21,7 +21,7 @@ struct TerrainLayout: Equatable {
     static let reach: Float = 21.6
     static let blockDepth: Float = 4.6
     static let blockWidth: Float = 5.6
-    static let sculpturePose = CameraPose(target: SIMD3(0, 0.12, -2.4), distance: 8.4, elevation: 21, azimuth: -13, fov: 26)
+    static let sculpturePose = CameraPose(target: SIMD3(0, 0.0, -2.3), distance: 8.9, elevation: 21, azimuth: -13, fov: 26)
 
     var rows: Int { Int(rate * Double(Self.reach / Self.speed)) + 8 }
 
