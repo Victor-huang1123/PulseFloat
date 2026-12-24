@@ -17,7 +17,7 @@ final class DragonPipelines {
     let head, body, spines, tubes, locks, far, near, mist, pearl, gaze, ring, leaves, mask: any MTLRenderPipelineState
     /// 影子貼圖用的同一組頂點：身體、頭、背鰭、錐管、毛束。
     let shadowBody, shadowHead, shadowSpines, shadowTubes, shadowLocks: any MTLRenderPipelineState
-    let nearest, readOnly, ignore: any MTLDepthStencilState
+    let nearest, ignore: any MTLDepthStencilState
     let bodyGrid, spineGrid, tubeGrid, lockGrid: Grid
     let tubeData, lockData: any MTLBuffer
     let tubeCount, lockCount: Int
@@ -76,7 +76,7 @@ final class DragonPipelines {
               let shadowBody = shade("body"), let shadowHead = shade("head"), let shadowSpines = shade("spine"), let shadowTubes = shade("tube"),
               let shadowLocks = shade("lock"),
               let mask = context.renderPipeline(source, fragment: "dragon_mask_fragment", blend: .mask),
-              let nearest = state(.less, write: true), let readOnly = state(.less, write: false), let ignore = state(.always, write: false),
+              let nearest = state(.less, write: true), let ignore = state(.always, write: false),
               let bodyGrid = grid(rows: 225, columns: 21), let spineGrid = grid(rows: 9, columns: 3), let tubeGrid = grid(rows: 21, columns: 9),
               let lockGrid = grid(rows: 18, columns: 3), let tubeData = buffer(parts.tubes), let lockData = buffer(parts.locks),
               let baked = Self.bake(context) else { return nil }
@@ -84,7 +84,7 @@ final class DragonPipelines {
         (self.head, self.body, self.spines, self.tubes, self.locks) = (head, body, spines, tubes, locks)
         (self.far, self.near, self.mist, self.pearl, self.gaze, self.ring, self.leaves, self.mask) = (far, near, mist, pearl, gaze, ring, leaves, mask)
         (self.shadowBody, self.shadowHead, self.shadowSpines, self.shadowTubes, self.shadowLocks) = (shadowBody, shadowHead, shadowSpines, shadowTubes, shadowLocks)
-        (self.nearest, self.readOnly, self.ignore) = (nearest, readOnly, ignore)
+        (self.nearest, self.ignore) = (nearest, ignore)
         (self.bodyGrid, self.spineGrid, self.tubeGrid, self.lockGrid) = (bodyGrid, spineGrid, tubeGrid, lockGrid)
         (self.tubeData, self.lockData) = (tubeData, lockData)
         (tubeCount, lockCount) = (parts.tubes.count, parts.locks.count)
