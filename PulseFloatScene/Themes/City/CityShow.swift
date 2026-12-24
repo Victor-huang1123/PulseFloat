@@ -65,7 +65,7 @@ struct CityShow {
         while t < 16.4 {
             let side = i % 2 == 0, inner = Float(i % 4) / 3
             flower(t, first[i % first.count], side ? 0.10 + 0.30 * inner : 0.92 - 0.20 * inner, 70 + 28 * random.next(), 28 + 13 * random.next(), i % 3, (i + 1) % 3)
-            t += i % 4 == 3 ? 0.95 : 0.52
+            t += i % 4 == 3 ? 0.78 : 0.42
             i += 1
         }
         group(8.4, .banks, x: 2, radius: 92, life: 3.0, 3, 1)
@@ -82,13 +82,13 @@ struct CityShow {
             flower(at, .crackle, x, 60 + 34 * random.next(), 10, 4, 4, life: 0.8)
         }
         // 四、棕櫚與分裂花，兩側對稱，河岸追逐。
-        t = 30.4
+        t = 32.2
         i = 0
-        while t < 42.4 {
+        while t < 42.6 {
             let kind: CityFireworks.Kind = i % 3 == 0 ? .palm : i % 3 == 1 ? .crossette : .chrysanthemum, x = 0.08 + 0.30 * random.next(), high = 72 + 26 * random.next()
-            flower(t, kind, x, high, 33 + 10 * random.next(), i % 3 == 0 ? 3 : (i + 1) % 3, i % 3)
-            flower(t + 0.10, kind, min(0.95, 1.08 - x), high - 4, 33 + 9 * random.next(), i % 3 == 0 ? 3 : (i + 2) % 3, 3)
-            t += 1.28 - 0.045 * Float(i)
+            flower(t, kind, x, high, 38 + 10 * random.next(), i % 3 == 0 ? 3 : (i + 1) % 3, i % 3)
+            flower(t + 0.10, kind, min(0.95, 1.08 - x), high - 4, 38 + 9 * random.next(), i % 3 == 0 ? 3 : (i + 2) % 3, 3)
+            t += 0.98 - 0.035 * Float(i)
             i += 1
         }
         group(31.0, .banks, x: 0, radius: 96, life: 3.0, 0, 3)
@@ -107,10 +107,11 @@ struct CityShow {
         let last: [CityFireworks.Kind] = [.chrysanthemum, .peony, .palm, .chrysanthemum, .ring, .crossette]
         while t < 65.4 {
             let x = (Float(i) * 0.618 + 0.13).truncatingRemainder(dividingBy: 1)
-            flower(t, last[i % last.count], 0.07 + 0.87 * x, 66 + 34 * random.next(), 32 + 15 * random.next(), i % 4 == 3 ? 3 : i % 3, (i + 1) % 3)
-            t += max(0.24, 0.62 - 0.015 * Float(i))
+            flower(t, last[i % last.count], 0.07 + 0.87 * x, 66 + 32 * random.next(), 38 + 16 * random.next(), i % 4 == 3 ? 3 : i % 3, (i + 1) % 3)
+            t += max(0.17, 0.46 - 0.011 * Float(i))
             i += 1
         }
+        group(57.4, .crown, radius: 70, life: 8.2, 4, 3)
         for (k, at) in ([55.0, 57.6, 60.0, 62.0, 63.6, 65.0] as [Float]).enumerated() {
             group(at, .banks, x: Float(k % 4), radius: 92 + 3 * Float(k), life: 3.0, k % 3, 3)
             group(at + 0.9, .wings, radius: 64 + 3 * Float(k), life: 1.9, k % 2 == 0 ? 3 : 1, 3)

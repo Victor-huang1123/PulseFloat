@@ -9,10 +9,10 @@ enum CitySeasonShader {
     struct DroneOut { float4 position [[position]]; float2 uv; float4 color [[flat]]; float2 look [[flat]]; };
 
     vertex DroneOut city_drone_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], constant CityDrone *drones [[buffer(0)]], constant CityView &view [[buffer(1)]],
-                                      constant float &front [[buffer(2)]]) {
+                                      constant float2 &look [[buffer(2)]]) {
         CityDrone d = drones[iid];
         float2 c = float2(vid & 1, vid >> 1) * 2 - 1, way = d.place.xy - d.place.zw;
-        float px = view.frame.z, len = length(way), core = max(0.50, 0.80 / px), dim = 0.50 / core;
+        float px = view.frame.z, len = length(way), core = max(0.50 * look.y, 0.80 / px), dim = min(1.0, 0.50 * look.y / core);
         // 飛快的時候拉成一小段光跡，總亮度不變。
         float2 along = len > 0.02 ? way / len : float2(1, 0);
         float stretch = min(len * 0.75, 7.0), wide = core * 3.4;
@@ -20,15 +20,15 @@ enum CitySeasonShader {
         DroneOut out;
         out.position = float4(at / view.frame.xy * float2(2, -2) + float2(-1, 1), 0, 1);
         out.uv = float2(c.x * (wide + stretch * 0.5), c.y * wide) / core;
-        out.color = float4(d.color.rgb, d.color.a * dim * (1 / (1 + 0.28 * stretch / core)));
-        out.look = float2(stretch * 0.5 / core, front);
+        out.color = float4(pow(d.color.rgb, 1.25), d.color.a * dim * (1 / (1 + 0.28 * stretch / core)));
+        out.look = float2(stretch * 0.5 / core, look.x);
         return out;
     }
 
     fragment float4 city_drone_fragment(DroneOut in [[stage_in]]) {
         float2 q = float2(max(0.0, abs(in.uv.x) - in.look.x), in.uv.y); float r = dot(q, q);
         float core = exp(-r * 1.1), halo = 0.12 * exp(-r * 0.32);
-        float3 c = (mix(in.color.rgb, float3(1), 0.45 * core) * core * 1.9 + in.color.rgb * halo) * in.color.a;
+        float3 c = (mix(in.color.rgb, float3(1), 0.24 * core) * core * 1.9 + in.color.rgb * halo) * in.color.a;
         return float4(c, max(c.r, max(c.g, c.b)) * in.look.y);
     }
 
@@ -54,11 +54,12 @@ enum CitySeasonShader {
             float k = fmod(i, floors), shot = fmod(floor(i / floors), shots); grain = fmod(floor(i / (floors * shots)), grains);
             float up = (k + 0.4) / floors, strand = fmod(shot, 2.0), wave = floor(shot / 2), turn = k * 0.62 + strand * PI + wave * 0.71 + 0.25 * (rnd.x - 0.5), fresh = exp(-wave * 0.22);
             float side = cos(turn), depth = sin(turn);
-            born = SHOW_CLIMB * pow(up, 0.70) + wave * 0.16 + 0.04 * rnd.y;
+            // 最後三波隔得久一點：火光爬過之後，下面的樓層還在噴。
+            born = SHOW_CLIMB * (pow(up, 0.70) - 0.05) + (wave < 6 ? wave * 0.16 : 0.8 + (wave - 5) * 0.62) + 0.04 * rnd.y;
             from = float2(tower + side * mix(7.6, 3.0, up), ground - tall * mix(0.05, 0.90, up));
             v = float2(side * (0.94 + 0.12 * rnd.z), -0.42 - 0.34 * up - 0.05 * wave) * b.place.z * mix(0.82, 1.12, up) * amount * (0.45 + 0.55 * fresh) * (0.85 + 0.3 * hash11(k * 7.1 + shot));
-            front = depth > -0.15 ? 0.95 : 0.0; light = (depth > -0.15 ? 1.9 : 1.1) * (0.45 + 0.55 * fresh);
-            life = 1.15; drag = 2.5; fall = 30; trail = 0.34; width = 0.78;
+            front = depth > -0.15 ? 0.95 : 0.0; light = (depth > -0.15 ? 2.3 : 1.3) * (0.45 + 0.55 * fresh);
+            life = 1.15; drag = 2.5; fall = 30; trail = 0.44; width = 0.92;
             color = mix(b.first.rgb, b.second.rgb, strand * 0.85);
         } else if (group == 1) {
             float count = b.place.x, comets = 2, grains = 6, order = b.place.w;
@@ -152,10 +153,10 @@ enum CitySeasonShader {
         float settled = smoothstep(0.25, 0.6, age);
         at += float2(0, (step - 0.5) * 1.0) * settled;
         float glitter = hash21(float2(float(iid), floor(age * 15.0 + rnd.z * 9.0)));
-        float light = age <= 0 ? 0.0 : mix(pow(1 - step, 1.5), 0.55 + 0.75 * step * (glitter > 0.6 ? 1.6 : 0.5), settled) * (1 - smoothstep(1.35 + 0.4 * rnd.y, 2.02, b.place.w));
-        light *= (1 + 1.2 * exp(-max(age, 0.0) / 0.10)) * b.first.a * 1.35;
-        float3 color = mix(mix(b.first.rgb, b.second.rgb, digit / 3), float3(1, 0.96, 0.86), 0.30);
-        SparkOut out = spark_ribbon(at, ahead, color, light, 0.56, vid, view);
+        float light = age <= 0 ? 0.0 : mix(pow(1 - step, 1.5), 0.55 + 0.75 * step * (glitter > 0.6 ? 1.6 : 0.5), settled) * (1 - smoothstep(1.60 + 0.3 * rnd.y, 2.25, b.place.w));
+        light *= (1 + 1.2 * exp(-max(age, 0.0) / 0.10)) * b.first.a * 2.3;
+        float3 color = mix(pow(mix(b.first.rgb, b.second.rgb, digit / 3), 1.2), float3(1, 0.96, 0.86), 0.12);
+        SparkOut out = spark_ribbon(at, ahead, color, light, mix(0.62, 0.95, settled), vid, view);
         out.front = 0.9;
         return out;
     }

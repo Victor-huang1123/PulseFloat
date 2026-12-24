@@ -48,7 +48,7 @@ final class CitySeason {
     private var isStage: Bool { !calm && countdown < 10.2 && t < CityShow.end }
     var mutesFireworks: Bool { isStage && t < 69.5 }
     /// 要用能熄燈、讓光點疊在大樓前面的那一組著色器。
-    var isStaged: Bool { isStage }
+    var isStaged: Bool { isStage || (calm && countdown < 10.2 && t < 62.5) }
     /// 元旦當天的爆點用年份取代金柳。
     var writesYear: Bool { !calm && t > CityShow.end && drones.isReady }
     /// 沒有音樂時水面與硝煙也要流動。
@@ -104,6 +104,7 @@ final class CitySeason {
         let calmRow = view.count - 1, dropRow = view.count - 2
         view[calmRow].x = max(view[calmRow].x, dark)
         view[10].w *= 1 - 0.45 * dark
+        view[4].w = 1 + CityShow.smooth(10, 3, Float(countdown)) * (1 - CityShow.smooth(66, 74.5, t))
         // 皇冠點燃的那一刻，燈光從塔腳掃過全城（與爆點相同的燈光）。
         if t >= CityShow.relight, t < CityShow.relight + BeatField.dropLifetime {
             view[dropRow] = SIMD4(t - CityShow.relight, 1, 0, 0.42)
@@ -123,7 +124,7 @@ final class CitySeason {
             used += 1
         }
         if t < CityShow.climb + 0.8 {
-            let fade = min(1, (CityShow.climb + 0.8 - t) / 0.8)
+            let fade = min(1, t / 0.45, (CityShow.climb + 0.8 - t) / 0.8)
             add(SIMD2(tower, ground - CityLayout.landmarkHeight * (0.08 + 0.85 * burn)), amount * fade * (0.62 + 0.30 * kick), 46, paint.gold)
             add(SIMD2(tower, ground - CityLayout.landmarkHeight * 0.45 * burn), amount * fade * 0.30, 60, paint.tones[1])
         }
@@ -168,14 +169,15 @@ final class CitySeason {
         if isShowing { drawShow(encoder, flower: flower, size: size, ground: ground, paint: paint, amount: amount, quality: quality) }
         guard drones.isReady, let move = CityDrones.move(countdown, calm: calm), move.light > 0, let pipeline = pipeline(0) else { return }
         // 倒數接近時由冷白變成金色。
-        let near = CityShow.smooth(4, 1, Float(countdown)), cool = simd_mix(paint.tones[1], paint.silver, SIMD3(repeating: 0.45))
+        let near = CityShow.smooth(3.1, 2.7, Float(countdown)), cool = simd_mix(paint.tones[1], paint.silver, SIMD3(repeating: 0.45))
         let colors = (simd_mix(cool, paint.gold, SIMD3(repeating: near)), simd_mix(simd_mix(paint.tones[2], paint.silver, SIMD3(repeating: 0.30)), paint.gold, SIMD3(repeating: near)))
         drones.fill(&lights, move: move, calm: calm, size: size, ground: ground, colors: colors, hover: hover, pulse: beat.kick * min(1.2, amount), beat: beat)
         guard let buffer = ring.upload(lights) else { return }
         let front: Float = move.to == .small || move.from == .bank ? 0 : 0.96
         encoder.setRenderPipelineState(pipeline)
         encoder.setVertexBuffer(buffer, offset: 0, index: 0)
-        encoder.setUniforms(front, index: 2, fragment: false)
+        let grain: Float = switch move.to { case .huge, .words, .scattered: 1.55; case .giant: 1.25; case .small: 0.95; default: 1.1 }
+        encoder.setUniforms(SIMD2(front, grain), index: 2, fragment: false)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: lights.count)
     }
 
@@ -195,7 +197,7 @@ final class CitySeason {
         }
         func petals(_ kind: CityFireworks.Kind, _ radius: Float) -> Float {
             let share: Float = switch kind { case .ring: 0.5; case .palm: 0.7; case .crossette: 0.7; case .willow: 0.9; case .crackle: 0.3; default: 1.1 }
-            return max(8, (230 * rich * share * min(1.25, max(0.55, radius / 40)) / 4).rounded(.down) * 4)
+            return max(8, (230 * rich * share * min(1.4, max(0.55, radius / 40)) / 4).rounded(.down) * 4)
         }
         for cue in Self.show.cues {
             let age = t - cue.at
@@ -225,8 +227,8 @@ final class CitySeason {
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 2 * Int(points), instanceCount: Int(count))
         }
         let line = max(5, trail - 3)
-        if t < CityShow.climb + 3.2 {
-            fire(0, 26 * 18 * (quality == 0 ? 1 : 4), age: t, place: SIMD4(0, tall, 60 * fit, 0), more: SIMD4(0.37, 0, 1, amount), paint.gold, paint.tones[1], points: line)
+        if t < CityShow.climb + 4.2 {
+            fire(0, 26 * 18 * (quality == 0 ? 1 : 4), age: t, place: SIMD4(0, tall, 84 * fit, 0), more: SIMD4(0.37, 0, 1, amount), paint.gold, paint.tones[1], points: line)
         }
         for cue in Self.show.cues {
             let age = t - cue.at

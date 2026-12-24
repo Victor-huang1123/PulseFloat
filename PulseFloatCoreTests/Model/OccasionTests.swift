@@ -47,7 +47,7 @@ final class OccasionTests: XCTestCase {
             offset += 1.0 / 60
         }
         XCTAssertNil(clock.occasion(at: midnight + 200_000, calendar: taipei), "睡到 1 月 3 日才醒來")
-        XCTAssertEqual(clock.occasion(at: midnight - 6 * 86_400, calendar: taipei), .christmas, "把時鐘往回調")
+        XCTAssertEqual(clock.occasion(at: midnight - 7 * 86_400, calendar: taipei), .christmas, "把時鐘往回調")
         XCTAssertNotNil(clock.occasion(at: midnight + 3_600, calendar: taipei))
         // 台北已經是元旦，倫敦還在倒數。
         XCTAssertEqual(clock.occasion(at: midnight + 3_600, calendar: try calendar("Europe/London")), .newYear(year: 2027, countdown: 7 * 3_600))

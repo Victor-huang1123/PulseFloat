@@ -89,8 +89,8 @@ struct CityDrones {
             if n > 10 { return Move(from: n == 3_600 ? .small : .clock(n + 1), to: .clock(n), t: t, rate: 1.5, light: 0.70) }
             return Move(from: n == 10 ? .clock(11) : .giant(n + 1), to: .giant(n), t: t, rate: 1, light: 1)
         }
-        // 最後半秒：「1」俯衝進塔底，點燃引信。
-        if c > 0 { return Move(from: .giant(1), to: .tower, t: 0.42 - c, rate: 1.7, light: 1 - 0.75 * CityShow.smooth(0.22, 0.42, 0.42 - c)) }
+        // 最後半秒：「1」俯衝進塔底，點燃引信；午夜後的餘光交給第一批彗星。
+        if !calm, c > -0.6 { return Move(from: .giant(1), to: .tower, t: 0.42 - c, rate: 1.7, light: 1 - CityShow.smooth(0.22, 1.02, 0.42 - c)) }
         let t = -c
         if calm {
             if t < 24 { return Move(from: .giant(1), to: .huge, t: t, rate: 1, light: 1) }
@@ -126,8 +126,8 @@ struct CityDrones {
         case .bank: return SIMD2(size.x * (0.05 + 0.56 * seed), ground - 3 - 6 * other)
         case .tower: return SIMD2(tower + (seed - 0.5) * 7, ground - 2 - 20 * other * other)
         case .small: return place(year, i, SIMD2(size.x * 0.315, ground - 97), 15 * fit)
-        case .huge: return place(year, i, SIMD2(size.x * 0.315, ground - 73), 66 * fit)
-        case .words: return place(words, i, SIMD2(size.x * 0.315, ground - 74), 50 * fit)
+        case .huge: return place(year, i, SIMD2(size.x * 0.305, ground - 76), 64 * fit)
+        case .words: return place(words, i, SIMD2(size.x * 0.295, ground - 78), 46 * fit)
         case .giant(let n): return place(giants[min(10, max(1, n))], i, SIMD2(size.x * 0.345, ground - 64), 98 * fit)
         case .scattered(let above):
             let from = target(above ? .huge : .words, i, size: size, ground: ground), centre = SIMD2(size.x * 0.315, ground - 60)
