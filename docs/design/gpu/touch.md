@@ -1,5 +1,8 @@
 # 碰得到的動畫：設計規格（T11「觸碰」）
 
+> **現況（0.6.0）**：已經做好的是 bars、rain、storm、koi、lantern、city、piano、vinyl、dragon、popup、pixel，以及重製時一起加上的 hud、led、particles、terrain、blackhole。
+> 其餘 29 個主題還沒有反應，下面的內容是它們的設計；清單以 `PointerContractTests.waiting` 為準。
+
 視窗整天浮在桌面上，滑鼠本來就常常從上面經過。從這一版開始，畫面摸得到：光柱像豎琴一樣被撥動、起霧的玻璃被手指擦開、錦鯉游過來、龍追著滑鼠跑；點一下，煙火就在那裡炸開。
 
 共同規則見 [README.md](README.md) 與 [more-themes.md](more-themes.md) 開頭的清單。
@@ -22,7 +25,7 @@
 ## 地基
 
 - `PointerField`（`PulseFloatScene/GPU/`）：主題每幀拿到的滑鼠狀態。位置與速度的單位、原點和 `Canvas2D` 相同（pt、左上、y 向下）；`presence` 0...1 是平滑過的存在感；`press` 只在按下那一幀有值；`sway` 是視窗被拖動時的慣性。
-- `GPUTheme.setPointer(_:)` 與 `SceneTheme.setPointer(_:)` 在每次 `update` 之前呼叫，預設不做事。
+- `GPUTheme.setPointer(_:)` 在每次 `update` 之前呼叫，預設不做事。
 - 主題的 `isAtRest` 必須包含自己的滑鼠反應是否已經平復。
 - `PulseFloatShots --pointer <動作>` 用固定的手勢產生連續影格與影片，`PulseFloatLive` 的步驟 `sweep`、`circle`、`press`、`shake` 走和真正的滑鼠同一條路。
 
