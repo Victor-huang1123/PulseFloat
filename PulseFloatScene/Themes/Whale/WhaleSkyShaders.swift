@@ -2,12 +2,6 @@
 enum WhaleSkyShaders {
     static let source = """
 
-    // 銀河的座標：x 沿著長度 −1…1、y 離中線的距離。畫面座標是單位長度。
-    inline float2 galaxyPlace(float2 along) {
-        float x = along.x * 2.75;
-        return float2(x, 0.62 + 0.24 * along.x + 0.10 * sin(along.x * 2.2) + along.y);
-    }
-
     // 低解析度的雲放大時取四點平均，前進時抖動的顆粒就看不見了。
     inline float4 soften(texture2d<float> t, float2 uv) {
         float2 d = 0.75 / float2(t.get_width(), t.get_height());
@@ -84,7 +78,7 @@ enum WhaleSkyShaders {
     }
 
     // 只有夠亮的地方發光。
-    fragment float4 whale_emit(FullscreenOut in [[stage_in]], texture2d<float> scene [[texture(0)]], texture2d<float> whale [[texture(1)]]) {
+    fragment float4 whale_emit(FullscreenOut in [[stage_in]], texture2d<float> scene [[texture(0)]]) {
         float4 c = scene.sample(linearClamp, in.uv);
         float m = max(c.r, max(c.g, c.b));
         return float4(c.rgb * smoothstep(0.50, 1.05, m) * 0.9, 0);

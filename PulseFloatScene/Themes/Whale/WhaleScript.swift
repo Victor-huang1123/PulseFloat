@@ -52,12 +52,13 @@ enum WhaleScript {
         (1, WhalePose(center: SIMD3(0.70, -3.55, -0.2), pitch: -1.20, yaw: 0, roll: 0, arch: -0.1, twist: 0.8, fluke: 0.2))
     ])
 
+    /// 幼鯨晚一步，從媽媽的身前跟著潛下去。
     private static let calfDive = Track([
         (0, calfHome),
-        (0.42, WhalePose(center: SIMD3(-0.80, 0.68, -0.30), pitch: 0.05, yaw: 0.10, roll: 0.10, arch: 0)),
-        (0.68, WhalePose(center: SIMD3(-0.42, 0.30, -0.35), pitch: -0.62, yaw: 0.05, roll: 0.05, arch: -0.7)),
-        (0.88, WhalePose(center: SIMD3(-0.16, -0.72, -0.40), pitch: -1.0, yaw: 0, roll: 0, arch: -0.4)),
-        (1, WhalePose(center: SIMD3(-0.10, -1.75, -0.40), pitch: -1.1, yaw: 0, roll: 0, arch: 0))
+        (0.42, WhalePose(center: SIMD3(-0.98, 0.74, 0.10), pitch: 0.08, yaw: 0.10, roll: 0.10, arch: 0)),
+        (0.68, WhalePose(center: SIMD3(-0.78, 0.46, 0.50), pitch: -0.55, yaw: 0.05, roll: 0.05, arch: -0.7)),
+        (0.88, WhalePose(center: SIMD3(-0.52, -0.70, 0.45), pitch: -1.0, yaw: 0, roll: 0, arch: -0.4)),
+        (1, WhalePose(center: SIMD3(-0.42, -2.05, 0.30), pitch: -1.1, yaw: 0, roll: 0, arch: 0))
     ])
 
     /// 爆點經過秒數：破雲、騰空、慢慢翻身、落下、在雲裡轉回來、浮上來。

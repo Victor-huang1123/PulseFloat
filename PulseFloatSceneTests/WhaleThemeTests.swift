@@ -1,5 +1,6 @@
 import PulseFloatCore
 @testable import PulseFloatScene
+import simd
 import XCTest
 
 /// 星鯨：大鼓當下尾鰭就拍、幅度跟著強度；躍身平順落地；停下來之後和一開始就安靜時是同一張畫面。
@@ -78,8 +79,12 @@ final class WhaleThemeTests: XCTestCase {
             }
             frame += 1
         }
-        let typical = steps.sorted()[steps.count / 2], largest = try XCTUnwrap(steps.max())
-        XCTAssertLessThan(largest, typical * 1.8 + 0.3, "落地的那一幀不能跳")
+        // 星星飛回身體時變化一路變小；任何一幀都不能比前一幀突然大很多。
+        frame = 1
+        while frame < steps.count {
+            XCTAssertLessThan(steps[frame], steps[frame - 1] * 1.4 + 0.15, "落地時第 \(frame) 幀不能跳")
+            frame += 1
+        }
     }
 
     func testRestsOnTheSamePictureAfterAnInterruptedBreachAsWhenOpenedInSilence() throws {
