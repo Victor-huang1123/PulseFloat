@@ -37,7 +37,7 @@ enum TrainWaterShaders {
             float4 k = A.kicks[i];
             if (k.y <= 0) continue;
             float d = length((hit.xz - float2(8, 2.2)) * float2(1, 1.7)), front = 2.0 + 27.0 * k.x;
-            crest += k.y * k.y * exp(-sq((d - front) / (1.0 + 2.2 * k.x))) * exp(-k.x * 1.9) * cos((d - front) * 1.8);
+            crest += 1.35 * k.y * k.y * exp(-sq((d - front) / (1.0 + 2.2 * k.x))) * exp(-k.x * 1.9) * cos((d - front) * 1.8);
         }
         if (S.drop.y > 0) {
             float d = length((hit.xz - float2(8, 2.2)) * float2(1, 1.7)), front = 3 + 62 * S.drop.x;
@@ -64,7 +64,7 @@ enum TrainWaterShaders {
         // 波峰接住天光與窗光
         float glint = smoothstep(0.22, 0.42, n2 * 1.3 + n1 * 0.5) * exp(-dist / 90);
         c += S.tint[2].rgb * 0.55 * glint * S.sky.y;
-        c += (S.tint[6].rgb * 0.55 + trainWarm * 0.30 * S.light.x) * max(crest, 0.0) * 0.42;
+        c += (S.tint[6].rgb * 0.55 + trainWarm * 0.30 * S.light.x) * max(crest, 0.0) * 0.55;
         c = mix(c, haze * 1.05, exp(q.y / 0.010) * 0.8);
         return float4(c, 1);
     }

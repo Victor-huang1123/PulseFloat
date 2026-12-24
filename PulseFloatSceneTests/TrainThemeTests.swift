@@ -91,6 +91,12 @@ final class TrainThemeTests: XCTestCase {
             let silent = SpectrumFrame.silent(bandCount: 64)
             for _ in 0..<60 { renderer.advance(frame: silent, dt: 0.05) }
             XCTAssertTrue(renderer.isAtRest, "爆點：\(hasDrop)")
+            // 幾乎聽不見、每幀都在變的餘音不能讓它醒來。
+            for i in 0..<20 {
+                let tail = [Float](repeating: 0.9e-5 / Float(i + 1), count: 64)
+                renderer.advance(frame: SpectrumFrame(values: tail, peaks: tail, bass: 0, features: silent.features), dt: 0.05)
+                XCTAssertTrue(renderer.isAtRest)
+            }
             let first = try XCTUnwrap(renderer.renderOffscreen(frame: silent, dt: dt, width: 402, height: 155))
             let second = try XCTUnwrap(renderer.renderOffscreen(frame: silent, dt: dt, width: 402, height: 155))
             XCTAssertTrue(first.pixels == second.pixels)

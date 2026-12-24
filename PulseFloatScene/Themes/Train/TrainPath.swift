@@ -50,7 +50,7 @@ struct TrainPath {
         var points = [SIMD3<Float>(5, 0, 0), SIMD3(11, 0, 0), SIMD3(TrainWorld.nose, 0, 0), SIMD3(TrainWorld.nose + 6, 0.35, 0)]
         points += Self.sky.map(world)
         // 回到橋上：先貼著軌道方向，再一路直線到原來的位置。
-        var x: Float = TrainWorld.nose - 60
+        var x: Float = TrainWorld.nose - 66
         points.append(SIMD3(x - 6, 0.5, 0))
         while x < TrainWorld.nose + 13 { points.append(SIMD3(x, 0, 0)); x += 6 }
 
@@ -111,7 +111,7 @@ struct TrainPath {
         while i < count {
             let bend = (at(i + 4) - 2 * at(i) + at(i - 4)) / (16 * Self.step * Self.step)
             let s = Float(i) * Self.step - Self.lead
-            let flat = min(simd_smoothstep(0, 14, s), 1 - simd_smoothstep(length - 62, length - 48, s))
+            let flat = min(simd_smoothstep(8, 20, s), 1 - simd_smoothstep(length - 80, length - 68, s))
             lean.append(bend * flat)
             i += 1
         }

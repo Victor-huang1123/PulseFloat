@@ -48,7 +48,7 @@ struct TrainSteam {
                 let t = Float(k) / 6, j = random() - 0.5, z = random() - 0.5
                 emit(funnel + up * (0.15 + 3.1 * t * power) + SIMD3(j * 0.5 * t, 0, z * 0.4),
                      up * (3.4 + 5.2 * t) * (0.45 + 0.55 * power) + SIMD3(j * 1.6, 0, z * 1.2),
-                     radius: (0.40 + 0.62 * t * power, 0.8 + (1.25 + 0.8 * random()) * power), life: 1.15 + 0.75 * t, density: 0.42 + 0.50 * power, heat: 0.5 * (1 - t))
+                     radius: (0.40 + 0.62 * t * power, 0.8 + (1.45 + 0.9 * random()) * power), life: 1.15 + 0.75 * t, density: 0.42 + 0.50 * power, heat: 1.1 * (1 - t) * power)
                 k += 1
             }
             if s > 0.6 {

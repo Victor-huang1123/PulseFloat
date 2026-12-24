@@ -28,7 +28,7 @@ struct TrainTones {
         values[1] = tone(blend(tone(night, 1), tone(blend(low, mid, 0.5), 1), 0.55), 0.0165)
         values[2] = tone(blend(tone(night, 1), tone(mid, 1), 0.58), 0.088)
         values[3] = tone(blend(low, mid, 0.5), 0.30)
-        values[4] = tone(high, 0.30)
+        values[4] = tone(blend(tone(high, 1), SIMD3(repeating: 1), 0.28), 0.30)
         values[5] = tone(blend(tone(high, 1), SIMD3(1.15, 0.98, 0.78), 0.62), 0.60)
         values[6] = tone(blend(mid, high, 0.35), 0.75)
         // 車身是塗漆的木頭：暖棕裡帶一點配色。

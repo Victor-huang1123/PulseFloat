@@ -35,9 +35,9 @@ struct TrainMotion {
             let next = approach(value, target, dt: dt, attack: attack, release: release)
             if next != value { moved = true; value = next }
         }
-        follow(&calm, frame.isVisuallySilent ? 1 : 0, 0.7, 0.35)
+        follow(&calm, frame.isVisuallySilent || beat.activity < 0.12 ? 1 : 0, 0.26, 0.30)
         follow(&hush, drop ? 0 : beat.tension, 0.06, drop ? 0.05 : 0.30)
-        follow(&lean, drop ? 0 : beat.tension * beat.tension * (3 - 2 * beat.tension), 0.12, 0.40)
+        follow(&lean, drop ? 0 : beat.tension * beat.tension * (3 - 2 * beat.tension), 0.12, 0.34)
         // 平時的速度跟著能量，大鼓推一把：打下的那一幀就先往前跳，再慢慢回到巡航。
         let cruise = (1 - calm) * (2.0 + 3.2 * beat.energy) * (1 - 0.80 * hush)
         follow(&speed, cruise, 0.10, 0.16)
@@ -69,7 +69,9 @@ struct TrainMotion {
             var sum: Float = 0, k = -5
             while k <= 5 { sum += BeatField.resample(values, min(count - 1, max(0, i + k)), of: count); k += 1 }
             let v = BeatField.resample(values, i, of: count)
-            raw[i] = pow(min(1, max(0, v * 0.92 + 1.9 * (v - sum / 11))), 2.4)
+            // 餘音降到看不見時當成 0，極小的變化才不會讓靜止的主題醒來。
+            let level = pow(min(1, max(0, v * 0.92 + 1.9 * (v - sum / 11))), 2.4)
+            raw[i] = level < 1e-3 ? 0 : level
             i += 1
         }
     }

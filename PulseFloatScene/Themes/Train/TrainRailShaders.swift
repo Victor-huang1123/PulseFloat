@@ -100,7 +100,7 @@ enum TrainRailShaders {
         return off * built * left * S.rail.z;
     }
     // 貼近鏡頭的光會變成一大片，先淡掉。
-    inline float train_near(float3 p, constant TrainScene &S) { return smoothstep(7.0, 20.0, dot(S.eye.xyz - p, S.back.xyz)); }
+    inline float train_near(float3 p, constant TrainScene &S) { return smoothstep(9.0, 30.0, dot(S.eye.xyz - p, S.back.xyz)); }
     // id 0、1 是兩條鋼軌，2 是托著它們的一片微光。
     inline TrainGlowOut train_rail_point(uint vid, uint id, constant TrainScene &S, const device TrainPathSample *P, bool mirrored) {
         TrainPathSample a = P[vid / 2];
@@ -136,7 +136,7 @@ enum TrainRailShaders {
         int i = int(x);
         TrainPathSample a = P[i], b = P[i + 1];
         float3 at = mix(a.place.xyz, b.place.xyz, x - i), z = cross(a.along.xyz, a.up.xyz);
-        float pop = saturate((S.rail.x - s) / 5.0), grow = 1 + 1.1 * (1 - pop) * step(0.001, pop);
+        float pop = saturate((S.rail.x - s) / 5.0), grow = 1 + 0.5 * (1 - pop) * step(0.001, pop);
         float2 c = float2(vid & 1, vid >> 1) * 2 - 1;
         TrainGlowOut out;
         out.uv = c;
