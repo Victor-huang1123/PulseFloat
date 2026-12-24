@@ -26,7 +26,7 @@ struct LanternTones: BitwiseCopyable {
             dyed = (SIMD3(0.30, 0.90, 0.62), SIMD3(0.34, 0.62, 1.0), SIMD3(0.80, 0.42, 0.98))
         case .glacier:
             hue = SIMD3(0.17, 0.36, 0.78)
-            dyed = (SIMD3(1.0, 0.86, 0.66), SIMD3(0.52, 0.76, 1.0), SIMD3(0.45, 0.55, 1.0))
+            dyed = (SIMD3(1.0, 0.80, 0.54), SIMD3(0.42, 0.68, 1.0), SIMD3(0.42, 0.48, 1.0))
         case .ember:
             hue = SIMD3(0.42, 0.20, 0.44)
             dyed = (SIMD3(1.0, 0.76, 0.22), SIMD3(1.0, 0.42, 0.20), SIMD3(1.0, 0.24, 0.46))
@@ -46,11 +46,11 @@ struct LanternTones: BitwiseCopyable {
             // 低彩度的配色：白棉紙裡一點燭光的暖。
             hue = id == .lab ? SIMD3(0.42, 0.43, 0.38) : SIMD3(0.36, 0.40, 0.48)
             if id == .graphite { hue = SIMD3(repeating: 0.38) }
-            classic = SIMD3(1.0, 0.80, 0.58)
-            amber = SIMD3(1.0, 0.88, 0.70)
-            red = SIMD3(0.96, 0.70, 0.50)
-            flame = SIMD3(1.0, 0.90, 0.72)
-            dyed = (SIMD3(0.98, 0.94, 0.86), SIMD3(0.86, 0.86, 0.86), id == .lab ? SIMD3(0.86, 0.94, 0.56) : SIMD3(0.76, 0.80, 0.88))
+            classic = SIMD3(0.90, 0.66, 0.44)
+            amber = SIMD3(0.92, 0.77, 0.56)
+            red = SIMD3(0.82, 0.56, 0.38)
+            flame = SIMD3(0.92, 0.76, 0.52)
+            dyed = (SIMD3(0.88, 0.83, 0.74), SIMD3(0.74, 0.74, 0.75), id == .lab ? SIMD3(0.74, 0.82, 0.44) : SIMD3(0.62, 0.67, 0.76))
         }
         func pack(_ v: SIMD3<Float>) -> SIMD4<Float> { SIMD4(v, 1) }
         night = pack(hue * 0.075 + SIMD3(0.010, 0.012, 0.020))

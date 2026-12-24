@@ -29,7 +29,7 @@ enum LanternValleyShaders {
             float milk = exp(-pow((band.y - 0.10) / 0.30, 2.0)) * vnoise(band * 4.0 + 3.0);
             c += f.haze.rgb * 0.060 * milk;
         }
-        c += glow * 0.20;
+        c += glow * 0.11;
         float4 h = heights.sample(linearClamp, float2(u, 0.25));
         for (int i = 0; i < 4; i++) {
             float near = float(i) / 3.0, parallax = float4(0.34, 0.47, 0.74, 0.92)[i];
@@ -43,7 +43,7 @@ enum LanternValleyShaders {
             float drift = detail > 1.5 ? vnoise(float2(q.x * 3.1 + 0.25 * cos(f.clock.x) + 9.0 * near, q.y * 11.0 + 0.25 * sin(f.clock.x))) : 0.5;
             land = mix(land, f.haze.rgb * (0.62 - 0.26 * near), saturate(mist * (0.45 + 0.9 * drift)));
             // 被燈光照亮的坡面，與稜線上薄薄的一圈光。
-            land += glow * (0.26 + 0.34 * near) * (0.6 + 0.4 * smoothstep(0.10, 0.0, below));
+            land += glow * (0.13 + 0.24 * near) * (0.6 + 0.4 * smoothstep(0.10, 0.0, below));
             land += (f.haze.rgb * 0.05 + glow * 0.16) * smoothstep(0.010, 0.0, below) * (1.0 - 0.5 * near);
             c = mix(c, land, cover);
         }
@@ -91,10 +91,16 @@ enum LanternValleyShaders {
                 c += (f.window.rgb * 0.7 + around * 0.5 + 0.12) * f.sparkle.x * step(0.90, pick) * smoothstep(0.5, 0.05, length(e)) * smoothstep(0.0, 0.02, down);
             }
         }
+        // 貼著河面的夜霧：在水線附近最濃，被燈火染色。
+        if (f.camera.z > 1.5) {
+            float2 at = float2(q.x * 2.2 + 0.4 * cos(f.clock.x), q.y * 9.0 + 0.4 * sin(f.clock.x));
+            float wisp = vnoise(at) * 0.6 + vnoise(at * 2.3 + 5.0) * 0.4, height = (q.y - shore + 0.018) / 0.052;
+            c = mix(c, f.haze.rgb * 0.42 + light * 0.30, 0.62 * exp(-height * height) * smoothstep(0.28, 0.75, wisp));
+        }
         // 月亮（由燈聚成）的暈與點火那一瞬間谷裡的光。
         float2 centre = q - float2(0, 0.5);
         float disc = length(centre);
-        c += f.moon.rgb * f.drop.y * (0.62 * smoothstep(0.445, 0.40, disc) + 0.42 * exp(-max(0.0, disc - 0.40) * 7.0) * smoothstep(0.38, 0.44, disc) + 0.10 * exp(-abs(disc - 0.62) * 26.0));
+        c += f.moon.rgb * f.drop.y * (0.16 * smoothstep(0.40, 0.34, disc) + 0.46 * exp(-max(0.0, disc - 0.39) * 7.5) * smoothstep(0.34, 0.41, disc) + 0.07 * exp(-abs(disc - 0.60) * 22.0));
         float2 floor_ = (q - float2(f.camera.y, 0.74)) / float2(1.3, 0.22);
         c += f.flame.rgb * f.fire.w * 0.26 * exp(-dot(floor_, floor_));
         return dither(float4(softClip(max(c, 0.0)), 1), in.position.xy);
@@ -123,16 +129,16 @@ enum LanternValleyShaders {
         return float4(c, 1) * a;
     }
 
-    // 鏡頭的光暈（加法）。
+    // 鏡頭的光暈：越亮的地方蓋掉越多底色，紙才不會被加成一片白。
     fragment float4 lantern_bloom(FullscreenOut in [[stage_in]], constant LanternFrame &f [[buffer(0)]], texture2d<float> glow [[texture(0)]]) {
         float3 c = 1.0 - exp(-glow.sample(linearClamp, in.uv).rgb * f.camera.w);
-        return float4(c, 0);
+        return float4(c, 0.50 * max(c.r, max(c.g, c.b)));
     }
     // 照片四邊的柔和淡出。
     fragment float4 lantern_edge(FullscreenOut in [[stage_in]], constant LanternFrame &f [[buffer(0)]]) {
         float2 size = float2(f.view.z, 1.0), p = in.uv * size;
-        float inside = -sdBox(p - size * 0.5, size * 0.5, 0.26);
-        return float4(0, 0, 0, 0.97 * lantern_glide(0.0, 0.17, inside));
+        float inside = -sdBox(p - size * 0.5, size * 0.5, min(0.24, size.x * 0.4));
+        return float4(0, 0, 0, 0.97 * lantern_glide(0.0, 0.125, inside));
     }
     """
 }

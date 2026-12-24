@@ -47,7 +47,7 @@ enum LanternFlightShaders {
     inline float lantern_paper_of(float t) { return t < 0.32 ? 0.0 : (t < 0.56 ? 1.0 : (t < 0.72 ? 3.0 : (t < 0.83 ? 4.0 : (t < 0.92 ? 2.0 : 5.0)))); }
 
     // 遠方的小燈：從谷底升起，越升越遠、越小，最後融進星空。
-    vertex LanternOut lantern_drift_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], constant LanternFrame &f [[buffer(0)]]) {
+    inline LanternLight lantern_drift(uint iid, constant LanternFrame &f) {
         float3 h = hash31(float(iid) * 1.71 + 5.0), k = hash31(float(iid) * 2.33 + 41.0);
         float t = fract(f.clock.x / TAU + h.x);
         float rise = 1.0 - pow(1.0 - t, 1.5);
@@ -58,11 +58,24 @@ enum LanternFlightShaders {
         float sway = sin(f.clock.y + h.z * TAU) * 0.006 * far;
         l.place = float4(f.camera.y * 0.85 + spread * (1.0 + 0.55 * rise) + sway, mix(0.660, 0.05 + 0.34 * k.y * k.y + 0.05 * abs(spread), rise) + f.camera.x * mix(0.85, 0.30, rise),
                          size, sin(f.clock.y + h.z * TAU + 1.0) * 0.10);
-        float lit = saturate(f.fire.x) * (0.62 + 0.22 * sin(f.clock.z * 2.0 + k.x * TAU));
+        float lit = 0.92 + 0.35 * f.drop.z + 0.16 * sin(f.clock.z * 2.0 + k.x * TAU);
         l.look = float4(h.z * TAU, lit * mix(1.0, 0.72, rise), 0, lantern_paper_of(fract(k.y * 5.37)));
         float gone = smoothstep(h.z * 0.6, h.z * 0.6 + 0.4, f.fire.y * 1.05);
         float cleared = f.drop.x < 0.0 ? 1.0 : smoothstep(0.55, 0.25, f.drop.x) + smoothstep(1.75, 2.35, f.drop.x);
         l.air = float4(smoothstep(0.0, 0.05, t) * smoothstep(1.0, 0.72, t) * (1.0 - gone) * cleared, 0, 0.12 + 0.35 * rise, 0.3);
+        return l;
+    }
+    vertex LanternOut lantern_drift_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], constant LanternFrame &f [[buffer(0)]]) {
+        return lantern_place(lantern_drift(iid, f), vid, f);
+    }
+    // 小燈在河裡的倒影：以遠岸鏡射，被波紋推得左右搖。
+    vertex LanternOut lantern_drift_mirror_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], constant LanternFrame &f [[buffer(0)]]) {
+        LanternLight l = lantern_drift(iid, f);
+        float down = (f.sparkle.w - l.place.y) * 0.62;
+        l.place.xy = float2(l.place.x + 0.006 * sin(f.clock.z * 2.0 + float(iid) * 2.4) * down * 6.0, f.sparkle.w + down + l.place.z);
+        l.place.zw = float2(-l.place.z, 0);
+        l.air.x *= 0.42 * smoothstep(0.0, 0.02, down);
+        l.air.y = 0.0022;
         return lantern_place(l, vid, f);
     }
 
@@ -80,7 +93,7 @@ enum LanternFlightShaders {
     inline float2 lantern_river(float q, float mouth, float lift) {
         // 近處的彎很大，越往地平線越窄越密，像由高處看一條真的河。
         float rest = 1.0 - q, bend = sin(q * TAU * 1.22) * pow(rest, 1.5);
-        return float2(mouth * q - 1.30 * bend, mix(0.50, 0.61 + lift * 0.45, lantern_ease(0.12, 1.0, q)) - 0.40 * lantern_ease(0.0, 0.24, q) * pow(rest, 1.3));
+        return float2(mouth * q - 1.12 * bend, mix(0.50, 0.61 + lift * 0.45, lantern_ease(0.12, 1.0, q)) - 0.40 * lantern_ease(0.0, 0.24, q) * pow(rest, 1.3));
     }
 
     // 爆點的燈海：同一批燈依序離地、散進夜空、聚成滿月、流成一條河。
@@ -88,7 +101,7 @@ enum LanternFlightShaders {
         float a = f.drop.x, count = f.drop.w, n = float(iid) / count, asp = f.view.z;
         float3 h = hash31(float(iid) * 1.37 + 3.0), k = hash31(float(iid) * 2.11 + 91.0);
         // 離地：谷底到處都是人，每個人手上都有一盞；近的在兩岸，遠的在坡上。
-        float close = pow(n, 4.2), depth = mix(0.045, 0.66, close);
+        float close = pow(n, 5.6), depth = mix(0.045, 0.66, close);
         float2 ground = float2((h.x - 0.5) * asp * 1.06, mix(0.660, 0.775, sqrt(close)) - 0.17 * h.y * h.y * h.y * (1.0 - close));
         ground.y += f.camera.x * mix(0.85, 1.25, close);
         // 燈海：視野裡均勻散開，鏡頭往前飛所以近的往外擴、越來越大。
@@ -100,15 +113,16 @@ enum LanternFlightShaders {
         float2 at = mix(ground, sea, float2(e * e * (3.0 - 2.0 * e), e));
         float size = 0.165 * depth * mix(0.72, ahead, e);
         // 聚成滿月：外圈的繞進來，內圈的先到。
-        float reach = sqrt((float(iid) * 0.754877666 - floor(float(iid) * 0.754877666)) * 0.985 + 0.004);
-        float2 m = reach * float2(cos(h.x * TAU), sin(h.x * TAU));
+        float reach = sqrt(fract(float(iid) * 0.754877666));
+        float around = fract(float(iid) * 0.569840291) * TAU;
+        float2 m = reach * float2(cos(around), sin(around)) + (k.xy - 0.5) * 0.030;
         float g = lantern_glide(0.80 + 0.10 * k.z, 1.22 + 0.06 * reach, a);
         float breath = 1.0 + 0.025 * sin(PI * saturate((a - 1.20) / 0.40));
-        float2 centre = float2(0, 0.5), from = at - centre, spot = m * 0.415 * breath;
+        float2 centre = float2(0, 0.5), from = at - centre, spot = m * 0.392 * breath;
         float swirl = 1.5 * g * (1.0 - g) * 2.0;
         float2 mixed = mix(from, spot, g);
         at = centre + float2(mixed.x * cos(swirl) - mixed.y * sin(swirl), mixed.x * sin(swirl) + mixed.y * cos(swirl));
-        float disc = 0.0215 * sqrt(2400.0 / count) * (0.85 + 0.3 * k.x);
+        float disc = 0.0150 * sqrt(5200.0 / count) * (0.80 + 0.4 * k.x);
         size = mix(size, disc, g);
         float maria = mix(1.0, lantern_maria(m) * (1.05 - 0.25 * reach * reach), g);
         // 流成河：從左側的邊緣開始剝落。
@@ -123,7 +137,7 @@ enum LanternFlightShaders {
         float sway = sin(f.clock.y * 2.0 + h.z * TAU) * (1.0 - g);
         l.place = float4(at.x + sway * 0.02 * depth, at.y, size, sway * 0.12);
         float catch_ = 1.35 - 0.45 * lantern_ease(0.0, 0.5, a);
-        l.look = float4(h.y * TAU, mix(0.55 + 0.45 * k.z, 1.0, g) * mix(catch_, 1.45, g) * maria + f.drop.z * 0.25, 100.0 + floor(k.x * 11.99), lantern_paper_of(fract(h.z * 7.31)) + 0.86 * g * (1.0 - 0.5 * lantern_ease(0.1, 0.6, r)));
+        l.look = float4(h.y * TAU, mix(0.70 + 0.45 * k.z, 1.0, g) * mix(catch_, 0.78 + 0.46 * k.x, g) * maria + f.drop.z * 0.25, 100.0 + floor(fract(k.z * 13.7) * 11.99), lantern_paper_of(fract(h.z * 7.31)) + 0.86 * g * (1.0 - 0.5 * lantern_ease(0.1, 0.6, r)));
         float gone = smoothstep(0.80, 1.0, r);
         // 太近的燈只留給專門走位的那幾盞。
         l.air = float4(1.0 - gone, 0.0022 * lantern_ease(0.35, 0.62, depth) * e * (1.0 - g), (0.55 - 0.55 * sqrt(close)) * (1.0 - g), 0.30);
@@ -133,15 +147,15 @@ enum LanternFlightShaders {
     // 擦過鏡頭的燈：每一盞有自己的時刻與方位，由遠而近掠過；很近時稍微失焦。
     vertex LanternOut lantern_pass_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], constant LanternFrame &f [[buffer(0)]]) {
         const float4 lane[10] = {
-            float4(0.62, 0.02, 0.86, 2), float4(-0.40, 0.10, 0.66, 0), float4(-0.78, -0.10, 0.98, 3), float4(0.30, -0.10, 0.74, 9),
-            float4(-0.22, -0.16, 0.92, 5), float4(0.90, 0.16, 0.70, 7), float4(-0.95, 0.12, 0.78, 6), float4(0.42, 0.18, 1.06, 1),
-            float4(-0.58, 0.20, 1.10, 8), float4(0.16, 0.16, 0.60, 4) };
+            float4(0.52, 0.02, 0.80, 2), float4(-0.36, 0.06, 0.62, 0), float4(-0.62, -0.12, 0.96, 3), float4(0.24, -0.10, 0.72, 9),
+            float4(-0.20, -0.14, 0.88, 5), float4(0.86, 0.10, 0.64, 7), float4(-0.90, 0.08, 0.74, 6), float4(0.38, -0.06, 1.02, 1),
+            float4(-0.12, 0.10, 0.70, 8), float4(0.10, 0.04, 0.54, 4) };
         float4 way = lane[iid % 10];
         float3 h = hash31(float(iid) * 5.3 + 2.0);
-        float t = saturate((f.drop.x - way.z + 0.62) / 0.74), z = mix(3.2, 0.24, t);
+        float t = saturate((f.drop.x - way.z + 0.66) / 0.86), z = 3.0 * exp(-2.62 * t);
         LanternLight l;
         // 鏡頭升得比燈快：近的燈最後往下掠出畫面。
-        float2 at = float2(0, 0.52) + way.xy * float2(0.58, 0.62) / z + float2(0, 1.35 * t * t * t * t * t * t);
+        float2 at = float2(0, 0.52) + way.xy * float2(0.58, 0.62) / z + float2(0, 1.5 * pow(t, 7.0));
         float size = 0.20 / z;
         l.place = float4(at.x, at.y + size * 0.5 + 0.10 * (1.0 - t), size, 0.10 * sin(h.x * TAU + f.drop.x * 2.4));
         l.look = float4((h.y - 0.5) * 0.7 + 0.5 * (f.drop.x - way.z), 0.92 + 0.3 * f.drop.z, way.w, float(iid % 5));

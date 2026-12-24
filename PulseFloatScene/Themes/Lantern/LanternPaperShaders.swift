@@ -13,13 +13,13 @@ enum LanternPaperShaders {
         LanternOut out;
         float2 corner = float2(float(vid & 1), float(vid >> 1));
         // 小於兩個像素的燈保持兩個像素大、改用不透明度變小，才不會閃爍。
-        float smallest = f.view.w * 2.6, size = max(l.place.z, smallest);
-        float shrink = l.place.z / size;
+        float smallest = f.view.w * 2.6, size = max(abs(l.place.z), smallest), upright = l.place.z < 0 ? -1.0 : 1.0;   // 負的燈高是倒影
+        float shrink = abs(l.place.z) / size;
         float margin = 0.03 + (l.air.y + f.view.w) / size;
         float2 p = float2(mix(-0.44 - margin, 0.44 + margin, corner.x), mix(-0.17 - margin, 1.02 + margin, corner.y));
         float c = cos(l.place.w), s = sin(l.place.w);
-        float2 at = l.place.xy + float2(p.x * c + p.y * s, p.x * s - p.y * c) * size;
-        out.position = float4(l.air.x > 0.002 && l.place.z > 0 ? lantern_clip(at, f) : float2(-9), 0, 1);
+        float2 at = l.place.xy + float2(p.x * c + p.y * s, p.x * s - p.y * c * upright) * size;
+        out.position = float4(l.air.x > 0.002 ? lantern_clip(at, f) : float2(-9), 0, 1);
         out.p = p;
         out.look = l.look;
         out.air = float4(l.air.x * min(1.0, shrink * sqrt(shrink)), l.air.yzw);
@@ -36,9 +36,9 @@ enum LanternPaperShaders {
     // 內部的光落在紙上：離火越近越亮，再加上紙袋裡來回反射的底光。
     inline float lantern_light(float w, float v) {
         float d = w * w + (v - 0.13) * (v - 0.13);
-        return 0.25 + 0.085 / (d + 0.03);
+        return 0.19 + 0.108 / (d + 0.03);
     }
-    inline float3 tint_mean(float3 paper) { return paper / max(paper.r, max(paper.g, paper.b)); }
+    inline float3 lantern_hue(float3 paper) { return paper / max(paper.r, max(paper.g, paper.b)); }
     // 紙色；小數部分是往金黃色靠多少（燈海聚成月亮時整片變成同一種暖色）。
     inline float3 lantern_dye(float index, constant LanternFrame &f) {
         return mix(f.paper[int(index) % 6].rgb, mix(f.paper[1].rgb, f.flame.rgb, 0.35), saturate(fract(index) * 1.02));
@@ -47,7 +47,7 @@ enum LanternPaperShaders {
     inline float3 lantern_tone(float3 paper, float3 flame, float light) {
         light = light > 0.9 ? 0.9 + 0.55 * (1.0 - exp((0.9 - light) / 0.55)) : light;
         float3 low = paper * mix(float3(1.0, 0.30, 0.16), float3(1), saturate(light * 2.2));
-        return softClip(low * min(light, 1.0) + flame * mix(tint_mean(paper), float3(1), 0.35) * max(0.0, light - 0.50) * 0.60);
+        return softClip(low * min(light, 1.0) + flame * mix(lantern_hue(paper), float3(1), 0.25) * max(0.0, light - 0.50) * 0.62);
     }
 
     // 夜裡的空氣透視：燈變暗、蒙上一層被附近的光染過的霧，但不發白。
@@ -92,6 +92,8 @@ enum LanternPaperShaders {
         float2 blaze = float2(p.x / 0.15, (p.y - 0.10 - 0.03 * fire) / 0.13);
         light += fire * 0.85 * exp(-dot(blaze, blaze));
         light *= 0.70 + 0.30 * facing;
+        // 快熄的火：隔著紙只剩一點炭紅。
+        float ember = saturate(1.0 - fire * 3.2) * exp(-1.6 * dot(blaze, blaze));
         float glyph = 0;
         if (f.camera.z > 0.5) {
             // 接縫是兩層紙，光透得少；中線與橫向是收摺留下的折痕。
@@ -99,10 +101,10 @@ enum LanternPaperShaders {
             light *= 1.0 - 0.36 * smoothstep(0.030 + px, 0.012, seam);
             float fold = abs(u - 0.5), rows = abs(fract(v * 3.0 + 0.12) - 0.5) / 3.0;
             float blur = soft + 0.006;
-            light *= 1.0 + 0.10 * smoothstep(blur * 2.0, 0.0, abs(fold - 0.004)) - 0.09 * smoothstep(blur * 2.0, 0.0, abs(rows - 0.012));
+            light *= 1.0 + 0.12 * smoothstep(blur * 2.0, 0.0, abs(fold - 0.004)) - 0.13 * smoothstep(blur * 2.0, 0.0, abs(rows - 0.012));
             float2 at = float2((u + side * 1.7 + fmod(in.look.z, 100.0)) * 5.0, v * 6.0 + in.look.w);
             float crease = vnoise(at) - 0.5, ridge = abs(vnoise(at * float2(1.7, 1.1) + 7.0) - 0.5);
-            light *= 1.0 + 0.24 * crease + 0.20 * smoothstep(0.07, 0.0, ridge) * smoothstep(0.02, 0.0, in.grain.y);
+            light *= 1.0 + 0.34 * crease + 0.24 * smoothstep(0.07, 0.0, ridge) * smoothstep(0.02, 0.0, in.grain.y);
             // 頂上被煙燻過，竹圈附近糊了一圈加強的紙。
             light *= 1.0 - 0.22 * smoothstep(0.72, 1.0, v) * (0.5 + vnoise(at * 0.7 + 3.0));
             light *= 1.0 - 0.34 * smoothstep(0.045 + soft, 0.030, v);
@@ -119,7 +121,7 @@ enum LanternPaperShaders {
         }
         float3 c = lantern_tone(tint, flame, light);
         c = mix(c, c * float3(0.15, 0.08, 0.06), glyph * 0.96);
-        c += tint * (0.035 + around * 0.10) * (1.0 - glyph);
+        c += tint * (0.035 + around * 0.10) * (1.0 - glyph) + float3(0.95, 0.20, 0.05) * ember * 0.85 * saturate(fire * 9.0);
 
         // 竹圈的開口：看得見裡面發亮的紙、十字的鐵絲與中央燒著的油紙。
         float ring = lantern_width(0.0) * square;
@@ -151,6 +153,7 @@ enum LanternPaperShaders {
     fragment float4 lantern_glow(LanternOut in [[stage_in]], constant LanternFrame &f [[buffer(0)]]) {
         float3 tint = lantern_dye(in.look.w, f);
         float4 c = lantern_far(in.p, in.look.y, tint, f.flame.rgb, max(0.10, in.grain.x));
+        c.rgb += float3(1.0, 0.18, 0.04) * saturate(1.0 - in.look.y * 3.2) * saturate(in.look.y * 9.0) * smoothstep(0.35, 0.0, length(in.p - float2(0, 0.10))) * 2.2;
         float strength = c.a * in.air.x * (1.0 - 0.6 * in.air.z) * saturate(in.look.y * 1.5);
         // 燈海一次上千盞（字的編號加 100 作記號），光暈要照數量調低才不會整片過曝。
         strength *= in.look.z >= 100.0 ? f.moon.w : 1.0;

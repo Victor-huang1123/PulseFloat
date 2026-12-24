@@ -83,6 +83,7 @@ final class LanternTheme: GPUTheme {
         encoder.setFragmentTexture(glyphs, index: 0)
         encoder.setFragmentTexture(glow, index: 1)
         drawLanterns(encoder, "lantern_drift_vertex", "lantern_paper", count: drifting(pass))
+        if settings.quality == .high, !pass.isThumbnail { drawLanterns(encoder, "lantern_drift_mirror_vertex", "lantern_paper", count: drifting(pass)) }
         drawLanterns(encoder, "lantern_mirror_vertex", "lantern_mirror", count: row.lights.count)
         encoder.setFragmentTexture(heights, index: 0)
         drawLanterns(encoder, "lantern_bank_vertex", "lantern_bank", count: 1)
@@ -117,7 +118,7 @@ final class LanternTheme: GPUTheme {
 
     private func drifting(_ pass: GPUPass) -> Int {
         if pass.isThumbnail { return 24 }
-        return switch settings.quality { case .low: 80; case .medium: 160; case .high: 260 }
+        return switch settings.quality { case .low: 90; case .medium: 220; case .high: 420 }
     }
 
     // MARK: - 預先計算
@@ -147,9 +148,9 @@ final class LanternTheme: GPUTheme {
     private func makeUniforms(_ pass: GPUPass) -> Uniforms {
         let amount = settings.effects.amount, detail: Float, sea: Float
         switch settings.quality {
-        case .low: (detail, sea) = (pass.isThumbnail ? 0 : 1, 800)
-        case .medium: (detail, sea) = (pass.isThumbnail ? 0 : 1, 1500)
-        case .high: (detail, sea) = (pass.isThumbnail ? 0 : 2, 2400)
+        case .low: (detail, sea) = (pass.isThumbnail ? 0 : 1, 900)
+        case .medium: (detail, sea) = (pass.isThumbnail ? 0 : 1, 2400)
+        case .high: (detail, sea) = (pass.isThumbnail ? 0 : 2, 5200)
         }
         let age = beat.drop.strength > 0 ? beat.drop.age : -1
         var lift: Float = 0, moon: Float = 0, flash = 0.26 * beat.kick * beat.kick * amount * (1 - row.hush)
@@ -160,7 +161,7 @@ final class LanternTheme: GPUTheme {
         }
         // 燈海的光暈：在地面時很擠，散開之後才放亮。
         var tones = tones
-        tones.moon.w = (0.07 + 0.36 * glide(0.05, 0.5, age) + 0.02 * glide(0.9, 1.2, age)) * (2400 / sea).squareRoot()
+        tones.moon.w = (0.07 + 0.30 * glide(0.05, 0.5, age)) * (2400 / sea).squareRoot() + 0.40 * glide(0.95, 1.25, age) * (1 - glide(1.5, 1.8, age))
         return Uniforms(
             view: SIMD4(Float(pass.width), Float(pass.height), aspect, 1 / Float(max(1, pass.height))),
             camera: SIMD4(lift, Self.vanish, detail, age >= 0 ? 0.62 - 0.24 * exp(-age / 0.15) * (1 - glide(1, 2, age)) : 0.62),

@@ -33,7 +33,7 @@ struct LanternRow {
         var size: Float = 0, turn: Float = 0, fire: Float = 0, glyph: Float = 0, tint: Float = 0, side: Float = 0
     }
 
-    static let calmFire: Float = 0.50
+    static let calmFire: Float = 0.58
     /// 紙色的順序：暖色之間穿插配色染的紙。
     private static let papers: [Float] = [0, 1, 2, 0, 3, 4, 1, 0, 5, 1, 3, 2, 0, 4, 1, 3, 5, 0, 2, 1, 0, 3]
 
@@ -92,7 +92,7 @@ struct LanternRow {
             let left = index > 0 ? slots[index - 1].height : s.height, right = index < count - 1 ? slots[index + 1].height : s.height
             let lean = presence * (0.05 * beat.wave(1.1, Double(index) * 1.7) + 0.16 * (right - left))
             while n < steps {
-                s.velocity += ((target - s.height) * 88 - s.velocity * damping) * step
+                s.velocity += ((target - s.height) * (30 + 58 * s.born) - s.velocity * damping) * step
                 s.height += s.velocity * step
                 s.rolling += ((lean - s.roll) * 30 - s.rolling * (quiet ? 9 : 3.4)) * step
                 s.roll += s.rolling * step
@@ -100,7 +100,7 @@ struct LanternRow {
             }
             if abs(target - s.height) < 5e-4, abs(s.velocity) < 5e-3, quiet { s.height = target; s.velocity = 0 }
             if quiet, abs(s.roll) < 1e-3, abs(s.rolling) < 1e-2 { s.roll = 0; s.rolling = 0 }
-            let wanted = (Self.calmFire + presence * (0.62 * level - 0.04)) * (1 - gather) + 0.115 * gather
+            let wanted = (Self.calmFire + presence * (0.60 * level - 0.10)) * (1 - gather) + 0.115 * gather
             s.fire = beat.dropHit != nil ? max(s.fire, 1.1) : approach(s.fire, wanted, dt: dt, attack: 0.05, release: 0.16)
             s.born = min(1, s.born + dt / 0.55)
             slots[index] = s
@@ -126,7 +126,7 @@ struct LanternRow {
         var index = 0
         while index < count {
             // 相鄰的燈推力略有不同，整排才不像一塊板子。
-            slots[index].velocity += push * (0.42 + 0.16 * Float((index * 3) % 5) / 4) * (1 - hush)
+            slots[index].velocity += push * (0.56 + 0.20 * Float((index * 3) % 5) / 4) * (1 - hush)
             slots[index].rolling += push * 0.7 * (index % 2 == 0 ? 1 : -1) * (0.4 + hit.seed)
             index += 1
         }
@@ -143,6 +143,8 @@ struct LanternRow {
                                turn: Self.pose(pick), fire: max(0.85, s.fire), glyph: s.glyph, tint: s.tint, side: hit.seed - 0.5)
         nextGlyph = (nextGlyph + 7).truncatingRemainder(dividingBy: 12)
         slots[pick].born = 0
+        slots[pick].height = 0
+        slots[pick].velocity = 0.15
         slots[pick].glyph = nextGlyph
     }
 
@@ -177,10 +179,10 @@ struct LanternRow {
             var light = LanternLight()
             if index < count {
                 let s = slots[index], born = smooth(s.born)
-                var y = Self.ground - s.height - 0.018 * flare + (1 - born) * 0.15 + lift * 1.25
+                var y = Self.ground - s.height - 0.026 * flare + (1 - born) * 0.07 + lift * 1.25
                 var fire = s.fire * (0.10 + 0.90 * smooth(s.born * 1.6 - 0.35)) + 0.42 * flare * (0.6 + 0.4 * s.fire)
                 fire += presence * 0.045 * (beat.wave(9.1, Double(index) * 2.3) + 0.6 * beat.wave(14.7, Double(index) * 1.1)) * min(1, s.fire * 2)
-                var alpha = min(1, s.born * 6), stretch: Float = 1
+                var alpha = min(1, s.born * 14), stretch: Float = 1
                 if age >= 0 {
                     let delay = 0.05 * Float((index * 5) % count) / Float(count)
                     if age < 0.95 {
