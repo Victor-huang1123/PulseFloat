@@ -48,7 +48,8 @@ struct PhoenixMotion {
         }
         // 卵的碎片在 0.4 秒內飛散，之後不再需要裂開前的姿勢。
         if beat.drop.strength == 0 || beat.drop.age > 0.45 { shell = 0 }
-        gather = approach(gather, beat.tension, dt: beat.dt, attack: 0.09, release: 0.30, snap: 2e-3)
+        // 收攏的路很長：張力停在半路時，最後的 0.002 就有將近一個像素，不能一次補滿。
+        gather = approach(gather, beat.tension, dt: beat.dt, attack: 0.09, release: 0.30, snap: beat.tension > 0 ? 1e-4 : 2e-3)
 
         var mean: Float = 0, index = 0
         while index < bands.count {
