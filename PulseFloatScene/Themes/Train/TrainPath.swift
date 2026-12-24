@@ -39,10 +39,10 @@ struct TrainPath {
         SIMD3(1.5, 6.0, -18.0), SIMD3(-6.0, 4.0, -17.0), SIMD3(-14.0, 7.0, -14.0),
         // 遠處水平繞一個彎，正面朝鏡頭衝過來
         SIMD3(-22.5, 10.5, -17.0), SIMD3(-28.0, 10.5, -27.0), SIMD3(-24.0, 7.5, -37.0), SIMD3(-14.0, 4.6, -36.0), SIMD3(-6.5, 2.6, -23.0),
-        SIMD3(-2.5, 1.2, -6.0), SIMD3(-0.5, -0.3, 13.0), ring, SIMD3(2.9, -2.2, 42), SIMD3(5.4, -0.2, 50),
-        // 掠過鏡頭右側、從頭頂翻回去，往左邊俯衝
-        SIMD3(4.0, 7.5, 53), SIMD3(-4.0, 12.0, 45), SIMD3(-12.0, 12.5, 28), SIMD3(-20.0, 10.5, 6), SIMD3(-30.0, 8.0, -14),
-        SIMD3(-41.0, 5.0, -27.0), SIMD3(-49.0, 2.4, -34.0),
+        SIMD3(-2.5, 1.2, -6.0), SIMD3(-0.5, -0.3, 13.0), ring, SIMD3(3.2, -2.5, 40.5),
+        // 貼著鏡頭由右往左橫掃過整個畫面，再從左上方遠遠地俯衝下去
+        SIMD3(3.0, -3.4, 46.8), SIMD3(-4.0, -3.3, 49.4), SIMD3(-12.0, -1.6, 47), SIMD3(-16.5, 1.4, 39), SIMD3(-15.5, 4.4, 27),
+        SIMD3(-13.0, 6.4, 13), SIMD3(-14.0, 6.9, -1), SIMD3(-20.0, 6.0, -14), SIMD3(-30.5, 3.9, -24.5), SIMD3(-42.0, 1.8, -32),
     ]
 
     private init() {
@@ -112,7 +112,9 @@ struct TrainPath {
             let bend = (at(i + 4) - 2 * at(i) + at(i - 4)) / (16 * Self.step * Self.step)
             let s = Float(i) * Self.step - Self.lead
             let flat = min(simd_smoothstep(8, 20, s), 1 - simd_smoothstep(length - 80, length - 68, s))
-            lean.append(bend * flat)
+            // 貼著鏡頭掠過的那一段少傾一點，看到的才是一整排車窗，而不是車底。
+            let near = simd_smoothstep(ringArc, ringArc + 12, s) * (1 - simd_smoothstep(ringArc + 34, ringArc + 50, s))
+            lean.append(bend * flat * (1 - 0.80 * near))
             i += 1
         }
         i = 0

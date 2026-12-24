@@ -46,7 +46,13 @@ enum TrainDrop {
     }
 
     /// 光軌鋪到哪裡：爆點的那一幀就已經有一段，之後跑在車頭前面。
-    static func railFront(_ age: Float) -> Float { arc(age) + 9 + 46 * ramp(0, 0.22, age) }
+    static func railFront(_ age: Float) -> Float { arc(age) + 15 + 40 * ramp(0, 0.22, age) }
+
+    /// 半格快門裡車廂移動的公尺數：貼著鏡頭掠過時，一扇扇車窗要連成一條光的河。
+    static func streak(_ age: Float) -> Float { age < end ? (arc(age) - arc(age - 1 / 120)) * ramp(1.1, 1.2, age) * (1 - ramp(1.5, 1.6, age)) : 0 }
+
+    /// 列車離平常停的位置多遠：車窗照在橋面與水裡的光跟著車走。
+    static func slip(_ age: Float) -> Float { arc(age) - (age < ringTime ? 0 : TrainPath.shared.length) }
 
     /// 鏡頭：縮放（1 是平常）、主點往下移（pt，露出更多天空）、往右移（公尺）、側傾。
     static func camera(_ age: Float) -> (zoom: Float, drop: Float, pan: Float, roll: Float) {

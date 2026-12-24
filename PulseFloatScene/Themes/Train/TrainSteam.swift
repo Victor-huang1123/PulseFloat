@@ -35,7 +35,8 @@ struct TrainSteam {
     }
 
     mutating func update(_ beat: BeatField, motion: TrainMotion, engine: TrainPose, amount: Float) {
-        advance(beat.dt, wind: SIMD3(-(1.2 + 0.75 * motion.speed) * (1 - motion.calm), 0.75, 0.10))
+        // 音樂停了就散得快一些：爆點最後的那一大口蒸汽也要在三秒內散完。
+        advance(beat.dt * (1 + 1.1 * motion.calm), wind: SIMD3(-(1.2 + 0.75 * motion.speed) * (1 - motion.calm), 0.75, 0.10))
         let funnel = engine.point(TrainEngine.funnel), up = engine.y, dropping = beat.drop.strength > 0, age = beat.drop.age
         if beat.dropHit != nil { blowWhistle(engine) }
         if dropping, age < TrainDrop.end { followTrain(engine, age: age) } else { lastArc = nil }

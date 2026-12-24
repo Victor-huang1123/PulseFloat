@@ -81,16 +81,17 @@ final class TrainThemeTests: XCTestCase {
         XCTAssertEqual(TrainDrop.blaze(end) + TrainDrop.ribbon(end) + TrainDrop.ignite(end), 0)
     }
 
-    /// 滿張力時或大場面途中突然靜音，即使每幀 50 ms 也要在三秒內停住，之後完全不變。
+    /// 滿張力時、爆點的那一刻或大場面途中突然靜音，即使每幀 50 ms 也要在三秒內停住，之後完全不變。
     func testComesToRestAfterTensionAndAnInterruptedDrop() throws {
-        for hasDrop in [false, true] {
+        // 爆點之後還有幾幀音樂；1 是剛打下就停，落地那一大口蒸汽最晚噴。
+        for played in [0, 1, 70] {
             let renderer = try XCTUnwrap(SceneRenderer(), "這台機器沒有 Metal 裝置")
             renderer.setTheme(.train, settings: SceneSettings())
             for i in 0..<120 { renderer.advance(frame: frame(i, kick: i % 30 == 0 ? 1 : 0, tension: min(1, Float(i) / 100)), dt: dt) }
-            if hasDrop { for i in 120..<190 { renderer.advance(frame: frame(i, kick: i == 120 ? 1 : 0, drop: i == 120 ? 1 : 0), dt: dt) } }
+            if played > 0 { for i in 120..<120 + played { renderer.advance(frame: frame(i, kick: i == 120 ? 1 : 0, drop: i == 120 ? 1 : 0), dt: dt) } }
             let silent = SpectrumFrame.silent(bandCount: 64)
             for _ in 0..<60 { renderer.advance(frame: silent, dt: 0.05) }
-            XCTAssertTrue(renderer.isAtRest, "爆點：\(hasDrop)")
+            XCTAssertTrue(renderer.isAtRest, "爆點後 \(played) 幀")
             // 幾乎聽不見、每幀都在變的餘音不能讓它醒來。
             for i in 0..<20 {
                 let tail = [Float](repeating: 0.9e-5 / Float(i + 1), count: 64)

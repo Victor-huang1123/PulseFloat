@@ -23,7 +23,7 @@ enum TrainShaders {
         float4 drop;     // 經過秒數、有沒有爆點、號誌燈、鏡頭縮放
         float4 tint[8];  // 天頂、中段、地平線、星雲 A、星雲 B、行星、光軌、車身（線性）
         float4 levels[13]; // 每扇車窗的燈光
-        float4 presence[2]; // 每節車廂在橋上的程度
+        float4 presence[2]; // 每節車廂在橋上的程度；第 5 個是列車離停車位置的公尺數、第 6 個是快門裡移動的公尺數
     };
     constant float trainYaw = 0.5585;
     constant float trainLens = 470.0;
@@ -42,8 +42,10 @@ enum TrainShaders {
         return -S.back.xyz + S.right.xyz * ((px.x - S.right.w) / S.eye.w) - S.up.xyz * ((px.y - S.up.w) / S.eye.w);
     }
     inline float train_level(int i, constant TrainScene &S) { i = clamp(i, 0, 49); return S.levels[i >> 2][i & 3]; }
+    inline float train_slip(constant TrainScene &S) { return S.presence[1].y; }
     // 橋上 x 處照下來的窗光；機車與煤水車那一段只有爐火。
     inline float train_pool(float x, constant TrainScene &S) {
+        x -= train_slip(S);
         float w = (x - (trainCarFront - 42.5)) / 0.85 - 0.5;
         if (w < -2 || w > 51) return 0;
         int i = int(floor(w));

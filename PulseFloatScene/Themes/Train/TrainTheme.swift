@@ -161,7 +161,7 @@ final class TrainTheme: GPUTheme {
             let span = railSpan(scene)
             layer(.rail, count: 3, vertices: span.count * 2, start: span.first * 2)
             let first = max(0, Int((scene.rail.y - 100) / 1.25)), last = Int(min(scene.rail.x, scene.arcs.y - 50) / 1.25)
-            layer(.sleeper, count: last - first, from: first)
+            layer(.sleeper, count: (last - first) * 2, from: first * 2)
             layer(.ribbon, count: 2, vertices: span.count * 2, start: span.first * 2)
             layer(.halo, count: 1)
             layer(.ring, count: small ? 200 : settings.quality == .low ? 450 : 1100)
@@ -238,6 +238,10 @@ final class TrainTheme: GPUTheme {
             let list = raw.bindMemory(to: Float.self)
             var i = 0
             while i < consist.presence.count { list[i] = consist.presence[i]; i += 1 }
+            if beat.drop.strength > 0 {
+                list[5] = TrainDrop.slip(beat.drop.age)
+                list[6] = TrainDrop.streak(beat.drop.age)
+            }
         }
     }
 

@@ -87,7 +87,7 @@ enum RocketLights {
         for (x, y, gain) in coast { list.append(RocketSpark(.lamp, at: SIMD3(s.x + x, y, -1.5), radius: 0.042, color: warm, gain: gain)) }
 
         // 倒數時噴口底下的火光。
-        let build = s.motion.countdown * s.motion.countdown * (s.age == nil ? 1 : exp(-(s.age ?? 0) * 12))
+        let build = s.motion.countdown * s.motion.countdown * (s.age.map(RocketFilm.pilot) ?? 1)
         if build > 0.001 {
             list.append(RocketSpark(.lamp, at: SIMD3(s.x, RocketFilm.standing - 0.10, 0.5), radius: 0.20 + 0.10 * build, color: SIMD3(1.0, 0.42, 0.12),
                                     gain: build * (1.2 + 0.25 * beat.wave(23))))
@@ -116,11 +116,12 @@ enum RocketLights {
                                     gain: gain * (0.35 + 0.65 * abs(sin(angle * 1.3)))))
         }
         var i = 0
-        if s.motion.countdown > 0.02, s.age == nil {
+        let pilot = s.age.map(RocketFilm.pilot) ?? 1
+        if s.motion.countdown > 0.02, pilot > 0.01 {
             while i < 26 {
                 let phase = clock + random(i, 7), u = phase - phase.rounded(.down)
                 let amount = RocketFilm.smooth(random(i, 8) * 0.7, random(i, 8) * 0.7 + 0.3, s.motion.countdown)
-                if amount > 0 { flake(i, u, 0.75 * amount * min(1, u * 8) * min(1, (1 - u) * 4)) }
+                if amount > 0 { flake(i, u, 0.75 * pilot * amount * min(1, u * 8) * min(1, (1 - u) * 4)) }
                 i += 1
             }
         }
@@ -157,9 +158,10 @@ enum RocketLights {
         let booster = s.rig.booster, engine = s.rig.engine, down = -booster.direction, nozzle = booster.point(0.05)
         let flat = max(0.2, simd_length(SIMD2(down.x, down.y))), thrust = SIMD2(down.x, down.y) / flat
         if engine.power > 0 {
-            // 台面上的火焰被導焰槽接走，離開後才看得到全長。
-            list.append(RocketSpark(.flame, at: nozzle, radius: age < 1 ? 0.25 : 0.15, axis: thrust, length: engine.length * flat, gain: engine.power,
-                                    time: age, ground: age < 0.6 || age > 1.5 ? RocketParts.deck - 0.1 : -1000))
+            // 台面上的火焰被導焰槽接走，離開後才看得到全長。點火時火從台面前方的槽口噴出來，畫在台座前面，芯才不會被擋住。
+            let front = SIMD3<Float>(0, 0, 1.4 * (1 - RocketFilm.smooth(0.25, 0.45, age)))
+            list.append(RocketSpark(.flame, at: nozzle + front, radius: age < 1 ? 0.25 : 0.15, axis: thrust, length: engine.length * flat, gain: engine.power,
+                                    time: age, ground: age < 0.6 || age > 1.5 ? RocketParts.deck - (age < 0.6 ? 0.30 : 0.1) : -1000))
         }
         let jets = 1 - RocketFilm.smooth(0.12, 0.42, age)
         if jets > 0 {

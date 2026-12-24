@@ -1,8 +1,8 @@
-/// 火箭發射的著色器。共用的結構、座標與光；各層在 `RocketSkyShaders`、`RocketVapourShaders`、`RocketHullShaders`、`RocketFireShaders`、`RocketFinishShaders`。
+/// 火箭發射的著色器。共用的結構、座標與光；各層在 `RocketSkyShaders`、`RocketDeckShaders`、`RocketVapourShaders`、`RocketHullShaders`、`RocketFireShaders`、`RocketFinishShaders`。
 ///
 /// 除了最後的合成，全部是線性的 HDR 光；世界座標 1 單位是視窗高的十分之一，y 0 是水線。
 enum RocketShaders {
-    static let source = GPUShader(shared + RocketSkyShaders.source + RocketVapourShaders.source + RocketHullShaders.source
+    static let source = GPUShader(shared + RocketSkyShaders.source + RocketDeckShaders.source + RocketVapourShaders.source + RocketHullShaders.source
         + RocketFireShaders.source + RocketFinishShaders.source)
 
     private static let shared = """
@@ -10,14 +10,15 @@ enum RocketShaders {
     struct RocketView {
         float4 frame;    // 視窗寬（單位）、水線離上緣（單位）、每單位像素、畫質 0…2
         float4 camera;   // 鏡頭對準的世界座標 xy、倍率、垂直速度（一格快門內移動的單位）
-        float4 anchor;   // 對準點在畫面上的位置（單位，y 由水線往上）、火箭的世界 x、煙的步數
+        float4 anchor;   // 對準點在畫面上的位置（單位，y 由水線往上）、火箭的世界 x、煙的貼圖每單位像素
         float4 mood;     // show、倒數、大鼓推力、動態強度
         float4 film;     // 爆點秒數（沒有時 −1）、軌道比例 0…1、日出 0…1、海浪
         float4 fire;     // 火焰線光源：世界 x、頂端 y、底端 y、亮度
         float4 blast;    // 升空煙：秒數、濃度；落地煙：秒數、濃度
-        float4 steam;    // 蒸氣柱濃度、霧氣濃度、光柱的曝光、雲的橘光
+        float4 steam;    // 蒸氣柱濃度、霧氣濃度、光柱的曝光、煙用到貼圖的幾成
         float4 flow;     // 回到 1 就接回 0 的相位：霧往下、霧橫向、海霧、水面
         float4 rings[3]; // 地面霧圈：秒數、強度
+        float4 deck;     // 雲層濃度、鏡頭在雲裡的高度、火焰的尖端（世界 y）、推力
         float4 key;      // 主光方向、強度
         float4 keyTone;  // 主光顏色、泛光燈比例（軌道上為 0）
         float4 tone[3];  // 配色（線性）
