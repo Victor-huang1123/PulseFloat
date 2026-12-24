@@ -111,7 +111,7 @@ struct WhaleMotion {
         small.center += SIMD3(beat.wave(0.37, 1) * 0.055, beat.wave(0.63, 2.2) * 0.045, 0) * live
         small.roll += beat.wave(0.47, 0.5) * 0.10 * live
         if drop.strength > 0 {
-            let home = WhaleScript.smooth(1.85, 2.35, age), start = max(0, 1 - age / 0.06) * (1 - depthAtHit)
+            let home = WhaleScript.smooth(1.98, 2.36, age), start = max(0, 1 - age / 0.06) * (1 - depthAtHit)
             let away = WhaleScript.motherDive(depthAtHit), calfAway = WhaleScript.calfDive(depthAtHit)
             big = WhalePose.mix(WhalePose.mix(WhaleScript.motherLeap(age), away, start), big, home)
             small = WhalePose.mix(WhalePose.mix(WhaleScript.calfLeap(age), calfAway, max(0, 1 - age / 0.25) * (1 - depthAtHit)), small, home)

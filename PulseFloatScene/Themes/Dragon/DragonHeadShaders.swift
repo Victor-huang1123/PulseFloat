@@ -210,6 +210,7 @@ enum DragonHeadShaders {
     fragment DragonPixel dragon_head_fragment(DragonHeadOut in [[stage_in]], constant DragonScene &s [[buffer(1)]], depth2d<float> shadow [[texture(2)]]) {
         float3 n = normalize(in.normal), v = dragon_view(in.world, s), p = float3(in.clay.xy, abs(in.clay.z));
         DragonPixel out;
+        float detail = saturate(1.6 - length(fwidth(in.clay)) * 60); // 導數要在提早 return 之前取
         float3 ball = p - DRAGON_EYE;
         if (in.part < 0.5 && dot(ball, ball) < pow(DRAGON_EYE_SIZE + 0.0045, 2.0)) {
             // 眼睛：瞳孔在角膜底下，用視線往內推一段，轉頭時會有深度；虹膜自己發光。
@@ -235,7 +236,6 @@ enum DragonHeadShaders {
             out.glow = float4(fire * iris * (1 - pupil) * 0.55, 1);
             return out;
         }
-        float detail = saturate(1.6 - length(fwidth(in.clay)) * 60);
         // 皮膚：後腦與臉頰是細鱗，往吻部漸漸變成皮革。
         float crown = smoothstep(0.02, 0.24, p.y - 0.04 * p.x);
         float3 skin = mix(s.main.rgb, s.deep.rgb, 0.12 + 0.62 * crown);

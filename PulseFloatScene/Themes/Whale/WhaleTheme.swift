@@ -127,7 +127,7 @@ final class WhaleTheme: GPUTheme {
         if beat.drop.strength > 0, beat.drop.age < 2.35, let pipeline = context.renderPipeline(
             WhaleShaders.source, vertex: "whale_puff_vertex", fragment: "whale_puff", format: format, extraFormats: [format], blend: .premultiplied) {
             let share = pass.isThumbnail ? 0.3 : (settings.quality == .low ? 0.55 : 1)
-            let counts = SIMD4<Int32>(Int32(130 * share), Int32(Double(WhaleTrail.count) * share), Int32(170 * share), 0)
+            let counts = SIMD4<Int32>(Int32(180 * share), Int32(Double(WhaleTrail.count) * share), Int32(170 * share), 0)
             encoder.setRenderPipelineState(pipeline)
             encoder.setVertexBuffer(uniforms, offset: 0, index: 0)
             encoder.setVertexBuffer(trail, offset: 0, index: 1)

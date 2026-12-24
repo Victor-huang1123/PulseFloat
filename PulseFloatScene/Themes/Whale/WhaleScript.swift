@@ -69,20 +69,24 @@ enum WhaleScript {
         (0.85, WhalePose(center: SIMD3(-0.08, 0.56, 0.45), pitch: 0.60, yaw: 0.22, roll: 1.42, arch: 0.30, spread: 1.1)),
         (1.12, WhalePose(center: SIMD3(0.16, 0.38, 0.45), pitch: 0.34, yaw: 0.20, roll: 1.95, arch: 0.05, spread: 0.9)),
         (1.35, WhalePose(center: SIMD3(0.40, -0.66, 0.40), pitch: 0.06, yaw: 0.14, roll: 2.25, arch: -0.1, spread: 0.6)),
-        (1.52, WhalePose(center: SIMD3(0.40, -1.75, 0.10), pitch: 0.10, yaw: 0.12, roll: 1.2, arch: 0, spread: 0.2)),
-        (1.68, WhalePose(center: SIMD3(0.10, -1.55, 0), pitch: 0.34, yaw: 0.14, roll: 0.30, arch: 0.3)),
-        (1.95, WhalePose(center: SIMD3(0.24, -0.20, 0), pitch: 0.26, yaw: 0.15, roll: 0.16, arch: 0.30)),
-        (2.18, WhalePose(center: SIMD3(0.34, 0.18, 0), pitch: 0.08, yaw: 0.15, roll: 0.19, arch: 0.12)),
+        // 頭先入雲，尾幹翹起來，張開的尾鰭最後才滑進去；雲底下轉身，再浮上來。
+        (1.46, WhalePose(center: SIMD3(0.74, -1.02, 0.30), pitch: -0.30, yaw: 0.10, roll: 1.35, arch: 0.45, twist: 0.7, curl: 0.45, spread: 0.3)),
+        (1.58, WhalePose(center: SIMD3(1.00, -1.42, 0.15), pitch: -0.56, yaw: 0.06, roll: 0.55, arch: 0.78, twist: 1.0, curl: 0.35, fluke: 0.1)),
+        (1.68, WhalePose(center: SIMD3(1.12, -1.74, 0.05), pitch: -0.64, yaw: 0.05, roll: 0.35, arch: 0.55, twist: 1.1, curl: 0.35, fluke: 0.25)),
+        (1.79, WhalePose(center: SIMD3(1.00, -2.02, 0), pitch: -0.48, yaw: 0.08, roll: 0.25, arch: -0.10, twist: 0.9, curl: 0.45, fluke: 0.2)),
+        (1.90, WhalePose(center: SIMD3(0.56, -1.46, 0), pitch: 0.16, yaw: 0.14, roll: 0.20, arch: 0.22)),
+        (2.06, WhalePose(center: SIMD3(0.26, -0.24, 0), pitch: 0.28, yaw: 0.15, roll: 0.16, arch: 0.30)),
+        (2.24, WhalePose(center: SIMD3(0.33, 0.18, 0), pitch: 0.08, yaw: 0.15, roll: 0.19, arch: 0.12)),
         (2.4, motherHome)
     ])
 
     /// 幼鯨學媽媽：雲浪過後從左邊小小地跳一下。
     private static let calfLeap = Track([
         (0, WhalePose(center: SIMD3(-1.70, -1.75, -0.30), pitch: 1.1, yaw: 0.1, roll: 0, arch: 0.2)),
-        (1.50, WhalePose(center: SIMD3(-1.72, -1.60, -0.30), pitch: 1.1, yaw: 0.1, roll: 0, arch: 0.2)),
-        (1.78, WhalePose(center: SIMD3(-1.36, 0.30, -0.28), pitch: 0.92, yaw: 0.12, roll: 0.5, arch: 0.5, spread: 0.8)),
-        (2.02, WhalePose(center: SIMD3(-1.10, 0.80, -0.28), pitch: 0.18, yaw: 0.12, roll: 0.3, arch: -0.2, spread: 0.5)),
-        (2.22, WhalePose(center: SIMD3(-1.00, 0.70, -0.30), pitch: 0.0, yaw: 0.10, roll: 0.14, arch: 0.1)),
+        (1.58, WhalePose(center: SIMD3(-1.72, -1.60, -0.30), pitch: 1.1, yaw: 0.1, roll: 0, arch: 0.2)),
+        (1.86, WhalePose(center: SIMD3(-1.36, 0.30, -0.28), pitch: 0.92, yaw: 0.12, roll: 0.5, arch: 0.5, spread: 0.8)),
+        (2.07, WhalePose(center: SIMD3(-1.10, 0.80, -0.28), pitch: 0.18, yaw: 0.12, roll: 0.3, arch: -0.2, spread: 0.5)),
+        (2.25, WhalePose(center: SIMD3(-1.00, 0.70, -0.30), pitch: 0.0, yaw: 0.10, roll: 0.14, arch: 0.1)),
         (2.4, calfHome)
     ])
 

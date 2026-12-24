@@ -136,6 +136,7 @@ enum DragonCloudShaders {
         float n = fbm(p * float2(1.5, 2.9) + flow + in.look.y * 7, 4);
         float body = smoothstep(0.95, -0.75, in.local.y) * smoothstep(0.22, 0.72, n + 0.28 * (1 - in.local.y * 0.5) - 0.10);
         body *= smoothstep(0.0, 0.5, dragon_distance(depth.read(uint2(in.position.xy))) - in.away) * smoothstep(-1.0, -0.8, in.local.y);
+        body *= smoothstep(1.0, 0.76, abs(in.local.x)); // 比雲海更寬的視窗看得到兩端
         float3 toPearl = s.pearl.xyz - in.world;
         float near = s.pearlLight.w / (1 + 4.5 * dot(toPearl, toPearl));
         float3 c = mix(s.cloudLow.rgb * 0.8, s.cloudHigh.rgb * 0.8, 0.25 + 0.5 * n) * (s.look.x * 0.92 + 0.08) + s.pearlLight.rgb * near * 0.45 + s.gold.rgb * s.look.z * 0.25;

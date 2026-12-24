@@ -58,6 +58,23 @@ final class DragonThemeTests: XCTestCase {
         XCTAssertLessThan(landing, 0.004, "接回平常的游動時，任何一處都不能跳")
     }
 
+    /// 吼完到咬住龍珠：頭整圈都在視窗裡，臉不背對鏡頭，也不會肚子朝上。
+    func testFaceStaysInViewForTheWholeLap() {
+        var reach = SIMD2<Float>(0, 0), away: Float = 1, tilt: Float = 1
+        _ = run(145, kick: 1, drop: true) { i, motion in
+            let t = Float(Double(i - 60) * self.dt)
+            guard t > 0.6, t < DragonDrop.catchTime else { return }
+            let scale = 6 / (6 - motion.headPlace.z), place = SIMD2(motion.headPlace.x, motion.headPlace.y) * scale
+            reach = simd_max(reach, simd_abs(place))
+            away = min(away, motion.headAxes.columns.0.z)
+            tilt = min(tilt, motion.headAxes.columns.1.y)
+        }
+        XCTAssertLessThan(reach.x, 2.05, "離左右窗框要留下鬃毛的位置")
+        XCTAssertLessThan(reach.y, 0.50)
+        XCTAssertGreaterThan(away, -0.25)
+        XCTAssertGreaterThan(tilt, 0.3)
+    }
+
     func testInterruptedDropSettlesIntoTheSamePoseAsOpeningInSilence() {
         for step in [1.0 / 60, 0.05] {
             let at = Int(1 / step), stop = at + Int(1.2 / step)

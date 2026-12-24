@@ -53,12 +53,14 @@ struct WhaleFrame: BitwiseCopyable {
         moon = SIMD4(tones.moon, 1 - 0.45 * dive)
         drop = SIMD4(age ?? 10, beat.drop.strength, dive, beat.drop.seed)
         let blaze = age.map(WhaleScript.blaze) ?? 0
-        let under = age.map { exp(-$0 / 0.30) * 0.55 } ?? WhaleScript.smooth(0.30, 1, dive) * 1.5
-        let bulge = age.map { 0.30 * exp(-$0 / 0.13) } ?? WhaleScript.smooth(0.55, 1, dive) * 0.17
+        // 落水以後她的光在雲底下亮著，雲面微微隆起，跟著她游回原位。
+        let below = age.map { WhaleScript.smooth(1.42, 1.66, $0) * (1 - WhaleScript.smooth(1.92, 2.22, $0)) } ?? 0
+        let under = age.map { exp(-$0 / 0.30) * 0.42 + 1.1 * below } ?? WhaleScript.smooth(0.30, 1, dive) * 1.5
+        let bulge = age.map { 0.12 * exp(-$0 / 0.10) + 0.13 * below } ?? WhaleScript.smooth(0.55, 1, dive) * 0.17
         stage = SIMD4(age.map(WhaleScript.galaxy) ?? 0, blaze, under, bulge)
         let turn = Float(1 / (2 * Double.pi))
         drift = SIMD4(Float(beat.angle(0.055)) * turn, Float(beat.angle(0.045)) * turn, Float(beat.angle(0.9)), beat.snap)
-        light = SIMD4(0.42 + 0.58 * motion.live, dive, beat.kick, 0)
+        light = SIMD4(0.42 + 0.58 * motion.live, dive, beat.kick, WhaleScript.burst.x + (motion.mother.nodes[WhaleSkeleton.pivot].position.x - WhaleScript.burst.x) * below)
         fins = (motion.mother.near, motion.mother.far, motion.mother.tail, motion.calf.near, motion.calf.far, motion.calf.tail)
         fillRings(beat, motion, amount)
         fillLamps(motion, blaze: blaze)
@@ -85,14 +87,14 @@ struct WhaleFrame: BitwiseCopyable {
             // 破雲：雲穹裂成一圈往外的雲浪；落下：一道橫貫視窗的浪。
             if age < 1.6 {
                 let fade = exp(-age / 0.45) * (1 - WhaleScript.smooth(1.1, 1.6, age))
-                made[6] = WhaleRing(shape: SIMD4(WhaleScript.burst.x, WhaleScript.burst.y, 0.42 + 2.4 * (1 - exp(-age / 0.7)), 0.34 * fade),
+                made[6] = WhaleRing(shape: SIMD4(WhaleScript.burst.x, WhaleScript.burst.y, 0.42 + 2.4 * (1 - exp(-age / 0.7)), 0.26 * fade * (0.35 + 0.65 * WhaleScript.smooth(0, 0.22, age))),
                                     look: SIMD4(0.20 + 0.16 * age, 0.16 * fade, 0.55, 1.3))
             }
             let t = age - WhaleScript.splashTime
             if t > 0 {
-                let fade = WhaleScript.smooth(0, 0.06, t) * exp(-t / 0.55) * (1 - WhaleScript.smooth(0.75, 1.08, t))
-                made[7] = WhaleRing(shape: SIMD4(WhaleScript.splash.x, WhaleScript.splash.y, 0.20 + 2.5 * t, 0.46 * fade),
-                                    look: SIMD4(0.24 + 0.10 * t, 0.30 * fade, 0.75, 1.55))
+                let fade = WhaleScript.smooth(0, 0.14, t) * exp(-t / 0.62) * (1 - WhaleScript.smooth(0.75, 1.08, t))
+                made[7] = WhaleRing(shape: SIMD4(WhaleScript.splash.x, WhaleScript.splash.y, 0.20 + 3.3 * t, 0.50 * fade),
+                                    look: SIMD4(0.22 + 0.10 * t, 0.26 * fade, 0.75, 1.55))
                 made[8] = WhaleRing(shape: SIMD4(WhaleScript.splash.x, WhaleScript.splash.y, 0.05 + 1.5 * t, 0.20 * fade),
                                     look: SIMD4(0.16, 0.20 * fade, 0.4, 1.55))
             }
