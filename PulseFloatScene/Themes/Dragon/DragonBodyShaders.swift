@@ -64,16 +64,16 @@ enum DragonBodyShaders {
         float tilt = 0.22 + 0.75 * wave;
         float3 shaped = normalize(n + (t * (tilt * (0.8 - 1.3 * scale.edge)) + around * scale.across * 0.95) * detail * (1 - belly));
         float height = saturate(0.5 + 0.5 * cos(turn));
-        float3 base = mix(s.main.rgb, s.deep.rgb, smoothstep(0.35, 1.0, height) * 0.62);
-        base = mix(base, s.main.rgb * 1.25 + s.glow.rgb * 0.05, smoothstep(0.55, 0.20, height) * 0.6);
+        float3 base = mix(s.main.rgb, s.deep.rgb, smoothstep(0.40, 0.95, height) * 0.80);
+        base = mix(base, s.main.rgb * 1.10 + s.glow.rgb * 0.05, smoothstep(0.55, 0.20, height) * 0.6);
         base *= 1 + (scale.seed - 0.5) * 0.45 * detail;
         base *= mix(1.0, 0.38 + 0.62 * scale.lift, detail);
         // 虹彩：視線越斜越偏向發光色，每片略有不同。
         float nv = saturate(dot(shaped, v));
         float film = 0.5 + 0.5 * cos((nv * 1.7 + scale.seed * 0.35 + in.at * 2.0) * TAU);
-        base = mix(base, mix(s.glow.rgb, s.mane.rgb, film) * 0.75, (0.12 + 0.30 * pow(1 - nv, 2.0)));
+        base = mix(base, mix(s.glow.rgb, s.mane.rgb, film) * 0.75, (0.05 + 0.24 * pow(1 - nv, 2.0)));
         float metal = 0.38 + 0.5 * rim;
-        base = mix(base, s.metal.rgb * 0.9, rim * 0.62);
+        base = mix(base, s.metal.rgb * 0.75, rim * 0.45);
 
         // 腹甲：橫向的寬板，邊緣一道金屬線。
         float plate = fract(in.skin.x * 1.9), groove = smoothstep(0.0, 0.16, plate) * smoothstep(1.0, 0.90, plate);
@@ -84,14 +84,14 @@ enum DragonBodyShaders {
         base = mix(base, s.metal.rgb, seam * 0.8);
         metal = mix(metal, 0.12, belly) + seam * 0.5;
 
-        float ao = mix(1.0, 0.42, smoothstep(1.2, 2.9, turn)) * mix(1.0, 0.55 + 0.45 * scale.lift, detail * (1 - belly));
+        float ao = mix(1.0, 0.28, smoothstep(0.9, 2.7, turn)) * mix(1.0, 0.55 + 0.45 * scale.lift, detail * (1 - belly));
         ao *= smoothstep(1.02, 0.86, in.at) * 0.45 + 0.55;
         float3 c = dragon_shade(in.world, shaped, v, base, saturate(metal), 0.62, ao, s);
 
         // 背鰭的光滲進旁邊的鱗片，沿著鱗縫流下來。
         float bleed = level * level * exp(-turn * 2.3) * (0.55 + 0.75 * rim + 0.5 * (1 - scale.lift) * detail);
-        float3 emit = s.glow.rgb * bleed * 1.5;
-        emit += mix(s.glow.rgb, s.metal.rgb, 0.4) * wave * (1 - belly * 0.7) * (0.10 + 0.85 * rim * height + 0.30 * step(0.72, scale.seed) * detail);
+        float3 emit = s.glow.rgb * bleed * 1.1;
+        emit += mix(s.glow.rgb, s.metal.rgb, 0.4) * wave * (1 - belly * 0.7) * (0.05 + 0.75 * rim * height + 0.30 * step(0.72, scale.seed) * detail);
         // hi-hat：少數幾片鱗各閃一下。
         float spark = 0;
         for (int i = 0; i < 6; i++) {
@@ -144,11 +144,11 @@ enum DragonBodyShaders {
         float3 v = dragon_view(in.world, s), n = normalize(in.normal);
         if (dot(n, v) < 0) n = -n;
         float h = in.uv.y, rib = exp(-in.uv.x * in.uv.x * 14), side = smoothstep(0.55, 0.98, abs(in.uv.x));
-        float3 base = mix(mix(s.main.rgb, s.deep.rgb, 0.35), s.metal.rgb * 0.9, saturate(0.65 * side + 0.55 * h * h));
+        float3 base = mix(mix(s.main.rgb, s.deep.rgb, 0.35), s.metal.rgb * 0.9, saturate(0.55 * side + 0.75 * h * h * h));
         float3 c = dragon_shade(in.world, n, v, base, 0.45, 0.6, mix(0.55, 1.0, h), s);
         float power = in.level * in.level;
         float3 hot = mix(s.glow.rgb, s.glow.rgb * 0.45 + 0.55, 0.35 * power);
-        float3 emit = hot * power * (1.35 * exp(-h * 1.6) + 0.55 * rib + 0.30 * side) + s.glow.rgb * 0.05 * (1 - h);
+        float3 emit = hot * power * (1.15 * exp(-h * 3.0) + 0.42 * rib * (1 - 0.6 * h) + 0.22 * side) + s.glow.rgb * 0.05 * (1 - h);
         DragonPixel out;
         out.color = dragon_encode(dragon_haze(c, in.world, s) + emit * 1.25);
         out.glow = float4(emit * 0.60, 1);

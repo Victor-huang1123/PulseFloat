@@ -21,7 +21,7 @@ enum DragonCloudShaders {
             float3 c = dragon_puff(i, v);
             float2 q = p - c.xy;
             float d = length(q) / c.z;
-            cover = max(cover, 1 - smoothstep(0.90, 1.0, d));
+            cover = max(cover, 1 - smoothstep(0.84, 1.0, d));
             if (d >= 1) continue;
             float lift = (i < 7 ? 0.10 : 0.0) + 0.02 * float((i * 5) % 7);
             float h = lift + c.z * sqrt(1 - d * d);
@@ -30,8 +30,8 @@ enum DragonCloudShaders {
             // 如意雲頭：由外緣往內捲的一條溝。
             float hand = (i & 1) ? 1.0 : -1.0, a = atan2(q.y, q.x * hand) / TAU;
             float line = abs(fract(a + d * 1.75 + 0.12 * float(i)) - 0.5) * 2;
-            groove = smoothstep(0.30, 0.04, line) * smoothstep(0.10, 0.28, d) * smoothstep(1.0, 0.86, d);
-            best = h - groove * 0.030;
+            groove = smoothstep(0.34, 0.02, line) * smoothstep(0.12, 0.40, d) * smoothstep(1.0, 0.80, d);
+            best = h - groove * 0.017 + 0.012 * (vnoise(p * 16 + v * 5) - 0.5);
         }
         return float3(max(best, 0.0), cover, groove);
     }
@@ -76,16 +76,17 @@ enum DragonCloudShaders {
     inline DragonPixel dragon_cloud(DragonCloudOut in, float fade, constant DragonScene &s, constant float4 *levels, texture2d<float> atlas) {
         float2 roll = float2(sin(in.local.y * 3 + s.eye.z * 0.5 + in.light.w * 6), cos(in.local.x * 4 - s.eye.z * 0.4 + in.light.w * 9)) * 0.004 * s.eye.w;
         float4 t = atlas.sample(mipClamp, in.uv + roll);
-        float alpha = t.a * in.look.z * fade;
+        float alpha = t.a * in.look.z * fade * dragon_border(in.position.xy, s) * mix(0.72, 1.0, smoothstep(-0.7, 0.1, in.local.y));
         DragonPixel out;
         if (alpha < 0.003) { out.color = 0; out.glow = 0; return out; }
         float2 m = (t.xy * 2 - 1) * float2(in.look.y, 1);
         float3 n = float3(m, sqrt(max(0.05, 1 - dot(m, m))));
         float key = saturate(dot(n, DRAGON_KEY) * 0.75 + 0.25), top = saturate(in.local.y * 0.75 + 0.45);
         float3 moon = (s.cloudHigh.rgb * 0.75 + 0.25) * s.look.x;
-        float3 base = mix(s.cloudLow.rgb, s.cloudHigh.rgb, saturate(in.light.x + 0.35 * top * key));
-        float3 c = base * (0.20 + 0.85 * key * mix(0.45, 1.0, top)) * (s.look.x * 0.9 + 0.1);
-        c *= 1 - 0.42 * t.z;
+        // 暗部是雲自己的顏色，月光只落在每一朵的上緣。
+        float lit = saturate(key * key * 1.7 * mix(0.35, 1.0, top) + in.light.x * 0.35);
+        float3 c = mix(s.cloudLow.rgb * 0.42, s.cloudHigh.rgb * 1.15, lit) * (0.5 + 0.55 * lit) * (s.look.x * 0.92 + 0.08);
+        c *= 1 - 0.38 * t.z;
         // 邊緣薄，月光從後面透過來。
         float thin = saturate(1 - n.z), rim = thin * thin * saturate(m.y * 0.8 + 0.35);
         c += moon * rim * 0.75;
@@ -106,13 +107,40 @@ enum DragonCloudShaders {
     }
     fragment DragonPixel dragon_cloud_far_fragment(DragonCloudOut in [[stage_in]], constant DragonScene &s [[buffer(1)]], constant float4 *levels [[buffer(3)]],
                                                    texture2d<float> atlas [[texture(0)]]) {
-        return dragon_cloud(in, 1, s, levels, atlas);
+        return dragon_cloud(in, 1.0, s, levels, atlas);
     }
     // 前景的雲：和身體相交的地方依深度淡出，龍像是從雲裡穿過去。
     fragment DragonPixel dragon_cloud_near_fragment(DragonCloudOut in [[stage_in]], constant DragonScene &s [[buffer(1)]], constant float4 *levels [[buffer(3)]],
                                                     texture2d<float> atlas [[texture(0)]], depth2d<float> depth [[texture(1)]]) {
         float behind = dragon_distance(depth.read(uint2(in.position.xy))) - in.away;
         return dragon_cloud(in, smoothstep(-0.02, in.light.y, behind + 0.10 * (atlas.sample(mipClamp, in.uv).a - 0.5)), s, levels, atlas);
+    }
+    // 雲團之間的薄霧：由下往上變淡，被龍珠與月光染色。
+    vertex DragonCloudOut dragon_mist_vertex(uint id [[vertex_id]], constant DragonScene &s [[buffer(1)]], constant float4 &layer [[buffer(5)]]) {
+        float2 q = float2(float(id & 1) * 2 - 1, float(id >> 1) * 2 - 1);
+        DragonCloudOut out;
+        out.local = q;
+        out.world = float3(q.x * 3.6, layer.x + q.y * 0.62, layer.y);
+        out.uv = q;
+        out.look = layer;
+        out.light = 0;
+        out.position = dragon_project(out.world, s);
+        out.away = out.position.w;
+        return out;
+    }
+    fragment DragonPixel dragon_mist_fragment(DragonCloudOut in [[stage_in]], constant DragonScene &s [[buffer(1)]], depth2d<float> depth [[texture(1)]]) {
+        float2 p = in.world.xy, flow = float2(sin(s.eye.z), cos(s.eye.z)) * 0.10 * s.eye.w;
+        float n = fbm(p * float2(1.5, 2.9) + flow + in.look.y * 7, 4);
+        float body = smoothstep(0.95, -0.75, in.local.y) * smoothstep(0.22, 0.72, n + 0.28 * (1 - in.local.y * 0.5) - 0.10);
+        body *= smoothstep(0.0, 0.5, dragon_distance(depth.read(uint2(in.position.xy))) - in.away) * smoothstep(-1.0, -0.8, in.local.y);
+        float3 toPearl = s.pearl.xyz - in.world;
+        float near = s.pearlLight.w / (1 + 4.5 * dot(toPearl, toPearl));
+        float3 c = mix(s.cloudLow.rgb * 0.8, s.cloudHigh.rgb * 0.8, 0.25 + 0.5 * n) * (s.look.x * 0.92 + 0.08) + s.pearlLight.rgb * near * 0.45 + s.gold.rgb * s.look.z * 0.25;
+        float a = body * in.look.z * dragon_border(in.position.xy, s);
+        DragonPixel out;
+        out.color = dragon_encode(c) * a;
+        out.glow = float4(0, 0, 0, a * 0.7);
+        return out;
     }
     fragment float4 dragon_mask_fragment(FullscreenOut in [[stage_in]], constant float4 &view [[buffer(0)]]) {
         return float4(0, 0, 0, edge_mask(in.position.xy / view.z, view.xy / view.z, view.w));

@@ -23,7 +23,7 @@ enum DragonHeadShaders {
     inline float clay_cut(float a, float b, float k) { float h = saturate(0.5 - 0.5 * (a + b) / k); return mix(a, -b, h) + k * h * (1 - h); }
 
     constant float3 DRAGON_EYE = float3(0.185, 0.175, 0.182);
-    constant float DRAGON_EYE_SIZE = 0.074;
+    constant float DRAGON_EYE_SIZE = 0.081;
     constant float2 DRAGON_HINGE = float2(-0.06, -0.13);
 
     inline DragonClay dragon_skull(float3 q) {
@@ -33,7 +33,7 @@ enum DragonHeadShaders {
         c = clay_add(c, clay_cone(p, float3(0.12, 0.05, 0.05), float3(0.66, 0.015, 0.045), 0.165, 0.098), 0.10, 0);
         c = clay_add(c, clay_cone(p, float3(0.20, 0.155, 0), float3(0.80, 0.085, 0), 0.055, 0.050), 0.08, 0);
         // 鼻頭與外翻的鼻翼。
-        c = clay_add(c, clay_ball(p - float3(0.865, 0.075, 0), float3(0.115, 0.098, 0.115)), 0.07, 0);
+        c = clay_add(c, clay_ball(p - float3(0.865, 0.075, 0), float3(0.122, 0.106, 0.122)), 0.07, 0);
         c = clay_add(c, clay_ball(p - float3(0.880, 0.115, 0.098), float3(0.082, 0.070, 0.060)), 0.035, 0.10);
         c = clay_add(c, clay_bend(p, float3(0.80, 0.16, 0.10), float3(0.74, 0.215, 0.115), float3(0.67, 0.215, 0.15), 0.036, 0.026, 0.008), 0.03, 0.55);
         c.d = clay_cut(c.d, clay_ball(p - float3(0.945, 0.120, 0.132), float3(0.046, 0.032, 0.034)), 0.022);
@@ -62,9 +62,10 @@ enum DragonHeadShaders {
         ear = clay_cut(ear, clay_ball(e - float3(0.01, 0.0, 0.035), float3(0.125, 0.048, 0.030)), 0.012);
         c = clay_add(c, ear, 0.035, 0.05);
         // 腮後的骨刺，像扇子往後張開。
-        c = clay_add(c, clay_bend(p, float3(-0.10, 0.06, 0.23), float3(-0.27, 0.075, 0.33), float3(-0.45, 0.13, 0.385), 0.050, 0.034, 0.006), 0.035, 0.65);
-        c = clay_add(c, clay_bend(p, float3(-0.10, -0.03, 0.23), float3(-0.29, -0.055, 0.32), float3(-0.47, -0.04, 0.37), 0.050, 0.034, 0.006), 0.030, 0.65);
-        c = clay_add(c, clay_bend(p, float3(-0.08, -0.10, 0.21), float3(-0.25, -0.175, 0.28), float3(-0.41, -0.215, 0.315), 0.046, 0.030, 0.006), 0.030, 0.65);
+        float spike = 0.8 * smoothstep(-0.12, -0.36, p.x);
+        c = clay_add(c, clay_bend(p, float3(-0.10, 0.06, 0.23), float3(-0.27, 0.075, 0.33), float3(-0.45, 0.13, 0.385), 0.050, 0.034, 0.006), 0.035, spike);
+        c = clay_add(c, clay_bend(p, float3(-0.10, -0.03, 0.23), float3(-0.29, -0.055, 0.32), float3(-0.47, -0.04, 0.37), 0.050, 0.034, 0.006), 0.030, spike);
+        c = clay_add(c, clay_bend(p, float3(-0.08, -0.10, 0.21), float3(-0.25, -0.175, 0.28), float3(-0.41, -0.215, 0.315), 0.046, 0.030, 0.006), 0.030, spike);
         // 上顎內側，嘴線往眼睛後面拉開。
         float mouth = clay_ball(p - float3(0.42, -0.115, 0), float3(0.42, 0.075, 0.118));
         float cut = clay_cut(c.d, mouth, 0.02);
@@ -92,7 +93,7 @@ enum DragonHeadShaders {
         if (tongue < c.d) { c.d = tongue; c.flesh = 1; c.metal = 0; }
         c = clay_add(c, clay_cone(p, float3(0.74, -0.150, 0.055), float3(0.30, -0.165, 0.120), 0.020, 0.022), 0.02, 0.45);
         // 下顎角往後的骨刺。
-        c = clay_add(c, clay_bend(p, float3(-0.02, -0.19, 0.17), float3(-0.17, -0.265, 0.215), float3(-0.31, -0.335, 0.235), 0.046, 0.028, 0.006), 0.03, 0.65);
+        c = clay_add(c, clay_bend(p, float3(-0.02, -0.19, 0.17), float3(-0.17, -0.265, 0.215), float3(-0.31, -0.335, 0.235), 0.046, 0.028, 0.006), 0.03, 0.8 * smoothstep(-0.05, -0.25, p.x));
         c = clay_add(c, clay_bend(p, float3(0.62, -0.235, 0.02), float3(0.60, -0.290, 0.025), float3(0.53, -0.335, 0.03), 0.040, 0.026, 0.006), 0.025, 0.55);
         return c;
     }
@@ -236,9 +237,10 @@ enum DragonHeadShaders {
         }
         float detail = saturate(1.6 - length(fwidth(in.clay)) * 60);
         // 皮膚：後腦與臉頰是細鱗，往吻部漸漸變成皮革。
-        float3 skin = mix(s.deep.rgb, s.main.rgb, 0.45 + 0.35 * smoothstep(-0.1, 0.25, in.clay.y));
+        float crown = smoothstep(0.02, 0.24, p.y - 0.04 * p.x);
+        float3 skin = mix(s.main.rgb, s.deep.rgb, 0.12 + 0.62 * crown);
         float armor = smoothstep(0.52, 0.10, p.x) * (1 - in.look.x) * (1 - saturate(in.look.y * 1.4));
-        float2 grid = float2(p.x * 21 + 0.5, (p.y * 0.8 + p.z * 0.75) * 24);
+        float2 grid = float2(p.x * 23 + 0.5, (p.y * 0.8 + p.z * 0.75) * 27);
         float row = floor(grid.y);
         grid.x += 0.5 * fmod(row, 2.0);
         float2 cell = fract(grid) - 0.5;
@@ -246,21 +248,29 @@ enum DragonHeadShaders {
         float bump = smoothstep(0.62, 0.42, edge) * armor * detail;
         float tint = hash21(floor(grid));
         n = normalize(n + (s.headX.xyz * cell.x + s.headY.xyz * cell.y) * 0.55 * armor * detail);
-        skin *= mix(1.0, 0.62 + 0.45 * bump + 0.18 * (tint - 0.5), armor * detail);
+        skin *= mix(1.0, 0.42 + 0.62 * bump + 0.30 * (tint - 0.5), armor * detail);
+        skin = mix(skin, s.metal.rgb * 0.7, smoothstep(0.30, 0.50, edge) * smoothstep(0.66, 0.54, edge) * armor * detail * 0.55);
+        // 吻部的皮革：細小的疣粒與順著肌肉的色斑。
+        float hide = vnoise(p.xy * 34 + p.z * 21), blotch = vnoise(p.xy * 9 + p.z * 5);
+        skin *= mix(0.72 + 0.34 * hide + 0.30 * blotch, 1.0, armor);
+        // 眼尾往後掃的暗影，眼神更沉。
+        skin *= 1 - 0.55 * exp(-pow(length((p.xy - DRAGON_EYE.xy - float2(-0.05, 0.0)) * float2(0.75, 1.3)) / 0.105, 2.0)) * smoothstep(0.08, 0.15, p.z);
         // 腹側與下顎偏淡，像蛤蜊的肚子。
         float pale = in.part > 0.5 ? smoothstep(-0.18, -0.25, in.clay.y) : smoothstep(0.0, -0.10, p.y) * 0.4;
         skin = mix(skin, mix(s.main.rgb, s.cloudHigh.rgb, 0.45), pale * 0.6);
         float ridge = saturate(in.look.z), groove = saturate(-in.look.z);
         float metal = saturate(in.look.y * 1.15 + ridge * 0.25);
-        float3 albedo = mix(skin, s.metal.rgb * 0.85, metal);
-        albedo *= 1 - 0.45 * groove;
+        float3 albedo = mix(skin, s.metal.rgb * (0.42 + 0.5 * smoothstep(0.1, 0.7, ridge + in.ao - 0.4)), metal);
+        albedo *= 1 - 0.65 * groove;
+        float film = 0.5 + 0.5 * cos((dot(n, v) * 1.6 + tint * 0.3) * TAU);
+        albedo = mix(albedo, mix(s.glow.rgb, s.mane.rgb, film) * 0.6, (1 - metal) * (0.05 + 0.25 * pow(1 - saturate(dot(n, v)), 2.0)));
         float3 flesh = mix(float3(0.30, 0.03, 0.03), s.main.rgb * 0.4 + float3(0.25, 0.05, 0.06), 0.35);
         albedo = mix(albedo, flesh, in.look.x);
-        float ao = in.ao * mix(1.0, 0.8, groove);
+        float ao = in.ao * in.ao * mix(1.0, 0.7, groove);
         if (in.look.x > 0.3) ao *= 0.45 + 0.55 * smoothstep(0.0, 0.75, in.clay.x);
-        float3 c = dragon_shade(in.world, n, v, albedo, metal * 0.85 * (1 - in.look.x), 0.35 + 0.35 * metal + 0.25 * in.look.x, ao, s);
+        float3 c = dragon_shade(in.world, n, v, albedo, (0.22 + 0.65 * metal) * (1 - in.look.x), 0.45 + 0.30 * metal + 0.25 * in.look.x, ao, s);
         // 鼻孔與喉嚨在吼叫時透出內裡的火光。
-        float3 inside = s.pearlLight.rgb * s.headP.w * in.look.x * smoothstep(0.75, 0.0, in.clay.x) * 1.5;
+        float3 inside = s.pearlLight.rgb * s.headP.w * in.look.x * smoothstep(0.42, 0.0, in.clay.x) * 0.9;
         c += inside;
         out.color = dragon_encode(dragon_haze(c, in.world, s));
         out.glow = float4(inside * 0.35, 1);

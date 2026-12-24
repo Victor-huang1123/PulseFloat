@@ -8,7 +8,7 @@ final class DragonTheme: GPUTheme {
     /// 與 MSL 的 `DragonScene` 逐位元相同；欄位說明見 `DragonShaders`。
     private struct Uniforms: BitwiseCopyable {
         var view, eye, headX, headY, headZ, headP, pearl, pearlLight, look: SIMD4<Float>
-        var wave0, wave1, wave2, flash, wind, burst, legs: SIMD4<Float>
+        var wave0, wave1, wave2, flash, wind, burst, center, legs: SIMD4<Float>
         var deep, main, glow, metal, mane, cloudLow, cloudHigh, gold: SIMD4<Float>
     }
 
@@ -130,10 +130,18 @@ final class DragonTheme: GPUTheme {
             encoder.setRenderPipelineState(pipeline)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: instances, baseInstance: base)
         }
+        func mist(_ layer: SIMD4<Float>) {
+            encoder.setUniforms(layer, index: 5, fragment: false)
+            quad(pipelines.mist)
+        }
         if scene.burst.y > 0.002 { quad(pipelines.ring) }
         quad(pipelines.pearl)
         encoder.setVertexBuffer(clouds, offset: 0, index: 4)
-        quad(pipelines.near, DragonSky.count - DragonSky.farCount, from: DragonSky.farCount)
+        let middle = DragonSky.middleCount
+        mist(SIMD4(-0.78, -0.15, 0.62, 0))
+        quad(pipelines.near, middle, from: DragonSky.farCount)
+        mist(SIMD4(-0.92, 0.50, 0.62, 0))
+        quad(pipelines.near, DragonSky.count - DragonSky.farCount - middle, from: DragonSky.farCount + middle)
         if scene.burst.z > 0.002 { quad(pipelines.gaze, 2) }
         if beat.drop.strength > 0, beat.drop.age > DragonDrop.catchTime {
             encoder.setUniforms(SIMD4(motion.bite, 0), index: 4, fragment: false)
@@ -166,7 +174,7 @@ final class DragonTheme: GPUTheme {
         let drop = beat.drop.strength > 0, t = beat.drop.age, coil = simd_smoothstep(0, 1, motion.coil)
         let unit = min(width / 5.2, height / 2), axes = motion.headAxes, waves = DragonMotion.waves(beat, amount: amount)
         let shake = drop ? 0.030 * exp(-t / 0.22) * sin(t * 62) * min(1.3, amount) : 0
-        let ring = drop ? DragonDrop.ring(t) : .zero, gold = drop ? DragonDrop.gold(t) * min(1.3, amount) : 0
+        let halo = drop && t >= DragonDrop.catchTime, ring = drop ? (halo ? DragonDrop.halo(t) : DragonDrop.ring(t)) : .zero, gold = drop ? DragonDrop.gold(t) * min(1.3, amount) : 0
         let ambient = (0.80 + 0.20 * swing) * (1 - 0.86 * coil) + (drop ? 0.25 * exp(-t / 0.5) : 0)
         let gaze = drop ? exp(-t / 0.05) : simd_smoothstep(0.35, 0.95, motion.coil)
         let eyes = 0.55 + 0.35 * swing + 0.7 * beat.kick * amount + 1.1 * coil + 1.5 * motion.roar
@@ -180,6 +188,7 @@ final class DragonTheme: GPUTheme {
             look: SIMD4(ambient, coil, gold, drop ? max(0, t - DragonDrop.catchTime) : 0),
             wave0: waves.0, wave1: waves.1, wave2: waves.2, flash: sky.flash, wind: SIMD4(motion.wind, motion.whip),
             burst: SIMD4(ring.x, ring.y * min(1.3, amount), gaze < 0.002 ? 0 : gaze, t),
+            center: halo ? SIMD4(motion.bite, 1) : SIMD4(0, 0, -0.45, 0),
             legs: SIMD4(motion.stride, -motion.stride, motion.stride * 0.8, -motion.stride * 0.8),
             deep: tones.deep, main: tones.main, glow: tones.glow, metal: tones.metal, mane: tones.mane, cloudLow: tones.cloudLow, cloudHigh: tones.cloudHigh,
             gold: tones.gold)

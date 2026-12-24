@@ -20,8 +20,10 @@ struct DragonSky {
 
     /// 前 `farCount` 團在龍的後面，先畫。
     static let farCount = 11
+    /// 接著幾團在龍的腳邊；和更前面的雲之間隔著一層薄霧。
+    static let middleCount = 7
     /// 最後幾團只在張力升高時從下面湧上來，把龍蓋住。
-    private static let veilCount = 5
+    private static let veilCount = 7
     private static let seats: [Seat] = [
         Seat(x: -2.35, y: -0.52, z: -1.7, half: 1.15, alpha: 0.80, shade: 0.10), Seat(x: -0.90, y: -0.62, z: -1.7, half: 1.25, alpha: 0.80, shade: 0.08),
         Seat(x: 0.75, y: -0.52, z: -1.7, half: 1.20, alpha: 0.80, shade: 0.10), Seat(x: 2.35, y: -0.40, z: -1.7, half: 1.25, alpha: 0.80, shade: 0.12),
@@ -36,9 +38,10 @@ struct DragonSky {
         Seat(x: -1.55, y: -0.88, z: 0.75, half: 0.62, alpha: 0.98, shade: 0.46), Seat(x: -0.42, y: -0.92, z: 0.80, half: 0.60, alpha: 0.98, shade: 0.46),
         Seat(x: 0.62, y: -0.90, z: 0.78, half: 0.60, alpha: 0.98, shade: 0.48), Seat(x: 1.55, y: -0.90, z: 0.82, half: 0.58, alpha: 0.98, shade: 0.46),
         Seat(x: -2.35, y: -0.84, z: 0.80, half: 0.50, alpha: 0.96, shade: 0.42), Seat(x: 2.30, y: -0.82, z: 0.80, half: 0.52, alpha: 0.96, shade: 0.42),
-        Seat(x: -1.10, y: -0.30, z: 1.05, half: 0.72, alpha: 0.96, shade: 0.20), Seat(x: 1.10, y: -0.34, z: 1.05, half: 0.72, alpha: 0.96, shade: 0.20),
-        Seat(x: -0.42, y: 0.20, z: 1.10, half: 0.64, alpha: 0.94, shade: 0.16), Seat(x: 0.45, y: 0.16, z: 1.10, half: 0.62, alpha: 0.94, shade: 0.16),
-        Seat(x: 0.02, y: -0.36, z: 1.20, half: 0.74, alpha: 0.98, shade: 0.22)
+        Seat(x: -0.10, y: 0.42, z: 1.15, half: 0.72, alpha: 0.98, shade: 0.12), Seat(x: -0.72, y: 0.06, z: 1.20, half: 0.80, alpha: 0.98, shade: 0.14),
+        Seat(x: 0.74, y: 0.08, z: 1.20, half: 0.80, alpha: 0.98, shade: 0.14), Seat(x: -0.05, y: 0.08, z: 1.25, half: 0.78, alpha: 1, shade: 0.16),
+        Seat(x: -1.05, y: -0.36, z: 1.30, half: 0.78, alpha: 0.98, shade: 0.20), Seat(x: 1.02, y: -0.38, z: 1.30, half: 0.78, alpha: 0.98, shade: 0.20),
+        Seat(x: 0.02, y: -0.34, z: 1.35, half: 0.86, alpha: 1, shade: 0.22)
     ]
     static let count = seats.count
 

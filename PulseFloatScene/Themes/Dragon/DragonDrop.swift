@@ -7,9 +7,9 @@ enum DragonDrop {
 
     /// 由正面衝刺到繞著視窗一圈的航線，接在起始姿勢之後、游動姿勢之前。第 `rushMark` 個是離鏡頭最近的點。
     static let flight: [SIMD3<Float>] = [
-        SIMD3(0.02, -0.08, 1.30), SIMD3(0, -0.20, 2.45), SIMD3(0.02, -0.24, 3.10), SIMD3(0.62, -0.48, 3.05), SIMD3(1.40, -0.66, 1.90),
-        SIMD3(2.06, -0.62, 0.55), SIMD3(2.30, -0.05, 0.10), SIMD3(2.02, 0.58, 0), SIMD3(1.20, 0.74, -0.05), SIMD3(0.10, 0.70, -0.10),
-        SIMD3(-1.05, 0.76, -0.05), SIMD3(-1.95, 0.80, 0), SIMD3(-2.32, 0.66, 0)
+        SIMD3(0.00, 0.00, 1.05), SIMD3(-0.02, -0.02, 1.80), SIMD3(0.00, -0.02, 2.30), SIMD3(0.52, -0.26, 2.20), SIMD3(1.22, -0.50, 1.35),
+        SIMD3(1.86, -0.48, 0.40), SIMD3(2.12, 0.02, 0.05), SIMD3(1.80, 0.52, 0), SIMD3(1.05, 0.66, -0.05), SIMD3(0.05, 0.62, -0.10),
+        SIMD3(-1.05, 0.68, -0.05), SIMD3(-1.85, 0.66, 0), SIMD3(-2.18, 0.60, 0)
     ]
     static let rushMark = 2
 
@@ -36,7 +36,12 @@ enum DragonDrop {
     static func roar(_ t: Float) -> Float { (0.5 + 0.5 * step(0, 0.10, t)) * (1 - step(0.46, 0.70, t)) }
     /// 雲海被震開的程度。
     static func burst(_ t: Float) -> Float { (0.42 + 0.58 * step(0, 0.30, t)) * (1 - step(1.15, 2.2, t)) }
-    static func ring(_ t: Float) -> SIMD2<Float> { SIMD2(0.50 + 3.6 * (1 - exp(-t * 2.4)), exp(-t * 1.9) * (1 - step(0.7, 1.25, t))) }
+    static func ring(_ t: Float) -> SIMD2<Float> { SIMD2(0.50 + 3.6 * (1 - exp(-t * 2.4)), exp(-t * 1.9) * (1 - step(0.55, 1.05, t))) }
+    /// 咬住龍珠時的第二圈光。
+    static func halo(_ t: Float) -> SIMD2<Float> {
+        let u = max(0, t - catchTime)
+        return t < catchTime ? .zero : SIMD2(0.16 + 2.6 * (1 - exp(-u * 3.4)), exp(-u * 3.6) * (1 - step(0.45, 0.8, u)))
+    }
     static func gold(_ t: Float) -> Float { t < catchTime ? 0 : exp(-(t - catchTime) / 0.24) * (1 - step(1.9, 2.25, t)) }
     /// 新的龍珠在原位亮起來。
     static func rekindle(_ t: Float) -> Float { step(1.88, 2.32, t) }

@@ -17,6 +17,7 @@ enum DragonShaders {
         float4 flash;      // 雲裡的閃電：xyz、w 強度
         float4 wind;       // 毛髮被帶動的方向（世界座標）、w 龍鬚的甩動
         float4 burst;      // x 衝擊環半徑、y 強度、z 霧、w 爆點的秒數
+        float4 center;     // 衝擊環的中心、w 金色的程度
         float4 legs;       // 四條腿的擺角
         float4 deep, main, glow, metal, mane, cloudLow, cloudHigh, gold; // 線性 rgb
     };
@@ -61,10 +62,10 @@ enum DragonShaders {
 
     // MARK: 燈光：左上方的月光、雲海的反光、龍珠的點光與雲裡的閃電。
     inline float3 dragon_sky(float3 r, float3 toPearl, constant DragonScene &s) {
-        float3 c = mix(s.cloudLow.rgb * 0.35, s.cloudHigh.rgb * 0.42, smoothstep(-0.6, 0.9, r.y));
-        c += s.cloudHigh.rgb * 0.30 * exp(-pow((r.y + 0.10) * 3.2, 2.0));
+        float3 c = mix(s.cloudLow.rgb * 0.22, s.cloudHigh.rgb * 0.26, smoothstep(-0.5, 0.95, r.y));
+        c += s.cloudHigh.rgb * 0.26 * exp(-pow((r.y + 0.12) * 4.0, 2.0));
         float k = saturate(dot(r, DRAGON_KEY));
-        c += (s.cloudHigh.rgb * 0.5 + 0.5) * (1.6 * pow(k, 40.0) + 0.35 * pow(k, 6.0));
+        c += (s.cloudHigh.rgb * 0.5 + 0.5) * (2.6 * pow(k, 48.0) + 0.42 * pow(k, 7.0));
         c *= s.look.x;
         c += s.pearlLight.rgb * s.pearlLight.w * 1.4 * pow(saturate(dot(r, toPearl)), 14.0);
         return c;
@@ -74,9 +75,10 @@ enum DragonShaders {
         float far = length(toPearl);
         toPearl /= max(far, 1e-3);
         float nv = saturate(dot(n, v));
-        float key = saturate((dot(n, DRAGON_KEY) + 0.18) / 1.18);
+        float key = saturate((dot(n, DRAGON_KEY) + 0.10) / 1.10);
+        key *= key * 0.35 + 0.65;
         float3 moon = (s.cloudHigh.rgb * 0.6 + 0.4) * s.look.x;
-        float3 diffuse = moon * key * 1.25 + mix(s.cloudLow.rgb * 0.55, s.cloudHigh.rgb * 0.36, n.y * 0.5 + 0.5) * s.look.x * ao;
+        float3 diffuse = moon * key * 1.55 + mix(s.cloudLow.rgb * 0.42, s.cloudHigh.rgb * 0.17, n.y * 0.5 + 0.5) * s.look.x * ao;
         float near = s.pearlLight.w / (1 + 7 * far * far);
         diffuse += s.pearlLight.rgb * near * 2.2 * saturate((dot(n, toPearl) + 0.25) / 1.25);
         float3 toFlash = s.flash.xyz - p;
@@ -85,10 +87,18 @@ enum DragonShaders {
         float fresnel = pow(1 - nv, 4.0);
         float3 f0 = mix(float3(0.05), albedo, metal);
         float3 f = f0 + (1 - f0) * fresnel * mix(0.35, 0.75, gloss);
-        float3 mirror = dragon_sky(reflect(-v, n), toPearl, s) * mix(0.55, 1.6, gloss) * mix(ao, 1.0, 0.35);
+        float3 r = reflect(-v, n), mirror = dragon_sky(r, toPearl, s) * mix(0.55, 1.6, gloss) * mix(ao, 1.0, 0.35);
+        // 貴金屬多一條細長的燈影，邊緣銳利才像金屬而不是塑膠。
+        mirror += moon * metal * gloss * (2.6 * smoothstep(0.10, 0.03, abs(r.y - 0.52 - 0.25 * r.x)) + 0.9 * smoothstep(0.05, 0.01, abs(r.y - 0.18 + 0.2 * r.x))) * ao;
         float rim = pow(1 - nv, 3.0) * saturate(n.y * 0.7 + 0.35 - n.x * 0.25);
         float3 c = albedo * (1 - metal * 0.72) * diffuse * mix(0.45, 1.0, ao) + mirror * f;
         return c + moon * (albedo * 0.7 + 0.3) * rim * 0.85 * ao;
+    }
+    // 雲霧離視窗邊緣的距離（世界單位），帶一點起伏：散掉的地方看不出是矩形。
+    inline float dragon_border(float2 pixel, constant DragonScene &s) {
+        float2 inside = (1 - abs(pixel * s.view.xy / s.view.w - 1)) / s.view.xy;
+        float rough = 0.16 * sin(pixel.x / s.view.w * 5.3) + 0.10 * sin(pixel.x / s.view.w * 11.7 + 2) + 0.10 * sin(pixel.y / s.view.w * 8);
+        return smoothstep(0.02, 0.50, inside.x + rough * 0.8) * smoothstep(0.0, 0.34, inside.y + rough * 0.45);
     }
     inline float dragon_wave(float at, constant DragonScene &s) {
         float sum = 0;

@@ -5,9 +5,9 @@ import simd
 /// 龍的動態：平常的游動姿勢、張力時的盤繞、爆點的航線，以及毛髮、下顎、背鰭的彈簧。
 struct DragonMotion {
     static let spineCount = 52
-    static let headSize: Float = 0.62
+    static let headSize: Float = 0.74
     /// 身體的末端到頭部原點的距離。
-    private static let neck: Float = 0.27
+    private static let neck: Float = 0.33
 
     private(set) var spine = DragonSpine()
     private(set) var levels = [Float](repeating: 0, count: DragonMotion.spineCount)
@@ -99,8 +99,8 @@ struct DragonMotion {
     /// 游動的 S 形：尾在左、頭在右；最後一點由頭的位置決定。
     private static let swim: [SIMD3<Float>] = [
         SIMD3(-2.36, 0.56, -0.20), SIMD3(-2.32, 0.14, -0.10), SIMD3(-2.02, -0.20, 0.05), SIMD3(-1.62, -0.04, 0.12), SIMD3(-1.30, 0.28, 0.05),
-        SIMD3(-0.90, 0.30, -0.05), SIMD3(-0.58, -0.04, 0), SIMD3(-0.28, -0.40, 0.12), SIMD3(0.16, -0.42, 0.10), SIMD3(0.42, -0.04, -0.08),
-        SIMD3(0.62, 0.32, -0.18)
+        SIMD3(-0.90, 0.30, -0.05), SIMD3(-0.58, -0.04, 0), SIMD3(-0.32, -0.40, 0.12), SIMD3(0.10, -0.42, 0.10), SIMD3(0.34, -0.06, -0.10),
+        SIMD3(0.46, 0.30, -0.22)
     ]
     private static let coiled: [SIMD3<Float>] = [
         SIMD3(-1.75, -0.62, -0.60), SIMD3(-1.35, -0.34, -0.45), SIMD3(-0.95, -0.46, -0.05), SIMD3(-0.40, -0.66, 0.15), SIMD3(0.30, -0.68, 0.10),
@@ -112,7 +112,7 @@ struct DragonMotion {
 
     private func stance(beat: BeatField, coil: Float, amount: Float) -> Stance {
         let bob = swing * 0.030 * beat.wave(1.7, 0.4), lower = (1 - swing) * 0.05
-        let swimming = Stance(place: SIMD3(1.42 + 0.05 * nod.x * amount + swing * 0.02 * beat.wave(0.9), 0.10 + bob - lower + 0.05 * squeeze.x * amount, 0.30),
+        let swimming = Stance(place: SIMD3(1.24 + 0.05 * nod.x * amount + swing * 0.02 * beat.wave(0.9), 0.10 + bob - lower + 0.05 * squeeze.x * amount, 0.30),
                               forward: SIMD3(0.86, -0.10 - lower * 1.6 + swing * 0.04 * beat.wave(1.7, -0.5) - 0.16 * nod.x * amount, 0.50 + swing * 0.05 * beat.wave(0.6)))
         let waiting = Stance(place: SIMD3(0, -0.06 + swing * 0.012 * beat.wave(2.3), 0.35), forward: SIMD3(0.03 * beat.wave(1.1), -0.10, 1))
         let k = simd_smoothstep(0, 1, coil)
@@ -134,7 +134,7 @@ struct DragonMotion {
             controls.append(simd_mix(p, Self.coiled[i], SIMD3(repeating: k)))
             i += 1
         }
-        controls.append(stance.place - stance.forward * 0.46 + SIMD3(0, 0.10 * (1 - k), 0))
+        controls.append(stance.place - stance.forward * 0.52 + SIMD3(0, 0.10 * (1 - k), 0))
         controls.append(stance.place)
     }
 
@@ -144,7 +144,7 @@ struct DragonMotion {
         controls.removeAll(keepingCapacity: true)
         var head: Float, forward = home.forward
         var up = SIMD3<Float>(0, 1, 0)
-        let pearlHome = simd_mix(SIMD3<Float>(2.13, 0.02 + swing * 0.035 * beat.wave(1.1, 2) , 0.42), SIMD3(0.62, -0.30, 0.85), SIMD3(repeating: simd_smoothstep(0, 1, coil)))
+        let pearlHome = simd_mix(SIMD3<Float>(2.20, 0.00 + swing * 0.035 * beat.wave(1.1, 2) , 0.42), SIMD3(0.62, -0.30, 0.85), SIMD3(repeating: simd_smoothstep(0, 1, coil)))
         let size: Float = 0.092 * (1 + 0.10 * nod.x * amount)
         let calm = 0.40 + 0.45 * swing + 0.30 * beat.kick * amount
         if drop {
@@ -169,7 +169,7 @@ struct DragonMotion {
                 pearl = SIMD4(pearlHome, size * k)
                 pearlPower = calm * k
             }
-            jaw = 0.09 + 0.56 * DragonDrop.jaw(t)
+            jaw = 0.09 + 0.50 * DragonDrop.jaw(t)
             roar = DragonDrop.roar(t)
         } else {
             append(home, beat: beat, coil: coil, amount: amount)
@@ -178,7 +178,7 @@ struct DragonMotion {
             bite = pearlHome
             pearl = SIMD4(pearlHome, size)
             pearlPower = calm * (1 - 0.45 * coil)
-            jaw = 0.045 + 0.03 * swing + min(0.20, 0.16 * max(0, nod.x) * amount)
+            jaw = 0.05 + 0.09 * swing + min(0.20, 0.16 * max(0, nod.x) * amount)
             roar = 0
         }
 
@@ -193,7 +193,7 @@ struct DragonMotion {
         if drop {
             let ahead = spine.position(head + 0.04, &cursor), behind = spine.position(head - 0.14, &cursor)
             let flying = simd_normalize(ahead - behind + SIMD3(1e-6, 0, 0)), homing = DragonDrop.homing(t), facing = DragonDrop.facing(t)
-            let track = simd_normalize(simd_mix(flying, simd_normalize(SIMD3(-headPlace.x * 0.2, 0.02, 1)), SIMD3(repeating: facing)))
+            let track = simd_normalize(simd_mix(flying, simd_normalize(SIMD3(0.24, 0.13, 1)), SIMD3(repeating: facing)))
             forward = simd_normalize(simd_mix(track, home.forward, SIMD3(repeating: homing)))
             // 側飛時頭略轉向鏡頭，看得到眼睛。
             forward = simd_normalize(forward + SIMD3(0, 0, 0.28 * (1 - homing) * (1 - facing)))
@@ -211,7 +211,7 @@ struct DragonMotion {
         guard spine.marks.count > 26 else { return spine.length }
         let first = Self.swim.count + 1, entry = first + 1 + DragonDrop.flight.count
         let start = spine.marks[first], end = spine.length - spine.marks[entry]
-        let stretch = 1 + 0.12 * DragonDrop.step(0.5, 0.9, t) * (1 - DragonDrop.step(1.5, 2.25, t))
+        let stretch = 1 + 0.30 * DragonDrop.step(0.5, 1.0, t) * (1 - DragonDrop.step(1.5, 2.25, t))
         return simd_mix(start, end, DragonDrop.step(0, 2.2, t)) * stretch
     }
 

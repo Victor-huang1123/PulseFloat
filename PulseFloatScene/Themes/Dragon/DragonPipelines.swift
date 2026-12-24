@@ -14,7 +14,7 @@ final class DragonPipelines {
         let count: Int
     }
 
-    let head, body, spines, tubes, locks, far, near, pearl, gaze, ring, leaves, mask: any MTLRenderPipelineState
+    let head, body, spines, tubes, locks, far, near, mist, pearl, gaze, ring, leaves, mask: any MTLRenderPipelineState
     let nearest, readOnly, ignore: any MTLDepthStencilState
     let bodyGrid, spineGrid, tubeGrid, lockGrid: Grid
     let tubeData, lockData: any MTLBuffer
@@ -67,7 +67,7 @@ final class DragonPipelines {
                                                blend: .premultiplied, samples: Self.samples, depth: Self.depthFormat),
               let near = context.renderPipeline(source, vertex: "dragon_cloud_vertex", fragment: "dragon_cloud_near_fragment", extraFormats: [Self.glowFormat],
                                                 blend: .premultiplied),
-              let pearl = light("pearl"), let gaze = light("gaze"), let ring = light("ring"), let leaves = light("leaf"),
+              let mist = light("mist"), let pearl = light("pearl"), let gaze = light("gaze"), let ring = light("ring"), let leaves = light("leaf"),
               let mask = context.renderPipeline(source, fragment: "dragon_mask_fragment", blend: .mask),
               let nearest = state(.less, write: true), let readOnly = state(.less, write: false), let ignore = state(.always, write: false),
               let bodyGrid = grid(rows: 225, columns: 21), let spineGrid = grid(rows: 9, columns: 3), let tubeGrid = grid(rows: 21, columns: 9),
@@ -75,7 +75,7 @@ final class DragonPipelines {
               let baked = Self.bake(context) else { return nil }
         self.context = context
         (self.head, self.body, self.spines, self.tubes, self.locks) = (head, body, spines, tubes, locks)
-        (self.far, self.near, self.pearl, self.gaze, self.ring, self.leaves, self.mask) = (far, near, pearl, gaze, ring, leaves, mask)
+        (self.far, self.near, self.mist, self.pearl, self.gaze, self.ring, self.leaves, self.mask) = (far, near, mist, pearl, gaze, ring, leaves, mask)
         (self.nearest, self.readOnly, self.ignore) = (nearest, readOnly, ignore)
         (self.bodyGrid, self.spineGrid, self.tubeGrid, self.lockGrid) = (bodyGrid, spineGrid, tubeGrid, lockGrid)
         (self.tubeData, self.lockData) = (tubeData, lockData)

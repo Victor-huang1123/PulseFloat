@@ -54,7 +54,7 @@ enum DragonLimbShaders {
         float radius = in.a.w * k * k * k + 3 * in.b.w * k * k * h + 3 * in.c.w * k * h * h + in.d.w * h * h * h;
         if (in.look.x > 0.5) radius *= s.headY.w;
         // 鹿角的節與溝。
-        if (in.look.z > 0.5 && in.look.z < 1.5) radius *= 1 + 0.06 * sin(h * 38 + in.look.w) * (1 - h);
+        if (in.look.z > 0.5 && in.look.z < 1.5) radius *= 1 + 0.10 * sin(h * 30 + in.look.w) * (1 - h);
         // 縮得太小的細線至少留半個像素，不會斷成點。
         float least = 0.55 * (s.view.z - p.z) / (s.view.z * s.view.w);
         radius = max(radius, least * (in.look.z > 3.5 ? 1.2 : 0.4));
@@ -79,12 +79,14 @@ enum DragonLimbShaders {
             q.y += 0.5 * fmod(floor(q.x), 2.0);
             float edge = length(fract(q) - float2(0.35, 0.5));
             float detail = saturate(1.4 - fwidth(q.x) * 2);
-            base = mix(s.main.rgb, s.deep.rgb, 0.30) * mix(1.0, 0.65 + 0.7 * smoothstep(0.62, 0.38, edge), detail);
+            base = mix(s.main.rgb, s.deep.rgb, 0.42) * mix(1.0, 0.45 + 0.75 * smoothstep(0.62, 0.38, edge), detail);
+            base = mix(base, s.metal.rgb * 0.7, smoothstep(0.34, 0.46, edge) * smoothstep(0.62, 0.52, edge) * 0.45 * detail);
             metal = 0.35;
+            ao = mix(0.35, 1.0, smoothstep(0.0, 0.3, h));
         } else if (in.kind < 1.5) {
             // 鹿角：根部沉、尖端亮的貴金屬。
             float groove = 0.5 + 0.5 * sin(in.uv.x * 5 + h * 9);
-            base = mix(s.metal.rgb * 0.42 + s.deep.rgb * 0.25, s.metal.rgb, smoothstep(0.0, 0.75, h)) * (0.78 + 0.22 * groove);
+            base = mix(s.metal.rgb * 0.16 + s.deep.rgb * 0.35, s.metal.rgb, smoothstep(0.05, 0.95, h)) * (0.62 + 0.38 * groove);
             metal = 0.75;
             gloss = 0.7;
         } else if (in.kind < 2.5) {
@@ -157,8 +159,8 @@ enum DragonLimbShaders {
         float3 n = normalize(v * sqrt(max(0.05, 1 - x * x * 0.85)) + normalize(in.side) * x * 0.9);
         float strand = 0.5 + 0.5 * sin((x * 9 + in.seed * 40 + h * 2.2));
         float detail = saturate(1.5 - fwidth(x) * 4);
-        float3 base = mix(mix(s.mane.rgb, s.deep.rgb, 0.55), s.mane.rgb, smoothstep(0.0, 0.55, h)) * in.shade;
-        base *= mix(1.0, 0.60 + 0.55 * strand, detail);
+        float3 base = mix(mix(s.mane.rgb * 0.5, s.deep.rgb, 0.72), s.mane.rgb * 0.92, smoothstep(0.0, 0.75, h)) * in.shade;
+        base *= mix(1.0, 0.42 + 0.72 * strand, detail);
         base = mix(base, s.metal.rgb, smoothstep(0.72, 1.0, abs(x)) * 0.28 * detail);
         float3 c = dragon_shade(in.world, n, v, base, 0.0, 0.2, mix(0.42, 1.0, smoothstep(0.0, 0.45, h)), s);
         // 沿著毛流的兩道高光。

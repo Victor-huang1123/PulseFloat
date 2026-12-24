@@ -51,7 +51,7 @@ struct DragonParts {
 
     private mutating func buildAntler(_ side: Float) {
         func p(_ x: Float, _ y: Float, _ z: Float) -> SIMD3<Float> { SIMD3(x, y, z * side) }
-        tube([p(-0.16, 0.33, 0.135), p(-0.26, 0.62, 0.17), p(-0.66, 0.74, 0.36), p(-0.86, 1.02, 0.30)], [0.054, 0.046, 0.034, 0.007], .head, .horn, side)
+        tube([p(-0.16, 0.33, 0.135), p(-0.26, 0.62, 0.17), p(-0.66, 0.74, 0.36), p(-0.86, 1.02, 0.30)], [0.062, 0.054, 0.042, 0.008], .head, .horn, side)
         tube([p(-0.225, 0.50, 0.165), p(-0.14, 0.58, 0.19), p(-0.08, 0.70, 0.22), p(-0.09, 0.82, 0.21)], [0.036, 0.028, 0.018, 0.005], .head, .horn, side + 3)
         tube([p(-0.40, 0.66, 0.235), p(-0.38, 0.80, 0.27), p(-0.36, 0.92, 0.29), p(-0.42, 1.06, 0.26)], [0.034, 0.027, 0.018, 0.005], .head, .horn, side + 5)
         tube([p(-0.62, 0.77, 0.305), p(-0.78, 0.78, 0.36), p(-0.92, 0.80, 0.40), p(-1.06, 0.88, 0.38)], [0.030, 0.023, 0.015, 0.004], .head, .horn, side + 7)
@@ -131,7 +131,7 @@ struct DragonParts {
     private mutating func buildLeg(_ index: Int, at s: Float, side: Float, reach: Float) {
         let r = DragonSpine.radius(s), seed = Float(index), scale: Float = index < 2 ? 1 : 0.92
         func p(_ x: Float, _ y: Float, _ z: Float) -> SIMD3<Float> { SIMD3(x * scale, y * scale, (z * scale + r * 0.55) * side) }
-        let hip = p(0.02, -r * 0.35, 0), knee = p(-0.15, -0.23, 0.10), wrist = p(-0.15 + 0.23 * reach, -0.345, 0.14)
+        let hip = SIMD3(0.05, -r * 0.10, r * 0.10 * side), knee = p(-0.15, -0.23, 0.10), wrist = p(-0.15 + 0.23 * reach, -0.345, 0.14)
         tube([hip, p(-0.07, -0.08, 0.05), p(-0.15, -0.15, 0.09), knee], [r * 0.66, r * 0.60, r * 0.44, 0.046], .body, at: s, .leg, seed)
         tube([knee, p(-0.15 + 0.03 * reach, -0.285, 0.11), p(-0.15 + 0.13 * reach, -0.325, 0.13), wrist], [0.050, 0.048, 0.036, 0.034], .body, at: s, .leg, seed)
         let onward = simd_normalize(SIMD3(0.80, -0.42 + 0.35 * (reach - 1), 0.12 * side))

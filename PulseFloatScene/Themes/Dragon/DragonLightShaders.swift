@@ -26,11 +26,14 @@ enum DragonLightShaders {
         float3 core = mix(tint * 0.80, tint * 0.25 + 0.75, saturate(n.z * n.z * 0.75 + 0.12 * swirl)) * (0.40 + 0.75 * power);
         core += tint * pow(1 - n.z, 2.5) * 0.7 + shine * 0.8 * s.look.x;
         // 火焰：三道往後上方飄的火舌，貼著珠的邊緣。
-        float2 q = in.uv - float2(0.0, 0.15);
-        float a = atan2(q.y, q.x), up = saturate(q.y * 0.35 + 0.55);
-        float lick = 0.5 + 0.5 * sin(a * 3 + 1.8 * sin(r * 2.2 - s.eye.z * 2) + 0.9);
-        float reach = 1.05 + (0.55 + 0.9 * lick * lick) * up * (0.55 + 0.6 * power);
-        float flame = smoothstep(reach, reach - 0.55, r) * smoothstep(0.85, 1.05, r) * (0.35 + 0.65 * lick);
+        float flame = 0;
+        for (int k = 0; k < 3; k++) {
+            float side = float(k) - 1, y = in.uv.y - 0.35, tall = (k == 1 ? 2.3 : 1.65) * (0.62 + 0.38 * min(power, 1.4));
+            float h = saturate(y / tall), sway = side * (0.75 - 0.35 * h) - 0.42 * h * h + 0.16 * h * sin(h * 5 - s.eye.z * 2 + side * 2);
+            float wide = 0.42 * pow(1 - h, 0.8) * smoothstep(-0.9, 0.3, y);
+            float d = abs(in.uv.x - sway) / max(wide, 0.02);
+            flame = max(flame, smoothstep(1.0, 0.25, d) * smoothstep(0.0, 0.12, 1 - h) * step(-0.9, y) * (0.95 - 0.55 * h));
+        }
         float halo = exp(-max(r - 1, 0.0) * 1.35) * 0.30 * smoothstep(4.4, 2.2, r);
         float3 light = tint * (flame * 0.85 + halo * power * 0.8);
         float3 c = dragon_encode(core).rgb * ball + dragon_encode(light).rgb * (1 - ball);
@@ -59,8 +62,8 @@ enum DragonLightShaders {
     fragment DragonPixel dragon_gaze_fragment(DragonQuadOut in [[stage_in]]) {
         float2 q = in.uv * float2(2.1, 1.0);
         // 上眼瞼往鼻樑斜切下來，是兩隻眼睛而不是兩顆燈。
-        float almond = smoothstep(0.34, 0.10, length(q * float2(1.0, 1.7))), pupil = smoothstep(0.075, 0.035, length(q * float2(1.6, 0.7)));
-        float halo = exp(-dot(in.uv, in.uv) * 6.0) * 0.45, streak = exp(-abs(in.uv.y) * 26) * exp(-in.uv.x * in.uv.x * 5) * 0.35;
+        float almond = smoothstep(0.30, 0.16, length(q * float2(1.0, 1.7))), pupil = smoothstep(0.075, 0.035, length(q * float2(1.6, 0.7)));
+        float halo = exp(-dot(in.uv, in.uv) * 9.0) * 0.26, streak = exp(-abs(in.uv.y) * 26) * exp(-in.uv.x * in.uv.x * 5) * 0.35;
         float edge = smoothstep(1.0, 0.6, length(in.uv));
         float3 c = in.color.rgb * ((almond * 1.5 + halo + streak) * (1 - 0.9 * pupil)) * in.color.a * edge;
         float3 e = dragon_encode(c).rgb;
@@ -74,23 +77,24 @@ enum DragonLightShaders {
     vertex DragonQuadOut dragon_ring_vertex(uint id [[vertex_id]], constant DragonScene &s [[buffer(1)]]) {
         float2 q = float2(float(id & 1) * 2 - 1, float(id >> 1) * 2 - 1);
         DragonQuadOut out;
-        out.position = dragon_project(float3(q * 3.4 * float2(1, 0.62) + float2(0, -0.05), -0.55), s);
-        out.uv = q * 3.4;
+        out.position = dragon_project(s.center.xyz + float3(q * 3.8 * float2(1, 0.66), 0), s);
+        out.uv = q * 3.8;
         out.away = out.position.w;
         out.color = 0;
         return out;
     }
-    fragment DragonPixel dragon_ring_fragment(DragonQuadOut in [[stage_in]], constant DragonScene &s [[buffer(1)]], texture2d<float> atlas [[texture(0)]]) {
+    fragment DragonPixel dragon_ring_fragment(DragonQuadOut in [[stage_in]], constant DragonScene &s [[buffer(1)]], depth2d<float> depth [[texture(1)]]) {
         float r = length(in.uv), a = atan2(in.uv.y, in.uv.x) / TAU, front = s.burst.x;
         float rough = vnoise(float2(cos(a * TAU), sin(a * TAU)) * 5 + 3) - 0.5;
         float d = r - front + rough * 0.22 * smoothstep(0.0, 1.5, front);
-        float wall = exp(-d * d * 30) + 0.45 * exp(-max(-d, 0.0) * 2.4) * step(d, 0.0);
-        float curl = atlas.sample(linearRepeat, float2(fract(a * 6), 0.12 + 0.16 * saturate(d + 0.5))).b;
-        float3 tint = mix(s.pearlLight.rgb, s.cloudHigh.rgb, saturate(front * 0.35));
-        float3 c = tint * wall * (0.75 + 0.5 * curl) * s.burst.y;
+        float wall = exp(-d * d * 34) + 0.30 * exp(-max(-d, 0.0) * 3.2) * smoothstep(0.05, -0.05, d);
+        float curl = vnoise(in.uv * 6.5 + 11);
+        float3 tint = mix(mix(s.pearlLight.rgb, s.cloudHigh.rgb, saturate(front * 0.45)), s.gold.rgb * 1.4, s.center.w);
+        float3 c = tint * wall * (0.45 + 0.9 * curl) * s.burst.y;
         // 光束：由中心往外的長條。
-        float rays = pow(0.5 + 0.5 * sin(a * TAU * 9 + 2 * sin(a * TAU * 4)), 5.0) * exp(-r * 0.75) * smoothstep(front + 0.6, front - 0.2, r);
-        c += s.pearlLight.rgb * rays * s.burst.y * 0.55;
+        float rays = pow(0.5 + 0.5 * sin(a * TAU * 9 + 2 * sin(a * TAU * 4)), 5.0) * exp(-r * 0.9) * smoothstep(front + 0.6, front - 0.2, r) * smoothstep(0.0, 0.35, r);
+        c += mix(s.pearlLight.rgb, s.gold.rgb, s.center.w) * rays * s.burst.y * (0.45 + 0.8 * s.center.w) + s.gold.rgb * s.center.w * s.burst.y * 1.8 * exp(-r * r * 16);
+        c *= dragon_border(in.position.xy, s) * smoothstep(-0.15, 0.25, dragon_distance(depth.read(uint2(in.position.xy))) - in.away);
         float3 e = dragon_encode(c).rgb;
         DragonPixel out;
         out.color = float4(e, max(e.r, max(e.g, e.b)));
@@ -110,13 +114,13 @@ enum DragonLightShaders {
         float spin = t * (7 + 9 * g.z) + h.z * TAU, roll = g.y * TAU + t * 2.6;
         float3 x = float3(cos(roll), sin(roll), 0), y = float3(-sin(roll) * cos(spin), cos(roll) * cos(spin), sin(spin)), n = cross(x, y);
         float2 q = float2(float(id & 1) * 2 - 1, float(id >> 1) * 2 - 1);
-        float size = 0.016 + 0.028 * h.z * h.z, shown = smoothstep(0.0, 0.05, t) * smoothstep(1.02, 0.55 + 0.25 * g.x, s.look.w);
+        float size = 0.009 + 0.021 * h.z * h.z, shown = smoothstep(0.0, 0.05, t) * smoothstep(1.02, 0.55 + 0.25 * g.x, s.look.w);
         DragonQuadOut out;
         out.position = dragon_project(p + (x * q.x + y * q.y * 1.35) * size, s);
         out.uv = q;
         out.away = out.position.w;
         float shine = pow(abs(n.z), 6.0) * 1.3 + pow(saturate(dot(reflect(float3(0, 0, -1), n), DRAGON_KEY)), 10.0) * 2.0;
-        out.color = float4(mix(s.gold.rgb, s.metal.rgb, 0.25) * (0.40 + shine), shown);
+        out.color = float4(mix(s.gold.rgb, s.metal.rgb, 0.25) * (0.22 + shine), shown);
         return out;
     }
     fragment DragonPixel dragon_leaf_fragment(DragonQuadOut in [[stage_in]]) {
