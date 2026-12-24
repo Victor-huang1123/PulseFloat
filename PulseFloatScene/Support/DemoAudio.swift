@@ -11,6 +11,8 @@ public final class DemoAudio {
     public var program: Program = .music
     /// 交錯立體聲、48 kHz 的音樂；有值時取代合成的示範音樂（播完接回開頭）。用來看主題在真實音樂上的反應。
     public var track: [Float] = []
+    /// 有音樂時，每一幀交出去之前改寫它；參數是這一幀、已經播放的秒數、這一幀的長度（秒）。截圖工具用它換上樂譜裡已知的音。
+    public var rewrite: ((inout SpectrumFrame, Double, Double) -> Void)?
     /// 是否保留樣本給 `lastSamples`。
     public var keepsSamples = false
     nonisolated public static let sampleRate = 48_000.0
@@ -56,7 +58,9 @@ public final class DemoAudio {
                 if let base = buffer.baseAddress { ring.writeInterleaved(base, frameCount: count, channelCount: 2) }
             }
         }
-        return source.nextFrame(dt: step)
+        var frame = source.nextFrame(dt: step)
+        if program == .music { rewrite?(&frame, seconds, step) }
+        return frame
     }
 
     /// 前進 seconds 秒（每幀 1/60 秒），回傳最後一幀。
