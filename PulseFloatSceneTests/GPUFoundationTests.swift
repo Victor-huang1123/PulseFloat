@@ -11,6 +11,30 @@ final class GPUFoundationTests: XCTestCase {
 
     private func context() throws -> GPUContext { try XCTUnwrap(GPUContext.shared, "這台機器沒有 Metal 裝置") }
 
+    // MARK: - 鏡頭
+
+    /// 目標永遠在畫面正中央；從像素射出的光線與網格的投影必須是同一個鏡頭；精簡模式不理會使用者的調整。
+    func testOrbitCameraProjectsAndCastsTheSameView() {
+        var camera = OrbitCamera(compact: CameraPose(target: SIMD3(0.2, 0.1, 0), distance: 5, elevation: 20, azimuth: 30),
+                                 sculpture: CameraPose(target: SIMD3(0, -0.4, 0), distance: 7, elevation: 10, azimuth: -8, fov: 26))
+        let fixed = camera.view(aspect: 2.6)
+        camera.adjust(yaw: 40, pitch: 15, zoom: 1.4)
+        XCTAssertEqual(camera.view(aspect: 2.6, orbit: 1), fixed)
+        camera.presentation = .sculpture
+        let view = camera.view(aspect: 2.6, orbit: 1)
+        let center = view.viewProjection * SIMD4(camera.sculpture.target, 1)
+        XCTAssertEqual(center.x / center.w, 0, accuracy: 1e-4)
+        XCTAssertEqual(center.y / center.w, 0, accuracy: 1e-4)
+        XCTAssertEqual(center.w, 7 * 1.4, accuracy: 1e-3)
+        let point = view.eye + (view.forward + view.right * SIMD4(repeating: view.right.w * 0.5) - view.up * SIMD4(repeating: view.up.w * 0.25)) * 3
+        let clip = view.viewProjection * SIMD4(point.x, point.y, point.z, 1)
+        XCTAssertEqual(clip.x / clip.w, 0.5, accuracy: 1e-4)
+        XCTAssertEqual(clip.y / clip.w, -0.25, accuracy: 1e-4)
+        XCTAssertTrue((0...1).contains(clip.z / clip.w))
+        camera.adjust(yaw: .nan, pitch: .infinity, zoom: .nan)
+        XCTAssertTrue(camera.view(aspect: .nan, orbit: 0).eye.x.isFinite)
+    }
+
     /// 在離屏貼圖上畫一次並讀回像素（B G R A、premultiplied）。
     private func draw(width: Int = 200, height: Int = 100, scale: Float = 1, _ body: (GPUPass) -> Void) throws -> (_ x: Int, _ y: Int) -> SIMD4<Int> {
         let context = try context()

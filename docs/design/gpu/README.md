@@ -23,6 +23,7 @@ T07 把所有主題搬到 GPU，並加入十一個新主題、全主題共用的
 | `SparkPool.swift` | 決定性亂數的火花（淡入、反彈次數） |
 | `PointerField.swift` | 滑鼠碰到畫面時每幀一份的狀態（`PointerTracker` 把原始事件整理成它，主題用不到） |
 | `TouchSpring.swift` | 被碰過會晃、會彈回來的東西用的阻尼彈簧：和幀率無關、一定停得下來 |
+| `OrbitCamera.swift` | 立體主題的鏡頭：精簡模式固定，雕塑模式環繞並接受 ⌥ 拖曳與滾輪（`setUserCamera`）；算好的 `CameraView` 可以直接放進 uniform |
 | `ArtworkTexture.swift` | 封面貼圖與換圖淡入 |
 | `SongWavePass.swift`、`SongWaveShaders.swift` | 換歌時掃過整個畫面的玻璃波 |
 | `TransitionPass.swift`、`TransitionShaders.swift` | 切換主題的四種轉場（粒子、翻牌、水波、躍遷；`Style.entering` 依主題選）與短淡化 |

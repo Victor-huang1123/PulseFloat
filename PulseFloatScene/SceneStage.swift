@@ -1,23 +1,6 @@
 import PulseFloatCore
 import SceneKit
 
-/// 鏡頭姿勢：看向 target，距離 distance，仰角／方位角（度），垂直視角 fov（度）。
-public struct CameraPose: Equatable, Sendable {
-    public var target: SIMD3<Float>
-    public var distance: Float
-    public var elevation: Float
-    public var azimuth: Float
-    public var fov: Float
-
-    public init(target: SIMD3<Float> = .zero, distance: Float = 4, elevation: Float = 12, azimuth: Float = 0, fov: Float = 32) {
-        self.target = target
-        self.distance = distance
-        self.elevation = elevation
-        self.azimuth = azimuth
-        self.fov = fov
-    }
-}
-
 /// 三個主題共用的舞台：相機、三點燈光、攝影棚環境反射，以及雕塑模式的台座與透明陰影地面。
 /// 主題把自己的節點加到 `content`。全部在主執行緒使用。
 @MainActor

@@ -34,6 +34,8 @@ public protocol GPUTheme: AnyObject {
     /// 滑鼠碰到畫面時的狀態，在 `update` 之前呼叫；預設不做事。沒有人碰的時候完全不會呼叫，放開之後一定會收到一次 `isIdle` 的狀態。
     /// 這裡只記下來，反應在 `update` 推進；反應還沒平復時 `isAtRest` 要是 false。寫法見 docs/design/gpu/README.md「碰得到的動畫」。
     func setPointer(_ pointer: PointerField)
+    /// 使用者在雕塑模式轉動或拉近鏡頭（度、距離的倍率）；立體主題交給 `OrbitCamera.adjust`，其他主題不做事。
+    func setUserCamera(yaw: Float, pitch: Float, zoom: Float)
 }
 
 extension GPUTheme {
@@ -41,6 +43,7 @@ extension GPUTheme {
     public var ownsSongChange: Bool { false }
     public func setOccasion(_ occasion: Occasion?, calm: Bool) {}
     public func setPointer(_ pointer: PointerField) {}
+    public func setUserCamera(yaw: Float, pitch: Float, zoom: Float) {}
 }
 
 /// 依主題建立 Metal 主題；不是 Metal 主題時回傳 nil。

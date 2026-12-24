@@ -12,6 +12,7 @@ rm -f "$LOGS"/*.log
 
 xcodegen generate --quiet
 classes() { grep -rhoE "class [A-Za-z0-9_]+: XCTestCase" "$1" | sed -E 's/class ([A-Za-z0-9_]+):.*/\1/' | sort -u; }
+methods() { grep -oE "func test[A-Za-z0-9_]*" "PulseFloatSceneTests/$1.swift" | sed "s|func |$1/|"; }
 join() { paste -sd, -; }
 
 PIDS=()
@@ -31,9 +32,13 @@ if [ "$SUITE" != scene ]; then
   run core-rest PulseFloatCoreTests "$(classes PulseFloatCoreTests | grep -vx "$HEAVY" | join)"
 fi
 if [ "$SUITE" != core ]; then
-  # 每個主題都要跑過一遍的三類最久，各自一個程序。
-  HEAVY=(SceneRendererTests PointerContractTests PipelineCatalogTests)
+  # 每個主題都要跑過一遍的幾類最久，各自一個程序；最長的一類再把測試方法輪流分成三份。
+  HEAVY=(PointerContractTests PipelineCatalogTests PianoThemeTests)
   for class in "${HEAVY[@]}"; do run "scene-$class" PulseFloatSceneTests "$class"; done
+  for part in 0 1 2; do
+    run "scene-contract-$part" PulseFloatSceneTests "$(methods SceneRendererTests | awk "NR % 3 == $part" | join)"
+  done
+  HEAVY+=(SceneRendererTests)
   run scene-rest PulseFloatSceneTests "$(classes PulseFloatSceneTests | grep -vxF "$(printf '%s\n' "${HEAVY[@]}")" | join)"
 fi
 STATUS=0

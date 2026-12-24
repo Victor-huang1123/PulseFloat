@@ -95,7 +95,7 @@ public final class SceneRenderer {
             (pointerTracker, themeHoldsPointer) = (PointerTracker(), false)
             theme = SceneThemeFactory.make(id)
             gpuTheme = theme == nil ? GPUThemeFactory.make(id, context: context) : nil
-            theme?.stage.setUserCamera(yaw: userCamera.yaw, pitch: userCamera.pitch, zoom: userCamera.zoom)
+            forwardCamera()
             forwardArtwork()
             self.settings = settings
             theme?.apply(settings)
@@ -166,8 +166,13 @@ public final class SceneRenderer {
     /// 使用者在雕塑模式旋轉／縮放鏡頭（明確的操作，靜音時也會重繪一次）。
     public func setUserCamera(yaw: Float, pitch: Float, zoom: Float) {
         userCamera = (yaw, pitch, zoom)
-        theme?.stage.setUserCamera(yaw: yaw, pitch: pitch, zoom: zoom)
+        forwardCamera()
         needsRender = true
+    }
+
+    private func forwardCamera() {
+        theme?.stage.setUserCamera(yaw: userCamera.yaw, pitch: userCamera.pitch, zoom: userCamera.zoom)
+        gpuTheme?.setUserCamera(yaw: userCamera.yaw, pitch: userCamera.pitch, zoom: userCamera.zoom)
     }
 
     /// 前進一幀並畫進 layer 的下一個 drawable；畫面靜止時略過並回傳 false。
