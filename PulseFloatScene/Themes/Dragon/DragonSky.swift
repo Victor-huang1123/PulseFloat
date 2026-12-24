@@ -86,6 +86,12 @@ struct DragonSky {
             p.y -= 0.13 * push
             p.x += 0.11 * push * (seed > 0.5 ? 1 : -1)
             half *= 1 + 0.07 * push
+            if let touch = motion.touch, touch.weight > 0, i >= Self.farCount, !isVeil {
+                // 龍游過去的地方，雲往兩旁讓開。
+                let away = SIMD2(p.x - motion.headPlace.x, p.y - motion.headPlace.y), near = exp(-simd_length_squared(away) / 0.35) * touch.weight
+                p.x += (away.x > 0 ? 1 : -1) * 0.16 * near
+                p.y -= 0.12 * near
+            }
             if burst > 0 {
                 let away = SIMD2(p.x, p.y + 0.10), far = max(0.2, simd_length(away)), force = burst * (isVeil ? 2.6 : (i < Self.farCount ? 0.45 : 0.95)) / (0.7 + 0.45 * far)
                 p.x += away.x / far * force

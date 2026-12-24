@@ -84,8 +84,8 @@ struct DragonSpine {
         return points[cursor] + (points[cursor + 1] - points[cursor]) * ((at - a) / span)
     }
 
-    /// 身體佔軌道上 from...to 的一段。upright 是軌道某個長度上，背鰭改為朝天的程度（往左飛時才不會肚子朝上）。
-    mutating func settle(from: Float, to: Float, roll: (Float) -> Float, shift: (Float) -> Float, upright: (Float) -> Float) {
+    /// 身體佔軌道上 from...to 的一段。
+    mutating func settle(from: Float, to: Float) {
         var cursor = 0, i = 0
         let step = (to - from) / Float(Self.count - 1)
         while i < Self.count {
@@ -97,12 +97,22 @@ struct DragonSpine {
             stations[i].along = SIMD4(t, s)
             i += 1
         }
+    }
+
+    /// 換掉中心線上的一點：龍追著滑鼠時，身體離開軌道。
+    mutating func move(_ i: Int, to place: SIMD3<Float>, along: SIMD3<Float>) {
+        stations[i].place = SIMD4(place, radii[i])
+        stations[i].along = SIMD4(along, stations[i].along.w)
+    }
+
+    /// 決定背的方向，再加上翻滾與起伏。upright 是軌道某個長度上，背鰭改為朝天的程度（往左飛時才不會肚子朝上），第二個參數是那裡的切線往右多少。
+    mutating func turn(from: Float, to: Float, roll: (Float) -> Float, shift: (Float) -> Float, upright: (Float, Float) -> Float) {
         // 背朝畫面平面裡切線的左側；切線正對鏡頭時沒有定義，就沿用前一段的方向。
-        var up = SIMD3<Float>(0, 1, 0)
-        i = 0
+        var up = SIMD3<Float>(0, 1, 0), i = 0
+        let step = (to - from) / Float(Self.count - 1)
         while i < Self.count {
             let t = SIMD3(stations[i].along.x, stations[i].along.y, stations[i].along.z)
-            let rule = simd_mix(SIMD3(-t.y, t.x, 0), SIMD3(0, 1, 0) - t * t.y, SIMD3(repeating: upright(from + step * Float(i)))), weight = simd_length_squared(rule)
+            let rule = simd_mix(SIMD3(-t.y, t.x, 0), SIMD3(0, 1, 0) - t * t.y, SIMD3(repeating: upright(from + step * Float(i), t.x))), weight = simd_length_squared(rule)
             up -= t * simd_dot(up, t)
             up = simd_normalize(i == 0 ? rule + SIMD3(0, 1e-4, 0) : simd_normalize(up + SIMD3(0, 1e-5, 0)) + rule * weight * 0.5)
             let angle = roll(stations[i].along.w), side = simd_cross(t, up)

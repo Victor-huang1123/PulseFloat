@@ -22,6 +22,7 @@ final class DragonTheme: GPUTheme {
     private var settings = SceneSettings()
     private var tones = DragonTones(.glacier)
     private var beat = BeatField()
+    private var pointer = PointerField()
     private var motion = DragonMotion()
     private var sky = DragonSky()
     private var rows = [SIMD4<Float>](repeating: .zero, count: DragonMotion.spineCount / 4)
@@ -45,8 +46,10 @@ final class DragonTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        motion.update(frame: frame, beat: beat, amount: settings.effects.amount)
+        motion.update(frame: frame, beat: beat, amount: settings.effects.amount, pointer: pointer)
     }
+
+    func setPointer(_ pointer: PointerField) { self.pointer = pointer }
 
     // MARK: - 繪製
 
@@ -171,10 +174,11 @@ final class DragonTheme: GPUTheme {
         mist(SIMD4(-0.92, 0.50, 0.62, 0))
         quad(pipelines.near, DragonSky.count - DragonSky.farCount - middle, from: DragonSky.farCount + middle)
         if scene.burst.z > 0.002 { quad(pipelines.gaze, 2) }
-        if beat.drop.strength > 0, beat.drop.age > DragonDrop.catchTime {
-            encoder.setUniforms(SIMD4(motion.bite, 0), index: 4, fragment: false)
+        let snapped = motion.touch.map { $0.burst >= 0 } ?? false
+        if snapped || (beat.drop.strength > 0 && beat.drop.age > DragonDrop.catchTime) {
+            encoder.setUniforms(SIMD4(motion.touch.flatMap { snapped ? $0.bite : nil } ?? motion.bite, 0), index: 4, fragment: false)
             let count = settings.quality == .high ? Self.leafCount.high : (settings.quality == .low ? Self.leafCount.low : Self.leafCount.medium)
-            quad(pipelines.leaves, pass.isThumbnail ? Self.leafCount.low : count)
+            quad(pipelines.leaves, pass.isThumbnail || snapped ? Self.leafCount.low : count)
         }
         encoder.endEncoding()
     }
@@ -207,9 +211,10 @@ final class DragonTheme: GPUTheme {
         let gaze = drop ? 0 : simd_smoothstep(0.35, 0.95, motion.coil)
         let eyes = 0.55 + 0.35 * swing + 1.3 * beat.kick * amount + 1.1 * coil + 1.5 * motion.roar
         let light = motion.pearlPower + gold * 5
-        return Uniforms(
+        let camera = DragonMotion.camera(beat, swing: swing)
+        var scene = Uniforms(
             view: SIMD4(2 * unit / width, 2 * unit / height, Self.distance, unit),
-            eye: SIMD4(swing * 0.05 * beat.wave(0.31) + shake, swing * 0.02 * beat.wave(0.23, 1) + shake * 0.6, Float(beat.angle(0.5)), swing),
+            eye: SIMD4(camera.x + shake, camera.y + shake * 0.6, Float(beat.angle(0.5)), swing),
             headX: SIMD4(axes.columns.0, motion.jaw), headY: SIMD4(axes.columns.1, DragonMotion.headSize), headZ: SIMD4(axes.columns.2, eyes),
             headP: SIMD4(motion.headPlace, motion.roar),
             pearl: gold > 0.02 && motion.pearl.w < 0.01 ? SIMD4(motion.bite, motion.pearl.w) : motion.pearl, pearlLight: SIMD4(tones.pearl.x, tones.pearl.y, tones.pearl.z, light),
@@ -220,6 +225,24 @@ final class DragonTheme: GPUTheme {
             legs: SIMD4(motion.stride, -motion.stride, motion.stride * 0.8, -motion.stride * 0.8),
             deep: tones.deep, main: tones.main, glow: tones.glow, metal: tones.metal, mane: tones.mane, cloudLow: tones.cloudLow, cloudHigh: tones.cloudHigh,
             gold: tones.gold)
+        if let touch = motion.touch { add(touch, to: &scene) }
+        return scene
+    }
+
+    /// 被碰到時的光：眼睛亮起來；咬碎龍珠的金光、光環與金箔。
+    private func add(_ touch: DragonTouch, to scene: inout Uniforms) {
+        scene.headZ.w += touch.eyes
+        scene.wind += SIMD4(touch.gust, 0)
+        scene.look.x += 0.16 * touch.glow * (1 - motion.swing)
+        let gold = touch.gold
+        guard gold > 0 || touch.burst >= 0 else { return }
+        scene.look.z += gold
+        scene.pearlLight.w += gold * 5
+        guard touch.burst >= 0 else { return }
+        if gold > 0.02, motion.pearl.w < 0.01 { scene.pearl = SIMD4(touch.bite, motion.pearl.w) }
+        scene.look.w = touch.burst
+        (scene.burst.x, scene.burst.y) = (touch.halo.x, touch.halo.y)
+        scene.center = SIMD4(touch.bite, 1)
     }
 
     /// 尺寸改變時重建貼圖；平常只比對大小。

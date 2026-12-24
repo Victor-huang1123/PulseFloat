@@ -26,6 +26,8 @@ struct DragonMotion {
     private(set) var stride: Float = 0
     /// 咬住龍珠的位置。
     private(set) var bite = SIMD3<Float>.zero
+    /// 有人碰的時候才存在。
+    private(set) var touch: DragonTouch?
 
     private var coilFrom: Float = 0
     private var squeeze = SIMD2<Float>(0, 0)
@@ -35,7 +37,7 @@ struct DragonMotion {
     private var before: SIMD3<Float>?
 
     var isSettled: Bool {
-        swing == 0 && coil == 0 && squeeze == .zero && nod == .zero && whipSpring == .zero && wind == .zero && levels.allSatisfy { $0 == 0 }
+        touch == nil && swing == 0 && coil == 0 && squeeze == .zero && nod == .zero && whipSpring == .zero && wind == .zero && levels.allSatisfy { $0 == 0 }
     }
 
     init() {
@@ -45,7 +47,7 @@ struct DragonMotion {
 
     // MARK: - 每幀
 
-    mutating func update(frame: SpectrumFrame, beat: BeatField, amount: Float) {
+    mutating func update(frame: SpectrumFrame, beat: BeatField, amount: Float, pointer: PointerField = PointerField()) {
         // 靜音後活動量與張力會留一點尾巴，低於門檻就當成沒有。
         let dt = beat.dt, playing = beat.activity > 0.02, tension = beat.tension > 0.004 ? beat.tension : 0
         swing = approach(swing, playing ? 1 : 0, dt: dt, attack: 0.5, release: 0.42, snap: 4e-3)
@@ -65,8 +67,11 @@ struct DragonMotion {
         Self.spring(&nod, stiffness: 190, damping: 15, dt: dt)
         Self.spring(&whipSpring, stiffness: 420, damping: 15, dt: dt)
         whip = whipSpring.x * amount
+        if touch == nil, !pointer.isIdle { touch = DragonTouch() }
+        touch?.sense(pointer, dt: dt, camera: Self.camera(beat, swing: swing), isBusy: beat.drop.strength > 0, coil: coil)
         pose(beat: beat, amount: amount)
         drag(beat, dt: dt)
+        if touch?.isOver == true { touch = nil }
     }
 
     /// 半隱式彈簧，切成小步，dt = 0.05 時也穩定；夠小就歸零。
@@ -82,6 +87,9 @@ struct DragonMotion {
         if abs(state.x) < 1.5e-3 && abs(state.y) < 2.5e-2 { state = .zero }
     }
 
+    /// 鏡頭隨著音樂的平移。
+    static func camera(_ beat: BeatField, swing: Float) -> SIMD2<Float> { SIMD2(swing * 0.05 * beat.wave(0.31), swing * 0.02 * beat.wave(0.23, 1)) }
+
     /// 頭走得多快，毛髮就被風拉得多直。
     private mutating func drag(_ beat: BeatField, dt: Float) {
         let velocity = dt > 1e-5 ? (headPlace - (before ?? headPlace)) / dt : .zero
@@ -89,7 +97,7 @@ struct DragonMotion {
         var target = -velocity * 0.14
         let speed = simd_length(target)
         if speed > 1 { target *= (1 + 0.25 * min(3, speed - 1)) / speed }
-        if swing == 0 { target = .zero }
+        if swing == 0, touch == nil { target = .zero }
         let k = 1 - exp(-dt / 0.09)
         wind += (target - wind) * k
         if simd_length_squared(wind) < 4e-6 && swing < 0.02 { wind = .zero }
@@ -192,14 +200,24 @@ struct DragonMotion {
             roar = 0
         }
 
-        let wave = swing * 0.10, phase = beat.angle(1.7)
-        spine.settle(from: drop ? max(0, head - bodyLength(t)) : 0, to: head - Self.neck,
-                     roll: { s in 0.20 + 0.42 * sin(s * 8.6 + 0.9) + wave * Float(sin(phase + Double(s) * 5)) },
-                     shift: { s in Self.ripple(beat, s) * amount },
-                     upright: { at in upright.z * simd_smoothstep(upright.x, upright.x + 0.5, at) * (1 - simd_smoothstep(upright.y, upright.y + 0.5, at)) })
-
+        let wave = swing * 0.10, phase = beat.angle(1.7), from = drop ? max(0, head - bodyLength(t)) : 0, to = head - Self.neck
+        spine.settle(from: from, to: to)
         var cursor = 0
         headPlace = spine.position(head, &cursor)
+        // 沒有人碰、也沒有爆點時的頭，龍追滑鼠以它為起點與終點。
+        var chase: Float = 0
+        if touch != nil {
+            touch?.hunt(&spine, home: DragonTouch.Pose(place: headPlace, forward: home.forward, pearl: SIMD3(pearl.x, pearl.y, pearl.z)), dt: beat.dt)
+            chase = touch?.weight ?? 0
+        }
+        spine.turn(from: from, to: to,
+                   roll: { s in 0.20 + 0.42 * sin(s * 8.6 + 0.9) + wave * Float(sin(phase + Double(s) * 5)) },
+                   shift: { s in Self.ripple(beat, s) * amount },
+                   upright: { at, right in
+                       let flown = upright.z * simd_smoothstep(upright.x, upright.x + 0.5, at) * (1 - simd_smoothstep(upright.y, upright.y + 0.5, at))
+                       return chase > 0 ? max(flown, chase * simd_smoothstep(0.45, -0.35, right)) : flown
+                   })
+
         if let last = spine.stations.last { up = SIMD3(last.up.x, last.up.y, last.up.z) }
         if drop {
             // 由脖子末端指向頭，轉彎再急也接得起來。
@@ -214,6 +232,13 @@ struct DragonMotion {
             up = simd_mix(up, SIMD3(0.10, 1, 0.05), SIMD3(repeating: max(homing, facing)))
         } else {
             up = SIMD3(0.10, 1, 0.05)
+        }
+        if let touch, !drop || touch.weight > 0 {
+            (headPlace, forward) = touch.head(place: headPlace, forward: forward)
+            pearl = touch.pearl(pearl)
+            pearlPower = touch.light(pearlPower)
+            jaw = touch.jaw(jaw)
+            roar = max(roar, touch.roar)
         }
         up = simd_normalize(up - forward * simd_dot(up, forward))
         headAxes = simd_float3x3(forward, up, simd_cross(forward, up))
