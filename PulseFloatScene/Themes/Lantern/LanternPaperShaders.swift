@@ -41,7 +41,7 @@ enum LanternPaperShaders {
     inline float3 lantern_hue(float3 paper) { return paper / max(paper.r, max(paper.g, paper.b)); }
     // 紙色；小數部分是往金黃色靠多少（燈海聚成月亮時整片變成同一種暖色）。
     inline float3 lantern_dye(float index, constant LanternFrame &f) {
-        return mix(f.paper[int(index) % 6].rgb, mix(f.paper[1].rgb, f.flame.rgb, 0.35), saturate(fract(index) * 1.02));
+        return mix(f.paper[int(index) % 6].rgb, mix(f.paper[1].rgb, f.flame.rgb, 0.65), saturate(fract(index) * 1.02));
     }
     // 亮度換成顏色：弱的時候是炭火的暗紅，強的時候紙色被火焰燒成金黃。
     inline float3 lantern_tone(float3 paper, float3 flame, float light) {
@@ -135,7 +135,7 @@ enum LanternPaperShaders {
         float hoop = smoothstep(0.012 + soft, 0.004, abs(rim - 1.0) * tilt * ring) * step(p.y, tilt * ring);
         inner = mix(inner, tint * (0.10 + 0.20 * fire), hoop * 0.8);
         // 燃燒的油紙垂在圈下，火舌往上舔。
-        float lick = 0.050 * saturate(fire * 1.6), fy = (p.y + 0.052) / max(lick * 3.6, 1e-3);
+        float lick = 0.050 * min(1.35, fire * 1.5), fy = (p.y + 0.052) / max(lick * 3.6, 1e-3);
         float tongue = smoothstep(soft + 0.3 * lick, 0.0, abs(p.x) - lick * sqrt(saturate(fy)) * saturate(1.25 - fy)) * step(0.0, fy) * step(fy, 1.25);
         float pad = smoothstep(soft, -soft, sdBox(p + float2(0, 0.056), float2(0.050, 0.013), 0.006));
 

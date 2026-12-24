@@ -153,18 +153,21 @@ final class LanternTheme: GPUTheme {
         case .high: (detail, sea) = (pass.isThumbnail ? 0 : 2, 5200)
         }
         let age = beat.drop.strength > 0 ? beat.drop.age : -1
+        // 大鼓時鏡頭的光暈張開；爆點的前半段燈已經夠亮，反而要收一點。
+        var bloom = 0.62 + 0.30 * beat.kick * amount * (age >= 0 ? glide(1.4, 2.3, age) : 1)
         var lift: Float = 0, moon: Float = 0, flash = 0.26 * beat.kick * beat.kick * amount * (1 - row.hush)
         if age >= 0 {
             lift = 1.28 * (glide(0.06, 0.72, age) - glide(1.56, 2.34, age))
             moon = glide(0.92, 1.28, age) * (1 - glide(1.44, 1.80, age))
+            bloom -= 0.24 * exp(-age / 0.15) * (1 - glide(1, 2, age))
             flash += 1.15 * exp(-age / 0.28) * (1 - glide(0.6, 1.2, age))
         }
         // 燈海的光暈：在地面時很擠，散開之後才放亮。
         var tones = tones
-        tones.moon.w = (0.07 + 0.30 * glide(0.05, 0.5, age)) * (2400 / sea).squareRoot() + 0.40 * glide(0.95, 1.25, age) * (1 - glide(1.5, 1.8, age))
+        tones.moon.w = (0.07 + 0.30 * glide(0.05, 0.5, age)) * (2400 / sea).squareRoot() + 0.46 * glide(0.95, 1.25, age) * (1 - glide(1.5, 1.8, age))
         return Uniforms(
             view: SIMD4(Float(pass.width), Float(pass.height), aspect, 1 / Float(max(1, pass.height))),
-            camera: SIMD4(lift, Self.vanish, detail, age >= 0 ? 0.62 - 0.24 * exp(-age / 0.15) * (1 - glide(1, 2, age)) : 0.62),
+            camera: SIMD4(lift, Self.vanish, detail, bloom),
             fire: SIMD4(row.glow + 0.35 * beat.kick * amount, row.hush, row.presence, flash),
             drop: SIMD4(age, moon, beat.kick * amount, pass.isThumbnail ? 260 : sea),
             clock: SIMD4(Float(beat.angle(0.085)), Float(beat.angle(0.75)), Float(beat.angle(1.15)), Float(beat.angle(0.9))),

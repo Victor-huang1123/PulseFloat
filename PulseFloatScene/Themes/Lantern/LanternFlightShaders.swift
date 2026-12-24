@@ -79,21 +79,21 @@ enum LanternFlightShaders {
         return lantern_place(l, vid, f);
     }
 
-    // 月面的明暗：幾塊月海。
+    // 月面的明暗：雨海、澄海、靜海、豐富海、風暴洋、雲海、危海，邊緣用噪聲打散。
+    inline float lantern_sea(float2 m, float2 at, float2 size) { float2 d = (m - at) / size; return exp(-dot(d, d)); }
     inline float lantern_maria(float2 m) {
-        float dark = 0.95 * exp(-dot((m - float2(-0.34, -0.30)) / float2(0.30, 0.25), (m - float2(-0.34, -0.30)) / float2(0.30, 0.25)));
-        dark += 0.90 * exp(-dot((m - float2(0.14, -0.26)) / float2(0.20, 0.19), (m - float2(0.14, -0.26)) / float2(0.20, 0.19)));
-        dark += 0.85 * exp(-dot((m - float2(0.36, -0.02)) / float2(0.20, 0.23), (m - float2(0.36, -0.02)) / float2(0.20, 0.23)));
-        dark += 0.85 * exp(-dot((m - float2(-0.56, 0.12)) / float2(0.22, 0.34), (m - float2(-0.56, 0.12)) / float2(0.22, 0.34)));
-        dark += 0.55 * exp(-dot((m - float2(-0.20, 0.30)) / float2(0.26, 0.17), (m - float2(-0.20, 0.30)) / float2(0.26, 0.17)));
-        dark += 0.60 * exp(-dot((m - float2(0.68, -0.24)) / float2(0.10, 0.13), (m - float2(0.68, -0.24)) / float2(0.10, 0.13)));
-        return 1.0 - 0.62 * min(1.0, dark);
+        m += (float2(vnoise(m * 4.0 + 9.0), vnoise(m * 4.0 + 31.0)) - 0.5) * 0.22;
+        float dark = lantern_sea(m, float2(-0.28, -0.48), float2(0.27, 0.21)) + 0.9 * lantern_sea(m, float2(0.13, -0.38), float2(0.15, 0.14));
+        dark += lantern_sea(m, float2(0.32, -0.13), float2(0.21, 0.16)) + 0.8 * lantern_sea(m, float2(0.52, 0.12), float2(0.12, 0.18));
+        dark += lantern_sea(m, float2(-0.62, -0.06), float2(0.19, 0.38)) + 0.75 * lantern_sea(m, float2(-0.30, 0.36), float2(0.28, 0.15));
+        dark += 0.8 * lantern_sea(m, float2(0.70, -0.30), float2(0.09, 0.12));
+        return 1.0 - 0.56 * min(1.0, dark);
     }
     // 光的河：從月亮流出，在天上蜿蜒，流進山谷的開口。
     inline float2 lantern_river(float q, float mouth, float lift) {
         // 近處的彎很大，越往地平線越窄越密，像由高處看一條真的河。
-        float rest = 1.0 - q, bend = sin(q * TAU * 1.22) * pow(rest, 1.5);
-        return float2(mouth * q - 1.12 * bend, mix(0.50, 0.61 + lift * 0.45, lantern_ease(0.12, 1.0, q)) - 0.40 * lantern_ease(0.0, 0.24, q) * pow(rest, 1.3));
+        float rest = 1.0 - q, bend = sin(q * TAU * 1.62) * pow(rest, 1.25);
+        return float2(mouth * q - 0.98 * bend, mix(0.50, 0.61 + lift * 0.45, lantern_ease(0.12, 1.0, q)) - 0.40 * lantern_ease(0.0, 0.24, q) * pow(rest, 1.3));
     }
 
     // 爆點的燈海：同一批燈依序離地、散進夜空、聚成滿月、流成一條河。
@@ -107,6 +107,9 @@ enum LanternFlightShaders {
         // 燈海：視野裡均勻散開，鏡頭往前飛所以近的往外擴、越來越大。
         float ahead = 1.0 / (1.0 - 0.62 * lantern_ease(0.25, 1.25, a) * (0.25 + 0.75 * close));
         float2 sea = float2((k.x - 0.5) * asp * 1.16, k.y * 1.16 - 0.08);
+        // 一群一群的：讓燈往幾道斜斜的氣流靠攏，中間留出夜空。
+        float stream = sea.x * 2.6 + sea.y * 4.4;
+        sea += float2(0.13, 0.20) * sin(stream) * (1.0 - 0.6 * close) + float2(0.10, -0.06) * sin(sea.x * 6.3 - sea.y * 5.2 + 1.7);
         sea = float2(0, 0.46) + (sea - float2(0, 0.46)) * mix(0.92, ahead, 0.75);
         sea.y += 0.20 * (0.55 - a) * (0.4 + close);
         float launch = 0.015 + 0.20 * h.z * (1.0 - 0.6 * close), e = lantern_glide(launch - 0.10, launch + 0.52, a);
@@ -137,10 +140,10 @@ enum LanternFlightShaders {
         float sway = sin(f.clock.y * 2.0 + h.z * TAU) * (1.0 - g);
         l.place = float4(at.x + sway * 0.02 * depth, at.y, size, sway * 0.12);
         float catch_ = 1.35 - 0.45 * lantern_ease(0.0, 0.5, a);
-        l.look = float4(h.y * TAU, mix(0.70 + 0.45 * k.z, 1.0, g) * mix(catch_, 0.78 + 0.46 * k.x, g) * maria + f.drop.z * 0.25, 100.0 + floor(fract(k.z * 13.7) * 11.99), lantern_paper_of(fract(h.z * 7.31)) + 0.86 * g * (1.0 - 0.5 * lantern_ease(0.1, 0.6, r)));
+        l.look = float4(h.y * TAU, mix(0.70 + 0.45 * k.z, 1.0, g) * mix(catch_, 0.98 + 0.46 * k.x, g) * maria + f.drop.z * 0.25, 100.0 + floor(fract(k.z * 13.7) * 11.99), lantern_paper_of(fract(h.z * 7.31)) + 0.86 * g * (1.0 - 0.5 * lantern_ease(0.1, 0.6, r)));
         float gone = smoothstep(0.80, 1.0, r);
         // 太近的燈只留給專門走位的那幾盞。
-        l.air = float4(1.0 - gone, 0.0022 * lantern_ease(0.35, 0.62, depth) * e * (1.0 - g), (0.55 - 0.55 * sqrt(close)) * (1.0 - g), 0.30);
+        l.air = float4(1.0 - gone, 0.0022 * lantern_ease(0.35, 0.62, depth) * e * (1.0 - g), (0.95 - 0.95 * pow(close, 0.4)) * (1.0 - g), 0.30);
         return lantern_place(l, vid, f);
     }
 
