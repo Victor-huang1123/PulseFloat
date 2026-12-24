@@ -103,8 +103,8 @@ enum TrainSkyShaders {
 
     // 遠山的稜線高度（q 座標）；跟著里程慢慢後退。
     inline float train_ridge(float x, float scale, float seed, float slide) {
-        float u = (x * scale + slide) * 16.0;
-        return train_wrapfbm(float2(u, seed), 256, 4);
+        float u = (x * scale + slide) * 16.0;   // 里程一圈剛好 16 格，歸零時不跳
+        return train_wrapfbm(float2(u, seed), 16, 4);
     }
     """
 }

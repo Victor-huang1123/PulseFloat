@@ -97,7 +97,7 @@ enum TrainWaterShaders {
         // 水波把光柱切成一段段亮片，越靠近觀看者越碎。
         float dash = mix(1.0, smoothstep(0.32, 0.56, n), 0.25 + 0.35 * v);
         float tip = smoothstep(1.0, 0.80, v) * (0.60 + 0.30 * exp(-v * 2.2) + 0.70 * exp(-sq((v - 0.86) / 0.08)));
-        float3 c = mix(float3(1.0, 0.36, 0.07), float3(1.0, 0.62, 0.24), in.light.x) * across * dash * tip * pow(in.light.x, 0.6) * in.light.y * 1.05;
+        float3 c = mix(float3(1.0, 0.36, 0.07), float3(1.0, 0.56, 0.21), in.light.x) * across * dash * tip * pow(in.light.x, 0.6) * in.light.y * 1.05;
         return float4(c, 0);
     }
     """

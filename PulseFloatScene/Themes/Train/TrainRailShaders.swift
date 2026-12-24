@@ -1,7 +1,8 @@
 /// 光做的東西：頭燈的光柱、火星、鏡面閃光、光的軌道與枕木、車窗連成的光帶、星塵的環。
 enum TrainRailShaders {
     static let text = """
-    struct TrainGlowOut { float4 position [[position]]; float2 uv; float4 color; float4 kind [[flat]]; };
+    // centroid：很薄的三角形外插出來的顏色會變成黑點或白點。
+    struct TrainGlowOut { float4 position [[position]]; float2 uv [[centroid_perspective]]; float4 color [[centroid_perspective]]; float4 kind [[flat]]; };
 
     // 頭燈：沿著車頭方向張開的光錐，正對鏡頭時變成一圈光暈。
     vertex TrainGlowOut train_beam_vertex(uint vid [[vertex_id]], uint id [[instance_id]], constant TrainScene &S [[buffer(0)]]) {
@@ -35,7 +36,7 @@ enum TrainRailShaders {
         }
         float t = in.uv.x, y = in.uv.y;
         float n = noise.sample(tile, float3(t * 1.3 - S.water.z, y * 0.18, S.water.w)).r;
-        float shape = exp(-y * y * 3.6) * pow(saturate(1 - t), 1.6) * (0.55 + 0.9 * n) / (0.35 + 2.4 * t);
+        float shape = exp(-y * y * 3.6) * saturate(1 - y * y) * pow(saturate(1 - t), 1.6) * (0.55 + 0.9 * n) / (0.35 + 2.4 * t);
         return float4(in.color.rgb * shape * smoothstep(0.0, 0.015, t), 0);
     }
 

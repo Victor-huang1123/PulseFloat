@@ -63,7 +63,7 @@ enum TrainSteamShaders {
         float under = saturate(0.55 - 0.75 * N.y);
         float3 c = cool * night + trainWarm * in.light.x * under * 0.95 + float3(1.0, 0.80, 0.55) * in.light.y * 0.7 * saturate(0.6 - uv.x * 0.6);
         c += (S.tint[2].rgb * 0.8 + 0.10) * smoothstep(0.55, 0.12, body) * saturate(N.y * 0.6 + 0.5) * night;
-        c += (S.tint[6].rgb * 0.7 + 0.75) * max(-in.look.w, 0.0) * (0.45 + 0.55 * d);
+        c += (S.tint[6].rgb * 0.22 + 0.95) * max(-in.look.w, 0.0) * (0.45 + 0.55 * d);
         return float4(c * a, a);
     }
 

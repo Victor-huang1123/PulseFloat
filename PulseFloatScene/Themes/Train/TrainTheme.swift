@@ -184,7 +184,7 @@ final class TrainTheme: GPUTheme {
         let width = Float(scene.width), height = Float(scene.height), small = pass.isThumbnail, amount = settings.effects.amount
         let isDrop = beat.drop.strength > 0, age = beat.drop.age, path = TrainPath.shared
         let shot = isDrop ? TrainDrop.camera(age) : (zoom: Float(1), drop: Float(0), pan: Float(0), roll: Float(0))
-        let unit = min(width / 402, height / 155) * (small ? 1.75 : 1), pt = unit * (small ? 1 / 1.75 : 1)
+        let unit = min(width / 402, height / 155) * (small ? 2.4 : 1), pt = unit * (small ? 1 / 2.4 : 1)
         let lean = motion.lean * (small ? 0.4 : 1), kick = min(1, beat.kick) * amount * (isDrop ? 0.4 : 1)
         let zoom = shot.zoom * (1 + 0.07 * lean) * (1 + 0.012 * kick)
         var out = TrainScene()
@@ -192,8 +192,8 @@ final class TrainTheme: GPUTheme {
         let right = TrainWorld.right * c + vertical * s, up = vertical * c - TrainWorld.right * s
         let eye = SIMD3<Float>(0, TrainWorld.eyeHeight, 0) + TrainWorld.back * TrainWorld.distance + TrainWorld.right * (7.5 * lean + shot.pan)
         out.eye = SIMD4(eye, 470 * unit * zoom)
-        out.right = SIMD4(right, width / 2 + (small ? -92 : 3) * unit)
-        out.up = SIMD4(up, height / 2 + ((small ? 21 : 26) + shot.drop) * unit)
+        out.right = SIMD4(right, width / 2 + (small ? -71 : 3) * unit)
+        out.up = SIMD4(up, height / 2 + ((small ? 24 : 26) + shot.drop) * unit)
         out.back = SIMD4(TrainWorld.back, pt)
         let detail: Float = settings.quality == .low || small ? 0 : settings.quality == .high ? 2 : 1
         out.size = SIMD4(width, height, detail, small ? 1 : 0)
@@ -243,7 +243,8 @@ final class TrainTheme: GPUTheme {
 
     /// 尺寸或畫質改變時重建貼圖；平常只比對大小。
     private func prepareTargets(_ pass: GPUPass) -> Bool {
-        let ratio = settings.quality == .low && !pass.isThumbnail ? 0.75 : 1.0
+        // 高畫質在一般大小的視窗多畫一些像素：車窗、連桿與輪輻才銳利。
+        let ratio = pass.isThumbnail ? 1 : settings.quality == .low ? 0.75 : settings.quality == .high ? min(1.5, max(1, 1500 / Double(pass.width))) : 1
         let size = SIMD2(max(1, Int(Double(pass.width) * ratio)), max(1, Int(Double(pass.height) * ratio)))
         if size != drawSize {
             drawSize = size
