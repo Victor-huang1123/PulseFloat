@@ -23,7 +23,7 @@ struct ConcertStage {
     struct Person: BitwiseCopyable {
         /// x、頭的高度、z、身材比例。
         var place: SIMD4<Float>
-        /// 姿勢、相位、亂數、距離 0（最遠）...1（最近）；姿勢為負時左右相反。
+        /// 剪影編號（從 1 起；負的左右相反）、相位、散場後的剪影編號（從 0 起）、距離 0（最遠）...1（最近）。
         var look: SIMD4<Float>
     }
 
@@ -63,9 +63,14 @@ struct ConcertStage {
     private static let rows: [SIMD4<Float>] = [
         SIMD4(8.8, -0.02, 0.5, 0.5), SIMD4(11.3, 0.1, 0.54, 0.45), SIMD4(14, 0.26, 0.62, 0.42), SIMD4(16.8, 0.6, 0.74, 0.4), SIMD4(19.5, 1.24, 0.98, 0.42),
     ]
-    private static let raised = [0, 1, 1, 2, 3, 5, 6, 6], relaxed = [4, 7]
-    /// 每個姿勢舉起的那隻手（相對於頭，公尺）；nil 表示沒有拿東西。順序與 `concert_people_fragment` 的姿勢一致。
-    private static let hands: [SIMD2<Float>?] = [SIMD2(0.36, 0.52), SIMD2(0.22, 0.58), SIMD2(0, 0.47), nil, nil, SIMD2(0.31, 0.4), SIMD2(-0.30, 0.55), nil]
+    private static let raised = [0, 1, 2, 3, 5, 6, 10, 11, 13, 14], relaxed = [4, 7, 8, 9, 12, 15]
+    /// 每個剪影舉起的那隻手（相對於頭，公尺）；nil 表示沒有拿東西。順序與 `concert_people_fragment` 一致。
+    private static let hands: [SIMD2<Float>?] = [
+        SIMD2(0.36, 0.52), SIMD2(0.22, 0.58), SIMD2(0, 0.47), nil, nil, SIMD2(0.31, 0.4), SIMD2(-0.30, 0.55), nil,
+        nil, nil, SIMD2(0.38, 0.33), SIMD2(0.50, 0.49), nil, SIMD2(0.24, 0.47), SIMD2(0.28, 0.59), nil,
+    ]
+    /// 散場後放下手的樣子，髮型盡量相同。
+    private static let lowered = [9, 8, 7, 9, 4, 12, 15, 7, 8, 9, 7, 8, 12, 8, 4, 15]
 
     init(width: Float) {
         self.width = width
@@ -81,13 +86,14 @@ struct ConcertStage {
             let z = row.x, step = row.z, half = width / 2 * (Self.distance - z) / Self.focal + 0.6
             var x = -half + random() * step
             while x < half {
-                let size = 0.92 + 0.16 * random(), pose = random() < row.w ? Self.raised[min(7, Int(random() * 8))] : Self.relaxed[random() < 0.5 ? 0 : 1], mirrored = random() < 0.5
+                let size = 0.86 + 0.24 * random(), kinds = random() < row.w ? Self.raised : Self.relaxed
+                let pose = kinds[min(kinds.count - 1, Int(random() * Float(kinds.count)))], mirrored = random() < 0.5
                 let phase = random(), seed = random(), depth = Float(index) / 4
-                let place = SIMD4(x, row.y - 0.08 + 0.16 * random(), z + 0.4 * (random() - 0.5), size)
-                people.append(Person(place: place, look: SIMD4(mirrored ? -Float(pose) - 1 : Float(pose) + 1, phase, seed, depth)))
+                let place = SIMD4(x, row.y - 0.13 + 0.24 * random(), z + 0.4 * (random() - 0.5), size)
+                people.append(Person(place: place, look: SIMD4(mirrored ? -Float(pose) - 1 : Float(pose) + 1, phase, Float(Self.lowered[pose]), depth)))
                 if let hand = Self.hands[pose] {
                     let color = random()
-                    sticks.append(Stick(place: place, look: SIMD4(phase, seed, color, pose == 2 ? 1 : 0),
+                    sticks.append(Stick(place: place, look: SIMD4(phase, seed, color, pose == 2 || pose == 13 ? 1 : 0),
                                         hand: SIMD4(mirrored ? -hand.x : hand.x, hand.y, 0.75 + 0.5 * random(), depth)))
                 }
                 // 遠處的手燈比看得見的人還多。

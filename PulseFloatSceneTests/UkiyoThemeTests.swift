@@ -3,7 +3,7 @@ import PulseFloatCore
 import XCTest
 
 /// 浮世繪專屬的測試：大鼓在同一幀推起浪頭並往右傳、巨浪站住時蓋過半張畫、
-/// 靜音打開與聽完音樂再停下（爆點被打斷、換配色、縮放）是同一張版畫。
+/// 浪漂過一圈或停下來時不會變成別的浪、靜音打開與聽完音樂再停下（爆點被打斷、換配色、縮放）是同一張版畫。
 @MainActor
 final class UkiyoThemeTests: XCTestCase {
     private let dt = 1.0 / 60
@@ -55,6 +55,57 @@ final class UkiyoThemeTests: XCTestCase {
         i += 1
         while i < 79 { step(frame(i)); i += 1 }
         XCTAssertGreaterThan(peak().x, hit.x + 100, "0.3 秒後湧浪已經往右傳了一大段")
+    }
+
+    /// 每一道浪都要在下一幀找得到自己：位置只差一點、樣子一樣。相位跨過整數時編號會往後移，所以比位置不比編號。
+    func testWavesKeepTheirShapeWhenThePhaseWrapsAndWhenTheMusicStops() {
+        var beat = BeatField(), motion = UkiyoMotion()
+        func step(_ frame: SpectrumFrame, dt: Double = 1.0 / 60) { beat.update(frame: frame, dt: dt); motion.update(frame: frame, beat: beat, amount: 1) }
+        let steady = frame(0)
+        func crests() -> [[UkiyoSea.Crest]] {
+            UkiyoSea.rows.indices.map { row in (0..<UkiyoSea.count(row, width: 402)).map { UkiyoSea.crest(row, $0, width: 402, motion: motion) } }
+        }
+        func largestJump(_ before: [[UkiyoSea.Crest]], _ after: [[UkiyoSea.Crest]]) -> Float {
+            var worst: Float = 0
+            for (old, new) in zip(before, after) {
+                for wave in new where wave.x > 0 && wave.x < 402 {
+                    let near = old.map { abs($0.x - wave.x) + abs($0.height - wave.height) + abs($0.halfWidth - wave.halfWidth) }.min() ?? 99
+                    worst = max(worst, near)
+                }
+            }
+            return worst
+        }
+        var i = 0, wrapped = 0
+        // 95 分鐘：四列都至少繞回一次。
+        while i < 96 * 60 * 20 {
+            let last = motion
+            step(steady, dt: 0.05)
+            if UkiyoSea.rows.indices.contains(where: { motion.phases[$0] < last.phases[$0] }) {
+                let now = crests(), kept = motion
+                motion = last
+                XCTAssertLessThan(largestJump(crests(), now), 1.5, "繞回的那一格換成了別的浪（第 \(i) 幀）")
+                motion = kept
+                wrapped += 1
+            }
+            i += 1
+        }
+        XCTAssertGreaterThanOrEqual(wrapped, 4)
+        // 停在不同的相位：有的往前、有的往後滑到整數個間距。
+        for extra in [0, 90, 170, 260] {
+            var n = 0
+            while n < 200 + extra { step(steady); n += 1 }
+            let playing = (beat, motion)
+            n = 0
+            while n < 180 {
+                let before = crests()
+                step(.silent(bandCount: 64))
+                // 第一秒浪本來就在往下收；快靜止時才看得出整列浪換掉。
+                if n > 60 { XCTAssertLessThan(largestJump(before, crests()), 0.5, "停下後第 \(n) 幀整列浪換了樣子") }
+                n += 1
+            }
+            XCTAssertTrue(motion.isAtRest)
+            (beat, motion) = playing
+        }
     }
 
     func testTheGreatWaveStandsOverFujiThenLeavesNothingBehind() throws {
