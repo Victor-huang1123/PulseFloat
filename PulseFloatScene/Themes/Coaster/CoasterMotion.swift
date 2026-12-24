@@ -10,7 +10,7 @@ struct CoasterMotion {
     private static let gravity: Float = 11
     private static let chain: Float = 2.6
     /// 打烊時把還在跑的車送到最近的平直路段要多久。
-    private static let parking: Float = 2.2
+    private static let parking: Float = 2.0
 
     private(set) var levels = [Float](repeating: 0, count: columns)
     private(set) var tops = [Float](repeating: 0, count: columns)
@@ -64,8 +64,8 @@ struct CoasterMotion {
         life = approach(life, playing ? 1 : 0, dt: dt, attack: 0.35, release: 0.42, snap: 6e-3)
         func band(_ now: Float, _ next: Float) -> Float { approach(now, playing ? next : 0, dt: dt, attack: 0.04, release: 0.22, snap: 4e-3) }
         bands = SIMD3(band(bands.x, beat.bass), band(bands.y, beat.mid), band(bands.z, beat.treble))
-        // 張力退掉時鏡頭用同一條路慢慢滑回去；爆點那一幀直接剪到車上。
-        tension = beat.dropHit != nil ? 0 : approach(tension, beat.tension, dt: dt, attack: 0.05, release: 0.32, snap: 4e-3)
+        // 張力退掉時鏡頭用同一條路慢慢滑回去；爆點那一幀直接剪到車上，演完才理會新的張力，而且最快 0.6 秒才滿。
+        tension = beat.drop.strength > 0 ? 0 : min(tension + dt / 0.6, approach(tension, beat.tension, dt: dt, attack: 0.05, release: 0.32, snap: 4e-3))
         spin(beat, playing: playing)
         if beat.dropHit != nil {
             (show, showSeed) = (0, beat.drop.seed)

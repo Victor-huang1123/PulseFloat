@@ -9,7 +9,7 @@ import simd
 final class CoasterTheme: GPUTheme {
     /// 與 MSL 的 `CoasterScene` 逐位元相同；欄位說明見 `CoasterShaders`。
     private struct Uniforms: BitwiseCopyable {
-        var view, before: simd_float4x4
+        var view, before, middle, trail: simd_float4x4
         var eye, right, up, ahead, wheel, turn, mood, bands, look, train, lead, waves: SIMD4<Float>
         var tone0, tone1, tone2, tone3, tone4, tone5, tone6, tone7: SIMD4<Float>
     }
@@ -51,15 +51,9 @@ final class CoasterTheme: GPUTheme {
 
     /// 這一刻的鏡頭；`ago` 是往回幾秒（快門打開的時候）。
     func shot(ago: Float = 0) -> CoasterRide.Shot {
-        let track = CoasterTrack.shared
-        if beat.drop.strength > 0 { return CoasterRide.riding(beat.drop.age - ago, track, amount: settings.effects.amount) }
-        if motion.tension > 0 { return CoasterRide.climbing(motion.tension, track) }
-        var wide = CoasterRide.wide
-        // 音樂進行中鏡頭極慢地左右漂，前後景才有視差。
-        let sway = motion.life * beat.wave(0.17) * 0.9
-        wide.eye.x += sway
-        wide.forward = simd_normalize(wide.forward + SIMD3(-sway / 34, 0, 0))
-        return wide
+        let track = CoasterTrack.shared, wide = CoasterRide.strolling(motion.life * beat.wave(0.17) * 0.9)
+        if beat.drop.strength > 0 { return CoasterRide.riding(beat.drop.age - ago, track, amount: settings.effects.amount, to: wide) }
+        return CoasterRide.climbing(motion.tension, track, from: wide)
     }
 
     private static func matrix(_ shot: CoasterRide.Shot, lens: Float, aspect: Float) -> (simd_float4x4, right: SIMD3<Float>, up: SIMD3<Float>) {
@@ -164,17 +158,19 @@ final class CoasterTheme: GPUTheme {
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: CoasterPark.shared.beams.count)
         }
 
-        setup()
+        // 鏡頭在動時每顆燈是一條沿著真實路徑彎曲的光跡，平常只是一個點。
+        let segments = beat.drop.strength > 0 ? (settings.quality == .low ? 4 : 8) : 1
+        setup(Float(segments))
         encoder.setDepthStencilState(kit.veil)
         encoder.setRenderPipelineState(stage.bulbs)
         encoder.setVertexBuffer(kit.bulbs, offset: 0, index: 0)
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: CoasterPark.shared.bulbs.count)
+        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: (segments + 3) * 2, instanceCount: CoasterPark.shared.bulbs.count)
         guard !pass.isThumbnail else { return }
         let half = settings.quality == .low ? 2 : 1
         if motion.show >= 0 {
             setup(0, Float(96 / half))
             encoder.setRenderPipelineState(stage.fireworks)
-            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: 96 / half * 9)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: 96 / half * 11)
         }
         if !beat.snaps.isEmpty {
             setup(0, Float(24 / half))
@@ -199,13 +195,13 @@ final class CoasterTheme: GPUTheme {
     }
 
     private func placeCars() {
-        let track = CoasterTrack.shared, dropping = beat.drop.strength > 0
+        let track = CoasterTrack.shared, dropping = beat.drop.strength > 0, foot = track.marks.foot
         let riding = dropping || motion.tension > 0
+        let second = dropping ? foot - CoasterRide.arriving(beat.drop.age) : motion.waiting + CoasterRide.climb(motion.tension, track) - foot
         var i = 0
         while i < cars.count {
             let train = i / CoasterMotion.cars, slot = Float(i % CoasterMotion.cars) * CoasterMotion.carSpacing
-            let lead = train == 0 ? motion.running : (motion.tension > 0 ? CoasterRide.climb(motion.tension, track) : motion.waiting)
-            let f = track.at(lead - slot)
+            let f = track.at((train == 0 ? motion.running : second) - slot)
             let own = i % CoasterMotion.cars == 0 && riding && (train == 0) == dropping
             cars[i] = CarFrame(place: SIMD4(f.position + f.up * 0.02, own ? shot().seated : 0), forward: SIMD4(f.forward, 0), up: SIMD4(f.up, 0))
             i += 1
@@ -217,13 +213,19 @@ final class CoasterTheme: GPUTheme {
         let aspect = Float(pass.width) / Float(max(1, pass.height)), narrow = max(1, 2.4 / aspect)
         let lens = now.lens * narrow
         let (view, right, up) = Self.matrix(now, lens: lens, aspect: aspect)
-        var before = view
+        var before = view, middle = view, trail = view
         if dropping {
-            let past = shot(ago: 0.022 * min(1.3, amount))
-            before = Self.matrix(past, lens: past.lens * narrow, aspect: aspect).0
+            func past(_ ago: Float) -> simd_float4x4 {
+                let shot = shot(ago: ago * min(1.3, amount))
+                return Self.matrix(shot, lens: shot.lens * narrow, aspect: aspect).0
+            }
+            // 坐在車上時燈的快門比景物長：光跡拖得長，帳篷與軌道仍看得清楚。
+            let exposure = 0.022 + 0.020 * now.seated
+            (before, middle, trail) = (past(0.022), past(exposure / 2), past(exposure))
         }
-        let climbing = !dropping && motion.tension > 0
-        let lead = climbing ? CoasterRide.climb(motion.tension, track) : motion.running
+        // 張力一起，車頭燈由跑著的車換到要爬坡的那一列：先暗下來再亮。
+        let handover = dropping ? 0 : CoasterRide.smooth(0, 0.2, motion.tension) * 2, beam = abs(1 - handover)
+        let lead = handover > 1 ? CoasterRide.climb(motion.tension, track) : motion.running
         let front = track.at(lead + 0.5)
         var flash: Float = 0, sum: Float = 0, i = 0
         while i < beat.snaps.slots.count {
@@ -241,12 +243,12 @@ final class CoasterTheme: GPUTheme {
         let quality: Float = pass.isThumbnail || settings.quality == .low ? 0 : (settings.quality == .high ? 2 : 1)
         func phase(_ speed: Double) -> Float { Float(beat.angle(speed)) }
         return Uniforms(
-            view: view, before: before, eye: SIMD4(now.eye, lens), right: SIMD4(right, aspect), up: SIMD4(up, now.seated),
+            view: view, before: before, middle: middle, trail: trail, eye: SIMD4(now.eye, lens), right: SIMD4(right, aspect), up: SIMD4(up, now.seated),
             ahead: SIMD4(simd_normalize(now.forward), dropping ? beat.drop.age : -1),
             wheel: SIMD4(CoasterTrack.wheelCenter, CoasterTrack.wheelYaw), turn: SIMD4(motion.wheel, motion.carousel, motion.chase, motion.pattern),
             mood: SIMD4(motion.life, motion.tension, amount, sum / Float(CoasterMotion.columns)), bands: SIMD4(motion.bands, motion.show),
             look: SIMD4(2 * lens / Float(pass.height), pass.isThumbnail ? 0.8 : 0.42 * max(1, pass.scale), power, quality),
-            train: SIMD4(track.wrapped(lead) / track.length, 0, (0.35 + 0.65 * motion.life) * (1 + now.seated), motion.showSeed),
+            train: SIMD4(track.wrapped(lead) / track.length, beam, (0.35 + 0.65 * motion.life) * (1 + now.seated) * beam, motion.showSeed),
             lead: SIMD4(front.position + front.up * 0.3, flash * min(1.4, amount)),
             waves: SIMD4(phase(0.9), phase(1.3), phase(1.9), phase(2.6)),
             tone0: tones.colors[0], tone1: tones.colors[1], tone2: tones.colors[2], tone3: tones.colors[3],

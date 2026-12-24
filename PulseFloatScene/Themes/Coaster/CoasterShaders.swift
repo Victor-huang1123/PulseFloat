@@ -9,7 +9,8 @@ enum CoasterShaders {
     // 與 Swift 的 CoasterTheme.Uniforms 逐位元相同。
     struct CoasterScene {
         float4x4 view;     // 世界 → 裁切空間（反向深度：近 1、遠 0）
-        float4x4 before;   // 快門打開時的鏡頭：燈泡由那裡拉到這裡
+        float4x4 before;   // 快門打開時的鏡頭（景物的動態模糊）
+        float4x4 middle, trail; // 燈的快門中途與打開時的鏡頭：光跡由 trail 彎過 middle 拉到 view
         float4 eye;        // xyz 鏡頭、w 半視角正切
         float4 right, up, ahead; // w：寬高比、坐在車上的程度 0…1、爆點秒數（沒有時 -1）
         float4 wheel;      // xyz 摩天輪中心、w 輪面朝向
@@ -17,7 +18,7 @@ enum CoasterShaders {
         float4 mood;       // 音樂的有無、張力、效果強度、頻譜平均
         float4 bands;      // 低、中、高、煙火秒數（沒有時 -1）
         float4 look;       // 每個像素在距離 1 的大小、燈泡最小半徑 px、燈光總量、品質 0 / 1 / 2
-        float4 train;      // 兩列車第一節的位置 0…1（弧長比例）、車頭燈強度、亂數種子
+        float4 train;      // 亮著車頭燈的那列車的位置 0…1（弧長比例）、它照亮軌道的程度、車頭燈強度、亂數種子
         float4 lead;       // xyz 鏡頭所在那節車、w 射擊攤閃光
         float4 waves;      // 水波的四個相位（弧度）
         float4 tone[8];    // 天頂、天空、餘暉、低頻、中頻、高頻、燈泡、漆面

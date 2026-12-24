@@ -9,19 +9,21 @@ enum CoasterSparkShaders {
         float4 color [[flat]];
     };
 
-    inline SparkOut spark_quad(constant CoasterScene &s, constant GPUAudio &audio, uint id, float3 p, float3 q, float size, float4 color, float scale) {
+    inline SparkOut spark_quad(constant CoasterScene &s, constant GPUAudio &audio, uint id, float3 p, float3 q, float size, float4 color, float scale, bool isNear = false) {
         SparkOut out;
         out.position = float4(2, 2, 0, 1);
         out.at = out.along = 0;
         out.radius = 1;
         out.color = 0;
-        float4 now = s.view * float4(p, 1), past = s.view * float4(q, 1);
+        float4 now = s.view * float4(p, 1), past = isNear ? s.before * float4(q, 1) : s.view * float4(q, 1);
         if (now.w < 0.08 || past.w < 0.08 || max(color.r, max(color.g, color.b)) < 0.004) return out;
         float2 half_size = audio.view.xy * 0.5 * scale, a = now.xy / now.w * half_size, streak = past.xy / past.w * half_size - a;
         float length_ = length(streak), longest = 0.3 * half_size.y * 2;
         if (length_ > longest) { streak *= longest / length_; length_ = longest; }
         float real = size / (now.w * s.look.x) * scale, radius = min(max(real, s.look.y * scale), 0.05 * half_size.y * 2);
         color *= min(1.0, real / radius + 0.1);
+        // 從鏡頭旁飛過的水珠：拉得越長越淡、越細。
+        if (isNear) { radius = min(radius, max(s.look.y * scale, 0.010 * half_size.y * 2)); color *= 3.0 * radius / (3.0 * radius + length_); }
         float2 dir = length_ > 0.5 ? streak / length_ : float2(1, 0), across = float2(-dir.y, dir.x);
         float pad = radius * 1.6 + 1;
         float2 e = dir * ((id & 1) ? length_ + pad : -pad) + across * ((id & 2) ? pad : -pad);
@@ -38,11 +40,12 @@ enum CoasterSparkShaders {
                                             constant float4 &mirror [[buffer(2)]], constant GPUAudio &audio [[buffer(5)]]) {
         int each = int(mirror.z), burst = int(which) / each, k = int(which) % each;
         float3 r = hash31(float(k) * 1.37 + float(burst) * 71.3 + 5), b = hash31(float(burst) * 7.7 + s.train.w * 91 + 2);
-        bool opening = burst < 3;
-        // 第三發在翻過迴圈頂端、抬頭只看得到夜空時炸開。
-        float start = burst == 2 ? 0.46 : opening ? -0.09 : 1.60 + 0.105 * float(burst - 3), t = s.bands.w - start;
+        // 最後兩發在甩尾時的海面上，倒影鋪在水上。
+        bool sea = burst > 8, opening = burst < 3 || sea;
+        // 第三發在倒掛於迴圈頂端時炸在腳下的夜空裡。
+        float start = burst == 2 ? 0.46 : sea ? 1.33 + 0.14 * float(burst - 9) : opening ? -0.09 : 1.60 + 0.105 * float(burst - 3), t = s.bands.w - start;
         float3 center;
-        if (opening) center = burst == 0 ? float3(-20.0, 10.0, -13.0) : (burst == 1 ? float3(-20.0, 9.0, 7.0) : float3(0.6, 14.5, -3.4));
+        if (opening) center = burst == 0 ? float3(-20.0, 10.0, -13.0) : (burst == 1 ? float3(-20.0, 9.0, 7.0) : (burst == 2 ? float3(20.0, 9.5, -14.0) : (burst == 9 ? float3(0.0, 7.5, 21.0) : float3(16.0, 6.0, 19.0))));
         else center = float3(-10.5 + 21.0 * fract(float(burst - 3) * 0.618 + 0.32), 5.7 + 1.5 * b.y, -10.5 + 1.5 * b.z);
         float life = opening ? 0.85 : 0.78, u = t / life;
         float y = 1 - 2 * (float(k) + 0.5) / float(each), a = float(k) * 2.39996 + b.x * 6, w = sqrt(max(1 - y * y, 0.0));
@@ -88,12 +91,12 @@ enum CoasterSparkShaders {
         float3 light = park_light(s, levels, p, float3(0, 0.3, 1)) * 0.6 + s.tone[5].rgb * 0.28 + s.tone[2].rgb * 0.35;
         p.y *= mirror.x;
         q.y *= mirror.x;
-        return spark_quad(s, audio, id, p, q, 0.022, float4(light * bright * 1.7, bright * 0.35), mirror.w);
+        return spark_quad(s, audio, id, p, q, 0.022, float4(light * bright * 1.9, bright * 0.3), mirror.w, true);
     }
 
     fragment float4 coaster_spark_fragment(SparkOut in [[stage_in]]) {
         float l = dot(in.along, in.along), h = l > 0.25 ? saturate(dot(in.at, in.along) / l) : 0;
-        float d = length(in.at - in.along * h) / in.radius;
+        float d = length(in.at - in.along * h) / (in.radius * (1 - 0.5 * h));
         float shape = (1 - smoothstep(0.35, 1.25, d)) * (1 - 0.85 * h);
         return in.color * shape;
     }
