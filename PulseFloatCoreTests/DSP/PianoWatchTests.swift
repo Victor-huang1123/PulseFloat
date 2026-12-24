@@ -38,8 +38,13 @@ final class PianoWatchTests: XCTestCase {
         XCTAssertLessThan(song.listening, 22, "大部分的時間不必聽")
         // 聽起來有一點像，但不夠確定。
         XCTAssertEqual(run(&watch, 30, piano: 0.5).showing, 0)
-        // 換成鋼琴：最多錯過一次停頓。
-        run(&watch, 5, piano: 0.9)
+        // 歌曲中間偶爾有兩秒像鋼琴：不會出來。
+        for _ in 0..<5 {
+            XCTAssertEqual(run(&watch, 2, piano: 0.9).showing, 0)
+            run(&watch, 6, piano: 0.1)
+        }
+        // 真的換成鋼琴：多確定一會才出來。
+        run(&watch, 6, piano: 0.9)
         XCTAssertTrue(watch.isShowing)
         // 鼓和別的樂器進來了。
         run(&watch, 5, piano: 0.1)

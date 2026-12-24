@@ -25,6 +25,12 @@ struct NoteSpectrum: Sendable {
     private(set) var frame = [Float](repeating: 0, count: frameCount)
     /// 這一格沒有任何聲音，`frame` 全為 0。
     private(set) var isSilent = true
+    /// 短窗最近幾格每個半音的分貝數；`latest` 是最新一格的位置。
+    private static let depth = 12
+    private var recent = [Float](repeating: -120, count: depth * semitones)
+    private var latest = 0
+    /// 一個音的前六個泛音各在幾個半音以上。
+    private static let partials = (0, 12, 19, 24, 28, 31)
 
     // MARK: - 固定的表
 
@@ -132,6 +138,46 @@ struct NoteSpectrum: Sendable {
         zeros = 0
         reference = Self.quietest
         isSilent = true
+        var i = 0
+        while i < recent.count { recent[i] = -120; i += 1 }
+    }
+
+    /// 這個鍵的泛音裡，最近 0.1 秒變大最多的那一個變大了幾分貝。真的按下一定會變大；放開、餘音都只會變小。
+    /// 比最強的泛音弱很多的不看，那裡只有雜訊在跳。
+    func rise(of key: Int) -> Float {
+        let now = latest * Self.semitones + key
+        var strongest: Float = -120, best: Float = 0
+        withPartials(of: key) { strongest = max(strongest, recent[now + $0]) }
+        withPartials(of: key) { offset in
+            let level = recent[now + offset]
+            guard level > strongest - 30 else { return }
+            var lowest = level, row = key + offset
+            while row < recent.count { lowest = min(lowest, recent[row]); row += Self.semitones }
+            best = max(best, level - lowest)
+        }
+        return best
+    }
+
+    /// 這個鍵最強的那個泛音，0.1 秒來變大（正）或變小（負）了幾分貝。
+    func drift(of key: Int) -> Float {
+        let now = latest * Self.semitones + key, oldest = (latest + 1 == Self.depth ? 0 : latest + 1) * Self.semitones + key
+        var strongest: Float = -121, change: Float = 0
+        withPartials(of: key) { offset in
+            guard recent[now + offset] > strongest else { return }
+            strongest = recent[now + offset]
+            change = strongest - recent[oldest + offset]
+        }
+        return change
+    }
+
+    private func withPartials(of key: Int, _ body: (Int) -> Void) {
+        let all = Self.partials, room = Self.semitones - key
+        body(all.0)
+        if all.1 < room { body(all.1) }
+        if all.2 < room { body(all.2) }
+        if all.3 < room { body(all.3) }
+        if all.4 < room { body(all.4) }
+        if all.5 < room { body(all.5) }
     }
 
     /// 從 `index` 往後讀，湊滿一格就停下來回傳 true；讀完還沒湊滿回傳 false。
@@ -220,6 +266,17 @@ struct NoteSpectrum: Sendable {
         normalize()
     }
 
+    /// 記下短窗這一格每個半音的分貝數（`frame` 此時還是分貝）。
+    private mutating func remember() {
+        latest = latest + 1 == Self.depth ? 0 : latest + 1
+        let row = latest * Self.semitones, short = Self.phases * Self.semitones
+        var i = 0
+        while i < Self.semitones {
+            recent[row + i] = max(frame[short + i], frame[short + Self.semitones + i], frame[short + 2 * Self.semitones + i])
+            i += 1
+        }
+    }
+
     /// 振幅平方 → 相對於最近最大聲的 0...1。
     private mutating func normalize() {
         let count = vDSP_Length(Self.frameCount)
@@ -229,6 +286,7 @@ struct NoteSpectrum: Sendable {
             vDSP_vdbcon(x, 1, &one, x, 1, count, 0)
             vDSP_maxv(x, 1, &loudest, count)
         }
+        remember()
         isSilent = !(loudest > Self.silence)
         reference = max(isSilent ? Self.quietest : loudest, reference - Self.release, Self.quietest)
         var scale = isSilent ? 0 : 1 / Self.range, offset = isSilent ? 0 : 1 - reference / Self.range

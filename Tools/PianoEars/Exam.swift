@@ -50,7 +50,7 @@ struct Exam {
         var tracker = NoteTracker(), notes = [Float](repeating: 0, count: 88), strikes = notes, found: [(Double, Int)] = []
         tracker.tuning = tuning
         for (frame, row) in scores.enumerated() {
-            tracker.update(row, notes: &notes, strikes: &strikes)
+            tracker.update(row, spectrum: nil, notes: &notes, strikes: &strikes)
             for key in 0..<88 where strikes[key] > 0 { found.append((Double(frame + 1) / 100, key)); strikes[key] = 0 }
         }
         return found

@@ -12,6 +12,8 @@ struct NoteTracker: Sendable {
         var rearm: Float = 0.1
         /// 同一個鍵兩下至少隔幾格。
         var gap = 8
+        /// 這個音至少要變大幾分貝才算按下（`NoteSpectrum.rise`）；網路有時會照著節奏猜下一下。
+        var rise: Float = 1
         /// 「正在響」的機率低於 stop 連續 patience 格就算放開；剛按下的前 settle 格不看。
         var stop: Float = 0.35
         var patience = 4
@@ -37,8 +39,8 @@ struct NoteTracker: Sendable {
         while i < keys.count { keys[i] = Key(); i += 1 }
     }
 
-    /// scores：`NoteNet.result`；notes：每個鍵目前的強度，0 是沒有在響；strikes：累積到宿主拿走為止的新敲擊。
-    mutating func update(_ scores: [Float], notes: inout [Float], strikes: inout [Float]) {
+    /// scores：`NoteNet.result`；spectrum：同一格的頻譜，沒有時不檢查音有沒有變大；notes：每個鍵目前的強度，0 是沒有在響；strikes：累積到宿主拿走為止的新敲擊。
+    mutating func update(_ scores: [Float], spectrum: NoteSpectrum?, notes: inout [Float], strikes: inout [Float]) {
         var i = 0
         while i < keys.count {
             var key = keys[i]
@@ -49,6 +51,7 @@ struct NoteTracker: Sendable {
             key.rising = sounding > tuning.swell ? key.rising + 1 : 0
             let isLikely = onset >= (key.isOn ? tuning.again : tuning.strike)
             let isStruck = isLikely && (key.isLikely || onset >= tuning.sure) && key.isArmed && key.age >= tuning.gap
+                && (spectrum.map { $0.rise(of: i) >= tuning.rise } ?? true)
             key.isLikely = isLikely
             if isStruck || (!key.isOn && key.rising >= tuning.swellTime) {
                 key.isOn = true

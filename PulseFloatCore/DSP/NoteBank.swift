@@ -12,7 +12,7 @@ public struct NoteBank: Sendable {
 
     private var spectrum: NoteSpectrum
     private var net: NoteNet?
-    private var ear: PianoEar?
+    private(set) var ear: PianoEar?
     private var tracker = NoteTracker()
     /// 連續幾格完全沒有聲音；夠久之後網路的答案不會再變，就不必再算。
     private var silence = NoteNet.memory
@@ -77,8 +77,8 @@ public struct NoteBank: Sendable {
             }
             net?.step(spectrum.frame)
             guard let net else { continue }
-            tracker.update(net.result, notes: &notes, strikes: &strikes)
-            ear?.listen(net)
+            tracker.update(net.result, spectrum: spectrum, notes: &notes, strikes: &strikes)
+            ear?.listen(net, spectrum)
         }
     }
 }

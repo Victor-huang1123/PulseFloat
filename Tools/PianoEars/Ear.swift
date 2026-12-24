@@ -49,7 +49,7 @@ struct EarLesson {
                 if number >= count { return }
                 var place = (Double(number) * 0.618_034).truncatingRemainder(dividingBy: 1) * total, kind = 0
                 while kind < Self.kinds.count - 1, place >= Self.kinds[kind].share { place -= Self.kinds[kind].share; kind += 1 }
-                let found = autoreleasepool { collect(studio.record(seed: 1 << 50 &+ UInt64(number), scene: Self.kinds[kind].scene), kind, number) }
+                let found = autoreleasepool { collect(studio.record(seed: 1 << 50 &+ UInt64(number), scene: Self.kinds[kind].scene, keepsAudio: true), kind, number) }
                 lock.withLock { all += found }
             }
         }
@@ -58,20 +58,20 @@ struct EarLesson {
 
     /// 每隔一到五秒從頭聽起：App 平常也是聽一下、停一下。
     private func collect(_ song: Song, _ kind: Int, _ number: Int) -> [Sample] {
-        guard var ear = PianoEar(weights: [Float](repeating: 0, count: PianoEar.weightCount)) else { return [] }
-        var net = net, dice = Dice(UInt64(number) &+ 77), age = 0, until = dice.int(60, 500), idle = 1_000, found: [Sample] = []
-        let wide = NoteSpectrum.frameCount
-        net.reset()
-        for frame in 0..<Song.frames {
-            let row = song.features[frame * wide..<(frame + 1) * wide].map { Float($0) / 255 }
-            net.step(row)
-            ear.listen(net)
-            age += 1
-            let answers = (frame * 3 + 1) * 88..<(frame * 3 + 2) * 88
-            // 沒有音符的場景一直有聲音；有音符的，安靜的地方不算。
-            idle = song.strikes.isEmpty && song.optional.isEmpty || song.answers[answers].contains(where: { $0 > 0 }) ? 0 : idle + 1
-            if age >= 50, age % 19 == 0, idle < 40 { found.append(Sample(x: ear.average, kind: kind, song: number)) }
-            if age >= until { net.reset(); ear.reset(); age = 0; until = dice.int(60, 500) }
+        guard let ear = PianoEar(weights: [Float](repeating: 0, count: PianoEar.weightCount)) else { return [] }
+        var bank = NoteBank(sampleRate: NoteSpectrum.rate, net: net, ear: ear)
+        var dice = Dice(UInt64(number) &+ 77), age = 0, until = dice.int(60, 500), idle = 1_000, found: [Sample] = []
+        song.audio.withUnsafeBufferPointer { audio in
+            for frame in 0..<min(Song.frames, audio.count / NoteSpectrum.hop) {
+                let start = frame * NoteSpectrum.hop
+                bank.process(UnsafeBufferPointer(rebasing: audio[start..<start + NoteSpectrum.hop]))
+                age += 1
+                let answers = (frame * 3 + 1) * 88..<(frame * 3 + 2) * 88
+                // 沒有音符的場景一直有聲音；有音符的，安靜的地方不算。
+                idle = song.strikes.isEmpty && song.optional.isEmpty || song.answers[answers].contains(where: { $0 > 0 }) ? 0 : idle + 1
+                if age % 19 == 0, idle < 40, let ear = bank.ear, ear.isReady { found.append(Sample(x: ear.average, kind: kind, song: number)) }
+                if age >= until { bank.reset(); age = 0; until = dice.int(60, 500) }
+            }
         }
         return found
     }
