@@ -186,11 +186,12 @@ enum UkiyoSceneShaders {
         float3 holes[9];
         float hole = 12;
         float2 soft = 0;
-        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        // 洞的半徑比兩列的高度還大：上下各看兩列，邊緣才不會沿著格線切平。
+        for (int j = -2; j <= 2; j++) for (int i = -1; i <= 1; i++) {
             float2 o = float2(i, j), h = hash22(home + o + 60), at = o + 0.5 + (h - 0.5) * 0.6;
             float late = 0.20 * h.x + 0.34 * smoothstep(20.0, 110.0, (home.y + o.y) * lace.y - lift), open = saturate((away - late) / 0.44);
             float d = length((u - at) * lace) - 23 * sqrt(open) + 1.5 - 5 * smoothstep(0.35, 0.8, open);
-            holes[(j + 1) * 3 + i + 1] = float3(at, open);
+            if (abs(j) < 2) holes[(j + 1) * 3 + i + 1] = float3(at, open);
             hole = smin(hole, d, 6.0);
             soft += float2(1, open) * exp(-max(d, -30.0) / 5);
         }
