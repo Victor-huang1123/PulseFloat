@@ -46,8 +46,10 @@ enum ConcertCrowdShaders {
         float up = 0.022;
         float d = people.sample(linearClamp, in.uv).r, above = people.sample(linearClamp, in.uv - float2(0, up)).r;
         if (v.mood.w < 1) {
-            d = mix(people.sample(linearClamp, in.still).r, d, v.mood.w);
-            above = mix(people.sample(linearClamp, in.still - float2(0, up)).r, above, v.mood.w);
+            // 比燈光早一點放下手：輪廓很利，最後歸零的那一小步也看得出來。
+            float pose = saturate((v.mood.w - 0.02) / 0.98);
+            d = mix(people.sample(linearClamp, in.still).r, d, pose);
+            above = mix(people.sample(linearClamp, in.still - float2(0, up)).r, above, pose);
         }
         float a = saturate((d - 0.5) / in.fine + 0.5);
         if (a <= 0) discard_fragment();

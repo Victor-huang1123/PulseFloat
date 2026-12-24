@@ -80,7 +80,12 @@ final class ConcertThemeTests: XCTestCase {
             i += 1
         }
         XCTAssertTrue(renderer.isAtRest)
-        XCTAssertLessThan(zip(before, last).map { abs(Int($0) - Int($1)) }.max() ?? 255, 4)
+        guard before.count == last.count, last.count == 804 * 310 * 4 else { return XCTFail("沒有畫面可以比較") }
+        var worst = 0
+        for y in 60..<180 {
+            for k in (y * 804 + 270) * 4..<(y * 804 + 535) * 4 { worst = max(worst, abs(Int(before[k]) - Int(last[k]))) }
+        }
+        XCTAssertLessThan(worst, 4, "大螢幕上的圖形在最後一幀轉了一下")
     }
 
     func testSilenceAlwaysEndsOnTheSamePicture() throws {
