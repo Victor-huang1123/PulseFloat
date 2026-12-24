@@ -84,10 +84,10 @@ enum TrainStock {
     }
 
     /// 左右兩個輪子一根軸。
-    static func axle(radius: Float) -> TrainMesh {
-        var m = TrainEngine.wheel(radius: radius, spokes: 9, weighted: false)
+    static func axle(radius: Float, paint: TrainMaterial) -> TrainMesh {
+        var m = TrainEngine.wheel(radius: radius, spokes: 9, weighted: false, paint: paint)
         m.shift(P(0, 0, 0.76))
-        var other = TrainEngine.wheel(radius: radius, spokes: 9, weighted: false)
+        var other = TrainEngine.wheel(radius: radius, spokes: 9, weighted: false, paint: paint)
         other.shift(P(0, 0, 0.76))
         other.turnAround()
         m.append(other)

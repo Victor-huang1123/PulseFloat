@@ -103,7 +103,7 @@ enum TrainBodyShaders {
         float3 keyLight = (S.tint[2].rgb * 1.2 + 0.30) * key * night;
         float3 c;
         switch (code) {
-        case 0: c = (float3(0.010, 0.012, 0.017) + S.tint[7].rgb * 0.02) * (amb * 6 + keyLight * 3) + train_env(R, 0.10, pool, S) * (0.17 + 0.83 * F); break;
+        case 0: c = (float3(0.010, 0.012, 0.017) + S.tint[7].rgb * 0.02) * (amb * 5 + keyLight * 2) + train_env(R, 0.10, pool, S) * (0.13 + 0.87 * F); break;
         case 1: c = float3(1.0, 0.60, 0.22) * (train_env(R, 0.22, pool, S) * 1.35 + amb * 0.35 + keyLight * 0.45); break;
         case 2: c = float3(0.62, 0.030, 0.022) * (amb * 1.7 + keyLight * 1.5) + train_env(R, 0.25, pool, S) * (0.05 + 0.6 * F); break;
         case 3: c = float3(0.66, 0.70, 0.76) * (train_env(R, 0.28, pool, S) * 1.15 + amb * 0.4 + keyLight * 0.5); break;
@@ -140,13 +140,13 @@ enum TrainBodyShaders {
             break;
         }
         case 11: {
-            float glow = 0.25 + 1.5 * S.light.z;
+            float glow = 0.45 + 2.0 * S.light.z;
             float2 p = in.uvw.xy - float2(0.45, 0);
             float who = min(length((p - float2(0, 0.52)) * float2(1, 1.0)) - 0.15, length(p * float2(1, 0.95)) - 0.36);
             c = float3(1.0, 0.34, 0.07) * glow * (0.6 + 0.7 * exp(-sq(in.uvw.y - 0.2) * 5)) * (1 - 0.8 * smoothstep(0.05, -0.05, who)) + train_env(R, 0.05, pool, S) * 0.08;
             break;
         }
-        case 12: c = float3(0.95, 0.90, 0.86) * float3(0.95, 0.40, 0.18) * (amb * 0.8 + keyLight) + float3(1.0, 0.55, 0.32) * train_env(R, 0.25, pool, S) * 0.95; break;
+        case 12: c = float3(0.42, 0.18, 0.09) * (amb * 0.8 + keyLight * 0.8) + float3(0.62, 0.36, 0.23) * train_env(R, 0.25, pool * 0.35, S) * 0.8; break;
         case 13: c = float3(0.95, 0.62, 0.26) * (amb * 1.3 + keyLight * 1.1) + float3(0.9, 0.6, 0.3) * train_env(R, 0.4, pool, S) * 0.35; break;
         default: c = in.info.y > 0 ? S.tint[6].rgb * (0.25 + 5.0 * S.drop.z) : float3(1.0, 0.50, 0.17) * (0.05 + 1.4 * S.light.x); break;
         }

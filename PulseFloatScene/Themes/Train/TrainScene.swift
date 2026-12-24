@@ -24,14 +24,14 @@ struct TrainTones {
         let low = linear(c.0), mid = linear(c.1), high = linear(c.2)
         let neutral = palette == .mono || palette == .graphite || palette == .lab
         let night = neutral ? SIMD3<Float>(0.80, 0.90, 1.15) : SIMD3<Float>(0.35, 0.60, 1.75)
-        values[0] = tone(blend(tone(night, 1), tone(blend(low, mid, 0.3), 1), 0.35), 0.0085)
-        values[1] = tone(blend(tone(night, 1), tone(blend(low, mid, 0.5), 1), 0.55), 0.030)
-        values[2] = tone(blend(tone(night, 1), tone(mid, 1), 0.70), 0.125)
+        values[0] = tone(blend(tone(night, 1), tone(blend(low, mid, 0.3), 1), 0.35), 0.0050)
+        values[1] = tone(blend(tone(night, 1), tone(blend(low, mid, 0.5), 1), 0.55), 0.0165)
+        values[2] = tone(blend(tone(night, 1), tone(mid, 1), 0.70), 0.092)
         values[3] = tone(blend(low, mid, 0.5), 0.30)
         values[4] = tone(high, 0.30)
-        values[5] = tone(blend(tone(high, 1), SIMD3(1.15, 0.98, 0.78), 0.45), 0.62)
+        values[5] = tone(blend(tone(high, 1), SIMD3(1.15, 0.98, 0.78), 0.62), 0.60)
         values[6] = tone(blend(mid, high, 0.35), 0.75)
         // 車身是塗漆的木頭：暖棕裡帶一點配色。
-        values[7] = tone(blend(SIMD3(1.9, 0.78, 0.42), tone(low, 1), neutral ? 0.55 : 0.30), 0.085)
+        values[7] = tone(blend(SIMD3(1.9, 0.78, 0.42), tone(low, 1), neutral ? 0.45 : 0.22), 0.080)
     }
 }

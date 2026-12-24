@@ -108,16 +108,16 @@ enum TrainEngine {
     }
 
     /// 車輪：鋼輪箍、紅色輪緣與輪輻；軸在原點，正面朝 +z。
-    static func wheel(radius r: Float, spokes: Int, weighted: Bool, width: Float = 0.13) -> TrainMesh {
+    static func wheel(radius r: Float, spokes: Int, weighted: Bool, width: Float = 0.13, paint: TrainMaterial = .red) -> TrainMesh {
         var m = TrainMesh()
         let z = width / 2, rim = r * (weighted ? 0.90 : 0.86), inner = rim - r * (weighted ? 0.085 : 0.11)
         m.lathe([SIMD2(rim, z), SIMD2(r * 0.985, z), SIMD2(r, z - 0.015), SIMD2(r, -z)], axis: .z, at: .zero, segments: weighted ? 48 : 28, .steel)
-        m.lathe([SIMD2(inner, -z * 0.6), SIMD2(inner, z * 0.8), SIMD2(rim, z * 0.8)], axis: .z, at: .zero, segments: weighted ? 48 : 28, .red)
+        m.lathe([SIMD2(inner, -z * 0.6), SIMD2(inner, z * 0.8), SIMD2(rim, z * 0.8)], axis: .z, at: .zero, segments: weighted ? 48 : 28, paint)
         for k in 0..<spokes {
             let a = Float(k) / Float(spokes) * 2 * .pi, mid = (inner + r * 0.14) / 2
-            m.bar(SIMD3(cos(a) * mid, sin(a) * mid, 0), half: SIMD3((inner - r * 0.10) / 2, r * (weighted ? 0.030 : 0.045), z * 0.55), angle: a, .red)
+            m.bar(SIMD3(cos(a) * mid, sin(a) * mid, 0), half: SIMD3((inner - r * 0.10) / 2, r * (weighted ? 0.030 : 0.045), z * 0.55), angle: a, paint)
         }
-        m.lathe([SIMD2(0, z * 1.35), SIMD2(r * 0.10, z * 1.35), SIMD2(r * 0.19, z), SIMD2(r * 0.20, -z)], axis: .z, at: .zero, segments: 20, .red)
+        m.lathe([SIMD2(0, z * 1.35), SIMD2(r * 0.10, z * 1.35), SIMD2(r * 0.19, z), SIMD2(r * 0.20, -z)], axis: .z, at: .zero, segments: 20, paint)
         m.lathe([SIMD2(0, z * 1.6), SIMD2(r * 0.075, z * 1.55), SIMD2(r * 0.085, z * 1.3)], axis: .z, at: .zero, segments: 14, .steel)
         if weighted {
             // 曲柄在 +x，配重在對面。

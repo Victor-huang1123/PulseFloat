@@ -55,10 +55,10 @@ enum TrainRailShaders {
         float3 p = from + v * t + float3(0, -9.0 * t * t, 0), q = from + v * (t + 0.035) + float3(0, -9.0 * sq(t + 0.035), 0);
         float4 a = train_project(p, S), b = train_project(q, S);
         float2 along = (b.xy / b.w - a.xy / a.w) * S.size.xy * 0.5, n = normalize(along + float2(1e-3, 0));
-        float w = 0.55 * S.back.w, len = max(length(along) * 0.5, w);
+        float w = 0.40 * S.back.w, len = max(length(along) * 0.5, w);
         float2 offset = n * out.uv.x * (len + w) + float2(-n.y, n.x) * out.uv.y * w * 1.6;
         out.position = on ? float4((a.xy / a.w + offset * 2 / S.size.xy) * a.w, a.z, a.w) : float4(2, 2, 2, 1);
-        out.color = float4(mix(float3(1.0, 0.72, 0.35), float3(1.0, 0.35, 0.08), t / life) * 3.2 * (0.35 + 0.65 * hit.y) * sq(1 - t / life) * min(1.4, S.light.w), 0);
+        out.color = float4(mix(float3(1.0, 0.72, 0.35), float3(1.0, 0.35, 0.08), t / life) * 2.4 * (0.35 + 0.65 * hit.y) * sq(1 - t / life) * min(1.4, S.light.w), 0);
         return out;
     }
     fragment float4 train_dot_fragment(TrainGlowOut in [[stage_in]]) {

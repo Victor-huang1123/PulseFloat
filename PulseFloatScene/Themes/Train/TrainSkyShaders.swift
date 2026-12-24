@@ -22,11 +22,11 @@ enum TrainSkyShaders {
         float band = exp(-sq(y / 0.52)), core = exp(-sq(y / 0.24));
         float lane = train_wrapfbm(p * 2 + float2(0, 51) + float2(0, warp.x * 2), 16, 6);
         float dust = smoothstep(0.42, 0.62, lane) * exp(-sq((y - 0.06) / 0.30));
-        float light = band * (0.25 + 1.5 * smoothstep(0.25, 0.75, cloud)) + core * 0.55 * smoothstep(0.3, 0.7, cloud);
+        float light = band * (0.12 + 1.6 * sq(smoothstep(0.25, 0.80, cloud))) + core * 0.65 * smoothstep(0.35, 0.75, cloud);
         light *= 1 - 0.82 * dust;
         float veil = 0.18 * smoothstep(0.38, 0.75, train_wrapfbm(p + float2(0, 77), 8, 5));
         float hue = train_wrapfbm(p * 1 + float2(0, 101), 8, 4);
-        return float4(saturate(light * 0.6 + veil * (1 - band)), dust, saturate((hue - 0.25) * 2), saturate(band * (1 - dust)));
+        return float4(saturate(light * 0.46 + veil * (1 - band)), dust, saturate((hue - 0.25) * 2), saturate(band * (1 - dust)));
     }
 
     // 一層星星：cells 是銀河一圈的格數；size 是半徑（pt）。
@@ -59,14 +59,14 @@ enum TrainSkyShaders {
         }
         float glow = ignite * wave;
         float3 nebula = mix(S.tint[3].rgb, S.tint[4].rgb, m.b);
-        c += nebula * m.r * (0.42 + 1.9 * glow) + mix(nebula, float3(1.0, 0.93, 0.82), 0.6) * sq(m.r) * (0.30 + 2.6 * glow);
+        c += nebula * m.r * (0.10 + 0.55 * m.r + 1.7 * glow) + mix(nebula, float3(1.0, 0.93, 0.82), 0.6) * sq(m.r) * (0.36 + 2.6 * glow);
         c *= 1 - 0.35 * m.g * (1 - 0.6 * glow);
         if (full) {
             float2 st = float2(fract(uv.x), uv.y * 0.5);
             float tw = S.sky.w, cut = smoothstep(0.004, 0.05, q.y);
-            float s = 0.9 * train_stars(st, 128, 11.3, 0.42, 7, tw, pt) + 1.5 * train_stars(st, 60, 47.1, 0.55, 14, tw, pt);
-            if (S.size.z > 0) s += (0.35 + 0.9 * m.a) * train_stars(st, 240, 83.7, 0.34, 5, tw, pt);
-            s *= 1 + 1.6 * glow + 0.5 * S.light.w * 0;
+            float s = 1.1 * train_stars(st, 128, 11.3, 0.40, 18, tw, pt) + 2.6 * train_stars(st, 50, 47.1, 0.62, 26, tw, pt);
+            if (S.size.z > 0) s += (0.10 + 0.95 * m.a) * train_stars(st, 256, 83.7, 0.32, 9, tw, pt);
+            s *= 1 + 1.6 * glow;
             c += mix(float3(0.80, 0.90, 1.0), S.tint[4].rgb * 2, 0.25) * s * cut * 1.5;
         }
         return c * S.sky.y;
@@ -74,7 +74,7 @@ enum TrainSkyShaders {
 
     // 有環的行星：晝夜交界、條紋、環上的縫與彼此的影子。回傳預乘的顏色。
     inline float4 train_planet(float2 q, float pt, constant TrainScene &S) {
-        const float R = 0.0420;
+        const float R = 0.0385;
         float2 p = (q - float2(-0.205, 0.158)) / R;
         if (dot(p, p) > 9) return float4(0);
         float aa = 1.2 / (R * pt * S.back.w);
@@ -90,7 +90,7 @@ enum TrainSkyShaders {
         float stripes = 0.80 + 0.20 * sin(lat * 13 + 0.6 * sin(lat * 5)) + 0.06 * sin(lat * 37);
         float3 body = S.tint[5].rgb * stripes * day + S.tint[3].rgb * 0.05 + S.tint[4].rgb * 0.35 * pow(1 - n.z, 3) * saturate(dot(n, L) + 0.4);
         // 環投在球面上的影子
-        body *= 1 - 0.45 * smoothstep(0.10, 0.0, abs(lat - 0.16 * n.x - 0.13)) * step(0.0, n.z);
+        body *= (1 - 0.45 * smoothstep(0.10, 0.0, abs(lat - 0.16 * n.x - 0.13))) * (0.35 + 0.65 * n.z);
         float shade = smoothstep(0.96, 1.10, length(p - L.xy * dot(p, L.xy) / dot(L.xy, L.xy))) + step(0.0, dot(p, L.xy));
         float3 dustRing = mix(S.tint[5].rgb, float3(0.95, 0.90, 0.82), 0.35) * 0.62 * saturate(shade);
         bool front = e.y < 0;

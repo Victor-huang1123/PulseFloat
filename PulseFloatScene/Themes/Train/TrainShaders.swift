@@ -64,8 +64,8 @@ enum TrainShaders {
         // 夜景像一幅沒有框的畫：四周以略為起伏的邊緣淡出，視窗的矩形看不出來。
         float2 pt = in.uv * P.zw, d = min(pt, P.zw - pt);
         float k = P.w / 155.0, wave = (vnoise(pt * 0.035 / k) - 0.5) * 9 * k;
-        float side = smoothstep(1.0, 30.0 * k, d.x + wave), cap = smoothstep(0.5, 17.0 * k, d.y + wave * 0.6);
-        float corner = smoothstep(4.0, 30.0 * k, length(float2(min(d.x, 34.0 * k), min(d.y, 24.0 * k))) - 6.0 * k);
+        float side = smoothstep(1.0, 26.0 * k, d.x + wave), cap = smoothstep(0.5, 13.0 * k, d.y + wave * 0.5);
+        float corner = smoothstep(3.0, 26.0 * k, length(float2(min(d.x, 34.0 * k), min(d.y, 24.0 * k))) - 5.0 * k);
         float a = side * cap * corner;
         a *= edge_mask(pt, P.zw, 5.0);
         return dither(float4(toSRGB(c) * a, a), in.position.xy);

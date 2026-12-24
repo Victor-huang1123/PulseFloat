@@ -46,7 +46,7 @@ enum TrainWaterShaders {
         crest *= min(1.4, S.light.w);
         float slope = ripple * amp + crest * 0.16;
         float2 off = float2(slope * 10, slope * 26 + abs(ripple) * 8) * S.back.w * (0.35 + 0.65 * saturate(-q.y * 14));
-        float2 uv = (px + off) * S.size.zw * 0 + (px + off) / S.size.xy;
+        float2 uv = (px + off) / S.size.xy;
         float2 rq = float2(q.x + slope * 0.02, -q.y + abs(slope) * 0.05);
         float3 sky = train_sky(rq, pt, false, S, heaven);
         float4 planet = train_planet(rq, pt, S);
@@ -78,9 +78,9 @@ enum TrainWaterShaders {
         float level = train_level(id, S), here = S.presence[car >> 2][car & 3];
         float4 top = train_project(float3(x, S.water.x, 2.3), S);
         float unit = S.eye.w / top.w, k = S.size.y / 155.0;
-        float half_ = max(0.75 * S.back.w, unit * 0.40);
-        float length_ = k * (3.0 + 40.0 * pow(level, 1.15));
-        float2 px = float2((c.x * 2 - 1) * half_ * (1 + 0.8 * c.y), (c.y * length_ - 1.0 * k));
+        float half_ = max(0.75 * S.back.w, unit * 0.23);
+        float length_ = k * (1.5 + 36.0 * level);
+        float2 px = float2((c.x * 2 - 1) * half_ * (1 + 0.5 * c.y), (c.y * length_ - 1.0 * k));
         TrainStreakOut out;
         out.position = float4(top.xy / top.w + float2(2, -2) * px / S.size.xy, 0, 1);
         out.uv = float2(c.x * 2 - 1, c.y);
@@ -92,13 +92,13 @@ enum TrainWaterShaders {
         constexpr sampler tile(filter::linear, address::repeat);
         float y = in.world.y, v = in.uv.y;
         float n = noise.sample(tile, float3(in.world.x / 10.4, y / 7.0, S.water.w)).r;
-        float wobble = (noise.sample(tile, float3(in.world.x / 26.0, y / 14.0 + 0.3, S.water.z)).r - 0.5) * 2.2 * v;
+        float wobble = (noise.sample(tile, float3(in.world.x / 26.0, y / 14.0 + 0.3, S.water.z)).r - 0.5) * 1.5 * v;
         float across = exp(-sq((in.uv.x + wobble) * (1.55 - 0.35 * v)));
         // 水波把光柱切成一段段亮片，越靠近觀看者越碎。
         float dash = mix(1.0, smoothstep(0.34, 0.58, n), 0.35 + 0.55 * v);
         float tip = smoothstep(1.0, 0.80, v) * (0.55 + 0.45 * exp(-v * 2.2) + 0.55 * exp(-sq((v - 0.86) / 0.07)));
         float lit = in.light.x * in.light.y;
-        float3 c = mix(float3(1.0, 0.36, 0.07), float3(1.0, 0.62, 0.24), in.light.x) * across * dash * tip * lit * 1.75;
+        float3 c = mix(float3(1.0, 0.36, 0.07), float3(1.0, 0.62, 0.24), in.light.x) * across * dash * tip * lit * 1.15;
         return float4(c, 0);
     }
     """

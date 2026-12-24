@@ -193,7 +193,7 @@ final class TrainTheme: GPUTheme {
         let eye = SIMD3<Float>(0, TrainWorld.eyeHeight, 0) + TrainWorld.back * TrainWorld.distance + TrainWorld.right * (7.5 * lean + shot.pan)
         out.eye = SIMD4(eye, 470 * unit * zoom)
         out.right = SIMD4(right, width / 2 + (small ? -92 : 3) * unit)
-        out.up = SIMD4(up, height / 2 + ((small ? 21 : 31) + shot.drop) * unit)
+        out.up = SIMD4(up, height / 2 + ((small ? 21 : 26) + shot.drop) * unit)
         out.back = SIMD4(TrainWorld.back, pt)
         let detail: Float = settings.quality == .low || small ? 0 : settings.quality == .high ? 2 : 1
         out.size = SIMD4(width, height, detail, small ? 1 : 0)
@@ -205,7 +205,7 @@ final class TrainTheme: GPUTheme {
         out.light = SIMD4(motion.glow, lamp, fire, amount)
         let engine = consist.engine
         out.lamp = SIMD4(engine.point(TrainEngine.headlamp), 13 + 21 * motion.hush + (isDrop ? 6 * TrainDrop.ribbon(age) : 0))
-        out.beam = SIMD4(simd_normalize(engine.x - engine.y * 0.03), motion.calm)
+        out.beam = SIMD4(simd_normalize(engine.x - engine.y * 0.075), motion.calm)
         let ring = path.sample(path.ringArc)
         out.ring = SIMD4(ring.place + ring.up * 2.3, age - TrainDrop.ringTime)
         out.axis = SIMD4(ring.along, 5.0)

@@ -9,6 +9,7 @@ struct TrainMotion {
     private(set) var speed: Float = 0
     /// 燈亮的程度，由左到右 50 扇。
     private(set) var lights = [Float](repeating: 0, count: TrainWorld.windows)
+    private var raw = [Float](repeating: 0, count: TrainWorld.windows)
     private var levels = [Float](repeating: 0, count: TrainWorld.windows)
     /// 靜止的程度：1 是停在橋上的夜車。
     private(set) var calm: Float = 1
@@ -50,14 +51,27 @@ struct TrainMotion {
             travel = (travel + step).truncatingRemainder(dividingBy: TrainWorld.lap)
             moved = true
         }
+        sharpen(frame.values)
         var i = 0
         while i < TrainWorld.windows {
-            let target = BeatField.resample(frame.values, i, of: TrainWorld.windows)
-            follow(&levels[i], pow(target, 1.25), 0.010, 0.14)
+            follow(&levels[i], raw[i], 0.010, 0.13)
             i += 1
         }
         settleLights(beat)
         isStill = !moved && frame.isVisuallySilent
+    }
+
+    /// 每扇窗和左右幾扇的平均相比再拉開差距：滿檔的音樂裡，一排光柱仍然看得出頻譜的起伏。
+    private mutating func sharpen(_ values: [Float]) {
+        let count = TrainWorld.windows
+        var i = 0
+        while i < count {
+            var sum: Float = 0, k = -5
+            while k <= 5 { sum += BeatField.resample(values, min(count - 1, max(0, i + k)), of: count); k += 1 }
+            let v = BeatField.resample(values, i, of: count)
+            raw[i] = pow(min(1, max(0, v + 1.1 * (v - sum / 11))), 1.9)
+            i += 1
+        }
     }
 
     private mutating func settleLights(_ beat: BeatField) {
