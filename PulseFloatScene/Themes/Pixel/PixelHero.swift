@@ -3,7 +3,7 @@ import Foundation
 /// 主角：戴著白色狐耳兜帽、圍長圍巾的小旅人。身體分件畫在小畫布上再一起描邊，
 /// 所以每個姿勢都有乾淨的輪廓；圍巾與兜帽的耳朵慢半拍跟上。
 struct PixelHeroPose {
-    enum Kind: Equatable { case run, rise, fall, land, slash, charge, fire, cheer, stand, sit, sleep }
+    enum Kind: Equatable { case run, rise, fall, land, slash, charge, fire, cheer, stand, wave, sit, sleep }
     var kind = Kind.run
     /// 跑步是 0..<8 的影格；其他姿勢是 12 fps 的計數。
     var frame = 0
@@ -11,6 +11,10 @@ struct PixelHeroPose {
     var progress: Float = 0
     /// 圍巾末端往上（負）或往下甩的格數。
     var lift: Float = 0
+    /// 回頭、抬頭（負的往上），以及伸手去搆的地方（相對於肩膀）。
+    var looksBack = false
+    var nod = 0
+    var reach: (Int, Int)?
 }
 
 final class PixelHero {
@@ -81,8 +85,10 @@ final class PixelHero {
         case .charge: front = ((2, 1), (4, 4)); back = ((-3, 1), (-4, 4)); bob = 1 + (pose.frame & 1); handA = (6, -1); handB = (-3, 2)
         case .fire: front = ((3, 1), (5, 4)); back = ((-3, 2), (-6, 4)); bob = 1; lean = -1; handA = (9, 0); handB = (7, 1)
         case .cheer: handA = (7, -7); handB = (-7, -7); bob = pose.frame % 4 < 2 ? 0 : 1; front = ((1, 2), (2, 5)); back = ((-1, 2), (-2, 5))
+        case .wave: handA = pose.frame % 6 < 3 ? (6, -6) : (3, -9); bob = pose.frame % 12 < 6 ? 0 : 1
         case .stand, .sit, .sleep: bob = pose.frame % 8 < 4 ? 0 : 1
         }
+        if let reach = pose.reach, pose.kind != .slash { handA = reach }
         // 蹲低時腳留在地上。
         let hipY = -6 + max(0, bob), top = hipY - 5
         scarf(x: lean - 3, y: top + 1, pose)
@@ -95,7 +101,7 @@ final class PixelHero {
         c.rect(lean + 1, top, 2, 5, Ink.mid + 2)
         c.rect(lean - 3, top + 4, 6, 1, Ink.gold + 1)
         c.put(lean + 1, top + 4, Ink.gold + 2)
-        c.draw(pose.kind == .cheer ? Self.headBlink : Self.head, lean - 5, top - 9 + (bob < 0 ? 1 : 0))
+        c.draw(pose.kind == .cheer ? Self.headBlink : Self.head, lean - (pose.looksBack ? 6 : 5), top - 9 + (bob < 0 ? 1 : 0) + pose.nod, flipped: pose.looksBack)
         // 圍巾在下巴前繞一圈。
         c.rect(lean - 3, top, 7, 2, Ink.cloth + 1)
         c.rect(lean - 1, top, 5, 1, Ink.cloth + 2)
@@ -122,7 +128,7 @@ final class PixelHero {
 
     private func scarf(x: Int, y: Int, _ pose: PixelHeroPose) {
         let c = canvas
-        let calm = pose.kind == .stand || pose.kind == .cheer
+        let calm = pose.kind == .stand || pose.kind == .cheer || pose.kind == .wave
         var i = 0
         while i < 13 {
             let t = Float(i) / 12

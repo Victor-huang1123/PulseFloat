@@ -19,7 +19,11 @@ final class PixelPainter {
     private(set) var heroX = 0, amount: Float = 1, fine = true
     private var lightCount = 0
 
-    func paint(_ game: PixelGame, _ beat: BeatField, width: Int, height: Int, amount: Float, fine: Bool) {
+    /// 有人碰的時候才有。
+    private var touch: PixelTouch?
+
+    func paint(_ game: PixelGame, _ beat: BeatField, width: Int, height: Int, amount: Float, fine: Bool, touch: PixelTouch? = nil) {
+        self.touch = touch
         world.resize(width: width, height: height)
         actors.resize(width: width, height: height)
         world.clear()
@@ -42,10 +46,11 @@ final class PixelPainter {
         if let drop {
             film(game, drop)
         } else {
-            star(game)
+            if let touch, game.bossRise <= 0.12 { watch(game, touch) } else { star(game) }
             if game.bossRise > 0 { charge(game, beat) }
         }
         effects(game)
+        if let touch { touched(game, touch) }
         if height > 60 { purse(game, drop) }
     }
 
@@ -92,6 +97,7 @@ final class PixelPainter {
                 h += (max(h, base + 13) - h) * dome * dome * lift
                 if middle > heroX { h += (min(h, base + (compact ? 0 : 5)) - h) * lift * 0.7 * min(1, Float(middle - heroX) / 40) }
             }
+            if let touch { h += touch.lift(middle) }
             heights[x] = max(3, Int(h.rounded()))
             x += 1
         }
@@ -124,7 +130,7 @@ final class PixelPainter {
             let middle = x - inBlock + 2, stage = stage(x, game, drop), soil = PixelArt.soil[stage.rawValue]
             let level = BeatField.sample(game.levels, at: min(1, max(0, Float(middle) / Float(width))))
             // 越響的方塊草皮越厚越亮；波前經過時最上排變成白的。
-            let hot = shock(beat, middle, drop) > 2.4 || level > 0.82
+            let isTouched = touch.map { $0.lift(middle) > 2.2 } ?? false, hot = shock(beat, middle, drop) > 2.4 || level > 0.82 || isTouched
             let depth = 2 + Int(pixelHash(worldX % 640, 3) * 2.99) + (stage == .snow ? 1 : 0)
             var y = top
             while y < height {
@@ -141,7 +147,7 @@ final class PixelPainter {
                     let deep = Float(d - 12) / 14 + pixelDither(worldX, y) * 0.8
                     if deep > 0.9, ink > Ink.ground { ink -= 1 }
                     // 每根活塞一盞小燈：這一段頻率響了才亮。
-                    if inBlock == 2, d == depth + 3 || d == depth + 4, level > 0.42 { ink = Ink.gold + (level > 0.68 ? 2 : 1) }
+                    if inBlock == 2, d == depth + 3 || d == depth + 4, level > 0.42 || isTouched { ink = Ink.gold + (level > 0.68 ? 2 : 1) }
                 }
                 world.put(x, y, ink)
                 y += 1
@@ -205,20 +211,21 @@ final class PixelPainter {
         i = 0
         while i < game.crates.count {
             let x = heroX + 19 + Int((game.crates[i].due * PixelGame.pace).rounded())
-            if x < width + 8, shown(x) { put(PixelArt.crate, x, floor(x) + 1, on: world) }
+            if x < width + 8, shown(x) { put(PixelArt.crate, x, floor(x) + 1 - (touch?.bump(game.crates[i].seed) ?? 0), on: world) }
             i += 1
         }
         i = 0
         let set = PixelArt.foes[game.stage.rawValue]
         while i < game.walkers.count {
             let w = game.walkers[i], x = heroX + Int((w.due * PixelGame.pace).rounded())
-            if x > -8, x < width + 8, shown(x) {
+            if x > -8, x < width + 8, shown(x), touch?.hides(w.seed) != true {
                 let step = Int(game.clock * (game.bossRise > 0.05 ? 14 : 7)) + w.seed
                 let hop = step & 1 == 0 ? 0 : (game.stage == .castle ? 2 : 1)
                 // 和木箱走到同一個位置時，就站到箱子上。
                 let feet = floor(x) + 1 - hop - ride(x, game)
                 put(set[step & 1], x, feet, on: world)
-                if game.bossRise > 0.05 { put(PixelArt.bang, x, feet - 14, on: world) }
+                // 大王要來了，或是手指伸到面前：嚇一跳。
+                if game.bossRise > 0.05 || startled(x) { put(PixelArt.bang, x, feet - 14, on: world) }
             }
             i += 1
         }
@@ -251,13 +258,18 @@ final class PixelPainter {
         if game.slashAge < PixelGame.slashTime { slash(x + 3, ground - up - 9, game.slashAge / PixelGame.slashTime) }
     }
 
-    func stand(_ pose: PixelHeroPose, _ x: Int, _ y: Int, recolor: UInt8 = 0) {
+    private func startled(_ x: Int) -> Bool {
+        guard let touch, touch.isWatching else { return false }
+        return abs(Float(x) - touch.hand.x) < 11 && touch.hand.y < Float(height - floor(x)) + 26
+    }
+
+    func stand(_ pose: PixelHeroPose, _ x: Int, _ y: Int, recolor: UInt8 = 0, flipped: Bool = false) {
         hero.compose(pose)
-        actors.stamp(hero.canvas, x, y, anchorX: PixelHero.anchorX, anchorY: PixelHero.anchorY - 1, recolor: recolor)
+        actors.stamp(hero.canvas, x, y, anchorX: PixelHero.anchorX, anchorY: PixelHero.anchorY - 1, recolor: recolor, flipped: flipped)
     }
 
     /// 劍光：一彎由上往下掃的月牙，頭寬尾細。
-    private func slash(_ x: Int, _ y: Int, _ p: Float) {
+    func slash(_ x: Int, _ y: Int, _ p: Float) {
         let head = -2.0 + min(1, p * 2.6) * 3.2, tail = -2.0 + max(0, p * 2.2 - 0.75) * 3.2
         var dy = -19
         while dy <= 19 {
@@ -278,6 +290,15 @@ final class PixelPainter {
         let t = game.camp, x = heroX, ground = floor(x)
         let asleep = t > 1.1
         stand(PixelHeroPose(kind: asleep ? .sleep : .sit), x - 3, ground)
+        campfire(game)
+        guard asleep else { return }
+        put(PixelArt.snore, x + 8, ground - 18, on: actors)
+        if t > 1.3 { actors.draw(PixelArt.snore, x + 12, ground - 30) }
+    }
+
+    /// 營火；blaze 是有人來時火燒旺一點。
+    func campfire(_ game: PixelGame, blaze: Float = 0) {
+        let t = game.camp, x = heroX
         // 木柴掉下來彈一下，再點著。
         let fall = min(1, t / 0.28), bounce = t < 0.28 ? Int(24 * (1 - fall * fall)) : (t < 0.42 ? Int(3 * sin((t - 0.28) / 0.14 * .pi)) : 0)
         let fireX = x + 18, fireY = floor(fireX) + 1
@@ -285,12 +306,8 @@ final class PixelPainter {
         guard t > 0.5 else { return }
         let frame = Int(t * 9), flame = PixelArt.flames[t > 1.4 ? 0 : frame & 1]
         actors.draw(flame, fireX - 5, fireY - 4 - flame.height)
-        light(fireX, fireY - 8, min(46, (t - 0.5) * 90), 1.9)
+        light(fireX, fireY - 8, min(46, (t - 0.5) * 90) + 14 * blaze, 1.9 + 0.5 * blaze)
         for i in 0..<4 { actors.put(fireX - 3 + i * 2 + (i & 1), fireY - 15 - i * 4, i > 2 ? Ink.gold : Ink.gold + 1) }
-        if asleep {
-            put(PixelArt.snore, x + 8, ground - 18, on: actors)
-            if t > 1.3 { actors.draw(PixelArt.snore, x + 12, ground - 30) }
-        }
     }
 
     // MARK: 特效
@@ -310,7 +327,7 @@ final class PixelPainter {
         }
     }
 
-    private func stomp(_ e: PixelGame.Event, _ x: Int, _ y: Int, _ game: PixelGame) {
+    func stomp(_ e: PixelGame.Event, _ x: Int, _ y: Int, _ game: PixelGame) {
         // 先扁成一片閃白，下一瞬間炸成它自己顏色的方塊。
         if e.age < 0.07 {
             actors.rect(x - 8, y - 2, 17, 4, Ink.line); actors.rect(x - 7, y - 1, 15, 2, Ink.white)
@@ -404,6 +421,9 @@ final class PixelPainter {
         if let drop {
             shown -= PixelDrop.coinCount - PixelDrop.arrived(drop)
             slide = max(0, min(1, (1.35 - drop) / 0.25))
+        } else if let touch, touch.reward > 0 {
+            // 按出金幣時，靜音中收起來的計數也滑出來。
+            slide = min(slide, 1 - min(1, min(touch.reward / 0.25, (1.5 - touch.reward) / 0.12)))
         }
         let y = 9 - Int(min(1, slide) * 18)
         guard y > -8 else { return }

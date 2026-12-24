@@ -8,11 +8,14 @@ struct PopupStage {
     let beat: BeatField
     let amount: Float
     let isThumbnail: Bool
+    /// 有人碰的時候才有。
+    let touch: PopupTouch?
     private var bounces = [Float](repeating: 0, count: PopupLayout.layers)
 
     private var isDropping: Bool { beat.drop.strength > 0 }
 
-    init(motion: PopupMotion, beat: BeatField, amount: Float, isThumbnail: Bool) {
+    init(motion: PopupMotion, beat: BeatField, amount: Float, isThumbnail: Bool, touch: PopupTouch? = nil) {
+        self.touch = touch
         self.motion = motion
         self.beat = beat
         self.amount = amount
@@ -45,7 +48,14 @@ struct PopupStage {
         let isTurning = isDropping && beat.drop.age < PopupDrop.turned
         if !isThumbnail { appendJacks(into: &cards) }
         append(library[motion.chapter.rawValue], isOld: false, isTurning: isTurning, into: &cards)
+        touch?.bend(&cards, from: 0)
+        let count = cards.count
         appendHero(motion.chapter, isOld: false, into: &cards)
+        if let touch {
+            let place = PopupHero.stance(motion.chapter).place
+            touch.bend(&cards, from: count, foot: SIMD3(place.x, PopupLayout.pageHeight(place.x), place.z))
+            PopupGadget.build(touch.gadgets, motion.chapter, into: &cards)
+        }
         if isTurning {
             append(library[motion.previous.rawValue], isOld: true, isTurning: true, into: &cards)
             appendHero(motion.previous, isOld: true, into: &cards)
