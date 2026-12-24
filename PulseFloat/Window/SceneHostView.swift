@@ -10,6 +10,7 @@ import QuartzCore
 final class SceneHostView: NSView {
     private let renderer = SceneRenderer()
     private var metalLayer: CAMetalLayer? { layer as? CAMetalLayer }
+    private var occasionClock = OccasionClock()
     private var themeID: ThemeID?
     private var look = VisualizerConfig.Look()
     private var yaw: Float = 0, pitch: Float = 0, zoom: Float = 1
@@ -114,6 +115,7 @@ final class SceneHostView: NSView {
     /// 前進一幀並繪製（靜止時略過）。
     func show(frame: SpectrumFrame, dt: TimeInterval) {
         guard let metalLayer, window?.isVisible == true, !isHidden else { return }
+        renderer?.occasion = occasionClock.occasion(at: Date(), calendar: .autoupdatingCurrent)
         isResting = renderer?.render(frame: frame, dt: dt, into: metalLayer) == false && renderer?.isAtRest == true
     }
 

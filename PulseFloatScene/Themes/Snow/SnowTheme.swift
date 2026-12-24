@@ -19,6 +19,9 @@ final class SnowTheme: GPUTheme {
     private(set) var layout = SnowLayout(width: 402)
     private var lights = SnowLights()
     private var warm = false
+    /// 只在聖誕節存在；平常是 nil，畫面與成本完全不變。
+    private(set) var season: SnowSeason?
+    private var calm = false
     private var forest: (any MTLBuffer)?
     private var lightTexture: (any MTLTexture)?, poolTexture: (any MTLTexture)?
 
@@ -29,7 +32,12 @@ final class SnowTheme: GPUTheme {
         ring = GPURing(device: context.device, label: "snow lights")
     }
 
-    var isAtRest: Bool { beat.isAtRest && motion.isAtRest }
+    var isAtRest: Bool { beat.isAtRest && motion.isAtRest && season?.isAtRest != false }
+
+    func setOccasion(_ occasion: Occasion?, calm: Bool) {
+        self.calm = calm
+        if occasion != .christmas { season = nil } else if season == nil { season = SnowSeason(context: context) }
+    }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings
@@ -39,6 +47,7 @@ final class SnowTheme: GPUTheme {
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
         motion.update(frame: frame, beat: beat)
+        season?.update(beat: beat, calm: calm)
     }
 
     func encode(_ pass: GPUPass) {
@@ -60,8 +69,10 @@ final class SnowTheme: GPUTheme {
             return
         }
         warmUp()
+        season?.prepare(layout: layout)
         let bulbs = beat.drop.strength > 0 ? layout.forest.count : 0
         drawLight(pass, to: lightTexture, sprites, 0..<lights.lightEnd, view: view, forest: forest, bulbs: bulbs, matter: matter)
+        if let season, !season.isAtRest { drawSeasonLight(pass, to: lightTexture, season.lights(colors: colors, amount: amount), view: view) }
         drawLight(pass, to: poolTexture, sprites, lights.lightEnd..<lights.poolEnd, view: view, forest: forest, bulbs: 0, matter: matter)
         let soft = glow.blur(lightTexture, commandBuffer: pass.commandBuffer, levels: quality == 0 ? 3 : 5, spread: 0.5) ?? lightTexture
 
@@ -134,6 +145,16 @@ final class SnowTheme: GPUTheme {
         drawForest(encoder, forest, bulbs, spread: 3.4, matter: matter, view: view)
     }
 
+    private func drawSeasonLight(_ pass: GPUPass, to texture: any MTLTexture, _ sprites: [SnowLights.Sprite], view: SnowView) {
+        guard !sprites.isEmpty, let encoder = pass.encoder(to: texture, clear: false, label: "snow season light") else { return }
+        defer { encoder.endEncoding() }
+        guard let pipeline = context.renderPipeline(SnowShaders.source, vertex: "snow_sprite_vertex", fragment: "snow_light_fragment", format: .rgba16Float, blend: .additive) else { return }
+        encoder.setRenderPipelineState(pipeline)
+        encoder.setUniforms(view, index: 1)
+        sprites.withUnsafeBytes { raw in if let base = raw.baseAddress { encoder.setVertexBytes(base, length: raw.count, index: 0) } }
+        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: sprites.count)
+    }
+
     private func drawForest(_ encoder: any MTLRenderCommandEncoder, _ forest: any MTLBuffer, _ count: Int, spread: Float, matter: any MTLTexture, view: SnowView) {
         encoder.setUniforms(view, index: 0)
         encoder.setVertexBuffer(forest, offset: 0, index: 1)
@@ -144,6 +165,7 @@ final class SnowTheme: GPUTheme {
 
     private func drawWeather(_ encoder: any MTLRenderCommandEncoder, soft: any MTLTexture, matter: any MTLTexture, quality: Int, forest: any MTLBuffer, bulbs: Int,
                              sprites: any MTLBuffer, view: SnowView, audio: GPUAudio, thumbnail: Bool) {
+        season?.drawGifts(encoder, soft: soft, view: view, audio: audio)
         if motion.meteor.strength > 0, let meteor = weather("snow_meteor_vertex") {
             encoder.setRenderPipelineState(meteor)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
@@ -158,6 +180,7 @@ final class SnowTheme: GPUTheme {
             encoder.setVertexBuffer(sprites, offset: lights.poolEnd * MemoryLayout<SnowLights.Sprite>.stride, index: 0)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: lights.sprites.count - lights.poolEnd)
         }
+        season?.drawFlight(encoder, matter: matter, view: view, audio: audio, quality: thumbnail ? 0 : quality)
         encoder.setUniforms(view, index: 0)
         encoder.setVertexTexture(soft, index: 0)
         encoder.setVertexTexture(matter, index: 1)
