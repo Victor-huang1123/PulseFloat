@@ -124,7 +124,11 @@ final class FountainTheme: GPUTheme {
         draw("fountain_beam_vertex", "fountain_beam_fragment", vertices: 4, instances: count)
         if beat.drop.strength > 0 {
             draw("fullscreen_vertex", "fountain_curtain_fragment", vertices: 3, instances: 1)
-            draw("fountain_burst_vertex", "fountain_dot_fragment", vertices: 4, instances: pass.isThumbnail ? 120 : quality == 0 ? 400 : quality == 1 ? 1400 : 3600)
+        }
+        // 前面 410 顆是張力的水泡與水冠的水珠，其餘是水幕撕開的水滴。
+        let torn = beat.drop.strength == 0 ? 0 : pass.isThumbnail ? 120 : quality == 0 ? 400 : quality == 1 ? 1400 : 3600
+        if torn > 0 || motion.tension > 0 {
+            draw("fountain_burst_vertex", "fountain_dot_fragment", vertices: 4, instances: 410 + torn)
         }
         guard !motion.isAtRest else { return }
         // 一股水切成幾段、每支水柱分成幾股。

@@ -137,8 +137,13 @@ struct FountainMotion {
             if beat.activity > 0.02 { target = max(target, 0.03) }
             if target > 0 { target += beat.kick * beat.kick * 0.13 * min(1.3, amount) * exp(-x * x * 2.2) }
             target *= gate(x, beat: beat)
-            // 張力到底時，中央還有一點細小的水泡。
-            if beat.drop.strength == 0, tension > 0.5, abs(x) < 0.05 { target = max(target, 0.045 + 0.02 * beat.wave(9, Double(jet))) }
+            // 張力到底時，中央還有一小叢湧泉在顫動。
+            if beat.drop.strength == 0, tension > 0.5, abs(x) < 0.12 { target = max(target, (0.075 + 0.03 * beat.wave(9, Double(jet))) * (1 - 5 * abs(x))) }
+            // 雨還沒停，中央的新水柱就先竄起來，再落回那個頻段的音量。
+            if beat.drop.strength > 0, target > 0 {
+                let rise = beat.drop.age - 0.24 * abs(x)
+                target = max(target, 0.62 * exp(-x * x * 5) * Self.smooth(1.12, 1.34, rise) * (1 - Self.smooth(1.50, 2.05, rise)) * beat.drop.strength)
+            }
             levels[jet] = approach(levels[jet], min(1.06, target), dt: beat.dt, attack: 0.016, release: 0.10, snap: 2e-3)
             jet += 1
         }
@@ -160,7 +165,7 @@ struct FountainMotion {
     /// 噴嘴開多大 0...1：張力由外往內關，爆點之後由中央往兩側重新打開。
     private func gate(_ x: Float, beat: BeatField) -> Float {
         if beat.drop.strength > 0 {
-            let from = 1.24 + 0.36 * abs(x)
+            let from = 1.10 + 0.44 * abs(x)
             return Self.smooth(from, from + 0.32, beat.drop.age)
         }
         return Self.sink(x, tension)

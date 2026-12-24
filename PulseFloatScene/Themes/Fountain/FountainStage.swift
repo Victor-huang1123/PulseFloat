@@ -64,12 +64,15 @@ struct FountainStage {
                 }
                 k += 1
             }
-            power *= max(0.03, FountainMotion.sink(x * 0.96, motion.tension))
-            if i == jets.count / 2 || i == jets.count / 2 - 1 { power = max(power, 1.1 * motion.tension) }
+            // 其餘的燈只留一點餘光，池子的輪廓才還在；中央那盞越來越亮、微微顫動。
+            power *= max(0.10, FountainMotion.sink(x * 0.96, motion.tension))
+            power = max(power, motion.tension * (1.9 + 0.2 * beat.wave(11)) * exp(-x * x / 0.005))
             if beat.drop.strength > 0 {
-                let t = beat.drop.age + 0.03 - 0.19 * abs(x)
-                let lit: Float = t < 0 ? 0 : FountainMotion.smooth(0, 0.01 + 0.09 * abs(x), t) * (1.6 * exp(-t / 0.22) + 1.15 * (1 - FountainMotion.smooth(1.25, 2.1, beat.drop.age)))
-                power = power * FountainMotion.smooth(-0.02, 0.05, t) + lit * beat.drop.strength
+                let age = beat.drop.age, t = age + 0.03 - 0.14 * abs(x)
+                // 光不必等水：命中的那一幀整排燈就亮起來，中央最亮，兩幀之內燒到池邊。
+                let blaze = 2.6 * exp(-age / 0.14) * FountainMotion.smooth(-0.09, 0.02, age - 0.055 * abs(x))
+                let lit: Float = t < 0 ? 0 : FountainMotion.smooth(0, 0.01 + 0.09 * abs(x), t) * (1.6 * exp(-t / 0.22) + 1.15 * (1 - FountainMotion.smooth(1.25, 2.1, age)))
+                power = power * FountainMotion.smooth(-0.02, 0.05, t) + (lit + blaze) * beat.drop.strength
             }
             // 低音的水柱粗而慢，高音的細。
             let thick = 1.55 - 0.85 * (x * 0.5 + 0.5)
