@@ -104,20 +104,20 @@ struct TrainSteam {
     }
 
     /// 兩側汽缸貼著橋面往外噴的蒸汽。
-    private mutating func vent(_ engine: TrainPose, power: Float, lumps: Int) {
+    private mutating func vent(_ engine: TrainPose, power: Float, lumps: Int, carried: Float = 0) {
         var k = 0
         while k < lumps * 2 {
             let side: Float = k % 2 == 0 ? 1 : -1, t = Float(k / 2) / Float(max(1, lumps - 1)), j = random() - 0.5
-            emit(engine.point(SIMD3(-1.9 + j * 0.8 + 1.2 * t, 0.7 + 0.5 * t, side * (1.4 + 1.7 * t))),
-                 engine.x * (1.5 + 4.5 * t + 3 * j) + engine.z * side * (3.0 + 4.5 * t) + SIMD3(0, 0.8 + 1.0 * random(), 0),
-                 radius: (0.40 + 0.35 * t, (1.3 + 0.9 * t) * power), life: 0.85 + 0.60 * random(), density: 0.80 * power, heat: 0.4)
+            emit(engine.point(SIMD3(-2.6 + j * 4.4, 0.6 + 0.7 * t, side * (1.4 + 1.5 * t))),
+                 engine.x * (carried + 1.5 + 4.5 * t + 3 * j) + engine.z * side * (3.0 + 4.5 * t) + SIMD3(0, 0.8 + 1.0 * random(), 0),
+                 radius: (0.55 + 0.45 * t, (1.8 + 1.2 * t) * power), life: 0.85 + 0.60 * random(), density: 0.80 * power, heat: 0.4)
             k += 1
         }
     }
 
     /// 飛行中沿路留下蒸汽；回到橋上煞車時從兩側洩出一大口。
     private mutating func followTrain(_ engine: TrainPose, age: Float) {
-        let arc = TrainDrop.arc(age), last = lastArc ?? arc, gap: Float = 2.6
+        let arc = TrainDrop.arc(age), last = lastArc ?? arc, gap: Float = 2.6, speed = (arc - TrainDrop.arc(age - 1.0 / 60)) * 60
         var next = (last / gap).rounded(.down) * gap + gap, made = 0
         while next <= arc, made < 6 {
             let back = arc - next
@@ -131,12 +131,13 @@ struct TrainSteam {
         // 觸到橋面以後，汽缸一路貼著軌道洩汽。
         if age > 1.62, age < 2.12 {
             let side: Float = random() < 0.5 ? 1 : -1
-            emit(engine.point(SIMD3(-2.2, 0.55, side * 1.3)), engine.x * 9 + engine.z * side * 2.6 + SIMD3(0, 0.6, 0), radius: (0.3, 1.25), life: 0.75, density: 0.62, heat: 0.3)
+            emit(engine.point(SIMD3(-2.2, 0.55, side * 1.3)), engine.x * speed * 0.3 + engine.z * side * 2.6 + SIMD3(0, 0.6, 0), radius: (0.45, 1.7), life: 0.70, density: 0.42, heat: 0.3)
         }
         lastArc = arc
         if age > 2.06, !wasLanded {
             wasLanded = true
-            vent(engine, power: 1.15, lumps: 9)
+            // 車還在滑行：蒸汽帶著車速往前，才會留在機車旁邊。
+            vent(engine, power: 1.15, lumps: 9, carried: speed * 0.36)
         }
     }
 

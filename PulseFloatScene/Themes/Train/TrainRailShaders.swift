@@ -63,7 +63,7 @@ enum TrainRailShaders {
         return out;
     }
     fragment float4 train_dot_fragment(TrainGlowOut in [[stage_in]]) {
-        return float4(in.color.rgb * exp(-dot(in.uv, in.uv) * 2.6) , 0);
+        return float4(in.color.rgb * exp(-dot(in.uv, in.uv) * 2.6) * saturate(1.4 - 1.4 * dot(in.uv, in.uv)), 0);
     }
 
     // hi-hat：玻璃、黃銅與天上星塵的十字閃光。
