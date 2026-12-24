@@ -18,6 +18,15 @@ enum CoasterWorldShaders {
         float west = 0.62 + 0.38 * saturate(-d.z * 0.8 - d.x * 0.3 + 0.1);
         c += s.tone[2].rgb * west * (0.30 * exp(-h * 22.0) + 0.030 * exp(-h * 7.0));
         c += s.tone[6].rgb * 0.020 * exp(-h * 14.0) * s.look.z;
+        if (stars) {
+            // 一彎細月掛在迴圈上空。
+            float3 moon = float3(-0.0190, 0.1610, -0.9868), east = float3(0.99981, 0, -0.01925), north = cross(east, -moon);
+            float2 m = float2(dot(d, east), dot(d, north)) / 0.0105;
+            if (dot(d, moon) > 0.99) {
+                float soft = pixel / 0.0105, disc = smoothstep(1 + soft, 1 - soft, length(m)), bite = smoothstep(1.0 - soft, 1.0 + soft + 0.06, length(m - float2(-0.42, 0.24)));
+                c += (mix(s.tone[6].rgb, float3(1), 0.72) * disc * bite * 1.35 + mix(s.tone[1].rgb, s.tone[6].rgb, 0.12) * 0.16 / (1 + dot(m, m) * 0.22) * smoothstep(0.99, 0.9985, dot(d, moon)));
+            }
+        }
         if (stars && s.look.w > 0.5) {
             // 立方體貼面上的格子：每格最多一顆，大小固定在一個多像素。
             float3 m = abs(d);
@@ -61,12 +70,12 @@ enum CoasterWorldShaders {
         // 直的模糊：近處（畫面越下面）拉得越長。
         float below = saturate(-d.y / s.eye.w * 0.8);
         float smear = 0.012 + 0.075 * below;
-        int taps = s.look.w > 1.5 ? 9 : (s.look.w > 0.5 ? 6 : 3);
+        int taps = s.look.w > 1.5 ? 14 : (s.look.w > 0.5 ? 6 : 3);
         float jitter = hash21(floor(in.position.xy)) - 0.5;
         float4 seen = 0;
         float total = 0;
         for (int i = 0; i < taps; i++) {
-            float u = (float(i) + 0.5 + jitter * 0.8) / float(taps) * 2 - 1, weight = exp(-u * u * 2.2);
+            float u = (float(i) + 0.5 + jitter * 0.6) / float(taps) * 2 - 1, weight = exp(-u * u * 2.2);
             float2 at = in.uv + float2(ripple.x * (0.12 + 0.35 * abs(u)), ripple.y * 1.3 + u * smear * 1.3);
             seen += mirror.sample(linearClamp, at) * weight;
             total += weight;
@@ -79,6 +88,34 @@ enum CoasterWorldShaders {
         float crest = pow(saturate(0.5 + 0.28 * (slope.x + slope.y)), 6.0);
         color += (s.tone[2].rgb * 0.10 + seen.rgb * 0.5) * crest * near;
         return float4(color, 1);
+    }
+
+    // 俯衝中的動態模糊：由深度算出每個像素在快門時間裡移動了多少，沿著它取樣（只取一部分：全糊掉就看不出是遊樂園了）。跟著鏡頭走的車頭不模糊；鏡頭不動時原樣輸出。
+    fragment float4 coaster_motion_fragment(FullscreenOut in [[stage_in]], constant CoasterScene &s [[buffer(1)]],
+                                            texture2d<float> scene [[texture(0)]], depth2d<float> depth [[texture(1)]]) {
+        constexpr sampler nearest(filter::nearest, address::clamp_to_edge);
+        float4 sharp = scene.sample(linearClamp, in.uv);
+        float away = min(0.05 / max(depth.sample(nearest, in.uv), 5e-5), 400.0);
+        float2 p = (in.uv * 2 - 1) * float2(1, -1);
+        float3 world = s.eye.xyz + (s.ahead.xyz + s.right.xyz * p.x * s.eye.w * s.right.w + s.up.xyz * p.y * s.eye.w) * away;
+        float4 past = s.before * float4(world, 1);
+        if (past.w < 0.05) return sharp;
+        float2 move = (past.xy / past.w - p) * float2(0.5, -0.5) * smoothstep(0.55, 1.0, away) * 0.42;
+        float2 pixels = move * float2(scene.get_width(), scene.get_height());
+        float size = length(pixels), most = 0.045 * float(scene.get_height());
+        if (size < 0.5) return sharp;
+        move *= min(1.0, most / size);
+        int taps = s.look.w > 1.5 ? 10 : 6;
+        float jitter = hash21(floor(in.position.xy)) - 0.5;
+        float4 sum = sharp;
+        float total = 1;
+        for (int i = 0; i < taps; i++) {
+            float2 at = in.uv + move * ((float(i) + 0.5 + jitter * 0.7) / float(taps) - 0.35);
+            float weight = step(depth.sample(nearest, at), 0.05 / 0.60);
+            sum += scene.sample(linearClamp, at) * weight;
+            total += weight;
+        }
+        return sum / total;
     }
 
     // 半解析度的亮部，給 bloom 用；雙線性取樣剛好平均四個像素。

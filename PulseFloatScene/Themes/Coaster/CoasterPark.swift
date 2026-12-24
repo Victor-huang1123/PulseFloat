@@ -55,7 +55,11 @@ struct CoasterPark: Sendable {
             let spine = f.position - f.up * 0.17
             beam(f.position - f.right * 0.17, spine, 0.016, .tie)
             beam(f.position + f.right * 0.17, spine, 0.016, .tie)
-            // 軌道兩側的燈串：夜裡勾出整條路線的輪廓。
+            // 軌道兩側的燈串：夜裡勾出整條路線的輪廓，大坡與迴圈加倍。
+            if s > track.marks.foot, s < track.marks.loopEnd {
+                let half = track.at(s + track.length / Float(count) / 2)
+                bulb(half.position + half.right * (i % 2 == 0 ? 0.23 : -0.23) - half.up * 0.02, 0.040, .rail, s / track.length)
+            }
             bulb(f.position + f.right * (i % 2 == 0 ? 0.23 : -0.23) - f.up * 0.02, abs(f.position.z - CoasterTrack.trestleDepth) < 0.4 ? 0.026 : 0.040, .rail, s / track.length)
         }
         // 鏈條坡兩側一對一對的燈。

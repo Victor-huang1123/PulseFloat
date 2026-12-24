@@ -27,7 +27,7 @@ final class CoasterTheme: GPUTheme {
     private var cars = [CarFrame](repeating: CarFrame(place: .zero, forward: .zero, up: .zero), count: CoasterMotion.cars * 2)
     private var rows = [SIMD4<Float>](repeating: .zero, count: CoasterMotion.columns / 2)
     private var key = SIMD3(0, 0, 0)
-    private var scene, colorMSAA, depthMSAA, mirror, mirrorDepth, bright: (any MTLTexture)?
+    private var scene, colorMSAA, depthMSAA, mirror, mirrorDepth, bright, sharpDepth, moving: (any MTLTexture)?
 
     init(context: GPUContext) {
         self.context = context
@@ -72,7 +72,7 @@ final class CoasterTheme: GPUTheme {
     // MARK: - 繪製
 
     func encode(_ pass: GPUPass) {
-        guard let kit, prepareTargets(pass), let scene, let bright, let mirror else {
+        guard let kit, prepareTargets(pass), let sharp = scene, let bright, let mirror else {
             pass.encoder(label: "coaster clear")?.endEncoding()
             return
         }
@@ -80,7 +80,16 @@ final class CoasterTheme: GPUTheme {
         fillRows()
         let uniforms = uniforms(pass), audio = beat.uniforms(pass, colors: Palette(settings.palette).simd, effects: settings.effects)
         encodeLayer(pass, kit, uniforms, audio, Layer(side: -1, scale: Float(mirror.width) / Float(pass.width), stage: kit.mirror))
-        encodeLayer(pass, kit, uniforms, audio, Layer(side: 1, scale: 1, stage: kit.scene))
+        encodeLayer(pass, kit, uniforms, audio, Layer(side: 1, scale: Float(sharp.width) / Float(pass.width), stage: kit.scene))
+        var scene = sharp
+        if isBlurring, let moving, let sharpDepth {
+            pass.fullscreen(kit.motion, to: moving, label: "coaster motion") { encoder in
+                encoder.setFragmentTexture(sharp, index: 0)
+                encoder.setFragmentTexture(sharpDepth, index: 1)
+                encoder.setUniforms(uniforms, index: 1, vertex: false)
+            }
+            scene = moving
+        }
         pass.fullscreen(kit.bright, to: bright, label: "coaster bright") { $0.setFragmentTexture(scene, index: 0) }
         let levels = pass.isThumbnail ? 3 : (settings.quality == .low ? 4 : 6)
         guard let light = bloom.blur(bright, commandBuffer: pass.commandBuffer, levels: levels, spread: 0.5) else { return }
@@ -91,6 +100,9 @@ final class CoasterTheme: GPUTheme {
             encoder.setUniforms(audio, index: 0, vertex: false)
         }
     }
+
+    /// 動態模糊只在大場面進行中、低畫質以外使用。
+    private var isBlurring: Bool { beat.drop.strength > 0 && settings.quality != .low && moving != nil && sharpDepth != nil }
 
     private func encodeLayer(_ pass: GPUPass, _ kit: CoasterKit, _ uniforms: Uniforms, _ audio: GPUAudio, _ layer: Layer) {
         let descriptor = MTLRenderPassDescriptor(), reflected = layer.side < 0
@@ -103,6 +115,12 @@ final class CoasterTheme: GPUTheme {
         descriptor.depthAttachment.loadAction = .clear
         descriptor.depthAttachment.storeAction = .dontCare
         descriptor.depthAttachment.clearDepth = 0
+        if !reflected, isBlurring {
+            descriptor.depthAttachment.storeAction = .multisampleResolve
+            descriptor.depthAttachment.resolveTexture = sharpDepth
+            // 反向深度：取最近的那個取樣。
+            descriptor.depthAttachment.depthResolveFilter = .max
+        }
         guard let encoder = pass.commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else { return }
         defer { encoder.endEncoding() }
         encoder.label = reflected ? "coaster mirror" : "coaster"
@@ -233,16 +251,23 @@ final class CoasterTheme: GPUTheme {
 
     /// 尺寸或畫質改變時重建貼圖；平常只比對大小。
     private func prepareTargets(_ pass: GPUPass) -> Bool {
-        let share = settings.quality == .low ? 3 : 2, wanted = SIMD3(pass.width, pass.height, share)
+        let low = settings.quality == .low, share = low ? 3 : 2, wanted = SIMD3(pass.width, pass.height, share)
         if wanted != key {
             key = wanted
-            let w = pass.width, h = pass.height, format = CoasterKit.format, depth = CoasterKit.depth
+            // 低畫質用四分之三的解析度畫場景，最後放大。
+            let w = low ? max(1, pass.width * 3 / 4) : pass.width, h = low ? max(1, pass.height * 3 / 4) : pass.height, format = CoasterKit.format, depth = CoasterKit.depth
             scene = context.texture(width: w, height: h, format: format, label: "coaster scene")
             colorMSAA = context.texture(width: w, height: h, format: format, samples: CoasterKit.samples, label: "coaster msaa")
             depthMSAA = context.texture(width: w, height: h, format: depth, samples: CoasterKit.samples, label: "coaster depth")
             mirror = context.texture(width: w / share, height: h / share, format: format, label: "coaster mirror")
             mirrorDepth = context.texture(width: w / share, height: h / share, format: depth, usage: .renderTarget, label: "coaster mirror depth")
             bright = context.texture(width: w / 2, height: h / 2, format: format, label: "coaster bright")
+            // 動態模糊的貼圖在第一次爆點時才配置。
+            (sharpDepth, moving) = (nil, nil)
+        }
+        if beat.drop.strength > 0, moving == nil, !pass.isThumbnail, settings.quality != .low, let scene {
+            moving = context.texture(width: scene.width, height: scene.height, format: CoasterKit.format, label: "coaster motion")
+            sharpDepth = context.texture(width: scene.width, height: scene.height, format: CoasterKit.depth, label: "coaster sharp depth")
         }
         return scene != nil && colorMSAA != nil && depthMSAA != nil && mirror != nil && mirrorDepth != nil && bright != nil
     }

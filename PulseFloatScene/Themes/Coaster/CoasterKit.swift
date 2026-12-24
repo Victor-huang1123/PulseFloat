@@ -12,10 +12,10 @@ final class CoasterKit {
     static let format = MTLPixelFormat.rgba16Float
     static let depth = MTLPixelFormat.depth32Float
     static let samples = 4
-    static let dropCount = 660
+    static let dropCount = 900
 
     let scene, mirror: CoasterStage
-    let backdrop, bright, finish, spray: any MTLRenderPipelineState
+    let backdrop, motion, bright, finish, spray: any MTLRenderPipelineState
     let solid, veil, ignore: any MTLDepthStencilState
     let path, beams, bulbs, mesh, drops: any MTLBuffer
     /// 快取以 context 的位址為鍵：留住它，位址才不會被另一個 context 重複使用。
@@ -64,6 +64,7 @@ final class CoasterKit {
         guard let scene = stage(Self.samples), let mirror = stage(1),
               let backdrop = pipeline("fullscreen_vertex", "coaster_backdrop_fragment", samples: Self.samples),
               let spray = pipeline("coaster_spray_vertex", "coaster_spark_fragment", samples: Self.samples),
+              let motion = context.renderPipeline(CoasterShaders.source, fragment: "coaster_motion_fragment", format: Self.format),
               let bright = context.renderPipeline(CoasterShaders.source, fragment: "coaster_bright_fragment", format: Self.format),
               let finish = context.renderPipeline(CoasterShaders.source, fragment: "coaster_finish_fragment"),
               let solid = state(.greaterEqual, write: true), let veil = state(.greaterEqual, write: false), let ignore = state(.always, write: false),
@@ -73,6 +74,7 @@ final class CoasterKit {
         self.scene = scene
         self.mirror = mirror
         self.backdrop = backdrop
+        self.motion = motion
         self.bright = bright
         self.finish = finish
         self.spray = spray

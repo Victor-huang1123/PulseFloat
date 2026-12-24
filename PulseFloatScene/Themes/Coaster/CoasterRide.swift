@@ -69,7 +69,7 @@ enum CoasterRide {
         let t: [Float] = [0, 0.46, 0.93, 1.38, 1.60, 1.94, 2.40]
         let s: [Float] = [m.crest + 0.75, m.valley - 0.2, m.loopEnd, m.hub, m.water, m.turnEnd, m.turnEnd + 4.0]
         // 爆點之前假裝已經在衝：命中的那一幀燈光就拉成光條。
-        guard age > 0 else { return s[0] + age * 26 }
+        guard age > 0 else { return s[0] + age * 13 }
         guard age < t[6] else { return s[6] + (age - t[6]) * exitSpeed }
         func slope(_ k: Int) -> Float { (s[k + 1] - s[k]) / (t[k + 1] - t[k]) }
         func tangent(_ k: Int) -> Float {

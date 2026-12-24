@@ -88,7 +88,7 @@ enum CoasterSparkShaders {
         float3 light = park_light(s, levels, p, float3(0, 0.3, 1)) * 0.6 + s.tone[5].rgb * 0.28 + s.tone[2].rgb * 0.35;
         p.y *= mirror.x;
         q.y *= mirror.x;
-        return spark_quad(s, audio, id, p, q, 0.030, float4(light * bright * 1.5, bright * 0.35), mirror.w);
+        return spark_quad(s, audio, id, p, q, 0.022, float4(light * bright * 1.7, bright * 0.35), mirror.w);
     }
 
     fragment float4 coaster_spark_fragment(SparkOut in [[stage_in]]) {

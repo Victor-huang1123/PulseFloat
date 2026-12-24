@@ -22,7 +22,7 @@ enum CoasterBulbShaders {
         float t = fract(s.turn.w / 3.0) * 3;
         float3 w = float3(max(1 - t, t - 2), max(1 - abs(t - 1), 0.0), max(1 - abs(t - 2), 0.0));
         w = saturate(w);
-        float3 color = led_ramp(s, x * 0.75 + 0.25 * mirror);
+        float3 color = led_ramp(s, x * 0.70 + 0.12 * mirror);
         return color * (star * w.x + spiral * w.y + rings * w.z);
     }
 
@@ -45,13 +45,13 @@ enum CoasterBulbShaders {
             color = warm * (0.7 + life * 1.6 * smoothstep(0.45, 0.0, run) + 1.8 * wave);
         } else if (kind == 1) {
             float ring = kick_ring(audio, x) * amount;
-            color = mix(warm * 0.16, wheel_leds(s, x, y) * 2.6, life) + mix(s.tone[5].rgb, warm, 0.25) * ring * 13.0;
+            color = mix(warm * 0.16, wheel_leds(s, x, y) * 2.0, life) + mix(s.tone[5].rgb, warm, 0.80) * ring * 13.0;
             size *= 1 + 0.35 * min(ring, 1.5);
         } else if (kind == 2) {
             float ring = kick_ring(audio, x) * amount;
             float run = fract(y * 12 - s.turn.z);
             float3 lit = led_ramp(s, x > 0.9 ? 0.85 : 0.1) * (1.0 + 1.5 * smoothstep(0.5, 0.0, run));
-            color = mix(warm * (x > 0.9 ? 0.85 : 0.6), lit, life) + mix(s.tone[5].rgb, warm, 0.25) * ring * 11.0;
+            color = mix(warm * (x > 0.9 ? 0.85 : 0.6), lit, life) + mix(s.tone[5].rgb, warm, 0.80) * ring * 11.0;
         } else if (kind == 3) {
             // 頻譜：由水面往上一顆一顆亮，最上面那顆最亮；沒亮的燈泡只看得到玻璃。
             int i = int(x + 0.5);
