@@ -9,12 +9,14 @@ enum PopupPaperShaders {
     }
 
     // 檯燈照到這一點的比例 0…1。先找擋住光的東西離多遠，越遠半影越寬。
-    inline float popup_shadow(float3 p, float2 pixel, constant PopupScene &u, depth2d<float> map) {
+    // at、size 是貼圖對準的點與 xy 範圍的倒數。
+    inline float popup_shadow(float3 p, float2 pixel, float3 at, float2 size, constant PopupScene &u, depth2d<float> map) {
         constexpr sampler compare(filter::linear, address::clamp_to_edge, compare_func::less_equal);
         constexpr sampler nearest(filter::nearest, address::clamp_to_edge);
         int taps = int(u.lamp.w);
-        float4 q = popup_light(p, u);
-        float2 uv = q.xy * float2(0.5, -0.5) + 0.5, span = float2(u.lightRight.w, u.lightUp.w) * 0.5;
+        p -= at;
+        float3 q = float3(dot(p, u.lightRight.xyz) * size.x, dot(p, u.lightUp.xyz) * size.y, 0.5 - 0.5 * dot(p, u.lightDir.xyz) * u.lightDir.w);
+        float2 uv = q.xy * float2(0.5, -0.5) + 0.5, span = size * 0.5;
         float border = smoothstep(0.0, 0.05, min(min(uv.x, 1 - uv.x), min(uv.y, 1 - uv.y)));
         if (border <= 0) return 1;
         float z = q.z - 0.012 * 0.5 * u.lightDir.w;
@@ -42,9 +44,13 @@ enum PopupPaperShaders {
     }
 
     // n 朝向觀看者；open 是接觸處的遮蔽 0…1；thin 是透光的程度。
-    inline float3 popup_lit(float3 base, float3 p, float3 n, float open, float thin, float2 pixel, constant PopupScene &u, depth2d<float> map) {
+    inline float3 popup_lit(float3 base, float3 p, float3 n, float open, float thin, float2 pixel, constant PopupScene &u, depth2d<float> map, depth2d<float> heroMap) {
         float facing = dot(n, u.lightDir.xyz), side = facing >= 0 ? 1.0 : -1.0;
-        float lit = popup_shadow(p + n * side * 0.012 + u.lightDir.xyz * 0.010, pixel, u, map);
+        float3 from = p + n * side * 0.012 + u.lightDir.xyz * 0.010;
+        // 主角飛到書的陰影貼圖外面時用它自己的那一張。
+        bool isNear = distance(p, u.hero.xyz) * u.hero.w < 1 && u.hero.w > 0;
+        float lit = isNear ? popup_shadow(from, pixel, u.hero.xyz, float2(u.hero.w), u, heroMap)
+                           : popup_shadow(from, pixel, u.lightAt.xyz, float2(u.lightRight.w, u.lightUp.w), u, map);
         // 燈罩的光圈：左上最亮，往右下慢慢暗。
         float2 away = float2((p.x - u.lamp.y) / 7.4, clamp((p.z + 0.2) / 5.5, -0.35, 0.35));
         float pool = 1.10 / (1 + dot(away, away) * 1.15);

@@ -7,7 +7,7 @@ import simd
 final class PopupTheme: GPUTheme {
     /// 與 MSL 的 `PopupScene` 逐位元相同；欄位說明見 `PopupShaders`。
     private struct Uniforms: BitwiseCopyable {
-        var right, up, back, eye, lightRight, lightUp, lightDir, lamp, turn, prints, fine: SIMD4<Float>
+        var right, up, back, eye, lightRight, lightUp, lightDir, lightAt, hero, lamp, turn, prints, fine: SIMD4<Float>
         var paper0, paper1, paper2, paper3, paper4, paper5, paper6, paper7, paper8, paper9: SIMD4<Float>
         var page0, page1, page2, page3: SIMD4<Float>
     }
@@ -30,7 +30,7 @@ final class PopupTheme: GPUTheme {
     private var motion = PopupMotion()
     private var cards: [PopupCard] = [], wide: [PopupCard] = []
     private var targetSize = SIMD2(0, 0)
-    private var colorMSAA, depthMSAA, shadowMap: (any MTLTexture)?
+    private var colorMSAA, depthMSAA, shadowMap, heroMap: (any MTLTexture)?
 
     init(context: GPUContext) {
         self.context = context
@@ -61,11 +61,17 @@ final class PopupTheme: GPUTheme {
             return
         }
         pipelines.bake(pass)
-        PopupStage(motion: motion, beat: beat, amount: settings.effects.amount, isThumbnail: pass.isThumbnail).build(into: &cards)
+        let stage = PopupStage(motion: motion, beat: beat, amount: settings.effects.amount, isThumbnail: pass.isThumbnail)
+        stage.build(into: &cards)
         partition()
         guard let buffer = cardRing.upload(cards) else { return }
-        let scene = uniforms(pass), audio = beat.uniforms(pass, colors: colors, effects: settings.effects)
-        encodeShadows(pass, pipelines, scene, buffer)
+        let scene = uniforms(pass, hero: heroMap == nil ? .zero : stage.heroLight), audio = beat.uniforms(pass, colors: colors, effects: settings.effects)
+        encodeShadows(pass, pipelines, scene, buffer, to: shadowMap)
+        if scene.hero.w > 0 {
+            var close = scene
+            (close.lightAt, close.lightRight.w, close.lightUp.w) = (scene.hero, scene.hero.w, scene.hero.w)
+            encodeShadows(pass, pipelines, close, buffer, to: heroMap)
+        }
 
         guard let encoder = sceneEncoder(pass) else { return }
         encoder.label = "popup"
@@ -74,6 +80,7 @@ final class PopupTheme: GPUTheme {
         encoder.setFragmentTexture(pipelines.atlas, index: 0)
         encoder.setFragmentTexture(pipelines.fibre, index: 1)
         encoder.setFragmentTexture(shadowMap, index: 2)
+        encoder.setFragmentTexture(heroMap ?? shadowMap, index: 3)
         encoder.setVertexBuffer(buffer, offset: 0, index: 0)
 
         encoder.setDepthStencilState(pipelines.ignore)
@@ -121,9 +128,9 @@ final class PopupTheme: GPUTheme {
         if !wide.isEmpty { encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 16 * 12 * 6, instanceCount: wide.count, baseInstance: narrow) }
     }
 
-    private func encodeShadows(_ pass: GPUPass, _ pipelines: PopupPipelines, _ scene: Uniforms, _ buffer: any MTLBuffer) {
+    private func encodeShadows(_ pass: GPUPass, _ pipelines: PopupPipelines, _ scene: Uniforms, _ buffer: any MTLBuffer, to map: (any MTLTexture)?) {
         let descriptor = MTLRenderPassDescriptor()
-        descriptor.depthAttachment.texture = shadowMap
+        descriptor.depthAttachment.texture = map
         descriptor.depthAttachment.loadAction = .clear
         descriptor.depthAttachment.storeAction = .store
         descriptor.depthAttachment.clearDepth = 1
@@ -158,7 +165,7 @@ final class PopupTheme: GPUTheme {
 
     // MARK: - 鏡頭、檯燈與翻頁
 
-    private func uniforms(_ pass: GPUPass) -> Uniforms {
+    private func uniforms(_ pass: GPUPass, hero: SIMD4<Float>) -> Uniforms {
         let amount = settings.effects.amount, width = Float(pass.width), height = Float(pass.height), small = pass.isThumbnail
         let isDropping = beat.drop.strength > 0, age = beat.drop.age, thump = PopupMotion.bounce(beat, layer: 2) * min(1.4, amount)
         let unit = min(width / Self.span.x, height / Self.span.y)
@@ -195,7 +202,7 @@ final class PopupTheme: GPUTheme {
         return Uniforms(
             right: SIMD4(right, 2 * unit * Self.cameraDistance / width), up: SIMD4(up, 2 * unit * Self.cameraDistance / height), back: SIMD4(back, Self.cameraDistance),
             eye: SIMD4(back * Self.cameraDistance, -2 * center * unit / height),
-            lightRight: SIMD4(lightRight, 1 / 6.3), lightUp: SIMD4(lightUp, 1 / 3.3), lightDir: SIMD4(light, 1 / 14),
+            lightRight: SIMD4(lightRight, 1 / 6.3), lightUp: SIMD4(lightUp, 1 / 3.3), lightDir: SIMD4(light, 1 / 14), lightAt: SIMD4(lightUp * 0.66, 0), hero: hero,
             lamp: SIMD4(lamp, -2.6, flash * min(1.3, amount), taps), turn: turn, prints: prints,
             fine: SIMD4(unit, small || settings.quality == .low ? 0 : 1, motion.flashSeed, 0.014),
             paper0: p[0], paper1: p[1], paper2: p[2], paper3: p[3], paper4: p[4], paper5: p[5], paper6: p[6], paper7: p[7], paper8: p[8], paper9: p[9],
@@ -213,6 +220,11 @@ final class PopupTheme: GPUTheme {
         let isSmall = pass.isThumbnail || settings.quality == .low, shadow = isSmall ? 768 : 1536
         if shadowMap?.width != shadow {
             shadowMap = context.texture(width: shadow, height: shadow * 9 / 16, format: PopupPipelines.depthFormat, label: "popup shadow map")
+            heroMap = nil
+        }
+        // 主角的陰影貼圖在第一次爆點時才配置。
+        if beat.drop.strength > 0, heroMap == nil, !pass.isThumbnail {
+            heroMap = context.texture(width: shadow * 2 / 3, height: shadow * 2 / 3, format: PopupPipelines.depthFormat, label: "popup hero shadow map")
         }
         return colorMSAA != nil && depthMSAA != nil && shadowMap != nil
     }

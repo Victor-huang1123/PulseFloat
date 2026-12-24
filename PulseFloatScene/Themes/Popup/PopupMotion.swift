@@ -81,16 +81,23 @@ struct PopupMotion {
 
     mutating func update(frame: SpectrumFrame, beat: BeatField) {
         let dt = beat.dt
+        var i = 0
         if beat.dropHit != nil {
             (previous, chapter) = (chapter, chapter.next)
             foldAtDrop = fold
             fold = 0
+            // 舊的一章的彈簧片隨著翻頁收走。
+            i = 0
+            while i < jacks.count {
+                jacks[i].age = PopupJack.life
+                i += 1
+            }
         }
         fold = approach(fold, beat.tension, dt: dt, attack: 0.10, release: 0.30, snap: 2e-3)
-        swing = approach(swing, beat.activity > 0.02 ? 1 : 0, dt: dt, attack: 0.9, release: 0.45, snap: 2e-3)
+        swing = approach(swing, beat.activity > 0.02 ? 1 : 0, dt: dt, attack: 0.9, release: 0.32, snap: 2e-3)
 
         let step = PopupSpring.Step(hertz: 5.6, damping: 0.42, dt: dt)
-        var i = 0
+        i = 0
         while i < levels.count {
             let raw = beat.activity > 0 ? BeatField.resample(frame.values, i, of: levels.count) : 0
             levels[i].advance(to: raw > 1e-3 ? raw : 0, step)
@@ -110,7 +117,8 @@ struct PopupMotion {
         }
         if let hit = beat.snapHit {
             flashSeed = hit.seed
-            launch(hit)
+            // 新的一章立起來之前沒有地方可以彈。
+            if beat.drop.strength == 0 || beat.drop.age > 0.7 { launch(hit) }
         }
     }
 

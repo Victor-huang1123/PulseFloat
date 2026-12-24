@@ -55,14 +55,15 @@ struct PopupStage {
     // MARK: - 場景與頻譜
 
     private func append(_ pieces: [PopupPiece], isOld: Bool, isTurning: Bool, into cards: inout [PopupCard]) {
-        let atlas = PopupAtlas.shared, rides: Float = isOld || !isTurning ? 1 : 0
+        // 翻頁途中舊的右半邊跟著紙的正面走，新的左半邊平貼在紙背上一起翻過來。
+        let atlas = PopupAtlas.shared, rides: Float = isOld || !isTurning ? 1 : 2
         let sway = motion.swing * min(1.3, amount)
         var i = 0
         while i < pieces.count {
             let piece = pieces[i]
             i += 1
-            // 翻頁途中左半邊還壓在舊的一頁上：紙快落下時才畫，剛好被它蓋住。
-            if isTurning, !isOld, piece.x < 0.3, beat.drop.age < 0.42 { continue }
+            // 舊的左半邊已經被落下的紙壓在底下。
+            if isOld, piece.x < 0.3, beat.drop.age > 0.40 { continue }
             let state = fold(layer: piece.layer, x: piece.x, isOld: isOld), size = atlas.size(piece.art) * piece.scale
             // 平躺的紙不會跳。
             let bounce = bounces[piece.layer] * (1 - state.x), press = isDropping ? PopupDrop.press(beat.drop.age, x: piece.x, isOld: isOld) : 0
@@ -108,7 +109,7 @@ struct PopupStage {
                 y *= 1 - state.x
                 shrink = 1 - state.x * 0.95
                 isWhole = true
-                appendStrut(x: x, z: piece.z - 0.03, top: y + 0.3, rides: rides, into: &cards)
+                appendStrut(x: x, z: piece.z - 0.03, top: (y + 0.3) * shrink, rides: rides, into: &cards)
             case .ring:
                 shrink = 1 - state.x * 0.95
                 isWhole = true
@@ -171,7 +172,7 @@ struct PopupStage {
             let jack = motion.jacks[i], reach = jack.reach
             let x = PopupJack.places[i], z: Float = 0.42 + 0.10 * Float(i % 2)
             i += 1
-            guard reach > 0.02, !(isDropping && beat.drop.age < 0.7) else { continue }
+            guard reach > 0.02 else { continue }
             let tall = (0.75 + 1.15 * jack.strength * jack.strength) * min(1.25, 0.6 + 0.4 * amount) * reach * (1 - motion.fold)
             let base = SIMD3(x, PopupLayout.pageHeight(x), z), lean = (jack.seed - 0.5) * 0.24 + 0.10 * sin(jack.age * 21) * exp(-jack.age * 5)
             let up = SIMD3(sin(lean), cos(lean), 0), right = SIMD3(cos(lean), -sin(lean), 0)
@@ -201,9 +202,15 @@ struct PopupStage {
 
     // MARK: - 主角
 
-    private func appendHero(_ chapter: PopupChapter, isOld: Bool, into cards: inout [PopupCard]) {
-        let stance = PopupHero.stance(chapter), age = beat.drop.age, bounce = bounces[2]
-        let sway = motion.swing * min(1.3, amount), phase = Float(beat.angle(0.42))
+    /// 主角離開書、飛近鏡頭時自己的陰影貼圖對準哪裡：xyz 中心、w 涵蓋範圍的倒數；0 表示用不到。
+    var heroLight: SIMD4<Float> {
+        guard isDropping, !isThumbnail, PopupDrop.approach(beat.drop.age) > 0, let hero = heroStage(motion.chapter, isOld: false) else { return .zero }
+        return SIMD4(hero.pose.point(PopupHero.stance(motion.chapter).middle), 1 / 3.1)
+    }
+
+    /// 主角這一刻的姿勢、離鏡頭多近、還沒離開書背多少；完全收起來時為 nil。
+    private func heroStage(_ chapter: PopupChapter, isOld: Bool) -> (pose: PopupPose, home: SIMD3<Float>, near: Float, leaving: Float)? {
+        let stance = PopupHero.stance(chapter), age = beat.drop.age, bounce = bounces[2], sway = motion.swing * min(1.3, amount)
         // 張力一開始就先收起主角。
         var down = Self.sink(isOld ? motion.foldAtDrop : motion.fold, layer: 7), near: Float = 0, spin: Float = 0, lift: Float = 0
         if isOld {
@@ -214,7 +221,9 @@ struct PopupStage {
             spin = PopupDrop.spin(age)
             lift = PopupDrop.settle(age)
         }
-        guard down < 0.985 else { return }
+        guard down < 0.985 else { return nil }
+        // 演出時往後讓一點，整個機關才看得完整。
+        let act = isDropping && !isOld ? PopupDrop.gesture(age) : 0
         var home = stance.place
         home.y = home.y * (1 - down) + PopupLayout.pageHeight(home.x) + 0.10 * bounce + 0.05 * sway * beat.wave(0.8) + 0.16 * lift
         home.x += 0.10 * sway * beat.wave(0.33, 0.7)
@@ -222,15 +231,22 @@ struct PopupStage {
         let back = PopupTheme.cameraBack, close = back * (PopupTheme.cameraDistance - stance.distance) + PopupTheme.cameraUp * PopupTheme.sightline(stance.distance)
         let start = SIMD3<Float>(0.3, 0.3, 0.1), leaving = isDropping && !isOld ? 1 - PopupDrop.smooth(0.9, 1.5, age) : 0
         let rest = home + (start - home) * leaving
-        let scale = stance.scale + (stance.closeScale - stance.scale) * near
-        var pose = PopupPose(origin: rest + (close - rest) * near, yaw: stance.yaw + (stance.closeYaw - stance.yaw) * near + (stance.isLooping ? 0 : spin) + 0.30 * sway * beat.wave(0.37) * (1 - near),
+        let scale = (stance.scale + (stance.closeScale - stance.scale) * near) * (1 - stance.yield * act)
+        var pose = PopupPose(origin: rest + (close - rest) * near, yaw: stance.yaw + (stance.closeYaw - stance.yaw) * near + (stance.isLooping ? 0 : spin) + 0.34 * act * (age - 1.3) + 0.30 * sway * beat.wave(0.37) * (1 - near),
                              pitch: stance.closePitch * near,
                              roll: stance.roll + (stance.closeRoll - stance.roll) * near + 0.06 * bounce + 0.03 * sway * beat.wave(0.55, 1.2) - (stance.isLooping ? spin : 0),
                              scale: scale * (1 - 0.82 * down), open: 1 - down)
-        pose.origin -= pose.direction(stance.middle) * (scale * near)
-        if near < 0.02, leaving < 0.05 {
-            appendStrut(x: home.x, z: home.z - 0.03, top: home.y - PopupLayout.pageHeight(home.x) + 0.2, rides: 1, into: &cards)
-        }
-        PopupHero.build(chapter, pose, bounce: bounce, phase: phase, swing: sway, isThumbnail: isThumbnail, into: &cards)
+        pose.origin -= pose.direction(stance.middle) * (scale * near) - stance.drift * (act * (0.70 + 0.55 * (age - 1)))
+        return (pose, home, near, leaving)
+    }
+
+    private func appendHero(_ chapter: PopupChapter, isOld: Bool, into cards: inout [PopupCard]) {
+        guard let (pose, home, near, leaving) = heroStage(chapter, isOld: isOld) else { return }
+        // 主角飛回來時，紙條由書頁往上伸去接住它。
+        let reach = 1 - PopupDrop.smooth(0, 0.30, max(near, leaving))
+        appendStrut(x: home.x, z: home.z - 0.03, top: (home.y - PopupLayout.pageHeight(home.x) + 0.2) * reach, rides: 1, into: &cards)
+        PopupHero.build(chapter, pose, bounce: bounces[2], phase: Float(beat.angle(0.42)), swing: motion.swing * min(1.3, amount), turn: isDropping && !isOld ? PopupGesture.headTurn * PopupDrop.gesture(beat.drop.age) : 0,
+                        isThumbnail: isThumbnail, into: &cards)
+        if isDropping, !isOld, !isThumbnail { PopupGesture.build(chapter, pose, age: beat.drop.age, into: &cards) }
     }
 }
