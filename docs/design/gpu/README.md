@@ -7,6 +7,9 @@ T07 把所有主題搬到 GPU，並加入十一個新主題、全主題共用的
 第三批（示波器、雷雲、雨窗、雪夜、錦鯉池、深海水母、彩繪花窗）與全主題的爆點見 [more-themes.md](more-themes.md)；
 第四批（合成波公路、演唱會、鳳凰、夜櫻、浮世繪、水舞、鋼琴、機械錶芯）見 [showpieces.md](showpieces.md)；
 第五批「故事」（銀河列車、火箭發射、祥龍、星鯨、天燈、立體書、像素冒險、雲霄飛車）見 [stories.md](stories.md)；
+琴譜（`roll`）是用來讀的主題，和鋼琴共用 `Support/Keyboard/`：音條的上緣是彈下的那一刻，走到最上面剛好 3 秒，等長就是等久；
+平常顯示約四個八度，外面有音就打開；名字在彈下時排一次位置，之後和音條一起走，誰也不壓到誰；大鼓只讓鍵床呼吸，爆點是掃過整排琴鍵的滑奏。
+
 滑鼠碰到每個主題時的反應見 [touch.md](touch.md)，寫法見下面的「碰得到的動畫」。
 
 ## 可用的地基（`PulseFloatScene/GPU/`）
@@ -23,6 +26,7 @@ T07 把所有主題搬到 GPU，並加入十一個新主題、全主題共用的
 | `PointerField.swift` | 滑鼠碰到畫面時每幀一份的狀態（`PointerTracker` 把原始事件整理成它，主題用不到） |
 | `TouchSpring.swift` | 被碰過會晃、會彈回來的東西用的阻尼彈簧：和幀率無關、一定停得下來 |
 | `OrbitCamera.swift` | 立體主題的鏡頭：精簡模式固定，雕塑模式環繞並接受 ⌥ 拖曳與滾輪（`setUserCamera`）；算好的 `CameraView` 可以直接放進 uniform |
+| `Support/Keyboard/` | 琴鍵類主題共用：`HeardKeys`（哪些鍵按著、哪些剛彈下、左右手的分界）、`KeyAction`（一個鍵按下與彈回）、`HandColors`（左右手的顏色）、`NoteNames`（88 個音名與任何大小都清楚的距離場小字） |
 | `ArtworkTexture.swift` | 封面貼圖與換圖淡入 |
 | `SongWavePass.swift`、`SongWaveShaders.swift` | 換歌時掃過整個畫面的玻璃波 |
 | `TransitionPass.swift`、`TransitionShaders.swift` | 切換主題的四種轉場（粒子、翻牌、水波、躍遷；`Style.entering` 依主題選）與短淡化 |
@@ -174,6 +178,7 @@ $B <out> --themes <id> --strip --rest --light --no-sheet --audio <歌.wav> --siz
 - `<id>-sheet.png`：深色／淺色桌布 × 主歌、副歌拍點、靜音。
 - `--occasion christmas` 或 `--occasion newyear:<第一格在午夜前幾秒>`（負的是之後）：節日的樣子，連續動作、爆點、影片、效能都適用。
   `--step <毫秒>` 改 `--strip` 的格距，`--silence` 全程沒有音樂（跨年的倒數與煙火不需要音樂）。
+- `--score prelude|ballad|storm`：打字輸入的樂譜，`notes` 與 `strikes` 一定正確，頻譜由樂譜合成的聲音分析而來；看鋼琴與琴譜時用它，不受音高分析的誤差影響。
 - `--audio` 用真實音樂；合成的示範音樂太規律，**兩種都要看**。
 
 ## 示範影片

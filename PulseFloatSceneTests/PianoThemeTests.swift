@@ -72,6 +72,29 @@ final class PianoThemeTests: XCTestCase {
         XCTAssertLessThan(difference(a, b, x: far, y: 0.05...0.5), 1)
     }
 
+    func testAKeyStruckAgainWhileHeldComesUpGoesDownAndSendsANewRibbon() {
+        var motion = PianoMotion(), beat = BeatField()
+        let tones = PianoTones(.glacier), key = 39
+        func play(_ index: Int, strike: Bool) {
+            var frame = music(index, keys: [key])
+            frame.strikes = [Float](repeating: 0, count: 88)
+            if strike { frame.strikes[key] = 0.8 }
+            beat.update(frame: frame, dt: dt)
+            motion.update(beat: beat, frame: frame, tones: tones, amount: 1)
+        }
+        for index in 0..<30 { play(index, strike: index == 0) }
+        XCTAssertEqual(motion.ribbons.filter(\.isAlive).count, 1, "一直按著只有一道光")
+        XCTAssertGreaterThan(motion.keys[key].press, 0.9)
+        play(30, strike: true)
+        XCTAssertLessThan(motion.keys[key].press, 0.7, "再彈一次，鍵要先抬起來")
+        XCTAssertEqual(motion.ribbons.filter(\.isAlive).count, 2)
+        XCTAssertEqual(motion.ribbons.filter { $0.isAlive && $0.gone < 0 }.count, 1, "舊的那道光已經離開琴鍵")
+        for index in 31..<40 { play(index, strike: false) }
+        XCTAssertGreaterThan(motion.keys[key].press, 0.9)
+        XCTAssertEqual(motion.keys[key].row, 0, "按著的鍵上方有音名")
+        XCTAssertGreaterThan(motion.keys[key].name, 0.9)
+    }
+
     func testDropLiftsEveryKeyAndPutsThemAllBack() throws {
         let plain = try makeRenderer(), dropped = try makeRenderer()
         var index = 0

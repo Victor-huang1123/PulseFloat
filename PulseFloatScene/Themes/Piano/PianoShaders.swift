@@ -1,7 +1,7 @@
 /// 鋼琴的 MSL（自動接在 `GPUShaders.common` 後面）：共用的攝影機與光、琴身、琴鍵、光與弦。
 /// 單位是一個白鍵的寬度，x 向右、y 向上、z 朝向彈琴的人；顏色在線性空間計算，輸出時才編碼。
 enum PianoShaders {
-    static let source = GPUShader(common + PianoBodyShaders.source + PianoKeyShaders.source + PianoLightShaders.source)
+    static let source = GPUShader(NoteGlyphs.shader + common + PianoBodyShaders.source + PianoKeyShaders.source + PianoLightShaders.source)
 
     private static let common = """
     struct PianoFrame {
@@ -12,6 +12,7 @@ enum PianoShaders {
         float4 low, mid, high; // 低、中、高音的光（線性）
         float4 felt, lamp;
         float4 drift;   // 塵埃的漂移
+        float4 left, right;    // 左右手的光（線性）
         float4 snaps[6];
     };
     struct PianoRay { float3 eye, dir; };
@@ -35,7 +36,9 @@ enum PianoShaders {
         r.dir = float3(at.x, -s * d + c * at.y, -c * d - s * at.y);
         return r;
     }
+    // 0…1 是音高；2 是左手、3 是右手。
     inline float3 piano_tone(float t, constant PianoFrame &f) {
+        if (t > 1.5) return t < 2.5 ? f.left.rgb : f.right.rgb;
         t = saturate(t) * 2;
         return t < 1 ? mix(f.low.rgb, f.mid.rgb, t) : mix(f.mid.rgb, f.high.rgb, t - 1);
     }

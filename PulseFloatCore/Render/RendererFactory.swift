@@ -31,7 +31,7 @@ public enum RendererFactory {
         case .outrun, .ukiyo: OrbitRenderer()
         case .concert: LedRenderer()
         case .phoenix, .blossom: ConstellationRenderer()
-        case .fountain, .piano: BarsRenderer()
+        case .fountain, .piano, .roll: BarsRenderer()
         case .watch: HUDRenderer()
         case .train, .popup, .pixel, .lantern: BarsRenderer()
         case .rocket, .coaster: OrbitRenderer()

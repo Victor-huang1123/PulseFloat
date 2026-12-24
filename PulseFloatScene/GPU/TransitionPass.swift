@@ -32,7 +32,7 @@ final class TransitionPass {
         /// 換到某個主題時的進場方式。
         static func entering(_ theme: ThemeID) -> Style {
             switch theme {
-            case .bars, .radial, .neon, .led, .hud, .scope, .piano, .analysis: .tiles
+            case .bars, .radial, .neon, .led, .hud, .scope, .piano, .roll, .analysis: .tiles
             case .rocket, .outrun, .concert, .city, .prism, .tunnel, .orbit, .constellation, .blackHole, .storm, .snow, .lantern: .warp
             case .fluid, .liquid, .ferro, .ink, .ukiyo, .fountain, .cymatics, .rain, .koi, .jellyfish: .ripple
             case .train, .dragon, .phoenix, .whale, .popup, .pixel, .coaster: .page
