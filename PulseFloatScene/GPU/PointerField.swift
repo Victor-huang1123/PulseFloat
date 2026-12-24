@@ -16,13 +16,13 @@ public struct PointerField: Equatable, Sendable {
     public var presence: Float = 0
     /// 按下的位置，只在按下的那一幀有值。同一幀按了兩下時，第二下排到下一幀，不會漏掉。
     public var press: SIMD2<Float>?
-    /// 這個主題出現之後總共按了幾下；每一下的編號都不同，可以當成那一下的亂數種子。
+    /// 這個主題出現（或視窗重新露出）之後總共按了幾下；每一下的編號都不同，可以當成那一下的亂數種子。
     public var pressCount = 0
     /// 視窗被拖動時鬆的東西往哪裡晃，每軸 -1...1：視窗往右加速時是負的（東西落在左邊），停下時往右衝過頭，約 1.5 秒內晃回 0。
     public var sway = SIMD2<Float>.zero
     /// 畫面的尺寸（pt）。`update` 裡沒有 `GPUPass`，用它把位置換算成主題自己的座標。
     public var size = SIMD2<Float>(402, 155)
-    /// 「減少動態效果」：只改變光與顏色，不位移、不噴東西（`sway` 這時一直是 0）。
+    /// 「減少動態效果」：只改變光與顏色，不位移、不噴東西（`sway` 這時一直是 0）。隨時可能切換：已經在動的東西仍然要推進到停下來。
     public var calm = false
 
     /// `velocity` 的上限（pt/s）。

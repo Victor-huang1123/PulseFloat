@@ -99,7 +99,8 @@ var isAtRest: Bool { beat.isAtRest && bend.isStill }
 - **劃過**：判斷碰到什麼用 `distance(to:)` 或 `influence(at:radius:)`，它們量的是這一幀劃過的整段線；劃得快時一幀就跳過好幾十 pt，只看 `position` 會漏掉中間的東西。
 - **按下**：`press` 只在一幀有值，連按兩下會分在兩幀，`pressCount` 每一下都不同，可以當亂數種子。按住拖動是在搬視窗，位置會停住，只有 `sway` 在變。
 - **拖動**：`sway` 直接當成鬆的東西的位移（每軸 -1...1，已經會晃、會停），乘上你要的 pt 就好。
-- **減少動態效果**：`calm` 是 true 時只留光與顏色，不位移、不噴東西；`sway` 這時一直是 0。
+- **減少動態效果**：`calm` 是 true 時只留光與顏色，不位移、不噴東西；`sway` 這時一直是 0。它可能在反應進行到一半時切換，
+  所以只擋「產生新的」，推進與收尾不能跳過，不然畫面永遠停不下來。
 - **爆點**：短片進行中（`beat.drop`、`beat.tension`）把反應乘上 0.3...0.5。
 - **回到原樣**：最後一定要剛好是 0（`TouchSpring` 的 `snap`；自己寫的淡出低於看不見的門檻就歸零）。會改變原本模擬的反應（擦掉雨滴、吃掉飼料）疊在上面做，
   不要動原本的狀態與亂數，靜音時才回得到同一個畫面。反應全部平復之後，整個狀態可以丟掉（`RainTouch?` 變回 nil）。
@@ -116,6 +117,7 @@ $B <out> --themes <id> --pointer sweep $A             # 有音樂；再加 --sil
 $B <out> --themes <id> --pointer press $A --light --cells
 $B <out> --themes <id> --pointer demo $A --video 12   # 影片一定畫游標
 $B <out> --themes <id> --perf --quick --pointer circle --size 2080x800   # 最後一行是每幀比沒碰時多花多少
+$B <out> --themes <id> --no-sheet --pointer-fuzz 24   # 隨機亂碰 24 輪：每次都要停得下來、逐像素還原（每輪約 2.5 秒）
 ```
 
 - 手勢：`sweep` 由左到右劃過、`circle` 繞一圈半、`press` 走過來按一下、`hold` 停住不動（看 2.5 秒後放手）、`shake` 拖動視窗、`demo` 不斷變化（影片用）。
@@ -124,7 +126,7 @@ $B <out> --themes <id> --perf --quick --pointer circle --size 2080x800   # 最�
 - 實機：`PulseFloatLive "bars:20,sweep:2,press:2,silence:6,sweep:4,shake:2,lock:1,sweep:2"`，走和真正的滑鼠同一條路。
 
 寫好之後把主題加進 `PointerContractTests.reactive`。這組測試對每個主題檢查：劃過、按下、拖動之後 3 秒內回到逐像素相同的靜止畫面；
-`reactive` 裡的主題還要在第一幀就有反應（「減少動態效果」開啟時也是）。
+`reactive` 裡的主題還要在第一幀就有反應（「減少動態效果」開啟時也是），反應到一半才開啟時也停得下來。
 
 ## 節日
 

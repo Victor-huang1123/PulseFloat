@@ -88,6 +88,11 @@ final class PointerContractTests: XCTestCase {
                 XCTAssertTrue(touched.isAtRest, "\(theme) \(gesture) 滑鼠離開 3 秒後還在動")
                 XCTAssertTrue(after.pixels == rest.pixels, "\(theme) \(gesture) calm=\(calm) 回不到原本的靜止畫面")
             }
+            // 反應到一半才切換「減少動態效果」：已經在動的東西一樣要收完。
+            try play([.press, .shake], on: touched, audio)
+            touched.prefersReducedMotion.toggle()
+            let after = try settle(touched, audio, seconds: 3)
+            XCTAssertTrue(touched.isAtRest && after.pixels == rest.pixels, "\(theme) 反應到一半切換「減少動態效果」就回不到靜止畫面")
         } }
     }
 

@@ -19,6 +19,7 @@ import UniformTypeIdentifiers
 //   --step <毫秒>      --strip 每兩格相隔多久（預設 50）；--silence 從頭到尾沒有音樂。
 //   --pointer <手勢>   <theme>-pointer-<手勢>.png：滑鼠碰到畫面前 0.1 秒到之後約 2.4 秒的 15 格，再印出靜音時放開後幾秒回到靜止、是否逐像素還原。
 //                      手勢是 sweep、circle、press、hold、shake（拖動視窗）或 demo；影片與 --showcase 也會演（多半用 demo），--perf 量的是一直碰著的時間。
+//   --pointer-fuzz <輪數>  隨機亂碰（固定種子），檢查每次都停得下來、靜止畫面逐像素還原；抓固定手勢碰不到的順序。
 //   --cursor           影格也畫出游標（影片一定會畫；App 自己不畫）。--calm 是「減少動態效果」的樣子。
 //   --occasion christmas | newyear:<秒數>  節日（雪夜、城市煙火）；秒數是第一格在午夜之前多久，負的是之後。連續動作、影片與效能都適用。
 //   --light            上面幾種影格改疊在淺色桌布上。--cells 另外把每一格存成原尺寸的 PNG。
@@ -43,7 +44,7 @@ if arguments.count == 3, arguments[1] == "--pipelines" {
     exit(0)
 }
 guard arguments.count >= 2, !arguments[1].hasPrefix("-") else {
-    print("usage: PulseFloatShots <outDir> [--themes a,b|all] [--strip] [--rest] [--drop] [--song] [--pointer sweep|circle|press|hold|shake|demo] [--cursor] [--calm] [--light] [--styles] [--video s] [--reel s] [--showcase a:s,b:s] [--transition a,b] [--cells] [--perf] [--perf-drop] [--no-sheet]")
+    print("usage: PulseFloatShots <outDir> [--themes a,b|all] [--strip] [--rest] [--drop] [--song] [--pointer sweep|circle|press|hold|shake|demo] [--pointer-fuzz n] [--cursor] [--calm] [--light] [--styles] [--video s] [--reel s] [--showcase a:s,b:s] [--transition a,b] [--cells] [--perf] [--perf-drop] [--no-sheet]")
     print("       [--audio file] [--at s] [--palette id] [--style id] [--effects id] [--quality id] [--size WxH] [--artwork file|app] [--no-artwork] [--step ms] [--silence] [--mirror] [--gap f] [--bands n] [--occasion christmas|newyear:s]（說明見 main.swift 開頭）")
     print("       PulseFloatShots --pipelines <PipelineCatalog.swift>")
     exit(2)
@@ -259,6 +260,7 @@ for theme in themes {
     if arguments.contains("--reference") { referenceSheet(theme) }
     // 影片、示範影片與效能把手勢演在自己的畫面裡，不另外出影格。
     if let gesture, !["--video", "--reel", "--showcase", "--perf"].contains(where: arguments.contains) { pointerStrip(theme, gesture) }
+    if arguments.contains("--pointer-fuzz") { pointerFuzz(theme, rounds: option("--pointer-fuzz").flatMap(Int.init) ?? 12) }
     if ["--strip", "--rest", "--drop", "--song"].contains(where: arguments.contains) {
         let start = kickFrame(after: stripStart)
         let suffix = arguments.contains("--light") ? "-light" : ""

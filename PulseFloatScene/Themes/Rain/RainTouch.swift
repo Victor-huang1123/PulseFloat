@@ -78,12 +78,11 @@ struct RainTouch {
         isTouching = pointer.presence > 0
         finger = SIMD4(to.x, to.y, lifted == nil ? pointer.presence * min(1, pointer.speed / 160) : 0, reach)
         if let press = pointer.press { stamp(press * unit, scale: scale, number: pointer.pressCount, calm: pointer.calm, amount: glass.amount) }
-        if !pointer.calm {
-            ring(dt, rain: &rain)
-            shake(pointer.sway, rain)
-            gather(dt)
-            pour(dt, rain)
-        }
+        if !pointer.calm { ring(dt, rain: &rain) }
+        // 已經在玻璃上的水不管怎樣都要流完：反應進行到一半才打開「減少動態效果」時也一樣。
+        shake(pointer.sway, rain)
+        gather(dt)
+        pour(dt, rain)
         isActive = !pointer.isIdle || !marks.isEmpty || !prints.isEmpty || isWet || veils.contains { $0.x < 1 }
     }
 
