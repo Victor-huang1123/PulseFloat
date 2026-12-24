@@ -41,7 +41,7 @@ final class StormTheme: GPUTheme {
     private(set) var strikes: [StormStrike] = []
     private var lastGround: Float = 0
     private var sinceGround: Float = 1, sinceSpider: Float = 1
-    /// 飄移與翻湧（雜訊貼圖的圈數 0...1）、雨的相位（0...64）。
+    /// 飄移與翻湧（雜訊貼圖的圈數）、雨的相位（0...64）。
     private var drift: Double = 0, boil: Double = 0, fall: Double = 0
     private(set) var rain: Float = 0
     /// 跟著張力的陰沉程度，與雲裡下一個火花的倒數。
@@ -54,6 +54,9 @@ final class StormTheme: GPUTheme {
     private var lights: [StormLight] = []
 
     private static let calmLevel: Float = 0.40
+    /// 飄移與翻湧繞回 0 的圈數。雲的貼圖每圈都接得起來，低霧與雨幕的雜訊卻不重複，
+    /// 歸零會換一個樣子，所以取得很長：連續播放好幾小時才一次。
+    private static let phaseCycle = 256.0
 
     init(context: GPUContext) {
         self.context = context
@@ -82,8 +85,8 @@ final class StormTheme: GPUTheme {
         rain = approach(rain, wanted, dt: dt, attack: 0.45, release: 0.32, snap: 4e-3)
         // 縮時攝影：有音樂時雲才翻湧，越熱鬧越快。
         let pace = Double(beat.activity * (0.6 + 0.8 * beat.energy) * dt)
-        drift = (drift + pace * 0.0045).truncatingRemainder(dividingBy: 1)
-        boil = (boil + pace * 0.0130).truncatingRemainder(dividingBy: 1)
+        drift = (drift + pace * 0.0045).truncatingRemainder(dividingBy: Self.phaseCycle)
+        boil = (boil + pace * 0.0130).truncatingRemainder(dividingBy: Self.phaseCycle)
         if rain > 0 || drop.rain > 0 { fall = (fall + Double(dt * drop.speed) * 2.6).truncatingRemainder(dividingBy: 64) }
 
         var index = 0
