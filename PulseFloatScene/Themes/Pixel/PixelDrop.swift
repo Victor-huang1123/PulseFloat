@@ -16,7 +16,7 @@ enum PixelDrop {
 
     /// 和 shader 的翻牌同一個公式（底排）。
     static func flipped(_ x: Int, _ width: Int, _ age: Float) -> Bool {
-        age - flipStart >= 0.5 * Float(x / tile * tile) / Float(max(1, width)) + 0.13
+        age - flipStart >= 0.56 * Float(x / tile * tile) / Float(max(1, width)) + 0.1
     }
 
     /// 這一枚金幣什麼時候飛回主角手上。
@@ -58,7 +58,7 @@ extension PixelPainter {
     private var bossX: Int { max(heroX + 48, width - 44) }
     private var bossFloor: Int { height - 13 }
     /// 主角的手（光束的起點）。
-    private var hand: (x: Int, y: Int) { (heroX + 9, floor(heroX) - 10) }
+    private var hand: (x: Int, y: Int) { (heroX + 13, floor(heroX) - 9) }
 
     // MARK: 醞釀
 
@@ -68,7 +68,7 @@ extension PixelPainter {
         let hidden = 1 - PixelDrop.smooth(0, 1, game.bossRise)
         // 一格一格頂上來，每格抖一下。
         let shake = hidden > 0.02 ? frame & 1 : 0
-        world.stamp(boss, bossX + shake, bossFloor + Int(hidden * 62), anchorX: PixelBoss.width / 2, anchorY: PixelBoss.height - 1)
+        world.stamp(boss, bossX + shake, bossFloor + Int(hidden * 62), anchorX: PixelBoss.width / 2, anchorY: PixelBoss.height - 1, flag: Ink.glowing)
     }
 
     func charge(_ game: PixelGame, _ beat: BeatField) {
@@ -87,9 +87,9 @@ extension PixelPainter {
             i += 1
         }
         let r = 1 + level * 3.6 + (tick & 1 == 0 ? 0 : 0.8) + beat.snap * 2
-        actors.disc(at.x + 3, at.y, r + 1.6, Ink.cloth + 1)
-        actors.disc(at.x + 3, at.y, r + 0.6, Ink.gold + 2)
-        actors.disc(at.x + 3, at.y, r - 0.6, Ink.white)
+        actors.disc(at.x + 2, at.y, r + 1.6, Ink.cloth + 1)
+        actors.disc(at.x + 2, at.y, r + 0.6, Ink.gold + 2)
+        actors.disc(at.x + 2, at.y, r - 0.6, Ink.white)
         light(at.x + 3, at.y, 20 + 26 * level, 2.6 * level)
         light(bossX - 6, bossFloor - 30, 30, 1.1 * level)
         if height > 60 { nameplate(game.stage, level: beat.tension, slide: level) }
@@ -97,11 +97,11 @@ extension PixelPainter {
 
     /// 能量條與名字：張力走到哪，血就補到哪。
     private func nameplate(_ stage: PixelStage, level: Float, slide: Float) {
-        let w = 58, x = bossX - w / 2 - 2, y = 4 - Int((1 - min(1, slide * 1.6)) * 20)
+        let w = 58, x = 16, y = 7 - Int((1 - min(1, slide * 1.6)) * 20)
         guard y > -16 else { return }
         for (i, glyph) in [PixelArt.kings[stage.rawValue], PixelArt.great, PixelArt.king].enumerated() {
             stamp.clear(); stamp.draw(glyph, 1, 1); stamp.outline()
-            actors.stamp(stamp, x + 16 + i * 10, y, anchorX: 0, anchorY: 0)
+            actors.stamp(stamp, x + i * 11, y, anchorX: 0, anchorY: 0)
         }
         actors.rect(x + 1, y + 11, w - 2, 5, Ink.line); actors.rect(x, y + 12, w, 3, Ink.line)
         let filled = Int(Float(w - 4) * min(1, max(0, level)))
@@ -142,7 +142,7 @@ extension PixelPainter {
                     let x = Float(left + push + column * 4) + vx * u, startUp = Float(bossFloor - top - row * 4)
                     let y = bossFloor - Int(PixelDrop.hop(u, from: max(0, startUp), speed: vy, gravity: 260))
                     let size = u < 0.45 ? 4 : (u < 0.7 ? 3 : (u < 0.85 ? 2 : 1))
-                    if u < 0.06 { actors.rect(Int(x), y, 4, 4, Ink.white) } else { piece(column, row, Int(x), y, size) }
+                    piece(column, row, Int(x), y, size, recolor: u < 0.06 ? Ink.white : 0)
                 }
                 column += 1
             }
@@ -156,7 +156,7 @@ extension PixelPainter {
             var x = 0
             while x < 4 {
                 let ink = boss.get(column * 4 + x, row * 4 + y)
-                if ink != 0 { world.put(left + column * 4 + x, top + row * 4 + y, flash == 0 || ink == Ink.line ? ink : flash) }
+                if ink != 0 { world.put(left + column * 4 + x, top + row * 4 + y, (flash == 0 || ink == Ink.line ? ink : flash) | Ink.glowing) }
                 x += 1
             }
             y += 1
@@ -164,13 +164,13 @@ extension PixelPainter {
     }
 
     /// 飛在空中的一塊：取原圖的左上角，保留它自己的花紋。
-    private func piece(_ column: Int, _ row: Int, _ px: Int, _ py: Int, _ size: Int) {
+    private func piece(_ column: Int, _ row: Int, _ px: Int, _ py: Int, _ size: Int, recolor: UInt8) {
         var y = 0
         while y < size {
             var x = 0
             while x < size {
                 let ink = boss.get(column * 4 + x, row * 4 + y)
-                if ink != 0 { actors.put(px + x, py + y, ink) }
+                if ink != 0 { actors.put(px + x, py + y, recolor == 0 ? ink : recolor) }
                 x += 1
             }
             y += 1
@@ -230,7 +230,7 @@ extension PixelPainter {
     /// 橫貫視窗的光束：九排厚，外緣是往右奔流的鋸齒，最後收成一條線。
     private func ray(_ t: Float) {
         let y = hand.y, x0 = hand.x - Int(4 * PixelDrop.smooth(0, 0.3, t))
-        let swell = t < 0.06 ? 7.5 : 5.2 + 0.7 * sin(t * 60)
+        let swell = t < 0.05 ? 6.2 : 4.4 + 0.6 * sin(t * 60)
         let half = swell * (1 - PixelDrop.smooth(0.42, 0.62, t))
         beam = SIMD4(Float(y) + 0.5, 34, 2.6 * (1 - PixelDrop.smooth(0.4, 0.62, t)), Float(x0))
         let flow = Int(t * 420), reach = Int(half) + 3
@@ -250,8 +250,8 @@ extension PixelPainter {
             if h > 1.5, pixelHash((x - flow) >> 3, 17) > 0.86 { actors.rect(x, y - Int(h * 0.55) + Int(pixelHash((x - flow) >> 3, 18) * h), 1, 1, Ink.gold + 1) }
             x += 1
         }
-        let r = half * 1.5 + 1
-        actors.disc(x0 + 1, y, r, Ink.cloth + 1); actors.disc(x0 + 1, y, r - 1.4, Ink.gold + 2); actors.disc(x0 + 1, y, r - 3, Ink.white)
+        let r = half * 1.25 + 1.2
+        actors.disc(x0 + 2, y, r, Ink.cloth + 1); actors.disc(x0 + 2, y, r - 1.2, Ink.gold + 2); actors.disc(x0 + 2, y, r - 2.6, Ink.white)
         // 沿著光束飛散的星屑。
         var i = 0
         while i < 14 {
@@ -276,15 +276,21 @@ extension PixelPainter {
             actors.disc(x, y, max(2, grown), Ink.white)
             return
         }
-        // 白心打開成一圈火，再碎成幾朵煙。
-        var i = 0
-        let n = 8 + Int(size / 4)
-        while i < n {
-            let a = Float(i) / Float(n) * 2 * .pi + size, r = size * 0.42 * (1 - p) + 0.4, d = grown * 0.95
-            let px = x + Int(cos(a) * d), py = y + Int(sin(a) * d) - Int(p * 5)
-            actors.disc(px, py, r + 0.8, p < 0.5 ? Ink.gold + 1 : Ink.cloth)
-            actors.disc(px - 1, py - 1, r - 0.6, p < 0.4 ? Ink.white : (p < 0.62 ? Ink.gold + 2 : Ink.cloth + 1))
-            i += 1
+        // 白心打開成一圈火，邊緣是十六瓣鋸齒，越往外、越晚越暗。
+        let q = (p - 0.22) / 0.78, outer = grown * 1.12, n = Int(outer) + 4
+        var dy = -n
+        while dy <= n {
+            var dx = -n
+            while dx <= n {
+                let d = Float(dx * dx + dy * dy).squareRoot(), petal = Int((atan2(Float(dy), Float(dx)) + .pi) * 16 / (2 * .pi)) & 15
+                let edge = outer - 3.5 * pixelHash(petal, Int(size)) * (0.4 + q), hole = outer * (0.25 + 0.9 * q) - 4 * pixelHash(petal, 7)
+                if d <= edge, d > hole {
+                    let heat = (edge - d) / max(1, edge - hole) + 0.45 - q * 1.1 + pixelDither(dx, dy) * 0.2
+                    actors.put(x + dx, y + dy - Int(q * 4), heat > 0.85 ? Ink.white : (heat > 0.45 ? Ink.gold + 2 : (heat > 0.05 ? Ink.gold + 1 : (heat > -0.3 ? Ink.cloth + 1 : Ink.cloth))))
+                }
+                dx += 1
+            }
+            dy += 1
         }
         if size > 20 { ring(x, y, size * (0.8 + 2.6 * p), Ink.white, squash: 0.8); ring(x, y, size * (0.75 + 2.6 * p), Ink.gold + 2, squash: 0.8) }
     }

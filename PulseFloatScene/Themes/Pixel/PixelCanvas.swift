@@ -14,6 +14,9 @@ enum Ink {
     static let gold: UInt8 = 26     // 3 階
     static let foe: UInt8 = 29      // 3 階：小怪與魔王
 
+    /// 加在 world 的索引上：不受夜色影響（大王）。
+    static let glowing: UInt8 = 64
+
     /// 字串畫的字元。
     static func index(_ character: UInt8) -> UInt8 {
         switch character {
@@ -202,13 +205,13 @@ final class PixelCanvas {
     private func solid(_ value: UInt8) -> Bool { value != 0 && value != 255 }
 
     /// 把另一張畫布疊上來；(anchorX, anchorY) 是 source 裡對準 (x, y) 的點。
-    func stamp(_ source: PixelCanvas, _ x: Int, _ y: Int, anchorX: Int, anchorY: Int, recolor: UInt8 = 0) {
+    func stamp(_ source: PixelCanvas, _ x: Int, _ y: Int, anchorX: Int, anchorY: Int, recolor: UInt8 = 0, flag: UInt8 = 0) {
         var row = 0
         while row < source.height {
             var column = 0
             while column < source.width {
                 let ink = source.pixels[row * source.width + column]
-                if ink != 0 { put(x + column - anchorX, y + row - anchorY, recolor == 0 || ink == Ink.line ? ink : recolor) }
+                if ink != 0 { put(x + column - anchorX, y + row - anchorY, (recolor == 0 || ink == Ink.line ? ink : recolor) | flag) }
                 column += 1
             }
             row += 1

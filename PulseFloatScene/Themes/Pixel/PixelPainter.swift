@@ -131,22 +131,19 @@ final class PixelPainter {
                 else if d == depth + 1 { ink = Ink.ground }
                 else {
                     ink = soil.pixels[(d % 10) * 10 + worldX % 10]
-                    if inBlock == 4 { ink = Ink.ground } else if inBlock == 0, ink < Ink.ground + 3 { ink += 1 }
+                    if inBlock == 4 { ink = d < 16 ? Ink.ground : max(Ink.ground, ink - 1) } else if inBlock == 0, ink < Ink.ground + 3 { ink += 1 }
                     // 往深處兩段變暗，交界抖動。
                     let deep = Float(d - 12) / 14 + pixelDither(x, y) * 0.8
                     if deep > 0.9, ink > Ink.ground { ink -= 1 }
-                    // 活塞裡的小燈：這一段頻率響到哪裡就亮到哪裡。
-                    if inBlock == 2, d % 4 == 2, d > depth + 1, d < 26 {
-                        let lit = level * 7 > Float((d - depth) / 4) + 0.6
-                        ink = lit ? Ink.gold + (level > 0.6 ? 2 : 1) : Ink.ground
-                    }
+                    // 每根活塞一盞小燈：這一段頻率響了才亮。
+                    if inBlock == 2, d == depth + 3 || d == depth + 4, level > 0.42 { ink = Ink.gold + (level > 0.68 ? 2 : 1) }
                 }
                 world.put(x, y, ink)
                 y += 1
             }
             // 站在這一塊上的小東西；營火旁的空地不放。
             let clearing = game.idle > 0.3 && abs(middle - heroX - 6) < 24
-            if inBlock == 2, height > 60, !clearing, pixelHash(block % 128, 5) > 0.72 {
+            if inBlock == 2, height > 60, !clearing, block % 4 == 1, pixelHash(block % 128, 5) > 0.42 {
                 let set = PixelArt.decor[stage.rawValue], sprite = set[Int(pixelHash(block % 128, 6) * 2.99)]
                 world.draw(sprite, x - sprite.width / 2, top - sprite.height + 1)
             }
@@ -314,7 +311,7 @@ final class PixelPainter {
         }
         if e.age < 0.2 { ring(x, y - 3, 6 + e.age * 90, Ink.gold + 2, squash: 0.45) }
         light(x, y - 4, 26, 1.6 * max(0, 1 - e.age * 4))
-        if height > 60 { number(e.value * 100, x - 5, y - 16 - Int(26 * (1 - pow(1 - min(1, e.age / 0.5), 3))), on: actors, visible: e.age < 0.62) }
+        if height > 60 { number(e.value * 100, x + 11, y - 15 - Int(26 * (1 - pow(1 - min(1, e.age / 0.5), 3))), on: actors, visible: e.age < 0.62) }
     }
 
     private func shatter(_ e: PixelGame.Event, _ x: Int, _ y: Int) {
@@ -325,8 +322,9 @@ final class PixelPainter {
             if e.age < life {
                 let px = x - 4 + (i % 3) * 4 + Int(vx * e.age), py = y - (i / 3) * 3 - Int(vy * e.age - 260 * e.age * e.age)
                 let long = (i + Int(e.age * 16)) & 1 == 0
-                actors.rect(px - 1, py - 1, long ? 6 : 4, long ? 4 : 6, Ink.line)
-                actors.rect(px, py, long ? 4 : 2, long ? 2 : 4, i & 1 == 0 ? Ink.gold + 1 : Ink.ground + 2)
+                // 木片：亮面加一道暗邊，不描整圈，碎片才不會糊成一團黑。
+                actors.rect(px, py, long ? 5 : 2, long ? 2 : 5, i % 3 == 0 ? Ink.gold + 2 : Ink.gold + 1)
+                actors.rect(px + (long ? 0 : 2), py + (long ? 2 : 0), long ? 5 : 1, long ? 1 : 5, Ink.ground)
             }
             i += 1
         }

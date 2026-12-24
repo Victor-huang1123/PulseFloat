@@ -79,8 +79,8 @@ final class PixelHero {
             front = ((3, 1), (5, 4)); back = ((-1, 2), (-4, 4)); lean = 2; bob = 1
             handA = pose.progress < 0.25 ? (3, -4) : (pose.progress < 0.6 ? (6, 0) : (4, 4)); handB = (-4, 2)
         case .charge: front = ((2, 1), (4, 4)); back = ((-3, 1), (-4, 4)); bob = 1 + (pose.frame & 1); handA = (6, -1); handB = (-3, 2)
-        case .fire: front = ((3, 1), (5, 4)); back = ((-3, 2), (-6, 4)); bob = 1; lean = -1; handA = (7, 0); handB = (5, 1)
-        case .cheer: handA = (4, -7); handB = (-4, -6); bob = pose.frame % 4 < 2 ? 0 : 1; front = ((1, 2), (2, 5)); back = ((-1, 2), (-2, 5))
+        case .fire: front = ((3, 1), (5, 4)); back = ((-3, 2), (-6, 4)); bob = 1; lean = -1; handA = (9, 0); handB = (7, 1)
+        case .cheer: handA = (7, -7); handB = (-7, -7); bob = pose.frame % 4 < 2 ? 0 : 1; front = ((1, 2), (2, 5)); back = ((-1, 2), (-2, 5))
         case .stand, .sit, .sleep: bob = pose.frame % 8 < 4 ? 0 : 1
         }
         // 蹲低時腳留在地上。

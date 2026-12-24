@@ -12,7 +12,7 @@ enum PixelShaders {
 
     // 每個顏色暗一階、亮一階是誰：夜色與光都只在色盤裡移動，不產生新顏色。
     constant uchar pixelDim[32] = { 0, 1, 1, 2, 3, 4, 5, 1, 7, 1, 9, 10, 1, 12, 13, 14, 12, 16, 17, 1, 19, 20, 19, 22, 3, 24, 19, 26, 27, 1, 29, 30 };
-    constant uchar pixelLit[32] = { 0, 1, 3, 4, 5, 6, 25, 8, 5, 10, 11, 8, 13, 14, 15, 27, 17, 18, 25, 20, 21, 28, 23, 25, 25, 25, 27, 28, 25, 30, 31, 28 };
+    constant uchar pixelLit[32] = { 0, 1, 3, 4, 5, 6, 6, 8, 5, 10, 11, 8, 13, 14, 15, 27, 17, 18, 25, 20, 21, 28, 23, 25, 25, 25, 27, 28, 28, 30, 31, 28 };
     constant float pixelTile = 13.0;
 
     inline float bayer4(int2 p) {
@@ -52,26 +52,29 @@ enum PixelShaders {
         bool rim = false, hole = false;
         if (u.stage.z >= 0.0) {
             float2 tile = floor(float2(p.x, size.y - 1 - p.y) / pixelTile);
-            float start = 0.5 * tile.x * pixelTile / u.view.x + 0.035 * tile.y;
-            float turn = clamp((u.stage.z - start) / 0.26, 0.0, 1.0);
+            float start = 0.56 * tile.x * pixelTile / u.view.x + 0.03 * tile.y;
+            float turn = clamp((u.stage.z - start) / 0.2, 0.0, 1.0);
             if (turn >= 0.5) stage = uint(u.stage.y);
             if (turn > 0.0 && turn < 1.0) {
                 float open = max(abs(cos(turn * PI)), 0.02);
                 float center = tile.x * pixelTile + pixelTile * 0.5;
                 float x = (float(p.x) + 0.5 - center) / open;
                 hole = abs(x) > pixelTile * 0.5;
-                rim = !hole && abs(x) + 1.0 / open > pixelTile * 0.5;
+                rim = !hole && x + 1.0 / open > pixelTile * 0.5;
                 w.x = clamp(int(floor(center + x)), 0, size.x - 1);
             }
         }
 
         uint actor = canvas.read(uint2(p.x, p.y + size.y)).x;
         uint ink = actor;
-        bool behind = false;
+        bool behind = false, awake = false;
         if (ink == 0) {
             if (hole) ink = 1;
             else if (rim) ink = 28;
             else ink = canvas.read(uint2(w)).x;
+            // 加了 64 的是大王：夜色裡牠仍然看得清楚。
+            awake = ink >= 64;
+            ink &= 63;
         }
         if (ink == 0) {
             behind = true;
@@ -92,7 +95,7 @@ enum PixelShaders {
         }
 
         // 夜色與光：以抖動決定這一格要在色盤裡走幾階。
-        float level = -u.stage.w * (actor != 0 ? 0.0 : (behind ? 1.0 : 0.8));
+        float level = -u.stage.w * (actor != 0 ? 0.0 : (behind ? 1.0 : (awake ? 0.0 : 0.8)));
         if (u.view.w > 0.5) {
             float2 at = float2(p) + 0.5;
             for (int i = 0; i < 6; i++) {
@@ -101,11 +104,12 @@ enum PixelShaders {
                 float fall = 1.0 - length(at - l.xy) / max(l.z, 1.0);
                 if (fall > 0.0) level += l.w * fall * (actor != 0 ? 0.35 : 1.0);
             }
-            if (u.beam.z > 0.0 && p.x > int(u.beam.w)) {
-                float fall = 1.0 - abs(at.y - u.beam.x) / max(u.beam.y, 1.0);
+            if (u.beam.z > 0.0) {
+                // 光束左端是圓的，光不會被切成一條直線。
+                float fall = 1.0 - length(float2(max(u.beam.w - at.x, 0.0), at.y - u.beam.x)) / max(u.beam.y, 1.0);
                 if (fall > 0.0) level += u.beam.z * fall * (actor != 0 ? 0.0 : 1.0);
             }
-            level = min(level, actor != 0 ? 0.6 : 1.6);
+            level = min(level, awake ? 0.0 : (actor != 0 ? 0.6 : 1.6));
         }
         int steps = int(floor(level + bayer4(p)));
         for (int i = 0; i < min(steps, 2); i++) ink = pixelLit[ink];

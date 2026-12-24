@@ -42,7 +42,7 @@ struct PixelSculptor {
                 } else if cut < chip {
                     if cut >= chip - 1 { canvas.put(x + column, y + row, Ink.line) }
                 } else {
-                    var level: Float = 0.42 - Float(row) / Float(h) * 0.35 - Float(column) / Float(w) * 0.18
+                    var level: Float = 0.74 - Float(row) / Float(h) * 0.5 - Float(column) / Float(w) * 0.3
                     if row == 0 || (row == 1 && column < w / 2) { level = 0.95 } else if column == 0 { level = 0.72 }
                     if row >= h - 2 || column == w - 1 { level = -0.1 }
                     canvas.put(x + column, y + row, tone(level, x + column, y + row, tones))
@@ -75,7 +75,7 @@ struct PixelSculptor {
 
     private func tone(_ light: Float, _ x: Int, _ y: Int, _ tones: Tones) -> UInt8 {
         // 只在色階交界抖動一格，其餘是乾淨的色塊。
-        let scaled = (light * 0.86 + 0.12) * Float(tones.count) + (pixelDither(x, y) - 0.5) * 0.34
+        let scaled = (light * 0.86 + 0.12) * Float(tones.count) + (pixelDither(x, y) - 0.5) * 0.14
         return tones[min(tones.count - 1, max(0, Int(scaled.rounded(.down))))]
     }
 }

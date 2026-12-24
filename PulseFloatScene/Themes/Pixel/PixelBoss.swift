@@ -25,7 +25,7 @@ enum PixelBoss {
             // 痛到瞇起來的 > 形。
             c.put(x, y - 1, glow); c.put(x + 1, y, glow); c.put(x + 2, y, glow); c.put(x, y + 1, glow)
         } else {
-            c.rect(x, y - 1, 4, 3, Ink.line); c.rect(x, y, 3, 2, glow); c.put(x, y, Ink.white)
+            c.rect(x - 1, y - 2, 6, 5, Ink.line); c.rect(x, y - 1, 4, 3, glow); c.rect(x, y - 1, 2, 2, Ink.white); c.put(x + 3, y + 1, Ink.gold + 1)
         }
     }
 
@@ -49,8 +49,8 @@ enum PixelBoss {
         // 頭埋在肩膀之間；頭頂長了苔與一朵小花。
         s.block(19, 7 + breath, 22, 15, body, chip: 3)
         c.rect(20, 13 + breath, 19, 2, Ink.foe); c.rect(20, 15 + breath, 18, 1, Ink.line)
-        eye(c, 21, 16 + breath, hurt: hurt); eye(c, 30, 16 + breath, hurt: hurt)
-        c.rect(24, 20 + breath, 9, 1, Ink.line)
+        eye(c, 21, 15 + breath, hurt: hurt); eye(c, 30, 15 + breath, hurt: hurt)
+        c.rect(24, 19 + breath, 9, 1, Ink.line)
         if hurt { c.rect(25, 19 + breath, 7, 2, Ink.line) }
         for (x, y, r) in [(24, 7, Float(3)), (29, 6, 4), (35, 7, 3.4)] { s.ball(Float(x), Float(y + breath), r, 2.4, moss) }
         c.rect(30, 0 + breath, 1, 4, Ink.cover); c.rect(29, 0 + breath, 3, 2, Ink.cloth + 2); c.put(30, 1 + breath, Ink.gold + 2)
@@ -109,7 +109,7 @@ enum PixelBoss {
 
     private static func beast(_ s: PixelSculptor, _ t: Float, _ hurt: Bool) {
         let c = s.canvas, breath = sin(t) * 1.2, by = Int(breath.rounded())
-        let ice: PixelSculptor.Tones = [Ink.sky + 1, Ink.sky + 3, Ink.white], horn: PixelSculptor.Tones = [Ink.ground, Ink.ground + 2, Ink.ground + 3, Ink.grey]
+        let ice: PixelSculptor.Tones = [Ink.sky + 1, Ink.sky + 3, Ink.white], horn: PixelSculptor.Tones = [Ink.ground + 2, Ink.grey, Ink.white]
         // 背上的冰晶。
         s.shard(70, 6, 58, 32, 11, ice); s.shard(60, 1, 53, 26, 11, ice); s.shard(76, 18, 62, 38, 9, ice)
         // 後臂、腿。
@@ -123,14 +123,10 @@ enum PixelBoss {
         // 冰做的心。
         s.ball(Float(coreX) + 7, Float(coreY + 9 + by), 5.5, 5.5, [Ink.sky, Ink.sky + 2, Ink.sky + 4, Ink.white])
         // 頭：深色的臉、兩支彎角、暴牙。
-        let hx = 27 + (hurt ? 4 : 0), hy = 21 + by
-        var i = 0
-        while i < 7 {
-            let u = Float(i) / 6, r = 4.4 - u * 2.9
-            s.ball(Float(hx) + 13 + u * 9 - u * u * 3, Float(hy) - 9 - u * 13, r, r, horn)
-            s.ball(Float(hx) - 9 - u * 9 + u * u * 5, Float(hy) - 8 - u * 13, r, r, horn)
-            i += 1
-        }
+        let hx = 27 + (hurt ? 4 : 0), hy = 25 + by
+        // 角由兩段組成，外彎再往上翹。
+        s.shard(hx + 29, hy - 17, hx + 17, hy - 6, 9, horn); s.shard(hx + 31, hy - 25, hx + 28, hy - 14, 5, horn)
+        s.shard(hx - 21, hy - 17, hx - 11, hy - 6, 9, horn); s.shard(hx - 22, hy - 25, hx - 20, hy - 14, 5, horn)
         s.ball(Float(hx) + 2, Float(hy), 17, 15, body, bias: 0.05)
         s.ball(Float(hx) - 2, Float(hy + 3), 12.5, 9.5, [Ink.ground, Ink.ground + 1, Ink.ground + 1, Ink.ground + 2])
         c.rect(hx - 12, hy - 4, 10, 2, Ink.foe + 2); c.rect(hx + 1, hy - 4, 9, 2, Ink.foe + 2)
@@ -140,17 +136,22 @@ enum PixelBoss {
         for x in stride(from: hx - 6, to: hx + 3, by: 3) { c.put(x, hy + 6, Ink.white) }
         // 前臂垂到地上，冰爪。
         let reach = hurt ? -6 : Int((sin(t + 1) * 2).rounded())
-        s.ball(17, Float(38 + by), 8, 12, body); fur(s, 15, 45 + reach, 7)
-        s.ball(13, Float(52 + reach / 2), 9, 7.5, body)
+        s.ball(15, Float(43 + by), 7, 9, body); fur(s, 13, 47 + reach, 6.5)
+        s.ball(12, Float(53 + reach / 2), 9, 7, body)
         for k in 0..<4 { s.shard(4 + k * 5, 61 + reach / 2, 6 + k * 5, 54 + reach / 2, 4, ice) }
     }
 
     private static func fur(_ s: PixelSculptor, _ x: Int, _ y: Int, _ r: Float) {
         s.ball(Float(x), Float(y), r, r * 0.8, body)
-        // 下緣三撮尖毛，蓋掉圓球的墨線。
+        // 下緣三撮尖毛蓋掉圓球的墨線，每撮左亮右暗。
         for k in -1...1 {
-            let px = x + k * Int(r * 0.6), py = y + Int(r * 0.7)
-            s.canvas.rect(px - 1, py, 3, 1, Ink.foe + 1); s.canvas.rect(px - 1, py + 1, 2, 1, Ink.foe + 1); s.canvas.put(px - 1, py + 2, Ink.foe)
+            let px = x + k * Int(r * 0.62), py = y + Int(r * 0.5) - abs(k)
+            for row in 0..<6 {
+                let half = (6 - row) / 2
+                s.canvas.put(px - half - 2, py + row, Ink.line); s.canvas.put(px + half - 1, py + row, Ink.line)
+                for dx in -half..<half { s.canvas.put(px + dx - 1, py + row, dx < 0 ? Ink.foe + 1 : Ink.foe) }
+            }
+            s.canvas.put(px - 1, py + 6, Ink.line)
         }
     }
 
@@ -158,7 +159,7 @@ enum PixelBoss {
 
     private static func lantern(_ s: PixelSculptor, _ t: Float, _ hurt: Bool) {
         let c = s.canvas, sway = Int((sin(t) * 2).rounded()), hover = Int((sin(t * 0.5) * 2).rounded())
-        let cx = 40 + sway, cy = 30 + hover
+        let cx = 40 + sway, cy = 34 + hover
         // 兩團鬼火繞著飄。
         for k in 0..<2 {
             let a = t * 0.5 + Float(k) * .pi, fx = 40 + cos(a) * 34, fy = Float(cy) - 6 + sin(a * 2) * 9
@@ -166,9 +167,9 @@ enum PixelBoss {
             c.rect(Int(fx) - 1, Int(fy) - 8, 2, 3, Ink.cloth + 1); c.put(Int(fx) + 1, Int(fy) - 9, Ink.cloth + 2)
         }
         // 提把與上蓋。
-        c.rect(cx - 6, cy - 30, 12, 1, Ink.line); c.rect(cx - 7, cy - 29, 1, 5, Ink.line); c.rect(cx + 6, cy - 29, 1, 5, Ink.line)
+        c.rect(cx - 6, cy - 27, 12, 1, Ink.line); c.rect(cx - 7, cy - 26, 1, 5, Ink.line); c.rect(cx + 6, cy - 26, 1, 5, Ink.line)
         // 紙做的燈身：中間透出火光，竹骨一圈一圈。
-        let w: Float = 27, h: Float = 23
+        let w: Float = 26, h: Float = 20
         s.ball(Float(cx), Float(cy), w, h, [Ink.foe, Ink.foe + 1, Ink.foe + 1, Ink.foe + 2])
         var y = -Int(h)
         while y <= Int(h) {
@@ -186,8 +187,8 @@ enum PixelBoss {
             }
             y += 1
         }
-        s.block(cx - 13, cy - 25, 26, 5, [Ink.line, Ink.ground, Ink.ground + 1, Ink.ground + 2])
-        s.block(cx - 11, cy + 20, 22, 5, [Ink.line, Ink.ground, Ink.ground + 1, Ink.ground + 2])
+        s.block(cx - 13, cy - 22, 26, 5, [Ink.gold, Ink.gold, Ink.gold + 1, Ink.gold + 2])
+        s.block(cx - 11, cy + 18, 22, 5, [Ink.gold, Ink.gold, Ink.gold + 1, Ink.gold + 2])
         // 一隻大眼睛，盯著主角。
         let ex = cx - 9, ey = cy - 6
         s.ball(Float(ex), Float(ey), 9, 7.5, [Ink.grey, Ink.white, Ink.white])
@@ -207,7 +208,7 @@ enum PixelBoss {
             x += 1
         }
         var k = 0
-        while k < 17 {
+        while k < 15 {
             let tx = cx - 10 - k / 3 + Int((sin(t * 1.4 - Float(k) * 0.35) * Float(k) * 0.16).rounded())
             c.rect(tx - 1, my + 4 + k, 8, 1, Ink.line); c.rect(tx, my + 4 + k, 6, 1, Ink.cloth + 1); c.rect(tx, my + 4 + k, 2, 1, Ink.cloth + 2); c.put(tx + 3, my + 4 + k, Ink.cloth)
             k += 1
