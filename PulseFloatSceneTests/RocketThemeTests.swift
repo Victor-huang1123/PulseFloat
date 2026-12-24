@@ -74,6 +74,35 @@ final class RocketThemeTests: XCTestCase {
         XCTAssertTrue(try image(played, silence).pixels == image(opened, silence).pixels)
     }
 
+    /// 兩張圖 10×10 像素的格子裡平均差最多的一格（每個通道的階數）。
+    private func worstCell(_ a: SceneImage, _ b: SceneImage) -> Double {
+        var sums = [Int](repeating: 0, count: 41 * 16)
+        for i in a.pixels.indices { sums[i / 4 / 402 / 10 * 41 + i / 4 % 402 / 10] += abs(Int(a.pixels[i]) - Int(b.pixels[i])) }
+        return Double(sums.max() ?? 0) / 400
+    }
+
+    /// 大團的煙散盡、交還給平常的霧時，畫面不能在一幀裡換一個樣子；倒數又開始時也一樣。
+    func testTheSceneHandsBackWithoutAJump() throws {
+        for tension: Float in [0, 0.5] {
+            let theme = try renderer(), count = 64
+            var last: SceneImage?, steps: [Double] = []
+            for index in 0..<162 {
+                var features = AudioFeatures()
+                (features.activity, features.time) = (1, Double(index) * dt)
+                (features.kick, features.drop) = index == 6 ? (1, 1) : (0, 0)
+                features.tension = index > 90 ? min(tension, Float(index - 90) / 60) : 0
+                let frame = SpectrumFrame(values: [Float](repeating: 0.4, count: count), peaks: [], bass: 0, features: features)
+                guard index >= 146 else { theme.advance(frame: frame, dt: dt); continue }
+                let next = try image(theme, frame)
+                if let last { steps.append(worstCell(next, last)) }
+                last = next
+            }
+            for k in 1..<steps.count - 1 {
+                XCTAssertLessThan(steps[k], 2 * max(steps[k - 1], steps[k + 1]) + 1, "張力 \(tension)，第 \(147 + k) 幀")
+            }
+        }
+    }
+
     func testAKickChangesThePictureOnItsOwnFrameAndScalesWithStrength() throws {
         func change(_ strength: Float) throws -> Int {
             let hit = try renderer(), plain = try renderer(), audio = DemoAudio(seed: 5)
