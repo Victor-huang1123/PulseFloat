@@ -298,14 +298,15 @@ final class RadialTheme: GPUTheme {
                 let from = g.center + direction * (g.base + g.width * 0.5), to = from + direction * length
                 if drop.twist != 0 {
                     drop.drawSwirl(on: canvas, g, angle: a, length: length, root: root, tip: tip, value: value, ghosts: settings.quality == .low ? 0 : 2)
-                    side += 2
-                    continue
+                } else {
+                    canvas.line(from: from, to: to, width: g.width, color: SIMD4(root, 0.95), endColor: SIMD4(tip, 1), glow: 0.3 + 0.6 * value)
                 }
-                canvas.line(from: from, to: to, width: g.width, color: SIMD4(root, 0.95), endColor: SIMD4(tip, 1), glow: 0.3 + 0.6 * value)
-                if !thumbnail {
-                    let dot = g.center + direction * (g.base + g.width * 1.9 + max(length, spokeLength(peak, direction, g)))
-                    canvas.circle(center: dot, radius: g.width * (0.42 + 0.34 * spark), color: SIMD4(lifted(base, 0.5 * spark), min(1, 0.55 + 0.4 * peak + spark)),
-                                  glow: 0.4 * peak + 2.4 * spark)
+                let shown = 1 - drop.swirl
+                if !thumbnail, shown > 0 {
+                    let outward = SIMD2(cos(a - drop.twist), sin(a - drop.twist))
+                    let dot = g.center + outward * (g.base + g.width * 1.9 + max(length, spokeLength(peak, direction, g)))
+                    canvas.circle(center: dot, radius: g.width * (0.42 + 0.34 * spark), color: SIMD4(lifted(base, 0.5 * spark), min(1, 0.55 + 0.4 * peak + spark) * shown),
+                                  glow: (0.4 * peak + 2.4 * spark) * shown)
                 }
                 side += 2
             }
