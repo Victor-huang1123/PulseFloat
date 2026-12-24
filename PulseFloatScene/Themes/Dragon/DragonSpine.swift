@@ -51,10 +51,10 @@ struct DragonSpine {
         while i < controls.count - 1 {
             let b = controls[i], c = controls[i + 1]
             let a = i > 0 ? controls[i - 1] : lead, d = i + 2 < controls.count ? controls[i + 2] : c * 2 - b
-            marks.append(sum)
             var k = 0
             while k < Self.steps {
                 append(Self.catmull(a, b, c, d, Float(k) / Float(Self.steps)), &sum)
+                if k == 0 { marks.append(sum) }
                 k += 1
             }
             i += 1
