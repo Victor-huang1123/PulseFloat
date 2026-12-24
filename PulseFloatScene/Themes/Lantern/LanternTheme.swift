@@ -92,7 +92,7 @@ final class LanternTheme: GPUTheme {
         if flying { drawLanterns(encoder, "lantern_pass_vertex", "lantern_paper", count: 10) }
         if !pass.isThumbnail, !beat.snaps.isEmpty {
             encoder.setUniforms(beat.uniforms(pass, colors: Palette(settings.palette).simd, effects: settings.effects), index: 1, fragment: false)
-            drawLanterns(encoder, "lantern_spark_vertex", "lantern_spark", count: 26 * 6)
+            drawLanterns(encoder, "lantern_spark_vertex", "lantern_spark", count: 44 * 6)
         }
         fill(encoder, "lantern_bloom", blend: .premultiplied, textures: [glow])
         fill(encoder, "lantern_edge", blend: .mask, textures: [])
@@ -154,13 +154,16 @@ final class LanternTheme: GPUTheme {
         let age = beat.drop.strength > 0 ? beat.drop.age : -1
         var lift: Float = 0, moon: Float = 0, flash = 0.26 * beat.kick * beat.kick * amount * (1 - row.hush)
         if age >= 0 {
-            lift = 1.45 * (glide(0.06, 0.72, age) - glide(1.56, 2.34, age))
-            moon = glide(0.92, 1.28, age) * (1 - glide(1.50, 1.95, age))
+            lift = 1.28 * (glide(0.06, 0.72, age) - glide(1.56, 2.34, age))
+            moon = glide(0.92, 1.28, age) * (1 - glide(1.44, 1.80, age))
             flash += 1.15 * exp(-age / 0.28) * (1 - glide(0.6, 1.2, age))
         }
+        // 燈海的光暈：在地面時很擠，散開之後才放亮。
+        var tones = tones
+        tones.moon.w = (0.07 + 0.36 * glide(0.05, 0.5, age) + 0.02 * glide(0.9, 1.2, age)) * (2400 / sea).squareRoot()
         return Uniforms(
             view: SIMD4(Float(pass.width), Float(pass.height), aspect, 1 / Float(max(1, pass.height))),
-            camera: SIMD4(lift, Self.vanish, detail, 0.62),
+            camera: SIMD4(lift, Self.vanish, detail, age >= 0 ? 0.62 - 0.24 * exp(-age / 0.15) * (1 - glide(1, 2, age)) : 0.62),
             fire: SIMD4(row.glow + 0.35 * beat.kick * amount, row.hush, row.presence, flash),
             drop: SIMD4(age, moon, beat.kick * amount, pass.isThumbnail ? 260 : sea),
             clock: SIMD4(Float(beat.angle(0.085)), Float(beat.angle(0.75)), Float(beat.angle(1.15)), Float(beat.angle(0.9))),

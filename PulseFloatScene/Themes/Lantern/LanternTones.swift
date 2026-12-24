@@ -54,7 +54,7 @@ struct LanternTones: BitwiseCopyable {
         }
         func pack(_ v: SIMD3<Float>) -> SIMD4<Float> { SIMD4(v, 1) }
         night = pack(hue * 0.075 + SIMD3(0.010, 0.012, 0.020))
-        sky = pack(hue * 0.30 + SIMD3(0.012, 0.014, 0.022))
+        sky = pack(hue * 0.40 + SIMD3(0.012, 0.014, 0.022))
         haze = pack(hue * 0.62 + SIMD3(repeating: 0.17))
         ridge = pack(hue * 0.085 + SIMD3(0.012, 0.014, 0.020))
         window = pack(neutral ? SIMD3(1.0, 0.86, 0.64) : SIMD3(1.0, 0.70, 0.32))

@@ -49,7 +49,7 @@ enum LanternBakeShaders {
         for (int k = -1; k <= 1; k++) {
             float id = floor(p.x / plot) + float(k), away = abs(id * plot - vanish);
             float3 r = hash31(id + 57.0), q = hash31(id * 3.0 + 11.0);
-            if (r.x > 0.86 - 0.34 * smoothstep(0.55, 1.2, away)) continue;
+            if (r.x > 0.30 + 0.62 * smoothstep(0.40, 0.62, vnoise(float2(id * 0.21, 8.0))) - 0.2 * smoothstep(0.7, 1.3, away)) continue;
             float cx = (id + 0.5 + (r.y - 0.5) * 0.4) * plot, half_ = 0.019 + 0.014 * r.z, tall = 0.030 + 0.030 * q.x;
             float2 l = p - float2(cx, bed);
             float eave = tall, roof = eave + (q.y > 0.35 ? (half_ + 0.004 - abs(l.x)) * 0.62 : 0.006);
@@ -64,7 +64,7 @@ enum LanternBakeShaders {
             float pane = smoothstep(s, -s, sdBox(c * cell, min(cell * 0.30, float2(0.0052, 0.0075)), 0.0004)) * wall;
             pane *= 1.0 - 0.6 * smoothstep(0.0008, 0.0002, abs(c.x * cell.x));
             float pick = hash21(float2(w.x + id * 7.0, w.y + 3.0));
-            if (house > 0.5) { light = pane * step(0.34, pick) * (0.45 + 0.75 * fract(pick * 7.3)); seed = fract(pick * 13.7 + r.y); rim = edge; }
+            if (house > 0.5) { light = pane * step(0.42, pick) * (0.25 + 0.85 * fract(pick * 7.3)); seed = fract(pick * 13.7 + r.y); rim = edge; }
             body = max(body, house);
         }
         // 月台的一盞燈。

@@ -32,24 +32,24 @@ enum LanternValleyShaders {
         c += glow * 0.20;
         float4 h = heights.sample(linearClamp, float2(u, 0.25));
         for (int i = 0; i < 4; i++) {
-            float near = float(i) / 3.0, parallax = float4(0.48, 0.62, 0.78, 0.92)[i];
+            float near = float(i) / 3.0, parallax = float4(0.34, 0.47, 0.74, 0.92)[i];
             float base = shore - lift + lift * parallax, top = base - h[i];
             float cover = smoothstep(-soft, soft, q.y - top);
             if (cover <= 0.0) continue;
             float below = q.y - top;
-            float3 land = mix(f.haze.rgb * 0.42 + f.sky.rgb * 0.5, f.ridge.rgb, 0.30 + 0.70 * near);
+            float3 land = mix(f.haze.rgb * 0.36 + f.sky.rgb * 0.35, f.ridge.rgb, 0.12 + 0.88 * near);
             // 谷底的霧：越往下越濃，遠的山整座浮在霧裡。
-            float mist = smoothstep(0.0, 0.24 - 0.07 * near, below) * (0.62 - 0.36 * near);
+            float mist = smoothstep(0.0, 0.24 - 0.07 * near, below) * (0.90 - 0.45 * near);
             float drift = detail > 1.5 ? vnoise(float2(q.x * 3.1 + 0.25 * cos(f.clock.x) + 9.0 * near, q.y * 11.0 + 0.25 * sin(f.clock.x))) : 0.5;
-            land = mix(land, f.haze.rgb * (0.34 - 0.10 * near), mist * (0.55 + 0.9 * drift));
+            land = mix(land, f.haze.rgb * (0.62 - 0.26 * near), saturate(mist * (0.45 + 0.9 * drift)));
             // 被燈光照亮的坡面，與稜線上薄薄的一圈光。
             land += glow * (0.26 + 0.34 * near) * (0.6 + 0.4 * smoothstep(0.10, 0.0, below));
-            land += (f.haze.rgb * 0.10 + glow * 0.30) * smoothstep(0.012, 0.0, below) * (1.0 - 0.5 * near);
+            land += (f.haze.rgb * 0.05 + glow * 0.16) * smoothstep(0.010, 0.0, below) * (1.0 - 0.5 * near);
             c = mix(c, land, cover);
         }
         float over = (shore - q.y) / LANTERN_TOWN;
         if (over < 1.0) {
-            float4 t = town.sample(mipClamp, float2(u, 1.0 - saturate(over)));
+            float4 t = town.sample(mipClamp, float2(u, 1.0 - saturate(over)), level(max(0.0, log2(819.2 * f.view.w))));
             float3 wall = f.ridge.rgb * 0.55 + glow * 0.16;
             c = mix(c, wall, t.r);
             c += (f.haze.rgb * 0.16 + glow * 0.40) * t.a * t.r;
@@ -94,9 +94,9 @@ enum LanternValleyShaders {
         // 月亮（由燈聚成）的暈與點火那一瞬間谷裡的光。
         float2 centre = q - float2(0, 0.5);
         float disc = length(centre);
-        c += f.moon.rgb * f.drop.y * (0.30 * smoothstep(0.43, 0.36, disc) + 0.24 * exp(-max(0.0, disc - 0.36) * 6.5));
+        c += f.moon.rgb * f.drop.y * (0.62 * smoothstep(0.445, 0.40, disc) + 0.42 * exp(-max(0.0, disc - 0.40) * 7.0) * smoothstep(0.38, 0.44, disc) + 0.10 * exp(-abs(disc - 0.62) * 26.0));
         float2 floor_ = (q - float2(f.camera.y, 0.74)) / float2(1.3, 0.22);
-        c += f.flame.rgb * f.fire.w * 0.34 * exp(-dot(floor_, floor_));
+        c += f.flame.rgb * f.fire.w * 0.26 * exp(-dot(floor_, floor_));
         return dither(float4(softClip(max(c, 0.0)), 1), in.position.xy);
     }
 

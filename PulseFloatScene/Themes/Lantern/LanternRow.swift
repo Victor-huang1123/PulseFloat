@@ -100,7 +100,7 @@ struct LanternRow {
             }
             if abs(target - s.height) < 5e-4, abs(s.velocity) < 5e-3, quiet { s.height = target; s.velocity = 0 }
             if quiet, abs(s.roll) < 1e-3, abs(s.rolling) < 1e-2 { s.roll = 0; s.rolling = 0 }
-            let wanted = (Self.calmFire + presence * (0.62 * level - 0.04)) * (1 - gather) + 0.055 * gather
+            let wanted = (Self.calmFire + presence * (0.62 * level - 0.04)) * (1 - gather) + 0.115 * gather
             s.fire = beat.dropHit != nil ? max(s.fire, 1.1) : approach(s.fire, wanted, dt: dt, attack: 0.05, release: 0.16)
             s.born = min(1, s.born + dt / 0.55)
             slots[index] = s
@@ -188,7 +188,7 @@ struct LanternRow {
                         let t = max(0, age - delay)
                         y -= 0.10 * smooth(age / 0.12) + 3.1 * t * t * (0.85 + 0.3 * Float((index * 3) % 7) / 6) + lift * 1.25
                         stretch = 1 + 0.5 * age
-                        fire = max(fire, 1.35 - 0.5 * age)
+                        fire = max(fire, 1.2 - 0.4 * age)
                     } else {
                         let lit = age - (1.80 + 0.44 * Float(index) / Float(max(1, count - 1)))
                         let settle = 1 - smooth((age - 2.2) / 0.2)
