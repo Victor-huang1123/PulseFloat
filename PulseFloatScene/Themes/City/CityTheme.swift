@@ -19,7 +19,7 @@ final class CityTheme: GPUTheme {
         var place, look, first, second, path: SIMD4<Float>
     }
 
-    private struct Colors {
+    struct Colors {
         var tones = [SIMD3<Float>](repeating: SIMD3(repeating: 1), count: 3)
         var gold = SIMD3<Float>(1, 0.7, 0.36), silver = SIMD3<Float>(0.9, 0.95, 1)
         var warm = SIMD3<Float>(1, 0.76, 0.46), cool = SIMD3<Float>(0.78, 0.88, 1)
@@ -30,16 +30,18 @@ final class CityTheme: GPUTheme {
     private static let bandCount = 48
     private static let lightCount = 10
 
-    private let context: GPUContext
+    let context: GPUContext
     private let glow: GlowPass
     private let ring: GPURing
     private var settings = SceneSettings()
-    private var colors = Colors()
+    private(set) var colors = Colors()
     private var beat = BeatField()
     private(set) var show = CityFireworks()
     private(set) var drop = CityDrop()
     /// 只在跨年的兩天存在；平常是 nil，畫面與成本完全不變。
     private(set) var season: CitySeason?
+    private var pointer = PointerField()
+    private(set) var touch: CityTouch?
     /// 演出中沒有音樂時水面照樣流動；之後停在那裡，不跳回去。
     private var drift: Float = 0
 
@@ -61,7 +63,7 @@ final class CityTheme: GPUTheme {
     }
 
     var isAtRest: Bool {
-        guard beat.isAtRest, show.isEmpty, drop.dark == 0, tower == 0, crown == 0, season?.isAtRest != false else { return false }
+        guard touch == nil, beat.isAtRest, show.isEmpty, drop.dark == 0, tower == 0, crown == 0, season?.isAtRest != false else { return false }
         var i = 0
         while i < Self.bandCount {
             if levels[i] != 0 || peaks[i] != 0 { return false }
@@ -74,6 +76,8 @@ final class CityTheme: GPUTheme {
         self.settings = settings
         colors = Self.colors(settings.palette)
     }
+
+    func setPointer(_ pointer: PointerField) { self.pointer = pointer }
 
     func setOccasion(_ occasion: Occasion?, calm: Bool) {
         guard case .newYear(let year, let countdown) = occasion else { season = nil; return }
@@ -103,6 +107,16 @@ final class CityTheme: GPUTheme {
             season.update(beat: beat, dt: dt, amount: settings.effects.amount, width: max(100, cityWidth))
             if season.flows { drift += beat.dt }
         }
+        react(dt: step)
+    }
+
+    private func react(dt: Float) {
+        guard touch != nil || !pointer.isIdle, cityWidth > 0 else { return }
+        var hand = touch ?? CityTouch()
+        touch = nil
+        let story = max(beat.tension, drop.isActive ? max(0, 1.2 - drop.pulse.age / 1.6) : 0)
+        hand.update(pointer, city: city, width: cityWidth, weight: 1 - 0.6 * min(1, story * 1.5), amount: settings.effects.amount, dt: dt)
+        if hand.isActive { touch = hand }
     }
 
     func encode(_ pass: GPUPass) {
@@ -118,7 +132,7 @@ final class CityTheme: GPUTheme {
         prepareTextures(pass)
         fillView(pass, size: size, unit: unit)
         season?.adjust(&view, paint: (colors.tones, colors.gold, colors.silver), amount: 0.55 + 0.45 * settings.effects.amount, kick: beat.kick)
-        let staged = drop.isStaged || season?.isStaged == true
+        let staged = drop.isStaged || season?.isStaged == true || touch != nil
         fillTowers()
         guard let sparkTexture, let cityTexture, let lightTexture, let towerBuffer = ring.upload(towers) else {
             pass.encoder()?.endEncoding()
@@ -199,6 +213,7 @@ final class CityTheme: GPUTheme {
         let mark = view.count
         while drop.isActive, lights <= CityDrop.willowCount { view.append(dropLight(lights, size: size, surface: surface, amount: amount)); lights += 1 }
         let staged = lights
+        while lights < Self.lightCount - 1, let extra = touchLight(lights - staged, size: size, surface: surface, amount: amount) { view.append(extra.light); lights += 1 }
         i = show.bursts.count - 1
         while i >= 0, lights < Self.lightCount - 1 {
             let burst = show.bursts[i]
@@ -213,6 +228,8 @@ final class CityTheme: GPUTheme {
         }
         while view.count < mark + Self.lightCount { view.append(.zero) }
         while view.count < mark + Self.lightCount + staged { view.append(SIMD4(colors.gold, 1)) }
+        var extra = 0
+        while extra < Self.lightCount - 1 - staged, let light = touchLight(extra, size: size, surface: surface, amount: amount) { view.append(light.color); extra += 1 }
         i = show.bursts.count - 1
         while i >= 0, view.count < mark + Self.lightCount + Self.lightCount - 1 {
             view.append(SIMD4(tint(show.bursts[i]).first, 1))
@@ -241,7 +258,7 @@ final class CityTheme: GPUTheme {
     }
 
     /// 花的主色與花蕊：垂柳與噴花是金色，其餘在配色裡輪流。
-    private func tint(_ burst: CityFireworks.Burst) -> (first: SIMD3<Float>, second: SIMD3<Float>) {
+    func tint(_ burst: CityFireworks.Burst) -> (first: SIMD3<Float>, second: SIMD3<Float>) {
         let own = colors.tones[burst.tone % 3], next = colors.tones[(burst.tone + 1) % 3]
         return switch burst.kind {
         case .willow, .jet: (colors.gold, colors.gold)
@@ -273,6 +290,7 @@ final class CityTheme: GPUTheme {
         i = 0
         while i < show.crackles.count { draw(encoder, packed(show.crackles[i], sparks: sparks * 0.2, points: 3)); i += 1 }
         if let jets = show.jets { draw(encoder, packed(jets, sparks: sparks * 0.55, points: points)) }
+        drawTouch(encoder, size: SIMD2(view[0].x, view[0].y), surface: view[1].x, sparks: sparks, points: points)
         let paint = (tones: colors.tones, gold: colors.gold, silver: colors.silver)
         season?.draw(encoder, flower: pipeline, view: view, paint: paint, beat: beat, amount: settings.effects.amount, quality: settings.quality == .low ? 0 : settings.quality == .medium ? 1 : 2)
         if drop.isActive {
@@ -315,7 +333,7 @@ final class CityTheme: GPUTheme {
         return since > 0 ? SIMD4(w.x, w.y, power * (0.7 * exp(-since / 0.2) + 0.40 * max(0, 1 - since / 1.6)), w.z) : .zero
     }
 
-    private func packed(_ burst: CityFireworks.Burst, sparks: Float, points: Float) -> Burst {
+    func packed(_ burst: CityFireworks.Burst, sparks: Float, points: Float) -> Burst {
         let color = tint(burst)
         let share: Float = switch burst.kind { case .ring: 0.5; case .palm: 0.6; case .crossette: 0.62; case .willow: 0.75; default: 1 }
         let count = max(8, (sparks * share * (0.3 + 0.7 * burst.strength) / 4).rounded(.down) * 4)
@@ -324,7 +342,7 @@ final class CityTheme: GPUTheme {
                      first: SIMD4(color.first, count), second: SIMD4(color.second, points), path: .zero)
     }
 
-    private func draw(_ encoder: any MTLRenderCommandEncoder, _ burst: Burst) {
+    func draw(_ encoder: any MTLRenderCommandEncoder, _ burst: Burst) {
         encoder.setUniforms(burst, index: 0, fragment: false)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 2 * Int(burst.second.w), instanceCount: Int(burst.first.w))
     }
