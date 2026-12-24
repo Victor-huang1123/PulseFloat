@@ -34,15 +34,15 @@ final class PixelTheme: GPUTheme {
         game.update(beat, values: frame.values, amount: settings.effects.amount)
     }
 
-    /// 邏輯像素的大小：高度盡量接近 78 格，放大倍率一定是整數。
-    static func grid(width: Int, height: Int) -> (scale: Int, columns: Int, rows: Int) {
-        let scale = max(1, Int((Double(height) / 78).rounded()), (width + 1023) / 1024)
+    /// 邏輯像素的大小：高度盡量接近 78 格（縮圖 48 格，角色才看得清楚），放大倍率一定是整數。
+    static func grid(width: Int, height: Int, thumbnail: Bool = false) -> (scale: Int, columns: Int, rows: Int) {
+        let scale = max(1, Int((Double(height) / (thumbnail ? 48 : 78)).rounded()), (width + 1023) / 1024)
         return (scale, max(1, (width + scale - 1) / scale), max(1, (height + scale - 1) / scale))
     }
 
     func encode(_ pass: GPUPass) {
-        let grid = Self.grid(width: pass.width, height: pass.height), fine = settings.quality != .low
-        game.reach = Float(grid.columns) * 0.65
+        let grid = Self.grid(width: pass.width, height: pass.height, thumbnail: pass.isThumbnail), fine = settings.quality != .low
+        game.reach = Float(grid.columns) * (1 - PixelPainter.heroPlace(grid.rows))
         painter.paint(game, beat, width: grid.columns, height: grid.rows, amount: settings.effects.amount, fine: fine)
         bakeStrips()
         guard let strips, let canvas = uploadCanvas(grid.columns, grid.rows), !colors.isEmpty,
@@ -62,6 +62,7 @@ final class PixelTheme: GPUTheme {
             stage: SIMD4(Float((inDrop ? game.previous : game.stage).rawValue), Float(game.stage.rawValue),
                          inDrop && beat.drop.age >= PixelDrop.flipStart ? beat.drop.age - PixelDrop.flipStart : -1, game.dusk),
             beam: painter.beam,
+            ground: SIMD4(Float(Int(game.distance.rounded(.down)) & 3), 0, 0, 0),
             lights: (painter.lights[0], painter.lights[1], painter.lights[2], painter.lights[3], painter.lights[4], painter.lights[5]))
         pass.fullscreen(pipeline, label: "pixel") { encoder in
             encoder.setUniforms(uniforms, index: 0, vertex: false)
@@ -127,6 +128,6 @@ final class PixelTheme: GPUTheme {
 
 /// 與 MSL 的 `PixelUniforms` 逐位元相同。
 struct PixelUniforms: BitwiseCopyable {
-    var view, frame, scroll, stage, beam: SIMD4<Float>
+    var view, frame, scroll, stage, beam, ground: SIMD4<Float>
     var lights: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)
 }

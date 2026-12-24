@@ -14,6 +14,8 @@ final class PixelPainter {
     private(set) var heights: [Int] = []
     var width: Int { world.width }
     var height: Int { world.height }
+    /// 縮圖：主角靠左、大王只露出上半身，讓出最多的位置。
+    var compact: Bool { height <= 60 }
     private(set) var heroX = 0, amount: Float = 1, fine = true
     private var lightCount = 0
 
@@ -25,7 +27,7 @@ final class PixelPainter {
         if heights.count != width { heights = [Int](repeating: 0, count: width) }
         self.amount = amount
         self.fine = fine
-        heroX = Int((Float(width) * 0.35).rounded())
+        heroX = Int((Float(width) * Self.heroPlace(height)).rounded())
         lightCount = 0
         beam = .zero
         var i = 0
@@ -40,12 +42,15 @@ final class PixelPainter {
         if let drop {
             film(game, drop)
         } else {
-            star(game, beat)
+            star(game)
             if game.bossRise > 0 { charge(game, beat) }
         }
         effects(game)
         if height > 60 { purse(game, drop) }
     }
+
+    /// 主角站在畫面寬度的幾成。
+    static func heroPlace(_ height: Int) -> Float { height > 60 ? 0.35 : 0.26 }
 
     func light(_ x: Int, _ y: Int, _ radius: Float, _ power: Float) {
         guard fine, lightCount < lights.count else { return }
@@ -65,7 +70,7 @@ final class PixelPainter {
     // MARK: 地形就是頻譜
 
     private func measureGround(_ game: PixelGame, _ beat: BeatField, _ drop: Float?) {
-        let scroll = Int(game.distance.rounded(.down)), base: Float = height > 60 ? 13 : 8, range: Float = height > 60 ? 27 : 15
+        let scroll = Int(game.distance.rounded(.down)), base: Float = compact ? 8 : 13, range: Float = compact ? 15 : 27, place = Self.heroPlace(height)
         let lift = PixelDrop.lift(drop) ?? min(1, game.bossRise * 1.15)
         let calm = min(1, max(0, (game.idle - 0.3) / 0.9))
         var x = 0
@@ -77,7 +82,7 @@ final class PixelPainter {
             let away = abs(Float(middle - heroX))
             // 主角腳下的幾塊取附近的平均，跑起來才不會一步一跳。
             if away < 14 {
-                let near = (BeatField.sample(game.levels, at: 0.29) + BeatField.sample(game.levels, at: 0.35) + BeatField.sample(game.levels, at: 0.41)) / 3
+                let near = (BeatField.sample(game.levels, at: place - 0.06) + BeatField.sample(game.levels, at: place) + BeatField.sample(game.levels, at: place + 0.06)) / 3
                 level += (near - level) * min(1, (14 - away) / 7)
             }
             var h = base + range * level * (0.55 + 0.45 * level) + shock(beat, middle, drop) * (1 - calm)
@@ -85,7 +90,7 @@ final class PixelPainter {
                 // 醞釀時方塊把主角托高成一座台子。
                 let dome = max(0, 1 - max(0, away - 9) / 16)
                 h += (max(h, base + 13) - h) * dome * dome * lift
-                if height > 60, middle > heroX { h += (min(h, base + 5) - h) * lift * 0.7 * min(1, Float(middle - heroX) / 40) }
+                if middle > heroX { h += (min(h, base + (compact ? 0 : 5)) - h) * lift * 0.7 * min(1, Float(middle - heroX) / 40) }
             }
             heights[x] = max(3, Int(h.rounded()))
             x += 1
@@ -133,7 +138,7 @@ final class PixelPainter {
                     ink = soil.pixels[(d % 10) * 10 + worldX % 10]
                     if inBlock == 4 { ink = d < 16 ? Ink.ground : max(Ink.ground, ink - 1) } else if inBlock == 0, ink < Ink.ground + 3 { ink += 1 }
                     // 往深處兩段變暗，交界抖動。
-                    let deep = Float(d - 12) / 14 + pixelDither(x, y) * 0.8
+                    let deep = Float(d - 12) / 14 + pixelDither(worldX, y) * 0.8
                     if deep > 0.9, ink > Ink.ground { ink -= 1 }
                     // 每根活塞一盞小燈：這一段頻率響了才亮。
                     if inBlock == 2, d == depth + 3 || d == depth + 4, level > 0.42 { ink = Ink.gold + (level > 0.68 ? 2 : 1) }
@@ -231,8 +236,8 @@ final class PixelPainter {
     // MARK: 主角
 
     /// 平常的主角：跑、跳、揮劍、站定集氣，或在營火旁睡覺。
-    private func star(_ game: PixelGame, _ beat: BeatField) {
-        if game.idle > 0.7 { camp(game); return }
+    func star(_ game: PixelGame) {
+        if game.camp > 0 { camp(game); return }
         let ground = floor(heroX), x = heroX + Int(game.lunge.rounded())
         let up = min(Int(game.altitude.rounded()), max(0, ground - 21))
         var pose = PixelHeroPose(kind: .run, frame: Int(game.distance / 4.2))
@@ -270,7 +275,7 @@ final class PixelPainter {
     }
 
     private func camp(_ game: PixelGame) {
-        let t = game.idle - 0.7, x = heroX, ground = floor(x)
+        let t = game.camp, x = heroX, ground = floor(x)
         let asleep = t > 1.1
         stand(PixelHeroPose(kind: asleep ? .sleep : .sit), x - 3, ground)
         // 木柴掉下來彈一下，再點著。

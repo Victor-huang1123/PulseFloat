@@ -83,4 +83,33 @@ final class PixelThemeTests: XCTestCase {
             XCTAssertTrue(game.isStill && beat.isAtRest, "第 \(round) 次：3 秒內回到營火旁")
         }
     }
+    func testWakingUpFillsTheRoadBeforeTheFirstKick() {
+        var game = PixelGame(), beat = BeatField()
+        for index in 0..<13 {
+            let next = frame(index, kick: index == 12)
+            beat.update(frame: next, dt: dt)
+            game.update(beat, values: next.values, amount: 1)
+            XCTAssertGreaterThan(game.walkers.count, 2, "醒來那一幀路上就有小怪")
+            XCTAssertFalse(game.crates.isEmpty || game.coins.isEmpty)
+        }
+        XCTAssertTrue(game.events.contains { $0.kind == .stomp }, "0.2 秒後的第一下大鼓就踩得到")
+    }
+
+    /// 爆點之後 0.2 秒音樂停了：短片落地後才坐下、一步步生火，不能在結束那一幀直接跳到營火。
+    func testSilenceDuringTheDropSitsDownStepByStep() {
+        var game = PixelGame(), beat = BeatField(), previous: Float = 0
+        func step(_ next: SpectrumFrame) {
+            beat.update(frame: next, dt: dt)
+            game.update(beat, values: next.values, amount: 1)
+        }
+        for index in 0..<60 { step(frame(index, tension: Float(index) / 60)) }
+        for index in 60..<72 { step(frame(index, kick: index == 60, drop: index == 60)) }
+        for _ in 0..<180 {
+            step(.silent(bandCount: 64))
+            if beat.drop.strength > 0, beat.drop.age < PixelDrop.landing { XCTAssertEqual(game.camp, 0) }
+            XCTAssertLessThan(game.camp - previous, 0.05)
+            previous = game.camp
+        }
+        XCTAssertTrue(game.isStill && beat.isAtRest)
+    }
 }

@@ -6,6 +6,8 @@ import PulseFloatCore
 enum PixelDrop {
     static let coinCount = 44
     static let flipStart: Float = 1.42
+    /// 主角落在新的一關的時刻。
+    static let landing: Float = 2.12
     private static let tile = 13
 
     /// 台子托著主角，跳完最後一跳之後才降下來；nil 表示沒有爆點。
@@ -57,8 +59,9 @@ enum PixelDrop {
 
 extension PixelPainter {
     /// 大王站在右邊三分之一；太窄的視窗也不會壓到主角。
-    private var bossX: Int { max(heroX + 48, width - 44) }
-    private var bossFloor: Int { height - 13 }
+    private var bossX: Int { max(heroX + 48, width - (compact ? 38 : 44)) }
+    /// 縮圖比大王矮：頭頂貼著上緣，腳埋在地裡。
+    private var bossFloor: Int { compact ? PixelBoss.height : height - 13 }
     /// 主角的手（光束的起點）。
     private var hand: (x: Int, y: Int) { (heroX + 13, floor(heroX) - 9) }
 
@@ -74,7 +77,9 @@ extension PixelPainter {
     }
 
     func charge(_ game: PixelGame, _ beat: BeatField) {
-        let level = min(1, game.bossRise), at = hand, tick = Int(game.clock * 12)
+        // 音樂停了：手上的光先縮回去，主角才坐下。
+        let level = min(1, game.bossRise) * max(0, 1 - game.idle / 0.5), at = hand, tick = Int(game.clock * 12)
+        guard level > 0 else { return }
         // 光從四面八方被吸進手裡：起步慢、越近越快、越近越小。
         let count = Int((fine ? 34 : 18) * level)
         var i = 0
@@ -88,10 +93,10 @@ extension PixelPainter {
             if p > 0.55 { actors.put(x + Int(cos(swirl) * 3), y + Int(sin(swirl) * 2), Ink.gold + 1) }
             i += 1
         }
-        let r = 1 + level * 3.6 + (tick & 1 == 0 ? 0 : 0.8) + beat.snap * 2
-        actors.disc(at.x + 2, at.y, r + 1.6, Ink.cloth + 1)
-        actors.disc(at.x + 2, at.y, r + 0.6, Ink.gold + 2)
-        actors.disc(at.x + 2, at.y, r - 0.6, Ink.white)
+        let r = 1 + level * 3.6 + (tick & 1 == 0 ? 0 : 0.8) + beat.snap * 2, swell = min(1, level * 3.5)
+        actors.disc(at.x + 2, at.y, (r + 1.6) * swell, Ink.cloth + 1)
+        actors.disc(at.x + 2, at.y, (r + 0.6) * swell, Ink.gold + 2)
+        actors.disc(at.x + 2, at.y, (r - 0.6) * swell, Ink.white)
         light(at.x + 3, at.y, 20 + 26 * level, 2.6 * level)
         light(bossX - 6, bossFloor - 30, 30, 1.1 * level)
         if height > 60 { nameplate(game.stage, level: beat.tension, slide: level) }
@@ -185,9 +190,9 @@ extension PixelPainter {
         let core = (x: bossX - PixelBoss.width / 2 + PixelBoss.coreX + 5, y: bossFloor - PixelBoss.height + PixelBoss.coreY)
         blasts(core.x, core.y, t)
         coins(core.x, core.y, t, game)
+        confetti(t)
+        banner(t)
         if height > 60 {
-            confetti(t)
-            banner(t)
             // 血條跟著光束見底，再滑出畫面。
             if t < 0.75, game.riseAtDrop > 0.2 { nameplate(game.previous, level: 1 - PixelDrop.smooth(0, 0.42, t), slide: 1 - PixelDrop.smooth(0.5, 0.75, t)) }
         }
@@ -213,16 +218,17 @@ extension PixelPainter {
         } else if t < 1.5 {
             let hop = abs(sin((t - 0.8) / 0.35 * .pi)) * 6
             stand(PixelHeroPose(kind: .cheer, frame: tick, lift: hop * 0.6), heroX, ground - Int(hop))
-        } else if t < 2.12 {
+        } else if t < PixelDrop.landing {
             // 世界翻面時高高跳起，落在新的一關。
-            let p = (t - 1.5) / 0.62, up = min(4 * 24 * p * (1 - p), Float(max(0, ground - 20)))
+            let p = (t - 1.5) / (PixelDrop.landing - 1.5), up = min(4 * 24 * p * (1 - p), Float(max(0, ground - 20)))
             stand(PixelHeroPose(kind: p < 0.62 ? .cheer : .fall, frame: tick, lift: p < 0.5 ? 3 : -5), heroX, ground - Int(up))
-        } else if t < 2.2 {
+        } else if t < 2.2, game.camp == 0 {
             stand(PixelHeroPose(kind: .land, frame: tick), heroX, ground)
         } else {
-            stand(PixelHeroPose(kind: .run, frame: Int(game.distance / 4.2)), heroX, ground)
+            // 落地之後就是平常的主角：繼續跑，沒有音樂了就坐下。
+            star(game)
         }
-        if t > 2.12 { landing(ground, t - 2.12) }
+        if t > PixelDrop.landing { landing(ground, t - PixelDrop.landing) }
     }
 
     private func landing(_ ground: Int, _ age: Float) {
@@ -345,12 +351,12 @@ extension PixelPainter {
     /// 過關！：一個字一個字掉下來彈兩下，最後一個個往上跳出畫面。
     private func banner(_ t: Float) {
         guard t > 0.6, t < 2.05 else { return }
-        let total = 60
+        let total = 60, rest: Float = compact ? 30 : 36
         var x = min(width - total - 12, max(12, Int(Float(width) * 0.6) - total / 2)), i = 0
         while i < PixelArt.clearBanner.count {
             let glyph = PixelArt.clearBanner[i], enter = (t - 0.62 - 0.11 * Float(i)) / 0.42, leave = max(0, (t - 1.72 - 0.06 * Float(i)) / 0.22)
             if enter > 0, leave < 1 {
-                let y = -26 + Int(36 * PixelDrop.bounce(enter)) + Int(3 * sin(min(1, leave) * .pi)) - Int(leave * leave * 42)
+                let y = -26 + Int(rest * PixelDrop.bounce(enter)) + Int(3 * sin(min(1, leave) * .pi)) - Int(leave * leave * 42)
                 letter(glyph, x, y, glint: (t - 1.12 - Float(i) * 0.09) / 0.22)
             }
             x += glyph.width + 2

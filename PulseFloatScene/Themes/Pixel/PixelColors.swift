@@ -25,6 +25,8 @@ enum PixelColors {
         var vividness: Float
         /// 圍巾用離配色最遠的一種：珊瑚紅或青綠。
         var accent: Float
+        /// 冰天雪地裡的大王：冷色的天空配赤褐的長毛，暖色的天空配冰藍的。
+        var fur: Float { accent < 100 ? 38 : 255 }
 
         init(_ palette: Palette) {
             let colors = [palette.simd(at: 0), palette.simd(at: 0.5), palette.simd(at: 1)].map(PixelColors.oklab).sorted { $0.x < $1.x }
@@ -55,7 +57,7 @@ enum PixelColors {
         var chroma: Float, hue: Float, shift: Float, pull: Float
     }
 
-    private static func recipe(_ stage: PixelStage) -> Recipe {
+    private static func recipe(_ stage: PixelStage, _ tint: Tint) -> Recipe {
         switch stage {
         case .meadow:
             Recipe(line: 0.21, sky: [0.47, 0.57, 0.68, 0.79, 0.90],
@@ -77,7 +79,7 @@ enum PixelColors {
                    mid: Ramp(light: [0.33, 0.45, 0.93], chroma: 0.05, hue: 205, shift: 10, pull: 0.35),
                    ground: Ramp(light: [0.33, 0.44, 0.56, 0.69], chroma: 0.055, hue: 275, shift: -30, pull: 0.25),
                    cover: Ramp(light: [0.72, 0.87, 0.98], chroma: 0.035, hue: 250, shift: -30, pull: 0.3),
-                   foe: Ramp(light: [0.46, 0.66, 0.85], chroma: 0.085, hue: 255, shift: -45, pull: 0.15))
+                   foe: Ramp(light: [0.33, 0.49, 0.68], chroma: 0.115, hue: tint.fur, shift: 24, pull: 0.05))
         case .castle:
             Recipe(line: 0.12, sky: [0.17, 0.22, 0.29, 0.37, 0.47],
                    far: Ramp(light: [0.25, 0.32], chroma: 0.06, hue: 280, shift: -10, pull: 0.6),
@@ -89,7 +91,7 @@ enum PixelColors {
     }
 
     private static func table(_ stage: PixelStage, _ tint: Tint) -> [SIMD4<Float>] {
-        let recipe = recipe(stage)
+        let recipe = recipe(stage, tint)
         var out = [SIMD4<Float>](repeating: .zero, count: 32)
         func set(_ index: UInt8, _ light: Float, _ chroma: SIMD2<Float>) {
             out[Int(index)] = SIMD4(srgb(SIMD3(light, chroma.x, chroma.y)), 1)
