@@ -13,7 +13,7 @@ struct HUDTempo {
     private var since: Double?
     private var misses = 0
 
-    private static let span = 9.0, slowest = 72.0, fastest = 176.0
+    private static let span = 9.0, proof = 11.0, slowest = 72.0, fastest = 176.0
 
     mutating func update(_ beat: BeatField) {
         guard beat.activity > 0 else {
@@ -51,7 +51,7 @@ struct HUDTempo {
         }
         // 亂打的鼓點也總有某個速度碰巧整齊，而相鄰幾次估計用的幾乎是同一批鼓點：
         // 要連續同意超過一整個取樣窗，等於換過一批鼓點還是同一個答案，才算數。
-        if best > 0.55, abs(found - smooth) < 2.5 {
+        if best > 0.50, abs(found - smooth) < 2.5 {
             (since, misses) = (since ?? clock, 0)
             smooth += (found - smooth) * 0.25
         } else {
@@ -60,6 +60,6 @@ struct HUDTempo {
             if misses >= 6 { beatsPerMinute = nil }
         }
         // 四捨五入的邊界上來回跳的數字很煩：差到 0.8 才換。
-        if let since, clock - since >= Self.span, abs(smooth - Double(beatsPerMinute ?? -10)) > 0.8 { beatsPerMinute = Int(smooth.rounded()) }
+        if let since, clock - since >= Self.proof, abs(smooth - Double(beatsPerMinute ?? -10)) > 0.8 { beatsPerMinute = Int(smooth.rounded()) }
     }
 }
