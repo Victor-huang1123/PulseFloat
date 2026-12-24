@@ -64,6 +64,38 @@ final class PopupThemeTests: XCTestCase {
         XCTAssertEqual(landed.y, .pi, accuracy: 1e-4)
     }
 
+    /// 新的一章立起來之前打的小鼓不會留下看不見的彈簧片，之後突然整隻冒出來。
+    func testSnaresBeforeTheNewChapterStandsUpLaunchNothing() {
+        var beat = BeatField(), motion = PopupMotion()
+        for i in 0..<60 {
+            var now = frame(kick: i == 0 ? 1 : 0, drop: i == 0 ? 1 : 0)
+            if i % 6 == 0 { now.features.snap = 1 }
+            beat.update(frame: now, dt: dt)
+            motion.update(frame: now, beat: beat)
+            if beat.drop.age <= 0.7 { XCTAssertTrue(motion.jacks.allSatisfy { $0.reach == 0 }) }
+        }
+        XCTAssertTrue(motion.jacks.contains { $0.reach > 0 }, "站好之後照常彈出來")
+    }
+
+    /// 主角的機關在收回書裡之前收好，支撐的紙條由書頁長上去，不會憑空出現。
+    func testGestureFoldsAwayAndTheStrutGrows() {
+        XCTAssertEqual(PopupDrop.gesture(0.9), 0)
+        XCTAssertGreaterThan(PopupDrop.gesture(1.4), 0.95)
+        XCTAssertEqual(PopupDrop.gesture(2.0), 0)
+        var beat = BeatField(), motion = PopupMotion(), last: Float = 0, tallest: Float = 0
+        for i in 0..<142 {
+            let now = frame(kick: i == 0 ? 1 : 0, drop: i == 0 ? 1 : 0)
+            beat.update(frame: now, dt: dt)
+            motion.update(frame: now, beat: beat)
+            guard beat.drop.age > 1.5 else { continue }
+            // 森林的主角站在 x = 1.45，z = -0.33。
+            let strut = cards(motion, beat).first { $0.right.w == 0.045 && abs($0.origin.z + 0.33) < 1e-3 }?.up.w ?? 0
+            XCTAssertLessThan(abs(strut - last), 0.35, "\(beat.drop.age) 秒")
+            (last, tallest) = (strut, max(tallest, strut))
+        }
+        XCTAssertGreaterThan(tallest, 1.5)
+    }
+
     func testKickLiftsTheSpectrumOnTheHitFrameAndScalesWithStrength() {
         /// 頻譜紙片露出來的總高度。
         func height(kick: Float) -> Float {

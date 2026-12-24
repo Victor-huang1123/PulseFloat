@@ -36,6 +36,18 @@ final class GPUFoundationTests: XCTestCase {
         }
     }
 
+    /// 編不過的 shader 只編譯、回報一次；之後每一幀立刻得到 nil。
+    func testABrokenShaderIsCompiledAndReportedOnce() throws {
+        let context = try XCTUnwrap(GPUContext(device: try context().device)), broken = GPUShader("this is not metal")
+        XCTAssertNil(context.renderPipeline(broken, fragment: "missing"))
+        let first = try XCTUnwrap(context.lastError)
+        context.report("別的訊息")
+        XCTAssertNil(context.renderPipeline(broken, fragment: "missing"))
+        XCTAssertNil(context.computePipeline(broken, "missing"))
+        XCTAssertNotEqual(context.lastError, first, "不再編譯也不再回報")
+        XCTAssertFalse(context.isCompiled(broken))
+    }
+
     func testBeatFieldTurnsHitsIntoPulsesAndComesToRest() {
         var beat = BeatField()
         var frame = SpectrumFrame.silent(bandCount: 4)

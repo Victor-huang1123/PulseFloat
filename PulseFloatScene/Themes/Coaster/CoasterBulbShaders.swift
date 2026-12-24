@@ -1,13 +1,15 @@
-/// 幾千顆燈泡：每顆一個面向鏡頭的小圓點，鏡頭移動時沿著它在畫面上的路徑拉成光條。
+/// 幾千顆燈泡：每顆一個面向鏡頭的小圓點，鏡頭移動時沿著它在畫面上的真實路徑拉成光跡。
+///
+/// 光跡照底片的道理：燈在每一處停留的時間決定那裡多亮，所以拉得越長越暗、遠處的一端又細又亮，兩頭漸細淡掉。
 enum CoasterBulbShaders {
     static let source = """
     struct CoasterBulb { float4 place, info; };
     struct BulbOut {
         float4 position [[position]];
-        float2 at;                 // px，相對於光條的一端
-        float2 along [[flat]];     // 光條的向量 px
-        float radius [[flat]];
-        float3 color [[flat]];
+        float2 at [[center_no_perspective]];    // 以光點半徑為單位：x 超出光跡兩端多少、y 橫向
+        float time [[center_no_perspective]];   // 光跡上的時刻：0 快門關上（現在）…1 打開
+        float3 color [[center_no_perspective]];
+        float moving [[flat]];                  // 0 圓點…1 光跡
     };
 
     // 摩天輪的 LED：r 離軸心、a 繞輪子 0…1（跟著輪子轉）。三種圖案輪流，都跟著低、中、高音伸縮。
@@ -85,7 +87,7 @@ enum CoasterBulbShaders {
             float gap = x - s.train.x;
             gap -= round(gap);
             float lag = gap < 0 ? 900.0 : 9000.0;
-            color = warm * (abs(p.z - 1.0) < 0.5 ? 0.40 : 1.0) * (2.0 + 1.6 * life + 6.0 * exp(-gap * gap * lag) * life + 3.0 * wave);
+            color = warm * (abs(p.z - 1.0) < 0.5 ? 0.40 : 1.0) * (2.0 + 1.6 * life + 6.0 * exp(-gap * gap * lag) * life * s.train.y + 3.0 * wave);
         } else if (kind == 11) {
             // 燈環：全景裡只是淡淡一圈，坐在車上時全亮。
             float run = fract(x * 0.25 + y * 2 - s.turn.z);
@@ -95,6 +97,10 @@ enum CoasterBulbShaders {
             float climbed = saturate((s.mood.y - 0.24) / 0.70);
             float off = smoothstep(0.0, 0.09, climbed * 1.02 - x * 0.88 - 0.04);
             color = warm * 2.6 * (1 - 0.97 * off * step(1e-4, s.mood.y));
+            power = s.look.z;
+        } else if (kind == 12) {
+            // 水面上的船與燈門：大場面甩尾時才點亮，回到全景前熄掉。
+            color = (y > 0.5 ? warm : led_ramp(s, x)) * z * s.up.w * smoothstep(0.85, 1.15, s.ahead.w);
             power = s.look.z;
         } else {
             float twinkle = 0.75 + 0.25 * sin(s.waves.x * 3 + x * 40);
@@ -108,43 +114,55 @@ enum CoasterBulbShaders {
         float3 toward = s.eye.xyz - p;
         float away = max(length(toward), 1e-3);
         p += toward / away * min(size * 1.2, away * 0.3);
-        float4 now = s.view * float4(p, 1), past = s.before * float4(p, 1);
         BulbOut out;
         out.position = float4(2, 2, 0, 1);
-        out.at = out.along = 0;
-        out.radius = 1;
+        out.at = 0;
+        out.time = out.moving = 0;
         out.color = 0;
-        if (now.w < 0.06 || max(color.r, max(color.g, color.b)) < 0.004) return out;
-        float2 half_size = audio.view.xy * 0.5 * mirror.w;
-        float2 a = now.xy / now.w * half_size;
-        float2 b = past.w > 0.06 ? past.xy / past.w * half_size : a;
-        float2 streak = b - a;
-        if (kind == 8) streak *= 0.3;
-        float longest = 0.42 * half_size.y * 2, length_ = length(streak);
-        if (length_ > longest) { streak *= longest / length_; length_ = longest; }
-        float real = size / (now.w * s.look.x) * mirror.w, least = s.look.y * mirror.w;
-        float radius = min(max(real, least), 0.032 * half_size.y * 2);
+        // 三個時刻的鏡頭各投影一次，中間用二次曲線接起來；剛飛到鏡頭後面的燈從近平面開始畫。
+        float4 now = s.view * float4(p, 1), half_way = s.middle * float4(p, 1), past = s.trail * float4(p, 1);
+        const float near = 0.12;
+        if (max(now.w, past.w) < near || max(color.r, max(color.g, color.b)) < 0.004) return out;
+        float t0 = now.w < near ? (near - now.w) / (past.w - now.w) : 0, t1 = past.w < near ? (near - now.w) / (past.w - now.w) : 1;
+        int count = int(mirror.y), row = int(id >> 1);
+        float time = saturate(float(row - 1) / float(count)), t = mix(t0, t1, time);
+        float4 curve = past - 2 * half_way + now, slope = 2 * half_way - 1.5 * now - 0.5 * past;
+        float4 here = now + 2 * t * slope + 2 * t * t * curve, going = (2 * slope + 4 * t * curve) * (t1 - t0);
+        here.w = max(here.w, near * 0.7);
+        float2 half_size = audio.view.xy * 0.5 * mirror.w, center = here.xy / here.w * half_size;
+        // 每一處的速度（px／快門時間）決定那裡曝光多少。
+        float2 velocity = (going.xy - here.xy / here.w * going.w) / here.w * half_size;
+        float speed = length(velocity), real = size / (here.w * s.look.x) * mirror.w, least = s.look.y * mirror.w, tall = half_size.y * 2;
+        float radius = min(max(real, least), 0.032 * tall), moving = 0;
+        if (count > 1) {
+            float4 ends = float4((now + 2 * t0 * slope + 2 * t0 * t0 * curve).xyw, 0), other = float4((now + 2 * t1 * slope + 2 * t1 * t1 * curve).xyw, 0);
+            float span = length((ends.xy / max(ends.z, near * 0.7) - other.xy / max(other.z, near * 0.7)) * half_size);
+            moving = smoothstep(1.0, 5.0, span / min(max(size / (max(ends.z, other.z) * s.look.x) * mirror.w, least), 0.032 * tall));
+        }
         color *= min(1.0, pow(real / radius, 1.1) + 0.06);
-        color *= mix(1.0, radius * 2.2 / (radius * 2.2 + length_), 0.72);
-        float2 dir = length_ > 0.5 ? streak / length_ : float2(1, 0), across = float2(-dir.y, dir.x);
-        float pad = radius * 1.8 + 1;
-        float2 corner = float2(id & 1 ? 1 : 0, id & 2 ? 1 : -1);
-        float2 q = dir * (corner.x > 0.5 ? length_ + pad : -pad) + across * corner.y * pad;
-        out.position = float4((a + q) / half_size * now.w, now.z, now.w);
-        out.at = q;
-        out.along = dir * length_;
-        out.radius = radius;
+        // 光跡比燈泡細，亮度集中在芯上。
+        float thin = clamp(radius * 0.55, least, 0.0125 * tall) * (0.45 + 0.55 * smoothstep(0.0, 0.3, time) * smoothstep(1.0, 0.5, time));
+        color *= mix(1.0, 3.2 * pow(2.2 * radius / (2.2 * radius + speed), 0.85), moving);
+        radius = mix(radius, max(thin, least * 0.8), moving);
+        float2 dir = speed > 0.5 ? velocity / speed : float2(1, 0), across = float2(-dir.y, dir.x);
+        float pad = radius * 1.8 + 1, cap = row == 0 ? -pad : (row == count + 2 ? pad : 0), wide = (id & 1) ? pad : -pad;
+        out.position = float4((center + dir * cap + across * wide) / half_size * here.w, here.z, here.w);
+        out.at = float2(cap, wide) / radius;
+        out.time = time;
         out.color = color;
+        out.moving = moving;
         return out;
     }
 
     fragment float4 coaster_bulb_fragment(BulbOut in [[stage_in]]) {
-        float l = dot(in.along, in.along), h = l > 0.25 ? saturate(dot(in.at, in.along) / l) : 0;
-        float d = length(in.at - in.along * h) / in.radius;
+        float d = length(in.at);
         // 圓點加上貼身的一圈暈；大的光暈由 bloom 負責。
         float core = 1 - smoothstep(0.55, 1.10, d), halo = 0.22 * exp(-d * d * 1.3);
-        float shape = max(core, halo) * smoothstep(1.8, 1.4, d) * (1 - 0.65 * h);
-        return float4(in.color * shape, saturate(core * 0.7) * (1 - h));
+        float shape = max(core, halo) * smoothstep(1.8, 1.4, d);
+        // 光跡：亮芯加上淡淡的外圍，兩端慢慢淡掉。
+        float ends = smoothstep(0.0, 0.25, in.time) * smoothstep(1.0, 0.45, in.time);
+        float trace = (exp(-d * d * 4.5) + 0.20 * exp(-d * d * 1.1)) * smoothstep(1.8, 1.3, d) * ends;
+        return float4(in.color * mix(shape, trace, in.moving), saturate(core * 0.7) * (1 - in.moving));
     }
 
     """

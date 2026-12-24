@@ -229,7 +229,7 @@ enum TransitionShaders {
     fragment float4 transition_page(FullscreenOut in [[stage_in]], texture2d<float> a [[texture(0)]], texture2d<float> b [[texture(1)]],
                                     constant TransitionUniforms &u [[buffer(0)]]) {
         // 長度以視窗高為單位；紙繞著半徑 r 的圓柱捲過去，s 是離圓柱軸的距離，正的那一側已經掀起。
-        float2 size = float2(u.view.x / u.view.y, 1), p = in.uv * size, d = u.motion.zw, back = d;
+        float2 size = float2(u.view.x / u.view.y, 1), p = in.uv * size, d = u.motion.zw;
         float t = u.view.w, e = mix(t, t * t * (3 - 2 * t), 0.6), r = 0.16 + 0.10 * sin(M_PI_F * t);
         float reach = 0.5 * (size.x * d.x + abs(d.y)), axis = mix(reach, -reach - 0.30, e);
         float s = dot(p - 0.5 * size, d) - axis, scale = u.view.y;

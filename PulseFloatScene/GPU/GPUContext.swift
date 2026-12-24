@@ -23,8 +23,8 @@ public final class GPUContext {
     /// 最近一次 shader／pipeline 建立失敗的訊息（測試與截圖工具會檢查，正常應為 nil）。
     public private(set) var lastError: String?
 
-    /// 連同 shader 一起保留，物件識別碼才不會被別的 shader 重複使用。
-    private var libraries: [ObjectIdentifier: (shader: GPUShader, library: any MTLLibrary)] = [:]
+    /// 連同 shader 一起保留，物件識別碼才不會被別的 shader 重複使用。library 為 nil 表示編譯失敗過：同一份原始碼不會自己變好，不必每幀再試。
+    private var libraries: [ObjectIdentifier: (shader: GPUShader, library: (any MTLLibrary)?)] = [:]
     private var renderPipelines: [RenderKey: any MTLRenderPipelineState] = [:]
     private var computePipelines: [ComputeKey: any MTLComputePipelineState] = [:]
 
@@ -84,7 +84,7 @@ public final class GPUContext {
     /// 到目前為止真的建立過的 pipeline（產生與檢查 `PipelineCatalog` 用）。
     var renderVariants: Set<RenderVariant> { Set(renderPipelines.keys.map(\.variant)) }
     var computeNames: Set<String> { Set(computePipelines.keys.map(\.name)) }
-    func isCompiled(_ shader: GPUShader) -> Bool { libraries[ObjectIdentifier(shader)] != nil }
+    func isCompiled(_ shader: GPUShader) -> Bool { libraries[ObjectIdentifier(shader)]?.library != nil }
 
     /// 編譯（或取回）一份 MSL；`GPUShaders.common` 會自動接在前面。
     public func library(_ shader: GPUShader) -> (any MTLLibrary)? {
@@ -94,6 +94,7 @@ public final class GPUContext {
             libraries[ObjectIdentifier(shader)] = (shader, made)
             return made
         } catch {
+            libraries[ObjectIdentifier(shader)] = (shader, nil)
             report("shader 編譯失敗：\(error.localizedDescription)")
             return nil
         }
@@ -104,7 +105,7 @@ public final class GPUContext {
     private var prewarming: Task<Void, Never>?
 
     /// 在背景先編譯 shader 與 `PipelineCatalog` 列出的 pipeline，之後第一次切換主題或產生縮圖時，主執行緒不必等編譯器。
-    /// 編譯失敗在這裡不回報：真的要用時會再編譯一次並記錄錯誤。
+    /// 編譯失敗在這裡不回報：真的要用時會再編譯一次並記錄錯誤（只有那一次）。
     public func prewarm(_ shaders: [GPUShader]) {
         prewarming = Task(priority: .utility) {
             await withTaskGroup(of: Void.self) { group in

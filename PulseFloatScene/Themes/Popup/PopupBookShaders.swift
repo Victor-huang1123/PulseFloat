@@ -102,7 +102,8 @@ enum PopupBookShaders {
     }
 
     fragment float4 popup_book_fragment(PopupBookOut in [[stage_in]], constant GPUAudio &audio [[buffer(0)]], constant PopupScene &u [[buffer(1)]],
-                                        texture2d<float> fibre [[texture(1)]], depth2d<float> shadows [[texture(2)]]) {
+                                        texture2d<float> fibre [[texture(1)]], depth2d<float> shadows [[texture(2)]],
+                                        depth2d<float> heroShadows [[texture(3)]]) {
         float3 color;
         float3 n = normalize(in.normal);
         float open = 1;
@@ -121,7 +122,7 @@ enum PopupBookShaders {
             color = mix(u.papers[4].rgb, u.papers[1].rgb, 0.35) * weave;
             open = in.part == 7 ? 0.75 : 0.60;
         }
-        float3 lit = popup_lit(color, in.world, n, open, 0, in.position.xy, u, shadows);
+        float3 lit = popup_lit(color, in.world, n, open, 0, in.position.xy, u, shadows, heroShadows);
         if (in.part == 7) lit = mix(lit, popup_foil(in.world, n, normalize(u.eye.xyz - in.world), 0.2, 0, u), ink_line(in.q.y - 0.55, 0.16) * 0.8);
         float m = popup_edge(in.position.xy, audio);
         return float4(popup_print(lit) * m, m);
@@ -167,7 +168,8 @@ enum PopupBookShaders {
     }
 
     fragment float4 popup_sheet_fragment(PopupBookOut in [[stage_in]], constant GPUAudio &audio [[buffer(0)]], constant PopupScene &u [[buffer(1)]],
-                                         texture2d<float> fibre [[texture(1)]], depth2d<float> shadows [[texture(2)]]) {
+                                         texture2d<float> fibre [[texture(1)]], depth2d<float> shadows [[texture(2)]],
+                                        depth2d<float> heroShadows [[texture(3)]]) {
         float3 v = normalize(u.eye.xyz - in.world), n = normalize(in.normal);
         bool isFront = dot(n, v) >= 0;
         if (!isFront) n = -n;
@@ -178,7 +180,7 @@ enum PopupBookShaders {
         float back = saturate(-dot(n, u.lightDir.xyz) * 3);
         color = page_grain(mix(color, color * sqrt(max(other, 0.02)) * 1.25, back * 0.7), in.q * float2(isFront ? 1 : -1, 1), fibre, u);
         float open = 0.35 + 0.65 * smoothstep(0.0, 0.34, in.q.x);
-        float3 lit = popup_lit(color, in.world, n, open, 1.15, in.position.xy, u, shadows);
+        float3 lit = popup_lit(color, in.world, n, open, 1.15, in.position.xy, u, shadows, heroShadows);
         float rim = min(PAGE_L - in.q.x, PAGE_D - abs(in.q.y));
         lit = mix(lit, float3(0.86, 0.82, 0.74) * (0.35 + 0.65 * u.lamp.x), ink_area(rim - 0.012) * 0.8 * saturate(u.turn.w * 2));
         float m = popup_edge(in.position.xy, audio);

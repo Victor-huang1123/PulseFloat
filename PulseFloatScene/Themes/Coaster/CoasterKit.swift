@@ -12,7 +12,7 @@ final class CoasterKit {
     static let format = MTLPixelFormat.rgba16Float
     static let depth = MTLPixelFormat.depth32Float
     static let samples = 4
-    static let dropCount = 900
+    static let dropCount = 1500
 
     let scene, mirror: CoasterStage
     let backdrop, motion, bright, finish, spray: any MTLRenderPipelineState
@@ -96,7 +96,7 @@ final class CoasterKit {
                 let v = sin(Float(i) * 12.9898 + salt * 78.233) * 43_758.547
                 return v - v.rounded(.down)
             }
-            let age = 1.50 + 0.44 * (Float(i) + random(1)) / Float(dropCount), side: Float = i % 2 == 0 ? -1 : 1
+            let age = 1.44 + 0.50 * (Float(i) + random(1)) / Float(dropCount), side: Float = i % 2 == 0 ? -1 : 1
             let f = track.at(CoasterRide.distance(age, track) + (i % 3 == 0 ? 0.35 : 0.9 + 0.8 * random(7)))
             let speed = (CoasterRide.distance(age + 0.01, track) - CoasterRide.distance(age - 0.01, track)) / 0.02
             let flat = simd_normalize(simd_cross(f.forward, SIMD3(0, 1, 0)))

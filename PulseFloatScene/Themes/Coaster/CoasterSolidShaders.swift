@@ -88,7 +88,7 @@ enum CoasterSolidShaders {
             // 列車附近的鐵軌被車燈照亮。
             float gap = in.info.z - s.train.x;
             gap -= round(gap);
-            c += s.tone[6].rgb * 0.8 * exp(-gap * gap * 9000.0) * shine;
+            c += s.tone[6].rgb * 0.8 * exp(-gap * gap * 9000.0) * shine * s.train.y;
         }
         return float4(c, 1) * in.fade;
     }

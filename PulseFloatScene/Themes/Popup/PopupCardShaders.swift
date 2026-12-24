@@ -83,7 +83,8 @@ enum PopupCardShaders {
     inline float card_ink(float e) { return saturate(0.5 - (e - 0.5) / max(fwidth(e), 1e-4)); }
 
     fragment PopupPixel popup_card_fragment(PopupCardOut in [[stage_in]], constant GPUAudio &audio [[buffer(0)]], constant PopupScene &u [[buffer(1)]],
-                                            texture2d<float> atlas [[texture(0)]], texture2d<float> fibre [[texture(1)]], depth2d<float> shadows [[texture(2)]]) {
+                                            texture2d<float> atlas [[texture(0)]], texture2d<float> fibre [[texture(1)]], depth2d<float> shadows [[texture(2)]],
+                                        depth2d<float> heroShadows [[texture(3)]]) {
         constexpr sampler art(filter::linear, mip_filter::linear, address::clamp_to_edge, max_anisotropy(4));
         float3 v = normalize(u.eye.xyz - in.world), n = normalize(in.normal);
         bool isFront = dot(n, v) >= 0;
@@ -150,7 +151,7 @@ enum PopupCardShaders {
         color = mix(mix(u.papers[0].rgb, float3(0.95), 0.35), color, face);
         foil *= face;
         open *= in.more.z * mix(1.0, 0.42 + 0.58 * smoothstep(0.0, 0.26, in.base), saturate(in.more.y));
-        float3 lit = popup_lit(color, in.world, n, open, 1, in.position.xy, u, shadows) * mix(1.0, in.more.z, 0.5);
+        float3 lit = popup_lit(color, in.world, n, open, 1, in.position.xy, u, shadows, heroShadows) * mix(1.0, in.more.z, 0.5);
         if (foil > 0) lit = mix(lit, popup_foil(in.world, n, v, seed, cell, u) * (0.55 + 0.45 * open), foil);
         float m = popup_edge(in.position.xy, audio);
         out.color = float4(popup_print(lit) * m, m);

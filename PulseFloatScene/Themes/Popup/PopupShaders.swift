@@ -8,6 +8,7 @@ enum PopupShaders {
         float4 right, up, back;     // 鏡頭的三個軸；w：x 縮放、y 縮放、距離
         float4 eye;                 // 鏡頭位置；w 畫面垂直位移
         float4 lightRight, lightUp, lightDir; // 檯燈的三個軸；w 是陰影貼圖範圍的倒數
+        float4 lightAt, hero;       // 陰影貼圖對準的點；主角自己的陰影貼圖對準的點與範圍的倒數（0 沒有）
         float4 lamp;                // x 亮度、y 光圈中心 x、z 燙金閃光、w 陰影取樣數
         float4 turn;                // 翻起的那張紙：x 根部角度、y 外緣角度、z 前角領先、w 翻起的階段：0 沒有、到 0.5 是張力掀起、1 是爆點翻頁
         float4 prints;              // 哪一章：左頁、右頁、翻動的紙正面、背面
@@ -50,7 +51,10 @@ enum PopupShaders {
 
     // 站在右頁上的東西跟著翻起的紙走。
     inline float3 popup_ride(float3 p, float on, constant PopupScene &u) {
-        if (on * u.turn.w <= 0 || p.x <= 0) return p;
+        if (on * u.turn.w <= 0) return p;
+        // 新的左半邊（on 是 2）貼在翻動的紙背面。
+        if (on > 1.5) return p.x < 0 ? sheet_point(-p.x, p.z, page_height(p.x) - p.y - 0.014, u) : p;
+        if (p.x <= 0) return p;
         // 翻頁時稍微浮起來，從紙背才不會看到穿出來的碎片；張力掀起時貼著紙，開始的那一幀不會跳。
         return sheet_point(p.x, p.z, p.y - page_height(p.x) + 0.014 * saturate(u.turn.w * 2 - 1), u);
     }
@@ -63,7 +67,8 @@ enum PopupShaders {
     }
 
     inline float4 popup_light(float3 p, constant PopupScene &u) {
-        return float4(dot(p, u.lightRight.xyz) * u.lightRight.w, dot(p, u.lightUp.xyz) * u.lightUp.w - 0.20, 0.5 - 0.5 * dot(p, u.lightDir.xyz) * u.lightDir.w, 1);
+        p -= u.lightAt.xyz;
+        return float4(dot(p, u.lightRight.xyz) * u.lightRight.w, dot(p, u.lightUp.xyz) * u.lightUp.w, 0.5 - 0.5 * dot(p, u.lightDir.xyz) * u.lightDir.w, 1);
     }
 
     """

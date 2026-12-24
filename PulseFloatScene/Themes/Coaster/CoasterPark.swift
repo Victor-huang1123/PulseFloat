@@ -9,7 +9,7 @@ struct CoasterPark: Sendable {
     struct Bulb: BitwiseCopyable { var place, info: SIMD4<Float> }
 
     enum Material: Float { case tie, lattice, wheel, wood, post, horse, gold, visitor }
-    enum Lamp: Float { case string, spoke, rim, column, roof, gallery, rail, lift, coast, canopy, fence, arch }
+    enum Lamp: Float { case string, spoke, rim, column, roof, gallery, rail, lift, coast, canopy, fence, arch, sea }
 
     static let shared = CoasterPark()
     static let carouselCenter = SIMD3<Float>(9.1, 0.72, -0.9)
@@ -35,6 +35,7 @@ struct CoasterPark: Sendable {
         addCarousel()
         addGallery()
         addCoast()
+        addSea(track)
     }
 
     private mutating func beam(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ radius: Float, _ material: Material, group: Float = 0, end: Float? = nil,
@@ -313,6 +314,37 @@ struct CoasterPark: Sendable {
             for k in 0..<7 {
                 bulb(c + SIMD3(-0.78 + 0.26 * Float(k), 0.58 + 0.30 * Float(row), 0.50), 0.058, .gallery, Float(row * 7 + k) / 21, 1)
             }
+        }
+    }
+
+    /// 甩尾那一段的海面：掛滿燈的帆船、水燈與跨過軌道的燈門，只在大場面點亮。
+    private mutating func addSea(_ track: CoasterTrack) {
+        func sail(_ x: Float, _ z: Float, _ size: Float, _ hue: Float) {
+            let p = SIMD3(x, 0.25, z), bow = SIMD3<Float>(-1.3, 0, 0.5) * size, mast = SIMD3<Float>(0, 3.2, 0) * size
+            for (a, b, isWarm) in [(bow, mast, false), (mast, -bow, false), (bow, -bow, true)] {
+                let count = Int(simd_distance(a, b) / 0.42)
+                for k in 0..<count { bulb(p + a + (b - a) * Float(k) / Float(count), 0.062, .sea, hue, isWarm ? 1 : 0, 4.2) }
+            }
+        }
+        sail(9.5, 9.5, 0.9, 0.35)
+        sail(13.5, 14.5, 1.2, 0.95)
+        sail(8.0, 17.5, 1.0, 0.65)
+        sail(19, 7.5, 1.1, 0.5)
+        // 漂在水面上的小燈。
+        for i in 0..<150 {
+            let u = Float(i) * 0.618_034, v = Float(i) * 0.754_878, x = -11 + 25 * (u - u.rounded(.down)), z = 7.5 + 15 * (v - v.rounded(.down))
+            bulb(SIMD3(x, 0.10, z), 0.060, .sea, 0.2 + 0.8 * (v * 3 - (v * 3).rounded(.down)), i % 3 == 0 ? 0 : 1, 3.2)
+        }
+        let m = track.marks
+        var s = m.water - 0.9, index = 0
+        while s < m.turnEnd + 1.2 {
+            let f = track.at(s), side = simd_normalize(simd_cross(f.forward, SIMD3(0, 1, 0)))
+            for k in 0..<17 {
+                let a = Float.pi * (Float(k) + 0.5) / 17
+                bulb(SIMD3(f.position.x, 0.06, f.position.z) + side * cos(a) * 1.25 + SIMD3(0, sin(a) * 1.75, 0), 0.032, .sea, Float(k) / 16, index % 2 == 0 ? 1 : 0, 3.4)
+            }
+            s += 1.35
+            index += 1
         }
     }
 

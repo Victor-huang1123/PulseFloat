@@ -49,6 +49,9 @@ enum PopupDrop {
     /// 竄出來的途中轉一整圈，停在最近處時剛好面向觀看者。
     static func spin(_ age: Float) -> Float { 2 * .pi * smooth(0.50, 1.22, age) }
 
+    /// 主角停在最近處時演的那個機關（噴火、升空、噴水、噴煙）開了多少 0...1；收回書裡之前先收好。
+    static func gesture(_ age: Float) -> Float { smooth(1.00, 1.24, age) * (1 - smooth(1.66, 1.98, age)) }
+
     /// 收回原位時的一點回彈。
     static func settle(_ age: Float) -> Float {
         let t = age - 2.02

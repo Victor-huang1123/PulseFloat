@@ -42,6 +42,36 @@ final class CoasterThemeTests: XCTestCase {
         XCTAssertLessThan(simd_length(hub), CoasterTrack.hubRadius * 0.6)
     }
 
+    /// 上車與下車都接在正在漂的全景上：弱張力不離開全景，張力開始、退掉與大場面結束的那一幀鏡頭都不跳。
+    func testCameraLeavesAndReturnsToTheDriftingWideShot() {
+        let start = CoasterRide.strolling(0.8)
+        for tension in [0, 0.05, 0.2] as [Float] {
+            XCTAssertEqual(simd_distance(CoasterRide.climbing(tension, track, from: start).eye, start.eye), 0, "弱張力 \(tension)")
+        }
+        XCTAssertLessThan(simd_distance(CoasterRide.climbing(0.23, track, from: start).eye, start.eye), 0.05)
+        let landed = CoasterRide.riding(CoasterRide.land, track, amount: 1, to: start)
+        XCTAssertLessThan(simd_distance(landed.eye, start.eye), 1e-3)
+        XCTAssertLessThan(simd_distance(landed.forward, start.forward), 1e-3)
+        XCTAssertEqual(CoasterRide.arriving(CoasterRide.land), 0, "另一列車已經進站")
+    }
+
+    /// 大場面還沒演完就又有張力：先演完，鏡頭再由全景上車。
+    func testTensionDuringTheSceneWaitsForTheEnd() {
+        var motion = CoasterMotion(), beat = BeatField(), last: Float = 0
+        for i in 0..<180 {
+            var features = AudioFeatures()
+            features.activity = 1
+            if i == 0 { (features.kick, features.drop) = (1, 1) } else { features.tension = 0.6 }
+            let frame = SpectrumFrame(values: [], peaks: [], bass: 0, features: features)
+            beat.update(frame: frame, dt: 1.0 / 60)
+            motion.update(frame: frame, beat: beat)
+            if beat.drop.strength > 0 { XCTAssertEqual(motion.tension, 0) }
+            XCTAssertLessThan(motion.tension - last, 0.03)
+            last = motion.tension
+        }
+        XCTAssertGreaterThan(last, 0.5)
+    }
+
     /// 低處比高處快、任何地方都不會自己停下來，兩列車一直輪流跑。
     func testTrainFollowsGravityAndKeepsRunning() {
         var motion = CoasterMotion(), beat = BeatField(), slowest = Float.infinity, laps = 0, before = motion.running

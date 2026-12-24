@@ -42,21 +42,21 @@ struct PopupPose {
 
 /// 四章的主角，都是真的紙結構：片狀交叉的熱氣球與火箭、一節節的龍、一層層疊起來的鯨魚。
 enum PopupHero {
-    struct Stance { let place: SIMD3<Float>, scale, roll, yaw, closeScale, distance: Float; let middle: SIMD3<Float>, closeYaw, closePitch, closeRoll: Float; var isLooping = false }
+    struct Stance { let place: SIMD3<Float>, scale, roll, yaw, closeScale, distance: Float; let middle: SIMD3<Float>, closeYaw, closePitch, closeRoll: Float; var isLooping = false; var yield: Float = 0, drift = SIMD3<Float>.zero }
 
     /// 平常的位置，以及爆點時放大多少、離鏡頭多遠、哪一點對準畫面中央、停在哪個角度；
-    /// isLooping 的主角翻一個筋斗出場（側面朝向觀看者的龍），其他的繞自己的軸轉一圈。
+    /// 演出時縮小 yield、往 drift 挪；isLooping 的主角翻一個筋斗出場（側面朝向觀看者的龍），其他的繞自己的軸轉一圈。
     static func stance(_ chapter: PopupChapter) -> Stance {
         switch chapter {
-        case .city: Stance(place: [2.72, 1.64, -0.30], scale: 0.92, roll: 0.05, yaw: 0.2, closeScale: 1.75, distance: 12.2, middle: [0, 0.84, 0], closeYaw: 0.15, closePitch: 0.16, closeRoll: 0.04)
-        case .forest: Stance(place: [1.45, 1.95, -0.30], scale: 0.92, roll: -0.10, yaw: 0.25, closeScale: 1.75, distance: 12.2, middle: [-0.02, 0.50, 0], closeYaw: 0.42, closePitch: 0.10, closeRoll: -0.06, isLooping: true)
-        case .sea: Stance(place: [2.20, 1.95, -0.30], scale: 1.0, roll: -0.26, yaw: 0.25, closeScale: 1.75, distance: 8.0, middle: [-0.02, 0.52, 0], closeYaw: 0.42, closePitch: 0.12, closeRoll: -0.15)
-        case .space: Stance(place: [1.95, 1.35, -0.30], scale: 0.98, roll: -0.20, yaw: 0.3, closeScale: 1.75, distance: 13.4, middle: [0, 0.74, 0], closeYaw: 0.2, closePitch: 0.10, closeRoll: -0.80)
+        case .city: Stance(place: [2.72, 1.64, -0.30], scale: 0.92, roll: 0.05, yaw: 0.2, closeScale: 1.75, distance: 12.2, middle: [0, 0.84, 0], closeYaw: 0.15, closePitch: 0.16, closeRoll: 0.04, yield: 0.16, drift: [0, 0.20, 0])
+        case .forest: Stance(place: [1.45, 1.95, -0.30], scale: 0.92, roll: -0.10, yaw: 0.25, closeScale: 1.75, distance: 12.2, middle: [-0.02, 0.50, 0], closeYaw: 0.42, closePitch: 0.10, closeRoll: -0.06, isLooping: true, yield: 0.16, drift: [1.25, 0.10, 0])
+        case .sea: Stance(place: [2.20, 1.95, -0.30], scale: 1.0, roll: -0.26, yaw: 0.25, closeScale: 1.75, distance: 8.0, middle: [-0.02, 0.52, 0], closeYaw: 0.42, closePitch: 0.12, closeRoll: -0.15, yield: 0.24, drift: [0, -0.42, 0])
+        case .space: Stance(place: [1.95, 1.35, -0.30], scale: 0.98, roll: -0.20, yaw: 0.3, closeScale: 1.75, distance: 13.4, middle: [0, 0.74, 0], closeYaw: 0.2, closePitch: 0.10, closeRoll: -0.80, yield: 0.12, drift: [0.75, 0.30, 0])
         }
     }
 
-    /// beat 是大鼓的彈跳，phase 是慢慢擺動的角度，swing 是音樂進行的程度。
-    static func build(_ chapter: PopupChapter, _ pose: PopupPose, bounce: Float, phase: Float, swing: Float, isThumbnail: Bool, into cards: inout [PopupCard]) {
+    /// beat 是大鼓的彈跳，phase 是慢慢擺動的角度，swing 是音樂進行的程度，turn 是龍把頭轉向觀看者多少。
+    static func build(_ chapter: PopupChapter, _ pose: PopupPose, bounce: Float, phase: Float, swing: Float, turn: Float = 0, isThumbnail: Bool, into cards: inout [PopupCard]) {
         func paper(_ a: PopupPaper, _ b: PopupPaper, _ c: PopupPaper, _ d: PopupPaper = .ink) -> Float { PopupLayout.papers(a, b, c, d) }
         func add(_ art: PopupArt, _ base: SIMD3<Float>, right: SIMD3<Float>, up: SIMD3<Float>, scale: Float = 1, papers: Float, inset: Float = 0, valley: Bool = false,
                  shade: Float = 1, fold: Float = 0, flip: Bool = false, bend: Float = 0, creases: Float = 1, collapse: Float = 0) {
@@ -104,7 +104,8 @@ enum PopupHero {
                     scale: size, papers: k % 2 == 0 ? paper(.accent, .foil, .cream) : paper(.high, .foil, .cream), fold: 0.5 * open)
             }
             for (k, depth) in [Float(-0.05), 0.05].enumerated() {
-                add(.dragonHead, spine(0) + [-0.26, -0.22, 0.18 + depth * open], right: [1, 0.12, k == 0 ? 0.20 * open : -0.20 * open], up: [-0.12, 1, 0], scale: 0.80,
+                let gaze = simd_quatf(angle: turn, axis: up)
+                add(.dragonHead, spine(0) + gaze.act([-0.26, -0.22, 0.18 + depth * open]), right: gaze.act([1, 0.12, k == 0 ? 0.20 * open : -0.20 * open]), up: gaze.act([-0.12, 1, 0]), scale: 0.80,
                     papers: paper(.accent, .foil, .cream), shade: k == 0 ? 0.8 : 1)
             }
         case .sea:
