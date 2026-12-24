@@ -13,7 +13,9 @@ enum PopupCardShaders {
         float4 look [[flat]];
         float4 more [[flat]];
         float2 size [[flat]];
+        float creases [[flat]];
         float base;                 // 離摺線多遠（接觸陰影）
+        float crease;               // 在第幾段，整數處是平行摺的摺線
     };
 
     // u -0.5…0.5、v 0…1 是露在書頁上面的部分。
@@ -59,6 +61,8 @@ enum PopupCardShaders {
         out.rect = c.rect; out.look = c.look; out.more = c.more;
         out.size = float2(c.right.w, c.up.w);
         out.base = at.y * (c.up.w - c.origin.w);
+        out.crease = at.y * c.fold.y;
+        out.creases = c.fold.y;
         return out;
     }
 
@@ -120,12 +124,13 @@ enum PopupCardShaders {
         } else {
             color = mix(color, u.papers[0].rgb, 0.55); // 沒印刷的背面
         }
-        float open = 1;
+        float open = 1, cell = floor(in.local.y * 13) * 5 + floor(in.local.x * 3);
         if (in.look.z > 0) {
             // 摺扇：褶子兩側一明一暗。
             float2 q = float2(in.local.x * in.size.x, (in.local.y - 0.5) * in.size.y);
             float turn = atan2(q.y, q.x) / TAU * in.look.z, saw = fract(turn), up = abs(saw - 0.5) * 2;
             float r = length(q) / (in.size.y * 0.5);
+            cell = floor(turn);
             float2 across = normalize(float2(-q.y, q.x) + 1e-6);
             float tilt = (saw < 0.5 ? 1.0 : -1.0) * 0.62 * smoothstep(0.02, 0.2, r);
             n = normalize(n + (in.along * across.x + cross(n, in.along) * across.y) * tilt * (isFront ? 1.0 : -1.0));
@@ -135,12 +140,15 @@ enum PopupCardShaders {
         if (in.look.z < 0) open *= 0.40 + 0.60 * smoothstep(0.0, 0.36, abs(in.local.x));
         if (!isFront) n = -n;
         color *= 0.93 + 0.10 * grain.x + (0.075 * (grain.y - 0.5) + 0.03 * (grain.z - 0.5)) * u.fine.y;
+        // 摺線：一道壓痕，下緣暗、上緣亮。
+        float span = max(fwidth(in.crease), 1e-4), near = (fract(in.crease + 0.5) - 0.5) / span;
+        if (in.crease > 0.5 && in.crease + 0.5 < in.creases) color *= 1 + u.fine.y * (0.10 * exp(-(near - 1.0) * (near - 1.0)) - 0.16 * exp(-near * near));
         // 切邊是紙芯的白。
         color = mix(mix(u.papers[0].rgb, float3(0.95), 0.35), color, face);
         foil *= face;
         open *= in.more.z * mix(1.0, 0.42 + 0.58 * smoothstep(0.0, 0.26, in.base), saturate(in.more.y));
         float3 lit = popup_lit(color, in.world, n, open, 1, in.position.xy, u, shadows) * mix(1.0, in.more.z, 0.5);
-        if (foil > 0) lit = mix(lit, popup_foil(in.world, n, v, seed, u) * (0.55 + 0.45 * open), foil);
+        if (foil > 0) lit = mix(lit, popup_foil(in.world, n, v, seed, cell, u) * (0.55 + 0.45 * open), foil);
         float m = popup_edge(in.position.xy, audio);
         out.color = float4(popup_print(lit) * m, m);
         return out;
@@ -173,10 +181,10 @@ enum PopupCardShaders {
         PopupCard c = cards[iid];
         // 橫向切 6 段，跨過書背與弧面時才貼得住。
         float x = float(vid / 2) / 6 * 2 - 1, z = float(vid & 1) * 2 - 1;
-        float half_ = c.right.w * 0.5 * cos(c.fold.z) + 0.05;
+        float half_ = c.right.w * 0.5 * cos(c.fold.z) + 0.03;
         float2 p = c.origin.xz + c.right.xz * (x * half_) + float2(0.03, -0.02);
         PopupContactOut out;
-        out.q = float2(x * half_, z);
+        out.q = float2((half_ - abs(x) * half_) / 0.14, z);
         float3 w = float3(p.x, page_height(p.x) + 0.006, p.y + z * 0.17 - abs(x * half_) * sin(c.fold.z) * c.right.x);
         out.position = c.more.y > 0 ? popup_project(popup_ride(w, c.more.x, s), s) : float4(-9, -9, 0, 1);
         out.strength = c.more.y;
@@ -184,7 +192,7 @@ enum PopupCardShaders {
     }
 
     fragment float4 popup_contact_fragment(PopupContactOut in [[stage_in]], constant GPUAudio &audio [[buffer(0)]]) {
-        float a = exp(-in.q.y * in.q.y * 9) * in.strength * 0.36;
+        float a = exp(-in.q.y * in.q.y * 11) * smoothstep(0.0, 1.0, in.q.x) * in.strength * 0.36;
         return float4(0, 0, 0, a * popup_edge(in.position.xy, audio));
     }
 

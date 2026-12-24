@@ -56,12 +56,12 @@ enum PopupPaperShaders {
         return base * (light + sky * open) + through * key * lit * saturate(-facing * 1.2);
     }
 
-    // 燙金：反射的明暗帶跟著朝向與位置移動，hi-hat 時一塊塊亮起來。
-    inline float3 popup_foil(float3 p, float3 n, float3 v, float seed, constant PopupScene &u) {
+    // 燙金：反射的明暗帶跟著朝向與位置移動，hi-hat 時一塊塊亮起來（cell 是第幾塊：一扇窗、一道褶）。
+    inline float3 popup_foil(float3 p, float3 n, float3 v, float seed, float cell, constant PopupScene &u) {
         float3 r = reflect(-v, n);
         float band = r.x * 1.5 + r.y * 2.6 + p.x * 0.55 + p.y * 0.8 + seed * 2.0 + u.lightDir.x * 4;
         float shine = pow(0.5 + 0.5 * sin(band * 2.6), 2.2);
-        float pick = step(0.62, fract(seed * 7.31 + u.fine.z * 3.7 + floor(p.y * 3.0) * 0.37));
+        float pick = step(0.62, hash21(float2(cell + seed * 71.0, floor(u.fine.z * 997.0))));
         float flash = u.lamp.z * pick;
         float3 gold = u.papers[7].rgb;
         float3 c = gold * mix(float3(0.62, 0.47, 0.30), float3(1.08), shine) + gold * float3(0.25, 0.24, 0.20) * shine * shine;

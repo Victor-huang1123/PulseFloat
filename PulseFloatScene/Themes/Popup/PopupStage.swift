@@ -223,9 +223,9 @@ struct PopupStage {
         let start = SIMD3<Float>(0.3, 0.3, 0.1), leaving = isDropping && !isOld ? 1 - PopupDrop.smooth(0.9, 1.5, age) : 0
         let rest = home + (start - home) * leaving
         let scale = stance.scale + (stance.closeScale - stance.scale) * near
-        var pose = PopupPose(origin: rest + (close - rest) * near, yaw: stance.yaw + (stance.closeYaw - stance.yaw) * near + spin + 0.30 * sway * beat.wave(0.37) * (1 - near),
+        var pose = PopupPose(origin: rest + (close - rest) * near, yaw: stance.yaw + (stance.closeYaw - stance.yaw) * near + (stance.isLooping ? 0 : spin) + 0.30 * sway * beat.wave(0.37) * (1 - near),
                              pitch: stance.closePitch * near,
-                             roll: stance.roll * (1 - 0.4 * near) + 0.06 * bounce + 0.03 * sway * beat.wave(0.55, 1.2),
+                             roll: stance.roll * (1 - 0.4 * near) + 0.06 * bounce + 0.03 * sway * beat.wave(0.55, 1.2) - (stance.isLooping ? spin : 0),
                              scale: scale * (1 - 0.82 * down), open: 1 - down)
         pose.origin -= pose.direction(stance.middle) * (scale * near)
         if near < 0.02, leaving < 0.05 {

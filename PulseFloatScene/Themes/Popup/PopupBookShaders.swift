@@ -22,6 +22,8 @@ enum PopupBookShaders {
             if (part < 2) {
                 const float e = 0.03;
                 p = float3(x, h, mix(-PAGE_D, PAGE_D, b));
+                // 上面還蓋著翻動的那張紙時讓開一點點，兩張才不會打架。
+                if (s.turn.w > (part & 1 ? 0.0 : 0.75)) p.y -= 0.012;
                 n = normalize(float3(page_height(x - e * side) - page_height(x + e * side), 2 * e * side, 0) * side);
                 out.q = float2(x, p.z);
             } else {
@@ -85,10 +87,10 @@ enum PopupBookShaders {
         c = mix(c, u.papers[chapter == 3 ? 7 : 4].rgb, ink_line(frame, 0.009) * 0.7 * u.fine.y);
         c = mix(c, paper, ink_area(-frame - 0.02));
         float2 t = float2(PAGE_L - 0.35 - q.x, z - 1.26);
-        float2 word = float2(t.x * 7.0, t.y / 0.105);
+        float2 word = float2(t.x * 10.0, t.y / 0.105);
         float row = floor(word.y);
         if (row >= 0 && row < 2 && t.x > 0 && t.x < (row < 1 ? 1.9 : 1.5) && u.fine.y > 0) {
-            float glyph = step(0.20, fract(word.x * 0.5 + hash11(floor(word.x * 0.5) + row * 7) * 0.25)) * smoothstep(0.42, 0.30, abs(fract(word.y) - 0.5));
+            float glyph = step(0.20, fract(word.x * 0.5 + hash11(floor(word.x * 0.5) + row * 7) * 0.25)) * smoothstep(0.30, 0.18, abs(fract(word.y) - 0.5));
             c = mix(c, mix(paper, u.papers[4].rgb, 0.8), glyph * 0.75);
         }
         return c;
@@ -120,7 +122,7 @@ enum PopupBookShaders {
             open = in.part == 7 ? 0.75 : 0.60;
         }
         float3 lit = popup_lit(color, in.world, n, open, 0, in.position.xy, u, shadows);
-        if (in.part == 7) lit = mix(lit, popup_foil(in.world, n, normalize(u.eye.xyz - in.world), 0.2, u), ink_line(in.q.y - 0.55, 0.16) * 0.8);
+        if (in.part == 7) lit = mix(lit, popup_foil(in.world, n, normalize(u.eye.xyz - in.world), 0.2, 0, u), ink_line(in.q.y - 0.55, 0.16) * 0.8);
         float m = popup_edge(in.position.xy, audio);
         return float4(popup_print(lit) * m, m);
     }
@@ -178,7 +180,7 @@ enum PopupBookShaders {
         float open = 0.35 + 0.65 * smoothstep(0.0, 0.34, in.q.x);
         float3 lit = popup_lit(color, in.world, n, open, 1.15, in.position.xy, u, shadows);
         float rim = min(PAGE_L - in.q.x, PAGE_D - abs(in.q.y));
-        lit = mix(lit, float3(0.86, 0.82, 0.74) * (0.35 + 0.65 * u.lamp.x), ink_area(rim - 0.012) * 0.8);
+        lit = mix(lit, float3(0.86, 0.82, 0.74) * (0.35 + 0.65 * u.lamp.x), ink_area(rim - 0.012) * 0.8 * saturate(u.turn.w * 2));
         float m = popup_edge(in.position.xy, audio);
         return float4(popup_print(lit) * m, m);
     }

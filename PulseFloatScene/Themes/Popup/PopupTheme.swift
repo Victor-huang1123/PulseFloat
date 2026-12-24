@@ -180,7 +180,7 @@ final class PopupTheme: GPUTheme {
         } else if motion.fold > 0 {
             // 張力最滿時右頁按不住了：前角微微掀起、發抖。
             let lift = PopupDrop.smooth(0.45, 1, motion.fold), tremble = 0.045 * beat.wave(31) + 0.03 * beat.wave(47, 1)
-            turn = SIMD4(0, lift * max(0, 0.13 + tremble), lift * (0.26 - tremble), lift > 0 ? 1 : 0)
+            turn = SIMD4(0, lift * max(0, 0.13 + tremble), lift * (0.26 - tremble), min(0.5, lift * 5))
             prints.w = Float(motion.chapter.next.rawValue)
             if lift > 0 { prints.y = prints.w }
         }
@@ -190,7 +190,7 @@ final class PopupTheme: GPUTheme {
             if hit.strength > 0 { flash = max(flash, (0.35 + 0.65 * hit.strength) * exp(-hit.age / 0.075)) }
             i += 1
         }
-        let taps: Float = small || settings.quality == .low ? 4 : (settings.quality == .high ? 16 : 9)
+        let taps: Float = small || settings.quality == .low ? 4 : (settings.quality == .high ? 24 : 10)
         let p = tones.papers, g = tones.pages
         return Uniforms(
             right: SIMD4(right, 2 * unit * Self.cameraDistance / width), up: SIMD4(up, 2 * unit * Self.cameraDistance / height), back: SIMD4(back, Self.cameraDistance),
