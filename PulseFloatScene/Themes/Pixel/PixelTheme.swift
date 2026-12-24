@@ -11,6 +11,8 @@ final class PixelTheme: GPUTheme {
     private(set) var game = PixelGame()
     private let painter = PixelPainter()
     private var colors: [SIMD4<Float>] = []
+    private var pointer = PointerField()
+    private var touch: PixelTouch?
 
     /// 每一關 4 層背景；一幀最多畫一關，第一幀才不會停頓。
     private var strips: (any MTLTexture)?
@@ -22,7 +24,7 @@ final class PixelTheme: GPUTheme {
 
     init(context: GPUContext) { self.context = context }
 
-    var isAtRest: Bool { beat.isAtRest && game.isStill }
+    var isAtRest: Bool { beat.isAtRest && game.isStill && touch == nil }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings
@@ -32,6 +34,19 @@ final class PixelTheme: GPUTheme {
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
         game.update(beat, values: frame.values, amount: settings.effects.amount)
+        react()
+    }
+
+    func setPointer(_ pointer: PointerField) { self.pointer = pointer }
+
+    private func react() {
+        if touch == nil {
+            guard !pointer.isIdle else { return }
+            touch = PixelTouch()
+        }
+        touch?.update(pointer, game: game, painter: painter, dt: beat.dt, inDrop: beat.drop.strength > 0)
+        if let earned = touch?.earned, earned > 0 { game.earn(earned) }
+        if pointer.isIdle, touch?.isOver(resting: game.camp > 0) == true { touch = nil }
     }
 
     /// 邏輯像素的大小：高度盡量接近 78 格（縮圖 48 格，角色才看得清楚），放大倍率一定是整數。
@@ -43,7 +58,7 @@ final class PixelTheme: GPUTheme {
     func encode(_ pass: GPUPass) {
         let grid = Self.grid(width: pass.width, height: pass.height, thumbnail: pass.isThumbnail), fine = settings.quality != .low
         game.reach = Float(grid.columns) * (1 - PixelPainter.heroPlace(grid.rows))
-        painter.paint(game, beat, width: grid.columns, height: grid.rows, amount: settings.effects.amount, fine: fine)
+        painter.paint(game, beat, width: grid.columns, height: grid.rows, amount: settings.effects.amount, fine: fine, touch: touch)
         bakeStrips()
         guard let strips, let canvas = uploadCanvas(grid.columns, grid.rows), !colors.isEmpty,
               let pipeline = context.renderPipeline(PixelShaders.source, fragment: "pixel_fragment") else {

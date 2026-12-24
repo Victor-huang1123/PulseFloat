@@ -132,6 +132,9 @@ struct PixelGame {
         if let hit = beat.snapHit { snap(hit.strength, busy: scattering || inDrop) }
     }
 
+    /// 滑鼠點出來的金幣，被主角撿到了。
+    mutating func earn(_ count: Int) { purse += count }
+
     // MARK: 打擊
 
     private mutating func kick(_ power: Float, raw: Float, busy: Bool) {
