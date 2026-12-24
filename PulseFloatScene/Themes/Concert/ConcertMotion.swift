@@ -17,6 +17,8 @@ struct ConcertMotion {
     /// 0 散場...1 演出中。
     private(set) var show: Float = 0
     private(set) var tension: Float = 0
+    /// 中央 LED 牆暗下來的程度：跟著張力變暗，爆點時比燈光晚三、四幀才亮，全場不會在同一幀一起跳亮。
+    private(set) var blackout: Float = 0
     /// 大鼓讓燈頭彈開的量。
     private(set) var punch: Float = 0
     /// 燈光掃動的相位（弧度）；大鼓會推它一把。
@@ -53,6 +55,7 @@ struct ConcertMotion {
         settled = false
         show = approach(show, playing ? 1 : 0, dt: dt, attack: 0.3, release: 0.42, snap: 4e-3)
         tension = beat.dropHit != nil ? 0 : approach(tension, beat.tension, dt: dt, attack: 0.06, release: 0.3, snap: 3e-3)
+        blackout = max(tension, approach(blackout, tension, dt: dt, attack: 0.045, release: 0.045, snap: 3e-3))
         punch *= exp(-dt / 0.15)
         if punch < 0.003 { punch = 0 }
         punch = max(punch, pow(beat.kickNow, 1.5))
@@ -61,7 +64,7 @@ struct ConcertMotion {
         updateLook(beat)
         updateLasers(beat)
         updateSignal(frame, dt: dt, playing: playing)
-        if beat.isAtRest && show == 0 && tension == 0 && quiet { self = ConcertMotion() }
+        if beat.isAtRest && show == 0 && blackout == 0 && quiet { self = ConcertMotion() }
     }
 
     private var quiet: Bool {

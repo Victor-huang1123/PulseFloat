@@ -19,7 +19,7 @@ final class ConcertBake {
             pass.fullscreen(pipeline("concert_noise_fragment", .rgba8Unorm), to: texture, label: "concert noise") { _ in }
             noise = texture
         }
-        if people == nil, let texture = context.texture(width: 832, height: 160, format: .r8Unorm, label: "concert people") {
+        if people == nil, let texture = context.texture(width: 16 * 156, height: 240, format: .r8Unorm, label: "concert people") {
             pass.fullscreen(pipeline("concert_people_fragment", .r8Unorm), to: texture, label: "concert people") { _ in }
             people = texture
         }

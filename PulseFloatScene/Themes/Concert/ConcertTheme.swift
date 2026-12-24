@@ -86,6 +86,7 @@ final class ConcertTheme: GPUTheme {
             encoder.setRenderPipelineState(jets)
             encoder.setUniforms(Int32(0), index: 3, fragment: false)
             encoder.setFragmentTexture(noise, index: 0)
+            encoder.setFragmentTexture(soft, index: 1)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: 8)
         }
         drawCrowd(encoder, quality: quality, thumbnail: pass.isThumbnail)
@@ -125,7 +126,7 @@ final class ConcertTheme: GPUTheme {
         func drift(_ x: Double, _ y: Double) -> SIMD2<Float> { SIMD2(Float(beat.angle(x * 2 * .pi) / (2 * .pi)), Float(beat.angle(y * 2 * .pi) / (2 * .pi))) }
         let slow = drift(0.012, 0.004), fast = drift(0.021, 0.009)
         let cell = max(1, (unit * detail * 0.7).rounded())
-        let live = (0.86 + 0.14 * min(1, motion.punch)) * (1 - 0.94 * ConcertMotion.smooth(0.1, 0.75, tension))
+        let live = (0.86 + 0.14 * min(1, motion.punch)) * (1 - 0.94 * ConcertMotion.smooth(0.1, 0.75, motion.blackout))
         let zoom = 1.045 + 0.03 * beat.wave(0.21) * show + 0.05 * motion.punch * amount
         return ConcertView(
             frame: SIMD4(width, spare, unit, unit * detail),
@@ -135,7 +136,7 @@ final class ConcertTheme: GPUTheme {
             wall: SIMD4(0.3 + (live - 0.3) * show, artwork.progress, artwork.current == nil ? 0 : 1, artwork.previous == nil ? 0 : 1),
             drop: SIMD4(beat.drop.age, beat.drop.strength * (0.7 + 0.3 * min(1.2, amount)), beat.drop.seed, zoom),
             crowd: SIMD4(motion.sway * show, motion.swaySpeed / 7.5 * show, 0.25 * min(1.35, amount) * show, ConcertMotion.smooth(0.05, 0.9, tension)),
-            cell: SIMD4(cell, motion.punch, -1.4 + 2.8 * Float(beat.angle(0.7) / (2 * .pi)), Float(beat.angle(0.35)) * (show > 0 ? 1 : 0)),
+            cell: SIMD4(cell, motion.punch, -1.4 + 2.8 * Float(beat.angle(0.7) / (2 * .pi)), Float(beat.angle(0.35))),
             tone0: SIMD4(colors.lamps[0], 1), tone1: SIMD4(colors.lamps[1], 1), tone2: SIMD4(colors.lamps[2], 1), tone3: SIMD4(colors.lamps[3], 1),
             dark: SIMD4(colors.air, colors.neutral ? 1 : 0))
     }

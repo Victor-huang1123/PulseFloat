@@ -32,11 +32,11 @@ enum ConcertCrowdShaders {
         out.position = stage_clip(v, audio, s.xy);
         float pose = abs(p.look.x) - 1;
         float u = p.look.x < 0 ? 1 - k.x : k.x;
-        out.uv = float2((pose + u) / 8, k.y);
-        out.still = float2(((p.look.z < 0.5 ? 4 : 7) + u) / 8, k.y);
+        out.uv = float2((pose + u) / 16, k.y);
+        out.still = float2((p.look.z + u) / 16, k.y);
         out.pt = s.xy;
         float3 head = stage_project(v, p.place.xyz);
-        out.light = stage_tone(glow.sample(linearZero, stage_uv(v, audio, float2(head.x, mix(97.0, 88.0, p.look.w))), level(0)).rgb * 1.5);
+        out.light = stage_tone(glow.sample(linearZero, stage_uv(v, audio, float2(head.x, mix(97.0, 88.0, p.look.w))), level(0)).rgb * 1.5) * mix(0.45, 1.15, fract(p.look.y * 7.7));
         out.depth = p.look.w;
         out.fine = 1 / (0.24 * v.cam.z / s.z * p.place.w * v.frame.z);
         return out;

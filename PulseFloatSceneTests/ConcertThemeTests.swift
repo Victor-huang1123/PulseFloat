@@ -66,6 +66,23 @@ final class ConcertThemeTests: XCTestCase {
         XCTAssertLessThan(rig.power(ConcertDesk.soloIndex), 0.01)
     }
 
+    /// 沒有封面時大螢幕的光柵一直在轉：要先淡掉，不能在靜止的那一幀才跳回原位。
+    func testNothingJumpsOnTheFrameItComesToRest() throws {
+        let renderer = try XCTUnwrap(SceneRenderer(), "這台機器沒有 Metal 裝置")
+        renderer.setTheme(.concert, settings: SceneSettings(palette: .glacier))
+        var i = 0
+        while i < 200 { renderer.advance(frame: frame(i, kick: i % 24 == 0 ? 1 : 0), dt: dt); i += 1 }
+        var silence = SpectrumFrame.silent(bandCount: 64), before: [UInt8] = [], last: [UInt8] = []
+        silence.features.time = Double(i) * dt
+        while !renderer.isAtRest, i < 400 {
+            before = last
+            last = try XCTUnwrap(renderer.renderOffscreen(frame: silence, dt: dt, width: 804, height: 310)).pixels
+            i += 1
+        }
+        XCTAssertTrue(renderer.isAtRest)
+        XCTAssertLessThan(zip(before, last).map { abs(Int($0) - Int($1)) }.max() ?? 255, 4)
+    }
+
     func testSilenceAlwaysEndsOnTheSamePicture() throws {
         func renderer() throws -> SceneRenderer {
             let renderer = try XCTUnwrap(SceneRenderer(), "這台機器沒有 Metal 裝置")
