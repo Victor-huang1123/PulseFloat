@@ -13,23 +13,23 @@ enum CoasterWorldShaders {
 
     inline float3 night_sky(constant CoasterScene &s, float3 d, float pixel, bool stars) {
         float h = max(d.y, 0.0);
-        float3 c = mix(s.tone[1].rgb, s.tone[0].rgb, smoothstep(0.02, 0.50, h));
+        float3 c = mix(s.tone[1].rgb * 0.50, s.tone[0].rgb * 0.8, smoothstep(0.0, 0.36, h));
         // 夏夜最後的餘暉貼著地平線，正後方那一側最亮。
         float west = 0.62 + 0.38 * saturate(-d.z * 0.8 - d.x * 0.3 + 0.1);
-        c += s.tone[2].rgb * west * (0.55 * exp(-h * 15.0) + 0.16 * exp(-h * 4.6));
-        c += s.tone[6].rgb * 0.055 * exp(-h * 9.0) * s.look.z;
+        c += s.tone[2].rgb * west * (0.30 * exp(-h * 22.0) + 0.030 * exp(-h * 7.0));
+        c += s.tone[6].rgb * 0.020 * exp(-h * 14.0) * s.look.z;
         if (stars && s.look.w > 0.5) {
             // 立方體貼面上的格子：每格最多一顆，大小固定在一個多像素。
             float3 m = abs(d);
             float axis = max(m.x, max(m.y, m.z));
             float2 q = axis == m.x ? d.yz / m.x + 3 : (axis == m.y ? d.xz / m.y + 9 : d.xy / m.z + 17);
-            float grid = mix(150.0, 52.0, saturate((s.eye.w - 0.156) * 3.0));
+            float grid = 110.0;
             float2 cell = floor(q * grid), r = hash22(cell);
             float size = pixel * grid;
             float2 at = fract(q * grid) - (0.2 + 0.6 * r);
             float glow = exp(-dot(at, at) / max(size * size * 0.55, 1e-5));
-            float bright = hash21(cell + 31.7);
-            c += mix(s.tone[5].rgb, float3(1), 0.6) * glow * smoothstep(0.86, 1.0, bright) * 1.3 * smoothstep(0.05, 0.22, h) * (1 + 1.5 * s.mood.y);
+            float bright = hash21(cell + 31.7), rare = mix(0.90, 0.982, saturate((s.eye.w - 0.156) * 4.0));
+            c += mix(s.tone[5].rgb, float3(1), 0.6) * glow * pow(saturate((bright - rare) / (1 - rare)), 2.5) * 1.6 * smoothstep(0.05, 0.22, h) * (1 + 1.5 * s.mood.y);
         }
         return c;
     }
@@ -42,7 +42,7 @@ enum CoasterWorldShaders {
             float3 sky = night_sky(s, d, pixel, true);
             float ridge = coast_height(atan2(d.x, d.z)), e = d.y / max(length(d.xz), 1e-4);
             float land = 1 - smoothstep(ridge - pixel, ridge + pixel, e);
-            return float4(mix(sky, s.tone[0].rgb * 0.8 + s.tone[1].rgb * 0.45, land), 1);
+            return float4(mix(sky, s.tone[0].rgb * 0.6 + s.tone[1].rgb * 0.12, land), 1);
         }
         // 水面：反射方向由幾道互相交錯的波決定；掠射時倒影被拉成直的光條。
         float t = s.eye.y / -d.y;
@@ -50,11 +50,13 @@ enum CoasterWorldShaders {
         float2 p = w.xz;
         float swell = 1 + 0.9 * audio.beat.x * s.mood.z;
         float2 slope = float2(0);
-        slope += float2(0.9, 0.5) * cos(dot(p, float2(1.7, 1.0)) + s.waves.x);
-        slope += float2(-0.6, 0.9) * cos(dot(p, float2(-2.3, 3.4)) + s.waves.y) * 0.8;
-        slope += float2(0.3, 1.0) * cos(dot(p, float2(0.9, 6.1)) + s.waves.z) * 0.7;
+        // 相位先被低頻噪聲扭過，波峰才不會排成格子；比一個像素還細的波淡掉。
+        float bend = 5.0 * vnoise(p * 0.55 + 40), curl_ = 4.0 * vnoise(p.yx * 0.9 + 90), grain = t * t * pixel / max(s.eye.y, 0.3);
+        slope += float2(0.9, 0.5) * cos(dot(p, float2(1.7, 1.0)) + s.waves.x + bend) * smoothstep(2.0, 0.3, grain);
+        slope += float2(-0.6, 0.9) * cos(dot(p, float2(-2.3, 3.4)) + s.waves.y + curl_) * 0.8 * smoothstep(1.0, 0.15, grain);
+        slope += float2(0.3, 1.0) * cos(dot(p, float2(0.9, 6.1)) + s.waves.z + bend + curl_) * 0.7 * smoothstep(0.7, 0.1, grain);
         float near = saturate(1 - t / 40.0);
-        slope += float2(1.0, 0.8) * cos(dot(p, float2(9.0, 7.0)) + s.waves.w + 2.0 * vnoise(p * 2.0)) * 0.5;
+        slope += float2(1.0, 0.8) * cos(dot(p, float2(9.0, 7.0)) + s.waves.w + 6.0 * vnoise(p * 2.0)) * 0.5 * smoothstep(0.4, 0.05, grain);
         float2 ripple = slope * swell * (0.006 + 0.012 * near);
         // 直的模糊：近處（畫面越下面）拉得越長。
         float below = saturate(-d.y / s.eye.w * 0.8);
@@ -65,12 +67,12 @@ enum CoasterWorldShaders {
         float total = 0;
         for (int i = 0; i < taps; i++) {
             float u = (float(i) + 0.5 + jitter * 0.8) / float(taps) * 2 - 1, weight = exp(-u * u * 2.2);
-            float2 at = in.uv + float2(ripple.x * (0.35 + 0.5 * abs(u)), ripple.y * 1.6 + u * smear);
+            float2 at = in.uv + float2(ripple.x * (0.12 + 0.35 * abs(u)), ripple.y * 1.3 + u * smear * 1.3);
             seen += mirror.sample(linearClamp, at) * weight;
             total += weight;
         }
         seen /= total;
-        float3 r = normalize(float3(d.x + ripple.x * 3, max(-d.y, 0.01) + abs(ripple.y) * 4, d.z));
+        float3 r = normalize(float3(d.x + ripple.x * 2, max(-d.y, 0.01) + abs(ripple.y) * 1.6, d.z));
         float fresnel = mix(0.42, 0.94, pow(1 - saturate(-d.y), 4.0));
         float3 color = (night_sky(s, r, pixel, false) * (1 - seen.a) + seen.rgb) * fresnel + s.tone[0].rgb * 0.35;
         // 波峰上零星的亮線。
@@ -89,7 +91,7 @@ enum CoasterWorldShaders {
     fragment float4 coaster_finish_fragment(FullscreenOut in [[stage_in]], constant CoasterScene &s [[buffer(1)]], constant GPUAudio &audio [[buffer(0)]],
                                             texture2d<float> scene [[texture(0)]], texture2d<float> glow [[texture(1)]]) {
         float3 c = scene.sample(linearClamp, in.uv).rgb;
-        c += glow.sample(linearZero, in.uv).rgb * 0.085;
+        c += glow.sample(linearZero, in.uv).rgb * 0.105;
         // 保留色相的肩部：越亮越飽滿，最後才往白靠。
         float m = max(c.r, max(c.g, c.b));
         float mapped = 1 - exp(-m * 1.35);

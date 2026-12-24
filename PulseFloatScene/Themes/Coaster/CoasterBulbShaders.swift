@@ -38,20 +38,20 @@ enum CoasterBulbShaders {
         if (kind == 4 && y < 0.999) p = to_world(s, p, 2);
         float power = park_power(s, p);
         float wave = kick_wave(audio, abs(p.x - s.wheel.x)) * amount;
-        if (kind == 0) color = warm * (1.5 + 0.4 * life + 2.6 * wave);
-        else if (kind == 10) color = warm * (0.9 + 2.0 * wave) * (0.55 + 0.45 * life);
+        if (kind == 0) color = warm * (2.4 + 0.6 * life + 4.0 * wave);
+        else if (kind == 10) color = warm * (1.5 + 3.0 * wave) * (0.55 + 0.45 * life);
         else if (kind == 9) {
             float run = fract(x * 7 - s.turn.z * 2);
             color = warm * (0.7 + life * 1.6 * smoothstep(0.45, 0.0, run) + 1.8 * wave);
         } else if (kind == 1) {
             float ring = kick_ring(audio, x) * amount;
-            color = mix(warm * 0.16, wheel_leds(s, x, y) * 2.2, life) + mix(s.tone[5].rgb, warm, 0.25) * ring * 7.0;
+            color = mix(warm * 0.16, wheel_leds(s, x, y) * 2.6, life) + mix(s.tone[5].rgb, warm, 0.25) * ring * 13.0;
             size *= 1 + 0.35 * min(ring, 1.5);
         } else if (kind == 2) {
             float ring = kick_ring(audio, x) * amount;
             float run = fract(y * 12 - s.turn.z);
             float3 lit = led_ramp(s, x > 0.9 ? 0.85 : 0.1) * (1.0 + 1.5 * smoothstep(0.5, 0.0, run));
-            color = mix(warm * (x > 0.9 ? 0.85 : 0.6), lit, life) + mix(s.tone[5].rgb, warm, 0.25) * ring * 6.0;
+            color = mix(warm * (x > 0.9 ? 0.85 : 0.6), lit, life) + mix(s.tone[5].rgb, warm, 0.25) * ring * 11.0;
         } else if (kind == 3) {
             // 頻譜：由水面往上一顆一顆亮，最上面那顆最亮；沒亮的燈泡只看得到玻璃。
             int i = int(x + 0.5);
@@ -59,7 +59,7 @@ enum CoasterBulbShaders {
             float lit = saturate((level - y) / z + 0.75), head = saturate(1 - abs(y - max(level - 0.5 * z, 0.0)) / (1.05 * z)) * smoothstep(0.02, 0.07, level);
             float held = saturate(1 - abs(y - top + 0.5 * z) / (0.8 * z)) * smoothstep(0.03, 0.08, top) * (1 - lit);
             float3 hue = led_ramp(s, f);
-            color = hue * lit * (0.55 + 1.5 * y / max(level, 0.12)) + mix(hue, float3(1), 0.35) * (head * 4.2 + held * 1.1);
+            color = hue * lit * (1.0 + 2.2 * y / max(level, 0.12)) + mix(hue, float3(1), 0.35) * (head * 6.5 + held * 1.8);
             color += warm * (y < 0.05 ? 0.55 : 0.022) * (1 - life * 0.7);
             size *= 1 + 0.30 * head;
         } else if (kind == 4) {
@@ -84,7 +84,11 @@ enum CoasterBulbShaders {
             float gap = x - s.train.x;
             gap -= round(gap);
             float lag = gap < 0 ? 900.0 : 9000.0;
-            color = mix(led_ramp(s, 0.6), warm, 0.55) * (0.30 + 0.25 * life + 3.2 * exp(-gap * gap * lag) * life + 1.5 * wave);
+            color = warm * (abs(p.z - 1.0) < 0.5 ? 0.40 : 1.0) * (2.0 + 1.6 * life + 6.0 * exp(-gap * gap * lag) * life + 3.0 * wave);
+        } else if (kind == 11) {
+            // 燈環：全景裡只是淡淡一圈，坐在車上時全亮。
+            float run = fract(x * 0.25 + y * 2 - s.turn.z);
+            color = (fmod(x, 2.0) < 0.5 ? warm : led_ramp(s, 0.35 + 0.5 * fract(x * 0.37))) * mix(0.35, 3.4, s.up.w) * (0.6 + 0.8 * smoothstep(0.5, 0.0, run)) * (0.4 + 0.6 * max(life, s.up.w));
         } else if (kind == 7) {
             // 鏈條坡兩側的燈由下往上一對一對熄滅。
             float climbed = saturate((s.mood.y - 0.24) / 0.70);
@@ -114,10 +118,11 @@ enum CoasterBulbShaders {
         float2 a = now.xy / now.w * half_size;
         float2 b = past.w > 0.06 ? past.xy / past.w * half_size : a;
         float2 streak = b - a;
+        if (kind == 8) streak *= 0.3;
         float longest = 0.42 * half_size.y * 2, length_ = length(streak);
         if (length_ > longest) { streak *= longest / length_; length_ = longest; }
         float real = size / (now.w * s.look.x) * mirror.w, least = s.look.y * mirror.w;
-        float radius = min(max(real, least), 0.06 * half_size.y * 2);
+        float radius = min(max(real, least), 0.032 * half_size.y * 2);
         color *= min(1.0, pow(real / radius, 1.1) + 0.06);
         color *= mix(1.0, radius * 2.2 / (radius * 2.2 + length_), 0.72);
         float2 dir = length_ > 0.5 ? streak / length_ : float2(1, 0), across = float2(-dir.y, dir.x);

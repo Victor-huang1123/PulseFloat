@@ -66,7 +66,7 @@ enum CoasterRide {
     /// 爆點秒數 → 弧長：地標之間用單調的三次曲線接起來，速度連續。
     static func distance(_ age: Float, _ track: CoasterTrack) -> Float {
         let m = track.marks
-        let t: [Float] = [0, 0.44, 0.96, 1.36, 1.60, 1.94, 2.40]
+        let t: [Float] = [0, 0.46, 0.93, 1.38, 1.60, 1.94, 2.40]
         let s: [Float] = [m.crest + 0.75, m.valley - 0.2, m.loopEnd, m.hub, m.water, m.turnEnd, m.turnEnd + 4.0]
         // 爆點之前假裝已經在衝：命中的那一幀燈光就拉成光條。
         guard age > 0 else { return s[0] + age * 26 }
@@ -91,9 +91,14 @@ enum CoasterRide {
         let s = distance(age, track), speed = (distance(age + 0.01, track) - distance(max(0, age - 0.01), track)) / (age > 0.01 ? 0.02 : 0.01 + age)
         let rush = min(1, speed / 42)
         var car = seat(s, track, lens: 0.66 + 0.24 * rush * min(1.25, 0.6 + 0.4 * amount))
-        // 俯衝時眼睛看著谷底，不是正前方的鐵軌。
-        let dive = 1 - smooth(0.05, 0.42, age)
-        car.forward = simd_normalize(car.forward + SIMD3(0, -0.10 * dive, 0))
+        // 俯衝時眼睛看著谷底與整座樂園，不是正下方的鐵軌；穿過摩天輪之前盯著輪心。
+        func gaze(_ target: SIMD3<Float>, _ weight: Float) {
+            car.forward = simd_normalize(simd_mix(car.forward, simd_normalize(target - car.eye), SIMD3(repeating: weight)))
+        }
+        gaze(SIMD3(-7.0, 3.2 - 1.6 * smooth(0, 0.22, age), -3.0), 0.86 * (1 - smooth(0.16, 0.46, age)))
+        gaze(CoasterTrack.wheelCenter, 0.85 * smooth(0.98, 1.16, age) * (1 - smooth(1.27, 1.35, age)))
+        // 甩尾時只跟著傾斜一半，地平線才不會消失。
+        car.up = simd_normalize(simd_mix(car.up, SIMD3(0, 1, 0), SIMD3(repeating: 0.55 * smooth(1.46, 1.62, age))))
         let u = smoother((age - leave) / (land - leave))
         return blend(car, wide, u, over: SIMD3(0.8, 3.4, 15))
     }
@@ -101,7 +106,7 @@ enum CoasterRide {
     // MARK: 共用
 
     private static func seat(_ s: Float, _ track: CoasterTrack, lens: Float) -> Shot {
-        let here = track.at(s), ahead = track.at(s + 1.5), near = track.at(s + 0.7)
+        let here = track.at(s), ahead = track.at(s + 2.1), near = track.at(s + 0.7)
         let eye = here.position + here.up * 0.56 - here.forward * 0.10
         let gaze = simd_normalize(ahead.position + ahead.up * 0.42 - eye)
         let up = simd_normalize(here.up + near.up)

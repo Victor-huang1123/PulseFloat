@@ -33,20 +33,21 @@ enum CoasterSparkShaders {
         return out;
     }
 
-    // 煙火：前三發在爆點那一幀已經炸開，其餘在鏡頭拉遠時升起。每發 `mirror.z` 顆。
+    // 煙火：前兩發在爆點那一幀已經炸開，其餘在鏡頭拉遠時升起。每發 `mirror.z` 顆。
     vertex SparkOut coaster_firework_vertex(uint id [[vertex_id]], uint which [[instance_id]], constant CoasterScene &s [[buffer(1)]],
                                             constant float4 &mirror [[buffer(2)]], constant GPUAudio &audio [[buffer(5)]]) {
         int each = int(mirror.z), burst = int(which) / each, k = int(which) % each;
         float3 r = hash31(float(k) * 1.37 + float(burst) * 71.3 + 5), b = hash31(float(burst) * 7.7 + s.train.w * 91 + 2);
         bool opening = burst < 3;
-        float start = opening ? -0.07 : 1.60 + 0.105 * float(burst - 3), t = s.bands.w - start;
+        // 第三發在翻過迴圈頂端、抬頭只看得到夜空時炸開。
+        float start = burst == 2 ? 0.46 : opening ? -0.09 : 1.60 + 0.105 * float(burst - 3), t = s.bands.w - start;
         float3 center;
-        if (opening) center = burst == 0 ? float3(-7.0, 10.6, -6.5) : (burst == 1 ? float3(-5.5, 9.6, 3.2) : float3(-12, 12.0, -1.5));
+        if (opening) center = burst == 0 ? float3(-20.0, 10.0, -13.0) : (burst == 1 ? float3(-20.0, 9.0, 7.0) : float3(0.6, 14.5, -3.4));
         else center = float3(-10.5 + 21.0 * fract(float(burst - 3) * 0.618 + 0.32), 5.7 + 1.5 * b.y, -10.5 + 1.5 * b.z);
         float life = opening ? 0.85 : 0.78, u = t / life;
         float y = 1 - 2 * (float(k) + 0.5) / float(each), a = float(k) * 2.39996 + b.x * 6, w = sqrt(max(1 - y * y, 0.0));
         float3 dir = float3(cos(a) * w, y, sin(a) * w);
-        float reach = (opening ? 3.0 : 1.75 + 0.75 * b.x) * (0.82 + 0.18 * r.x);
+        float reach = (opening ? 4.6 : 1.75 + 0.75 * b.x) * (0.82 + 0.18 * r.x);
         float grow = 1 - exp(-t * 5.5), last = 1 - exp(-max(t - 0.07, 0.0) * 5.5);
         float3 p = center + dir * reach * grow - float3(0, 0.9 * t * t, 0), q = center + dir * reach * last - float3(0, 0.9 * t * t, 0);
         float3 hue = mix(led_ramp(s, fract(b.x * 1.7 + 0.2 * r.y)), s.tone[6].rgb, burst % 3 == 1 ? 0.75 : 0.15);
@@ -72,7 +73,7 @@ enum CoasterSparkShaders {
         float bright = hit.y > 0 && u < 1 && float(k) < float(each) * strength ? 5.0 * (1 - u) * (1 - u) * min(1.4, s.mood.z) * park_power(s, center) : 0;
         p.y *= mirror.x;
         q.y *= mirror.x;
-        return spark_quad(s, audio, id, p, q, 0.030, float4(mix(led_ramp(s, 0.4 + 0.6 * hit.w), s.tone[6].rgb, 0.4) * bright, 0), mirror.w);
+        return spark_quad(s, audio, id, p, q, 0.030, float4(mix(led_ramp(s, 0.4 + 0.6 * hit.w), s.tone[6].rgb, 0.7) * bright, 0), mirror.w);
     }
 
     // 貼著水面甩尾的水花：emit 是噴出的位置與爆點秒數，push 是初速。
@@ -87,7 +88,7 @@ enum CoasterSparkShaders {
         float3 light = park_light(s, levels, p, float3(0, 0.3, 1)) * 0.6 + s.tone[5].rgb * 0.28 + s.tone[2].rgb * 0.35;
         p.y *= mirror.x;
         q.y *= mirror.x;
-        return spark_quad(s, audio, id, p, q, 0.022, float4(light * bright, bright * 0.35), mirror.w);
+        return spark_quad(s, audio, id, p, q, 0.030, float4(light * bright * 1.5, bright * 0.35), mirror.w);
     }
 
     fragment float4 coaster_spark_fragment(SparkOut in [[stage_in]]) {

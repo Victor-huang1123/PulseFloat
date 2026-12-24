@@ -94,16 +94,16 @@ enum CoasterShaders {
     // 附近的燈照在面上的光。
     inline float3 park_light(constant CoasterScene &s, constant float4 *levels, float3 p, float3 n) {
         float power = park_power(s, p);
-        float3 light = s.tone[1].rgb * (0.55 + 0.25 * n.y) + s.tone[2].rgb * 0.12;
-        light += s.tone[6].rgb * power * (0.55 + 0.45 * n.z) * 0.30 * exp(-max(p.y - 0.9, 0.0) / 1.5);
+        float3 light = s.tone[1].rgb * (0.30 + 0.14 * n.y) + s.tone[2].rgb * 0.05;
+        light += s.tone[6].rgb * power * (0.55 + 0.45 * n.z) * 0.20 * exp(-max(p.y - 0.9, 0.0) / 1.5);
         float3 d = s.wheel.xyz - p;
         float q = dot(d, d);
         float3 wheel = led_ramp(s, 0.25 + 0.5 * s.bands.y) * (0.10 + 0.55 * s.mood.w + 0.6 * s.bands.x);
         light += wheel * power * saturate(0.45 + 0.55 * dot(n, d) / sqrt(q + 1e-4)) * 7.0 / (7.0 + q);
         float level = level_at(levels, p.x), depth = p.z - 1.0;
-        light += led_ramp(s, p.x / column_span * 0.5 + 0.5) * level * power * 0.9 * exp(-depth * depth * 0.22 - max(p.y - level * column_height, 0.0) * 1.1);
+        light += led_ramp(s, p.x / column_span * 0.5 + 0.5) * level * power * 0.55 * exp(-depth * depth * 0.22 - max(p.y - level * column_height, 0.0) * 1.1);
         float3 h = s.lead.xyz - p;
-        light += s.tone[6].rgb * s.train.z * 0.9 / (0.35 + dot(h, h) * 0.9);
+        light += s.tone[6].rgb * s.train.z * 0.30 / (0.30 + dot(h, h) * 0.5);
         light += firework_light(s) * (0.5 + 0.5 * n.y);
         return light;
     }

@@ -15,7 +15,7 @@ struct CoasterMesh: Sendable {
     private init() {
         addDeck()
         addCarousel()
-        for tent in CoasterPark.tents { addTent(tent) }
+        for (i, tent) in CoasterPark.tents.enumerated() { addTent(tent, shift: i % 2 == 0 ? 0 : 0.4) }
         addGallery()
         ranges.append(0..<vertices.count)
         let gondola = vertices.count
@@ -83,7 +83,10 @@ struct CoasterMesh: Sendable {
         lathe(c, roof, 48, .roof)
     }
 
-    private mutating func addTent(_ tent: CoasterPark.Tent) {
+    /// shift 是材質的小數部分：布的顏色交替。
+    private mutating func addTent(_ tent: CoasterPark.Tent, shift: Float) {
+        let first = vertices.count
+        defer { for i in first..<vertices.count { vertices[i].place.w += shift } }
         lathe(tent.center, [SIMD2(tent.radius * 0.94, 0), SIMD2(tent.radius * 0.94, tent.eave)], 24, .tent)
         var roof: [SIMD2<Float>] = [SIMD2(tent.radius + 0.06, tent.eave - 0.12)]
         for k in 0...5 {
@@ -126,11 +129,31 @@ struct CoasterMesh: Sendable {
             [SIMD3(-r.y * 0.6, r.z, r.x), SIMD3(-r.y, r.z + 0.07, r.x), SIMD3(-r.y * 0.92, r.w, r.x),
              SIMD3(r.y * 0.92, r.w, r.x), SIMD3(r.y, r.z + 0.07, r.x), SIMD3(r.y * 0.6, r.z, r.x)]
         }
+        // 斷面之間用 Catmull-Rom 補密，車頭才是一道連續的弧。
+        let fine = 4
+        var hull: [SIMD4<Float>] = []
         for i in 0..<(ribs.count - 1) {
-            let a = ring(ribs[i]), b = ring(ribs[i + 1])
+            let a = ribs[max(0, i - 1)], b = ribs[i], c = ribs[i + 1], d = ribs[min(ribs.count - 1, i + 2)]
+            for k in 0..<fine {
+                let t = Float(k) / Float(fine), t2 = t * t, t3 = t2 * t
+                let bend = (2 * b) + (c - a) * t
+                hull.append(0.5 * (bend + (2 * a - 5 * b + 4 * c - d) * t2 + (3 * b - a - 3 * c + d) * t3))
+            }
+        }
+        hull.append(ribs[ribs.count - 1])
+        for i in 0..<(hull.count - 1) {
+            let a = ring(hull[i]), b = ring(hull[i + 1])
             for k in 0..<a.count {
-                let next = (k + 1) % a.count, open = k == 2 && i < 3
-                quad(a[k], a[next], b[next], b[k], open ? .seat : .car, Float(k) / 6, Float(k) / 6)
+                let next = (k + 1) % a.count
+                if k == 2 {
+                    // 車頭上蓋中間隆起；乘客坐的那一段是開口。
+                    let open = hull[i].x < 0.10, high: Float = open ? -0.03 : 0.035
+                    let ma = (a[k] + a[next]) / 2 + SIMD3(0, high, 0), mb = (b[k] + b[next]) / 2 + SIMD3(0, high, 0)
+                    quad(a[k], ma, mb, b[k], open ? .seat : .car)
+                    quad(ma, a[next], b[next], mb, open ? .seat : .car)
+                } else {
+                    quad(a[k], a[next], b[next], b[k], .car)
+                }
             }
         }
         let tail = ring(ribs[0])
@@ -143,6 +166,6 @@ struct CoasterMesh: Sendable {
             box(SIMD3(side * 0.13, 0.05, -0.18), SIMD3(0.03, 0.04, 0.05), .seat)
             box(SIMD3(side * 0.070, 0.165, 0.345), SIMD3(0.022, 0.018, 0.012), .lamp)
         }
-        box(SIMD3(0, 0.335, 0.06), SIMD3(0.15, 0.010, 0.010), .seat)
+        box(SIMD3(0, 0.345, 0.10), SIMD3(0.115, 0.006, 0.006), .seat)
     }
 }

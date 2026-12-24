@@ -70,13 +70,19 @@ enum CoasterSolidShaders {
         else if (kind == 4) { paint = float3(0.16); shine = 0.12; }
         else if (kind == 5) { paint = mix(float3(0.92, 0.88, 0.80), s.tone[7].rgb, fmod(in.info.z, 3.0) < 0.5 ? 0.55 : 0.05); shine = 0.5; }
         else if (kind == 6) { paint = s.tone[6].rgb; shine = 0.8; }
-        else if (kind == 10) { paint = mix(s.tone[7].rgb, float3(0.9), 0.35); shine = 0.9; }
-        else if (kind == 11) { paint = mix(s.tone[7].rgb, float3(0.3), 0.25); shine = 0.5; }
+        else if (kind == 10) { paint = float3(0.66, 0.63, 0.60); shine = 0.7; }
+        else if (kind == 11) { paint = mix(s.tone[7].rgb, float3(0.4), 0.15) * 0.8; shine = 0.4; }
+        else if (kind == 7) { paint = in.info.w > 0.5 ? float3(0.55, 0.38, 0.28) : mix(led_ramp(s, in.info.z), float3(0.25), 0.6) * 0.5; shine = 0.1; }
         float3 light = park_light(s, levels, in.world, n);
         // 圓管上緣一道天光，讓細線在夜裡仍有輪廓。
         float rim = pow(saturate(n.y * 0.6 + 0.4), 3.0);
         float3 c = paint * light + (s.tone[2].rgb * 0.22 + light * 0.35) * rim * shine;
         if (kind == 5 || kind == 6) c += paint * s.tone[6].rgb * 0.75 * park_power(s, in.world);
+        if (kind == 4) {
+            // 燈柱本身也是燈管：水面到音量的高度都透著光。
+            float level = level_at(levels, in.world.x), y = in.world.y / column_height;
+            c += led_ramp(s, in.world.x / column_span * 0.5 + 0.5) * smoothstep(level + 0.01, level - 0.03, y) * (0.5 + 1.6 * y / max(level, 0.1)) * park_power(s, in.world);
+        }
         if (kind >= 10) {
             // 列車附近的鐵軌被車燈照亮。
             float gap = in.info.z - s.train.x;
@@ -122,7 +128,9 @@ enum CoasterSolidShaders {
         out.normal = n;
         out.position = s.view * float4(p.x, p.y * mirror.x, p.z, 1);
         out.stripe = v.normal.w;
-        out.info = float4(v.place.w, float(which), kind == 2 ? cars[which].place.w : 0, float(kind));
+        // 帳篷的布交替用兩種顏色；材質的小數部分記著是哪一種。
+        float odd = fract(v.place.w) > 0.2 ? 1 : 0;
+        out.info = float4(floor(v.place.w), float(which), kind == 2 ? cars[which].place.w : 0, kind == 0 ? odd : float(kind));
         return out;
     }
 
@@ -142,40 +150,46 @@ enum CoasterSolidShaders {
             float plank = fract(in.world.x * 3.2), seam = smoothstep(0.0, 0.08, plank) * smoothstep(1.0, 0.92, plank);
             paint = float3(0.24, 0.17, 0.12) * (0.75 + 0.25 * hash11(floor(in.world.x * 3.2) + 40)) * (0.55 + 0.45 * seam);
             // 每座帳篷與燈桿底下一灘暖光。
-            float2 q = float2(fract(in.world.x / 2.3 + 0.2) - 0.5, (in.world.z + 0.4) / 2.3);
-            own = paint * warm * power * 1.9 * exp(-dot(q, q) * 7.0) * saturate(n.y);
+            float2 q = fract(float2(in.world.x / 2.35 + 0.2, in.world.z / 2.9 + 0.62)) - 0.5;
+            float spill = hash21(floor(float2(in.world.x / 2.35 + 0.2, in.world.z / 2.9 + 0.62)));
+            own = paint * mix(warm, led_ramp(s, spill), 0.35) * power * (0.6 + 1.6 * spill) * exp(-dot(q, q) * 13.0) * saturate(n.y);
+            light *= 0.55;
         } else if (kind == 1 || kind == 2) {
             float turns = in.stripe + (kind == 1 || in.world.x > 7.0 ? s.turn.y / TAU : 0);
             float f = abs(fract(turns * 12.0) - 0.5) * 2, stripe = smoothstep(0.5 - soft * 12, 0.5 + soft * 12, f);
             paint = mix(float3(0.95, 0.86, 0.72), s.tone[7].rgb, stripe);
-            own = paint * warm * power * (kind == 1 ? 0.30 : 0.55) * (1 + 0.5 * kick);
+            own = paint * warm * power * (kind == 1 ? 0.16 : 0.55) * (1 + 0.5 * kick);
         } else if (kind == 3) {
             paint = mix(warm, float3(0.9), 0.3) * 0.7;
-            own = paint * warm * power * (0.55 + 0.35 * sin(in.stripe * TAU * 10) * step(0.2, in.world.y - 0.82)) * (1 + 0.4 * kick);
+            own = paint * warm * power * (0.34 + 0.22 * sin(in.stripe * TAU * 10) * step(0.2, in.world.y - 0.82)) * (1 + 0.4 * kick);
         } else if (kind == 4) {
             float f = abs(fract(in.stripe * 8.0) - 0.5) * 2, stripe = smoothstep(0.5 - soft * 8, 0.5 + soft * 8, f);
-            float3 cloth = mix(s.tone[7].rgb, led_ramp(s, fract(floor(in.world.x) * 0.37)), 0.45);
+            float3 cloth = in.info.w > 0.5 ? s.tone[7].rgb : led_ramp(s, 0.12);
             paint = mix(float3(0.92, 0.84, 0.70), cloth, stripe);
             // 帳篷裡點著燈，布是透光的：越低越亮。
-            own = paint * warm * power * (0.18 + 0.75 * exp(-max(in.world.y - 0.7, 0.0) * 1.5)) * (1 + 0.35 * kick);
+            own = paint * warm * power * (0.03 + 0.62 * exp(-max(in.world.y - 0.6, 0.0) * 2.3)) * (1 + 0.35 * kick);
         } else if (kind == 5) {
             paint = s.tone[7].rgb * 0.8;
             own = paint * warm * power * 0.35;
         } else if (kind == 6) {
             paint = s.tone[1].rgb * 1.5 + 0.05;
-            own = (warm * 0.10 + led_ramp(s, 0.8) * s.lead.w * 0.8) * power;
+            own = (warm * 0.10 + led_ramp(s, 0.8) * s.lead.w * 0.22) * power;
         } else if (kind == 7) {
             float pick = fract(in.info.y / 3.0);
             paint = mix(led_ramp(s, pick * 1.4), float3(0.8), 0.25);
             own = warm * power * 0.05;
         } else if (kind == 8) {
-            paint = s.tone[7].rgb;
-            float stripe = smoothstep(0.03, 0.02, abs(in.local.x)) * step(0.1, in.local.y);
-            paint = mix(paint, float3(0.95), stripe);
+            // 漆面：車頭兩道細白線，側面一道。
+            float wide = fwidth(in.local.x) + 1e-4, high = fwidth(in.local.y) + 1e-4;
+            float line = smoothstep(0.008 + wide, 0.008, abs(abs(in.local.x) - 0.030)) * step(0.2, n.y);
+            line = max(line, smoothstep(0.010 + high, 0.010, abs(in.local.y - 0.17)) * step(n.y, 0.6) * step(in.local.z, 0.26));
+            paint = mix(s.tone[7].rgb, float3(0.95), line);
+            light = min(light, float3(0.50));
             float3 h = normalize(float3(-0.3, 0.9, 0.3) + eye);
             own = (light * 0.9 + s.tone[2].rgb * 0.2) * pow(saturate(dot(n, h)), 40.0) + paint * 0.10 * pow(1 - saturate(dot(n, eye)), 3.0);
         } else if (kind == 9) {
-            paint = float3(0.06);
+            paint = float3(0.028, 0.028, 0.032);
+            light = min(light, float3(0.5));
         } else if (kind == 10) {
             paint = in.local.y > 0.40 ? float3(0.85, 0.62, 0.48) : led_ramp(s, fract(in.info.y * 0.41 + step(0.0, in.local.x) * 0.5));
         } else {

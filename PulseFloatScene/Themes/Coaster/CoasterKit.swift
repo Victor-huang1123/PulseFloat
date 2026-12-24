@@ -12,7 +12,7 @@ final class CoasterKit {
     static let format = MTLPixelFormat.rgba16Float
     static let depth = MTLPixelFormat.depth32Float
     static let samples = 4
-    static let dropCount = 420
+    static let dropCount = 660
 
     let scene, mirror: CoasterStage
     let backdrop, bright, finish, spray: any MTLRenderPipelineState
@@ -95,11 +95,13 @@ final class CoasterKit {
                 return v - v.rounded(.down)
             }
             let age = 1.50 + 0.44 * (Float(i) + random(1)) / Float(dropCount), side: Float = i % 2 == 0 ? -1 : 1
-            let f = track.at(CoasterRide.distance(age, track) + 0.45)
+            let f = track.at(CoasterRide.distance(age, track) + (i % 3 == 0 ? 0.35 : 0.9 + 0.8 * random(7)))
             let speed = (CoasterRide.distance(age + 0.01, track) - CoasterRide.distance(age - 0.01, track)) / 0.02
             let flat = simd_normalize(simd_cross(f.forward, SIMD3(0, 1, 0)))
             let place = SIMD3(f.position.x, 0.04, f.position.z) + flat * side * (0.16 + 0.16 * random(2))
-            let push = f.forward * speed * (0.55 + 0.30 * random(3)) + flat * side * (0.9 + 2.6 * random(4)) + SIMD3(0, 1.3 + 2.3 * random(5), 0)
+            // 三分之二跟著車往前飛（坐在車上看得到），其餘留在後面成為尾波。
+            let follow: Float = i % 3 == 0 ? 0.12 + 0.2 * random(3) : 0.72 + 0.3 * random(3)
+            let push = f.forward * speed * follow + flat * side * (0.8 + 3.0 * random(4)) + SIMD3(0, 1.6 + 2.8 * random(5), 0)
             list += [SIMD4(place, age), SIMD4(push, 0.28 + 0.16 * random(6))]
         }
         return list

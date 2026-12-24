@@ -83,7 +83,7 @@ final class CoasterTheme: GPUTheme {
         encodeLayer(pass, kit, uniforms, audio, Layer(side: 1, scale: 1, stage: kit.scene))
         pass.fullscreen(kit.bright, to: bright, label: "coaster bright") { $0.setFragmentTexture(scene, index: 0) }
         let levels = pass.isThumbnail ? 3 : (settings.quality == .low ? 4 : 6)
-        guard let light = bloom.blur(bright, commandBuffer: pass.commandBuffer, levels: levels, spread: 0.72) else { return }
+        guard let light = bloom.blur(bright, commandBuffer: pass.commandBuffer, levels: levels, spread: 0.5) else { return }
         pass.fullscreen(kit.finish, label: "coaster finish") { encoder in
             encoder.setFragmentTexture(scene, index: 0)
             encoder.setFragmentTexture(light, index: 1)

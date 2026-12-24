@@ -55,7 +55,8 @@ struct CoasterMotion {
         let dt = beat.dt, playing = beat.activity > 0.02
         var i = 0
         while i < Self.columns {
-            let value = BeatField.resample(frame.values, i, of: Self.columns)
+            // 大聲的段落各頻段都很高，壓一下中段才看得出形狀。
+            let raw = BeatField.resample(frame.values, i, of: Self.columns), value = raw * (0.60 + 0.40 * raw)
             levels[i] = approach(levels[i], value < 4e-3 ? 0 : value, dt: dt, attack: 0.014, release: 0.13, snap: 3e-3)
             tops[i] = levels[i] >= tops[i] ? levels[i] : approach(tops[i], levels[i], dt: dt, attack: 0, release: 0.45, snap: 6e-3)
             i += 1

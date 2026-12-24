@@ -8,8 +8,8 @@ struct CoasterPark: Sendable {
     /// 一顆燈泡：位置與半徑；info 是種類與三個參數（意義由種類決定，見 `CoasterBulbShaders`）。
     struct Bulb: BitwiseCopyable { var place, info: SIMD4<Float> }
 
-    enum Material: Float { case tie, lattice, wheel, wood, post, horse, gold }
-    enum Lamp: Float { case string, spoke, rim, column, roof, gallery, rail, lift, coast, canopy, fence }
+    enum Material: Float { case tie, lattice, wheel, wood, post, horse, gold, visitor }
+    enum Lamp: Float { case string, spoke, rim, column, roof, gallery, rail, lift, coast, canopy, fence, arch }
 
     static let shared = CoasterPark()
     static let carouselCenter = SIMD3<Float>(9.1, 0.72, -0.9)
@@ -29,7 +29,9 @@ struct CoasterPark: Sendable {
         addSupports(track)
         addColumns()
         addWheel()
+        addArches(track)
         addPier()
+        addVisitors()
         addCarousel()
         addGallery()
         addCoast()
@@ -53,11 +55,8 @@ struct CoasterPark: Sendable {
             let spine = f.position - f.up * 0.17
             beam(f.position - f.right * 0.17, spine, 0.016, .tie)
             beam(f.position + f.right * 0.17, spine, 0.016, .tie)
-            if i % 2 == 0 {
-                // 軌道兩側的導引燈。
-                let side: Float = i % 4 == 0 ? 1 : -1
-                bulb(f.position + f.right * side * 0.22 - f.up * 0.02, 0.022, .rail, s / track.length)
-            }
+            // 軌道兩側的燈串：夜裡勾出整條路線的輪廓。
+            bulb(f.position + f.right * (i % 2 == 0 ? 0.23 : -0.23) - f.up * 0.02, abs(f.position.z - CoasterTrack.trestleDepth) < 0.4 ? 0.026 : 0.040, .rail, s / track.length)
         }
         // 鏈條坡兩側一對一對的燈。
         let m = track.marks, pairs = 12
@@ -115,7 +114,7 @@ struct CoasterPark: Sendable {
         let z = CoasterTrack.trestleDepth, rows = 21
         for i in 0..<CoasterMotion.columns {
             let x = Self.columnX(i), top = CoasterTrack.trestleHeight(x) - 0.2
-            beam(SIMD3(x, 0, z), SIMD3(x, top, z), 0.034, .post, Float(i))
+            beam(SIMD3(x, 0, z), SIMD3(x, top, z), 0.040, .post, Float(i))
             if i + 1 < CoasterMotion.columns {
                 let next = Self.columnX(i + 1)
                 beam(SIMD3(x, top, z), SIMD3(next, CoasterTrack.trestleHeight(next) - 0.2, z), 0.022, .post, Float(i))
@@ -125,7 +124,7 @@ struct CoasterPark: Sendable {
             }
             for k in 0..<rows {
                 let u = (Float(k) + 0.5) / Float(rows)
-                bulb(SIMD3(x, 0.10 + u * Self.columnHeight, z + 0.05), 0.050, .column, Float(i), u, 1 / Float(rows))
+                bulb(SIMD3(x, 0.10 + u * Self.columnHeight, z + 0.05), 0.062, .column, Float(i), u, 1 / Float(rows))
             }
         }
     }
@@ -183,6 +182,39 @@ struct CoasterPark: Sendable {
 
     // MARK: 碼頭
 
+    /// 軌道外圍一圈圈的燈環：坐在車上一個接一個從身邊掠過，速度全靠它們。
+    private mutating func addArches(_ track: CoasterTrack) {
+        let m = track.marks
+        func arches(from: Float, to: Float, step: Float) {
+            var s = from, index: Float = 0
+            while s < to {
+                let f = track.at(s), center = f.position + f.up * 0.34
+                for k in 0..<22 {
+                    let a = 2 * Float.pi * (Float(k) + 0.5) / 22
+                    bulb(center + (f.right * cos(a) + f.up * sin(a)) * 0.80, 0.032, .arch, index, Float(k) / 22, s / track.length)
+                }
+                s += step
+                index += 1
+            }
+        }
+        arches(from: m.valley - 2.6, to: m.valley + 0.5, step: 0.76)
+        arches(from: m.loopEnd + 0.4, to: m.hub - 5.2, step: 1.05)
+    }
+
+    /// 散步的人：矮矮的剪影，讓樂園有大小。
+    private mutating func addVisitors() {
+        for i in 0..<130 {
+            func random(_ salt: Float) -> Float {
+                let v = sin(Float(i) * 12.9898 + salt * 78.233) * 43_758.547
+                return v - v.rounded(.down)
+            }
+            let front = i % 5 < 3, x = -12.2 + 24.4 * random(1), z = front ? 0.25 + 0.75 * random(2) : -9.6 + 7.5 * random(2), tall = 0.25 + 0.09 * random(3)
+            let foot = SIMD3<Float>(x, 0.6, z)
+            beam(foot, foot + SIMD3(0, tall * 0.72, 0), 0.036, .visitor, end: 0.046, random(4))
+            beam(foot + SIMD3(0, tall * 0.84, 0), foot + SIMD3(0, tall, 0), 0.030, .visitor, end: 0.026, random(4), 1)
+        }
+    }
+
     private mutating func addPier() {
         var x: Float = -12.6
         while x <= 12.7 {
@@ -193,8 +225,22 @@ struct CoasterPark: Sendable {
         beam(SIMD3(-12.8, 0.95, 1.22), SIMD3(12.8, 0.95, 1.22), 0.014, .wood)
         beam(SIMD3(-12.8, 0.78, 1.22), SIMD3(12.8, 0.78, 1.22), 0.009, .wood)
         for i in 0..<100 { bulb(SIMD3(-12.6 + 25.2 * Float(i) / 99, 0.56, 1.27), 0.026, .fence, Float(i) / 99) }
-        // 燈桿之間垂著的燈串。
-        let poles: [SIMD3<Float>] = [SIMD3(-5.2, 2.95, 0.2), SIMD3(-2.9, 2.75, -1.6), SIMD3(-0.6, 3.05, 0.1), SIMD3(1.7, 2.75, -1.7), SIMD3(5.6, 3.05, 0.1), SIMD3(7.0, 2.8, -2.2), SIMD3(11.6, 3.0, 0.0)]
+        // 碼頭另外三邊的邊燈：從空中看得出碼頭的形狀。
+        for i in 0..<90 { bulb(SIMD3(-12.6 + 27.6 * Float(i) / 89, 0.70, -10.3), 0.030, .fence, Float(i) / 89) }
+        for i in 0..<36 { bulb(SIMD3(-12.8, 0.70, -10.2 + 11.4 * Float(i) / 35), 0.030, .fence, Float(i) / 35) }
+        addStrings([SIMD3(-5.2, 2.95, 0.2), SIMD3(-2.9, 2.75, -1.6), SIMD3(-0.6, 3.05, 0.1), SIMD3(1.7, 2.75, -1.7), SIMD3(5.6, 3.05, 0.1),
+                    SIMD3(7.0, 2.8, -2.2), SIMD3(11.6, 3.0, 0.0)])
+        addStrings([SIMD3(11.5, 2.5, -5.4), SIMD3(9.0, 2.4, -9.6), SIMD3(6.6, 2.5, -5.2), SIMD3(4.0, 2.4, -9.7), SIMD3(1.6, 2.5, -6.0), SIMD3(-1.0, 2.4, -9.8)])
+        for tent in Self.tents {
+            for k in 0..<14 {
+                let a = 2 * Float.pi * Float(k) / 14
+                bulb(tent.center + SIMD3(cos(a) * (tent.radius + 0.07), tent.eave - 0.02, sin(a) * (tent.radius + 0.07)), 0.026, .canopy, Float(k) / 14)
+            }
+        }
+    }
+
+    /// 燈桿之間垂著的燈串。
+    private mutating func addStrings(_ poles: [SIMD3<Float>]) {
         for (i, p) in poles.enumerated() {
             beam(SIMD3(p.x, 0.6, p.z), p, 0.026, .wood)
             bulb(p + SIMD3(0, 0.08, 0), 0.06, .string, 0.5)
@@ -205,19 +251,17 @@ struct CoasterPark: Sendable {
                 bulb(p + (q - p) * u - SIMD3(0, 2.2 * u * (1 - u) * 0.8, 0), 0.030, .string, u)
             }
         }
-        for (tent, lamps) in Self.tents.map({ ($0, 14) }) {
-            for k in 0..<lamps {
-                let a = 2 * Float.pi * Float(k) / Float(lamps)
-                bulb(tent.center + SIMD3(cos(a) * (tent.radius + 0.05), tent.eave - 0.02, sin(a) * (tent.radius + 0.05)), 0.026, .canopy, Float(k) / Float(lamps))
-            }
-        }
     }
 
     struct Tent: Sendable { var center: SIMD3<Float>, radius: Float, eave: Float, peak: Float }
     static let tents: [Tent] = [
         Tent(center: SIMD3(-4.0, 0.6, -0.6), radius: 0.66, eave: 0.72, peak: 1.65), Tent(center: SIMD3(-1.8, 0.6, -0.9), radius: 0.80, eave: 0.80, peak: 1.95),
         Tent(center: SIMD3(1.2, 0.6, -0.7), radius: 0.62, eave: 0.70, peak: 1.6), Tent(center: SIMD3(6.4, 0.6, -0.9), radius: 0.74, eave: 0.80, peak: 1.9),
-        Tent(center: SIMD3(11.7, 0.6, -1.4), radius: 0.7, eave: 0.75, peak: 1.75)]
+        Tent(center: SIMD3(11.7, 0.6, -1.4), radius: 0.7, eave: 0.75, peak: 1.75),
+        // 後排：從全景只露出一點尖頂，俯衝時整片都在腳下。
+        Tent(center: SIMD3(9.8, 0.6, -6.6), radius: 0.9, eave: 0.85, peak: 2.1), Tent(center: SIMD3(7.6, 0.6, -8.0), radius: 0.7, eave: 0.7, peak: 1.6),
+        Tent(center: SIMD3(5.2, 0.6, -6.9), radius: 1.0, eave: 0.9, peak: 2.3), Tent(center: SIMD3(2.9, 0.6, -8.2), radius: 0.75, eave: 0.75, peak: 1.7),
+        Tent(center: SIMD3(0.7, 0.6, -7.0), radius: 0.9, eave: 0.85, peak: 2.0), Tent(center: SIMD3(-1.9, 0.6, -8.4), radius: 0.85, eave: 0.8, peak: 1.9)]
 
     // MARK: 旋轉木馬與射擊攤
 
@@ -270,7 +314,7 @@ struct CoasterPark: Sendable {
 
     /// 四周海岸線上的遠燈：坐在車上時也看得到地平線在哪裡。
     private mutating func addCoast() {
-        for i in 0..<360 {
+        for i in 0..<620 {
             let u = Float(i) * 0.618_034, a = 2 * Float.pi * (u - u.rounded(.down)), noise = sin(Float(i) * 12.9898) * 43_758.547, r = noise - noise.rounded(.down)
             let far = 95 + 40 * r, high = 0.25 + 2.6 * r * r * (0.5 + 0.5 * sin(a * 5 + 1))
             bulb(SIMD3(cos(a) * far, high, sin(a) * far), 0.05, .coast, r, a)
