@@ -19,23 +19,25 @@ public enum PipelineSurvey {
         let dt = 1.0 / 60
         for theme in ThemeID.selectable where !theme.isScene {
             let audio = DemoAudio(seed: 7)
-            for (index, quality) in RenderQuality.allCases.enumerated() {
-                // 低彩度配色、一般配色與材質各一次。
-                renderer.setTheme(theme, settings: SceneSettings(style: index == 0 ? .palette : .porcelain, palette: index == 1 ? .mono : .aurora, quality: quality))
-                renderer.setNowPlaying(artworks[index % artworks.count])
-                // 音樂 1.5 秒再靜音 0.5 秒，中間放一次爆點、換一次歌：火花、波紋、大場面、換封面的動畫與靜止的畫面都會出現。
-                // 第 120 步起再用滑鼠碰著演一遍（音樂、爆點、靜音）：有些主題被碰到時換用別的 pipeline。
-                for step in 0..<192 {
-                    audio.program = step < 90 || (120..<168).contains(step) ? .music : .silence
-                    var frame = audio.next(dt: dt)
-                    if step == 45 || step == 138 { (frame.features.kick, frame.features.drop) = (1, 1) }
-                    if step >= 120 { touch(renderer, step: step) }
-                    if step == 60, index == 1 { renderer.setNowPlaying(DemoArtwork.artwork(1)) }
-                    if step % 6 == 5 {
-                        let size = sizes[step / 6 % sizes.count]
-                        _ = renderer.renderOffscreen(frame: frame, dt: dt, width: size.width, height: size.height)
-                    } else {
-                        renderer.advance(frame: frame, dt: dt)
+            // 先把沒有人碰的全部演完，再用滑鼠碰著演一遍（音樂、爆點、靜音）：有些主題被碰到時換用別的 pipeline，反應也會留好幾秒。
+            for steps in [0..<120, 120..<192] {
+                for (index, quality) in RenderQuality.allCases.enumerated() {
+                    // 低彩度配色、一般配色與材質各一次。
+                    renderer.setTheme(theme, settings: SceneSettings(style: index == 0 ? .palette : .porcelain, palette: index == 1 ? .mono : .aurora, quality: quality))
+                    renderer.setNowPlaying(artworks[index % artworks.count])
+                    // 音樂 1.5 秒再靜音 0.5 秒，中間放一次爆點、換一次歌：火花、波紋、大場面、換封面的動畫與靜止的畫面都會出現。
+                    for step in steps {
+                        audio.program = step < 90 || (120..<168).contains(step) ? .music : .silence
+                        var frame = audio.next(dt: dt)
+                        if step == 45 || step == 138 { (frame.features.kick, frame.features.drop) = (1, 1) }
+                        if step >= 120 { touch(renderer, step: step) }
+                        if step == 60, index == 1 { renderer.setNowPlaying(DemoArtwork.artwork(1)) }
+                        if step % 6 == 5 {
+                            let size = sizes[step / 6 % sizes.count]
+                            _ = renderer.renderOffscreen(frame: frame, dt: dt, width: size.width, height: size.height)
+                        } else {
+                            renderer.advance(frame: frame, dt: dt)
+                        }
                     }
                 }
             }

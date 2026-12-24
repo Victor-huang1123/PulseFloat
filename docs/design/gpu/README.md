@@ -7,19 +7,22 @@ T07 把所有主題搬到 GPU，並加入十一個新主題、全主題共用的
 第二批主題（城市煙火、稜鏡、晶片、水墨山水、磁流體、聲紋沙畫、黑膠唱機、時空隧道）的設計見 [new-themes.md](new-themes.md)；
 第三批（示波器、雷雲、雨窗、雪夜、錦鯉池、深海水母、彩繪花窗）與全主題的爆點見 [more-themes.md](more-themes.md)；
 第四批（合成波公路、演唱會、鳳凰、夜櫻、浮世繪、水舞、鋼琴、機械錶芯）見 [showpieces.md](showpieces.md)；
-第五批「故事」（銀河列車、火箭發射、祥龍、星鯨、天燈、立體書、像素冒險、雲霄飛車）見 [stories.md](stories.md)。
+第五批「故事」（銀河列車、火箭發射、祥龍、星鯨、天燈、立體書、像素冒險、雲霄飛車）見 [stories.md](stories.md)；
+滑鼠碰到每個主題時的反應見 [touch.md](touch.md)，寫法見下面的「碰得到的動畫」。
 
 ## 可用的地基（`PulseFloatScene/GPU/`）
 
 | 檔案 | 內容 |
 |---|---|
-| `GPUContext.swift` | shader／pipeline 快取（混合方式 `none`／`premultiplied`／`additive`／`mask`，可帶深度格式）、`GPUPass`（目標、pt 尺寸、`fullscreen`）、`GPURing`（每幀上傳）、`setUniforms`。著色器宣告成 `static let source = GPUShader("""…""")`：快取以物件識別碼為鍵，不會每幀雜湊原始碼 |
+| `GPUContext.swift` | shader／pipeline 快取（混合方式 `none`／`premultiplied`／`additive`／`mask`／`maximum`，可帶深度格式）、`GPUPass`（目標、pt 尺寸、`fullscreen`）、`GPURing`（每幀上傳）、`setUniforms`。著色器宣告成 `static let source = GPUShader("""…""")`：快取以物件識別碼為鍵，不會每幀雜湊原始碼 |
 | `GPUShaders.swift` | 共用 MSL：`fullscreen_vertex`、`GPUAudio`、hash／vnoise／fbm／curl、`palette3`、`softClip`、`dither`、SDF、`edge_mask` |
 | `BeatField.swift` | 清理過的音訊特徵與鼓點（見下）、`uniforms(…)`、`approach(…)` |
 | `Canvas2D.swift` | 向量畫布：矩形、圓、弧、線、四邊形、網格、帶狀填色、文字（`measure` 量寬度）、圖片，每個圖形都能發光；`end(…, edge:)` 讓光暈在視窗邊緣淡出 |
 | `GlowPass.swift` | 任何貼圖的 bloom；自訂 shader 的主題也用它。`composite(…, haze:, edge:)` |
 | `GlowColors.swift` | `luminous`／`saturated`／`brightened`：把淡色配色整理成適合發光、淺色桌布也看得出色相的版本 |
 | `SparkPool.swift` | 決定性亂數的火花（淡入、反彈次數） |
+| `PointerField.swift` | 滑鼠碰到畫面時每幀一份的狀態（`PointerTracker` 把原始事件整理成它，主題用不到） |
+| `TouchSpring.swift` | 被碰過會晃、會彈回來的東西用的阻尼彈簧：和幀率無關、一定停得下來 |
 | `ArtworkTexture.swift` | 封面貼圖與換圖淡入 |
 | `SongWavePass.swift`、`SongWaveShaders.swift` | 換歌時掃過整個畫面的玻璃波 |
 | `TransitionPass.swift`、`TransitionShaders.swift` | 切換主題的四種轉場（粒子、翻牌、水波、躍遷；`Style.entering` 依主題選）與短淡化 |
@@ -59,6 +62,69 @@ T07 把所有主題搬到 GPU，並加入十一個新主題、全主題共用的
 - 大場面在 2.4 秒內演完並接回平常的樣子；中途靜音也要能收斂、停得下來。
 - 「減少動態效果」開啟時 `SceneRenderer` 直接把 `drop` 與 `tension` 清成 0，主題不必自己處理。
 - `DropSceneTests` 對每個主題檢查：0.4 秒內明顯不同於一般的大鼓、張力看得到、演到一半靜音 3 秒內停下來。
+
+## 碰得到的動畫
+
+每個主題怎麼反應寫在 [touch.md](touch.md)；參考實作是 `Themes/Bars/BarsTouch.swift`（彈簧與波）和 `Themes/Rain/RainTouch.swift`（疊在原本的模擬上面）。
+
+主題實作 `setPointer(_:)` 記下 `PointerField`，在 `update` 推進反應、在 `encode` 畫出來。`SceneRenderer` 在每次 `update` 之前呼叫；
+沒有人碰的時候完全不呼叫，放開之後一定會再收到一次 `isIdle` 的狀態。座標是 pt、左上原點、y 向下，和 `Canvas2D`、`GPUPass.size` 相同；
+`update` 裡沒有 `GPUPass`，尺寸用 `pointer.size`。
+
+```swift
+private var pointer = PointerField()
+private var bend = TouchSpring()
+
+func setPointer(_ pointer: PointerField) { self.pointer = pointer }
+
+func update(frame: SpectrumFrame, dt: Double) {
+    beat.update(frame: frame, dt: dt)
+    // 沒有人碰、也已經平復：一行都不跑。
+    guard !pointer.isIdle || !bend.isStill else { return }
+    let near = pointer.influence(at: home, radius: 55)   // 0...1，已乘上 presence
+    var target: Float = 0
+    if !pointer.calm {
+        // 劃過與拖動：移動平衡點，和幀率無關；手指離開後回到 0，自己彈回來。
+        target = near * pointer.velocity.x * 0.02 + pointer.sway.x * 6
+        // 按下只有一幀：推一下。
+        if let press = pointer.press { bend.velocity += (home.x < press.x ? -300 : 300) * exp(-simd_distance(press, home) / 80) }
+    }
+    bend.advance(dt: beat.dt, to: target, frequency: 3, damping: 0.25, snap: 0.02)
+}
+
+var isAtRest: Bool { beat.isAtRest && bend.isStill }
+```
+
+- **存在感**：一律乘上 `presence`（或讓它推動彈簧）。滑鼠離開後 `position` 停在最後的地方、`presence` 淡到 0，反應就會原地平復，不會跳走。
+- **劃過**：判斷碰到什麼用 `distance(to:)` 或 `influence(at:radius:)`，它們量的是這一幀劃過的整段線；劃得快時一幀就跳過好幾十 pt，只看 `position` 會漏掉中間的東西。
+- **按下**：`press` 只在一幀有值，連按兩下會分在兩幀，`pressCount` 每一下都不同，可以當亂數種子。按住拖動是在搬視窗，位置會停住，只有 `sway` 在變。
+- **拖動**：`sway` 直接當成鬆的東西的位移（每軸 -1...1，已經會晃、會停），乘上你要的 pt 就好。
+- **減少動態效果**：`calm` 是 true 時只留光與顏色，不位移、不噴東西；`sway` 這時一直是 0。
+- **爆點**：短片進行中（`beat.drop`、`beat.tension`）把反應乘上 0.3...0.5。
+- **回到原樣**：最後一定要剛好是 0（`TouchSpring` 的 `snap`；自己寫的淡出低於看不見的門檻就歸零）。會改變原本模擬的反應（擦掉雨滴、吃掉飼料）疊在上面做，
+  不要動原本的狀態與亂數，靜音時才回得到同一個畫面。反應全部平復之後，整個狀態可以丟掉（`RainTouch?` 變回 nil）。
+- **shader**：值放進自己的 uniform，沒有共用的 MSL 結構。便宜的影響直接乘上 0 就好；要多取樣、多迴圈時用樣板參數另外編一個 `…_touch` 函式，
+  只在反應進行中使用。平常那一條路的算式一個字也不要改：編譯器會重新排列，畫面就差一階。新的貼圖第一次有人碰時才配置。
+- **pipeline**：有新的 `…_touch` 函式或混合方式時重新產生 `PipelineCatalog.swift`（調查時會用滑鼠把每個主題碰過一遍）。
+- **預算**：有滑鼠時每幀多不到 0.2 ms GPU、0.1 ms CPU（1040×400、high）；沒有滑鼠時是 0。
+
+看樣子：
+
+```bash
+A="--no-sheet --audio <歌.wav> --at 15 --size 804x310 --palette glacier --cursor"
+$B <out> --themes <id> --pointer sweep $A             # 有音樂；再加 --silence 看靜止時被碰到
+$B <out> --themes <id> --pointer press $A --light --cells
+$B <out> --themes <id> --pointer demo $A --video 12   # 影片一定畫游標
+$B <out> --themes <id> --perf --pointer circle        # 和不加 --pointer 的比
+```
+
+- 手勢：`sweep` 由左到右劃過、`circle` 繞一圈半、`press` 走過來按一下、`hold` 停住不動（看 2.5 秒後放手）、`shake` 拖動視窗、`demo` 不斷變化（影片用）。
+  加 `--calm` 是「減少動態效果」，`--cursor` 把游標畫進影格（App 自己不畫）。
+- 每次都會印一行：靜音時最後一個動作後幾秒回到靜止、是不是和沒碰過的畫面逐像素相同、平復前一幀還差多少（超過 10/255 就會看到跳一下）。
+- 實機：`PulseFloatLive "bars:20,sweep:2,press:2,silence:6,sweep:4,shake:2,lock:1,sweep:2"`，走和真正的滑鼠同一條路。
+
+寫好之後把主題加進 `PointerContractTests.reactive`。這組測試對每個主題檢查：劃過、按下、拖動之後 3 秒內回到逐像素相同的靜止畫面；
+`reactive` 裡的主題還要在第一幀就有反應（「減少動態效果」開啟時也是）。
 
 ## 節日
 
@@ -122,12 +188,13 @@ build/DerivedData/Build/Products/Release/PulseFloatLive.app/Contents/MacOS/Pulse
 每一段印出每秒更新次數、最長間隔（掉幀）、每幀 CPU／GPU 時間、整個行程的 CPU 使用率與記憶體。
 `occlude` 用不透明視窗把浮動視窗完全蓋住（繪圖應停止，只剩選單列圖示每秒 30 次），`reveal` 拿開。
 `drop` 先累積 1.5 秒張力再放一次爆點，`song` 換到下一首歌。
+`sweep`、`circle`、`press`、`hold`、`shake` 演一次滑鼠的手勢（不送系統事件，不會動到真正的滑鼠），`lock` 切換位置鎖定，`touch` 切換「滑鼠互動」。
 選單預覽：`"bars:2,menu:1,hover-fluid:2,leave:1,hover-orbit:1,click:2"` 打開真的選單、滑過、離開、選下；`menu-0` 直接彈出第一組主題的子選單，看跟著音樂動的縮圖。
 `--mono-icon` 用單色選單列圖示，`--icon out.png` 把圖示畫成 PNG，`--hold` 播完不結束。
 
 ## 驗收
 
-1. `scripts/test.sh scene` 全過（`SceneRendererTests` 對每個主題檢查：畫得出來、靜音逐像素靜止、異常輸入、CPU 上限）。
+1. `scripts/test.sh scene` 全過（`SceneRendererTests` 對每個主題檢查：畫得出來、靜音逐像素靜止、異常輸入、CPU 上限；`PointerContractTests` 檢查滑鼠碰過之後回得到原樣）。
 2. `scripts/build.sh` 零警告；Swift 6 strict concurrency；沒有 force unwrap、`try!`、私有 API；熱路徑用 `while`。
 3. 效能（1040×400、high）：CPU 中位數 < 1 ms、GPU < 3 ms。
 4. 靜音畫面是安靜、完整、好看的靜止構圖，不是空白。
