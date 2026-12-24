@@ -26,7 +26,7 @@ enum WhaleShaders {
         float4 drop;       // x 經過秒數（沒有時 10）、y 強度、z 張力、w 種子
         float4 stage;      // x 銀河攤開 0…1、y 全身亮起、z 雲底下的光、w 雲底下的光往上頂的高度
         float4 drift;      // x 雲的飄移（圈）、y 星雲的流動（圈）、z 星星閃爍的角度、w 高頻打擊包絡
-        float4 light;      // x 母鯨的光、y 光熄到哪裡（0 全亮…1 全暗）、z 大鼓包絡、w 不用
+        float4 light;      // x 母鯨的光、y 光熄到哪裡（0 全亮…1 全暗）、z 大鼓包絡、w 雲底下的光在哪裡（x）
         WhaleFin fins[6];  // 母鯨近、遠胸鰭、尾鰭；幼鯨三片
         WhaleRing rings[9];
         float4 lamps[6];   // 沿著身體的光源：xyz 位置、w 亮度
