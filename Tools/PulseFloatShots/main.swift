@@ -30,6 +30,7 @@ import UniformTypeIdentifiers
 //   --transition a,b   transition-a-b.png：主題 a → b 的 12 格轉場。
 //   --perf             report.md／perf.json：CPU、GPU 每幀時間。--quick 減少取樣；--perf-drop 每 2.5 秒放一次爆點，量大場面進行中的時間。
 //   --audio <音檔>     用真實音樂取代合成的示範音樂（總表、影格、影片、效能都適用）。
+//   --score prelude | ballad | storm  用打字輸入的樂譜當音樂，音符與按下的鍵一定正確（看鋼琴與琴譜）；聲音由樂譜合成。
 //   --palette ember --style amber --force 1.6 --quality high --size 804x310
 //   --mirror --gap 0.28 --bands 64   直條的鏡像、柱間距與頻段數。--presentation sculpture 雕塑模式；--surface surface 音訊地形的曲面。
 //   --artwork <圖檔>（預設是程式畫的示範封面；--artwork app 是 App 圖示；--no-artwork 不放）
@@ -45,7 +46,7 @@ if arguments.count == 3, arguments[1] == "--pipelines" {
 }
 guard arguments.count >= 2, !arguments[1].hasPrefix("-") else {
     print("usage: PulseFloatShots <outDir> [--themes a,b|all] [--strip] [--rest] [--drop] [--song] [--pointer sweep|circle|press|hold|shake|demo] [--pointer-fuzz n] [--cursor] [--calm] [--light] [--styles] [--video s] [--reel s] [--showcase a:s,b:s] [--transition a,b] [--cells] [--perf] [--perf-drop] [--no-sheet]")
-    print("       [--audio file] [--at s] [--palette id] [--style id] [--force 0...2] [--quality id] [--size WxH] [--artwork file|app] [--no-artwork] [--step ms] [--silence] [--mirror] [--gap f] [--bands n] [--occasion christmas|newyear:s]（說明見 main.swift 開頭）")
+    print("       [--audio file] [--score prelude|ballad|storm] [--at s] [--palette id] [--style id] [--force 0...2] [--quality id] [--size WxH] [--artwork file|app] [--no-artwork] [--step ms] [--silence] [--mirror] [--gap f] [--bands n] [--occasion christmas|newyear:s]（說明見 main.swift 開頭）")
     print("       PulseFloatShots --pipelines <PipelineCatalog.swift>")
     exit(2)
 }
@@ -71,12 +72,17 @@ let artworkImage: CGImage? = option("--artwork").flatMap { path in
 } ?? (arguments.contains("--no-artwork") ? nil : DemoArtwork.image(0))
 let nowPlaying: CenterArtwork? = option("--artwork") == "app" ? DemoArtwork.appIcon()
     : artworkImage.map { CenterArtwork(id: "shots", image: $0, kind: .cover) }
-/// `--audio` 的音樂（48 kHz 交錯立體聲）；沒有時為空，用合成的示範音樂。
+/// `--score` 的樂譜；沒有指定時音符來自分析器。
+let score: Score? = option("--score").map { name in
+    guard let score = Score.named(name) else { print("沒有這份樂譜：\(name)（\(Score.names.joined(separator: "、"))）"); exit(2) }
+    return score
+}
+/// `--audio` 的音樂或 `--score` 合成的聲音（48 kHz 交錯立體聲）；沒有時為空，用合成的示範音樂。
 let track: [Float] = option("--audio").map { path in
     let made = decodeAudio(path)
     if made.isEmpty { print("讀不到音檔：\(path)"); exit(2) }
     return made
-} ?? []
+} ?? score?.render() ?? []
 /// `--pointer` 的手勢；沒有指定時畫面和沒有滑鼠時完全一樣。
 let gesture: PointerGesture? = option("--pointer").map { name in
     guard let gesture = PointerGesture(rawValue: name) else { print("沒有這個手勢：\(name)"); exit(2) }
@@ -165,11 +171,12 @@ func decodeAudio(_ path: String) -> [Float] {
     return samples
 }
 
-/// 這次要用的音樂：`--audio` 的音檔，或合成的示範音樂。
+/// 這次要用的音樂：`--audio` 的音檔、`--score` 的樂譜，或合成的示範音樂。
 @MainActor
 func makeAudio(seed: UInt32 = 7) -> DemoAudio {
     let audio = DemoAudio(bandCount: option("--bands").flatMap(Int.init) ?? 64, seed: seed)
     audio.track = track
+    if let score { audio.rewrite = { score.fill(&$0, now: $1, dt: $2) } }
     if arguments.contains("--silence") { audio.program = .silence }
     return audio
 }

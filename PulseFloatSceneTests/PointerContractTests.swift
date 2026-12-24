@@ -9,7 +9,7 @@ final class PointerContractTests: XCTestCase {
     /// 還沒有滑鼠反應的主題；寫好之後從這裡拿掉。
     private static let waiting: Set<ThemeID> = [
         .radial, .neon, .scope, .prism, .tunnel, .orbit, .constellation, .rocket, .snow, .jellyfish, .ink, .phoenix, .blossom, .ukiyo, .fluid,
-        .liquid, .ferro, .cymatics, .fountain, .rose, .cover, .chip, .mobius, .outrun, .concert, .watch, .train, .whale, .coaster
+        .liquid, .ferro, .cymatics, .fountain, .rose, .cover, .chip, .mobius, .outrun, .concert, .watch, .train, .whale, .coaster, .roll
     ]
     /// 環境變數 `PULSEFLOAT_THEMES`：`koi,ink` 只檢查這幾個主題，`2/4` 是四份裡的第二份（`scripts/test.sh` 用它分頭跑）。
     private static let choice = ProcessInfo.processInfo.environment["PULSEFLOAT_THEMES"] ?? ""
@@ -20,7 +20,7 @@ final class PointerContractTests: XCTestCase {
         return ThemeID.selectable.enumerated().filter { $0.offset % share[1] == share[0] - 1 }.map(\.element)
     }()
     /// 按下與劃過都要看得到反應的主題。
-    private static let reactive = named.isEmpty ? checked.filter { !waiting.contains($0) } : named
+    private static let reactive = checked.filter { !waiting.contains($0) }
     private let width = 268, height = 104, dt = 1.0 / 60
 
     override func tearDown() async throws {

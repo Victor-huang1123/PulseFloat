@@ -5,7 +5,7 @@ enum PianoLightShaders {
     struct PianoWire {
         float4 ends;   // 起點 x、z，終點 x、z
         float4 look;   // 半徑、是否纏銅線、音高 0…1、所在的鍵
-        float4 state;  // 亮度、低音弦盪開的幅度、大鼓掃過的光、未用
+        float4 state;  // 亮度、低音弦盪開的幅度、大鼓掃過的光、正在響的音
     };
     struct PianoRibbon {
         float4 place;  // 根部中心 x、半寬、起點與終點的高度（畫面單位）；終點不設上限，花紋才會一直往上流
@@ -21,6 +21,7 @@ enum PianoLightShaders {
         float4 a [[flat]];
         float4 b [[flat]];
         float3 tone [[flat]];
+        float voice [[flat]];
     };
     inline float2 piano_corner(uint vid) { return float2(vid & 1, vid >> 1) * 2 - 1; }
 
@@ -39,6 +40,7 @@ enum PianoLightShaders {
         out.a = float4(w.look.x, w.look.y, swing, pixel);
         out.b = float4(w.state.xyz, w.ends.x);
         out.tone = piano_tone(w.look.z, f);
+        out.voice = w.state.w;
         return out;
     }
     // touched：手指撥過的弦最後平順地收回靜止的樣子；平常的那一種一個算式也不多。
@@ -61,6 +63,8 @@ enum PianoLightShaders {
         float3 warm = mix(float3(1.0, 0.60, 0.22), float3(1.0, 0.36, 0.055), in.a.y);
         float3 power = (warm * lit * 0.95 * (1 - 0.92 * saturate(in.b.z * 1.6)) + in.tone * in.b.z * 1.5 * (1 - 0.4 * v)) * dusk;
         power += (warm * 0.75 + 0.18) * (lit * lit * 0.8 * (1 - saturate(in.b.z))) * exp(-v * 6) * dusk;
+        // 正在響的那根弦整條亮成這隻手的顏色。
+        power = mix(power, (in.tone * 1.5 + 0.35) * (1 - 0.45 * v) * dusk, in.voice * 0.85);
         if (glow > 0) return float4(power * cover * 0.9, 0);
         float light = 0.10 + 0.75 * exp(-pow((in.b.w + 9) / 15, 2.0)) * exp(-v * 1.1);
         float3 metal = mix(float3(0.62, 0.64, 0.68), float3(0.78, 0.36, 0.14), in.a.y) * light * (0.30 + 0.9 * smoothstep(0.6, -0.6, in.uv.x / max(radius, pixel)) ) * 0.62;
@@ -201,5 +205,11 @@ enum PianoLightShaders {
         if (glow > 0) return float4(c * 0.7, 0);
         return piano_glow(c) * edge_mask(in.position.xy / f.view.w, f.view.xy / f.view.w, 16);
     }
+
+    // MARK: 音名
+    vertex NoteGlyphOut piano_name_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], constant PianoFrame &f [[buffer(0)]], const device NoteGlyph *glyphs [[buffer(1)]]) {
+        return note_glyph_place(vid, glyphs[iid], f.view.xy);
+    }
+    fragment float4 piano_name(NoteGlyphOut in [[stage_in]], texture2d<float> atlas [[texture(0)]]) { return note_glyph_ink(in, atlas); }
     """
 }

@@ -2,7 +2,7 @@
 enum PianoKeyShaders {
     static let source = """
     struct PianoKey {
-        float4 place;  // 中心 x、半寬、是否黑鍵、音高 0…1
+        float4 place;  // 中心 x、半寬、是否黑鍵、光的顏色（piano_tone）
         float4 pose;   // 爆點時的位移 y、z、繞 x 軸的角度、按下 0…1
         float4 light;  // 琴鍵裡的光、閃光、離開琴身的程度、被震起的高度
         float4 near;   // 左右黑鍵伸進來多少、那兩個黑鍵按下多少
@@ -42,7 +42,7 @@ enum PianoKeyShaders {
         out.local = float3(c.x, top - p.y, p.z);
         out.half_ = float4(size, k.place.z);
         // 按下：繞著根部轉；爆點：繞著琴鍵中心轉。
-        float press = k.pose.w * (black ? 0.115 : 0.092);
+        float press = min(k.pose.w, 1.0) * (black ? 0.155 : 0.130) + max(k.pose.w - 1, 0.0) * 0.09;
         float2 cs = float2(cos(press), sin(press));
         p.yz = piano_turn(p.yz, cs);
         n.yz = piano_turn(n.yz, cs);
@@ -109,10 +109,11 @@ enum PianoKeyShaders {
             c += piano_room(r, f) * 0.10 * shade + f.lamp.rgb * edge * 0.10 * pool * shade;
             // 在空中轉到迎著燈的角度時，釉面整片亮起來。
             c += f.lamp.rgb * flight * 0.55 * pow(saturate(dot(r, normalize(float3(-0.25, 0.80, 0.55)))), 14.0);
-            // 按下的鍵由裡往外透光，根部最亮。
-            float inner = 0.34 + 1.20 * exp(-l.z / 1.9);
-            c *= 1 - saturate(k.light.x) * bed * (0.84 - 0.18 * smoothstep(1.0, 6.0, l.z)) * (1 - tone * 0.6);
+            // 按下的鍵整條由裡往外透光，根部最亮；兩側落著鄰居的影子，看得出沉下去了。
+            float inner = 0.80 + 0.80 * exp(-l.z / 1.9);
+            c *= 1 - saturate(k.light.x) * bed * 0.98;
             c += tone * k.light.x * inner * (isTop ? 1.0 : 0.65);
+            c *= 1 - 0.55 * saturate(k.pose.w) * bed * smoothstep(0.24, 0.0, side) * (isTop ? 1.0 : 0.0);
             c += tone * edge * 0.55 * flight;
             c *= 1 - 0.30 * flight * (1 - saturate(n.y * 0.6 + n.z * 0.5 + 0.3));
         } else {
@@ -126,8 +127,8 @@ enum PianoKeyShaders {
             }
             c += f.lamp.rgb * edge * 0.22 * pool * smoothstep(0.1, -0.5, n.x + (isTop ? 0.0 : 0.4));
             c += around * (0.10 + 0.9 * fresnel) + around * edge * 0.25;
-            float inner = 0.06 + 0.9 * exp(-l.z / 1.1);
-            c += tone * k.light.x * (inner * 0.55 + edge * 0.7);
+            float inner = 0.42 + 0.7 * exp(-l.z / 1.1);
+            c += tone * k.light.x * (inner * (isTop ? 1.0 : 0.45) + edge * 0.6);
             c += tone * (edge * 1.8 + 0.06 + 0.10 * smoothstep(0.0, 4.0, l.z)) * flight;
         }
         c *= mix(dusk, 1.0, flight);

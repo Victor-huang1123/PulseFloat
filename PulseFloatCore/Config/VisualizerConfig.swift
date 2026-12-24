@@ -70,6 +70,8 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
     case fountain
     /// 鋼琴：琴鍵彈出歌裡真正的音，光從按下的鍵往上升（Metal）。
     case piano
+    /// 琴譜：每彈下一個音，就有一條寫著音名的光從那個鍵往上長（Metal）。
+    case roll
     /// 機械錶芯：真的互相咬合的鏤空機芯，大鼓是擒縱的一格（Metal）。
     case watch
     /// 銀河列車：星光高架橋上的蒸汽列車，一扇扇車窗是頻譜（Metal）。
@@ -134,6 +136,7 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
         case .ukiyo: "浮世繪"
         case .fountain: "水舞"
         case .piano: "鋼琴"
+        case .roll: "琴譜"
         case .watch: "機械錶芯"
         case .train: "銀河列車"
         case .rocket: "火箭發射"
@@ -154,7 +157,7 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
 
     /// 選單的分組與順序（「解析」與「無限」是同一個 Möbius，只留一個）。
     public static let groups: [Group] = [
-        Group(title: "頻譜", themes: [.bars, .radial, .neon, .led, .hud, .scope, .piano]),
+        Group(title: "頻譜", themes: [.bars, .radial, .neon, .led, .hud, .scope, .piano, .roll]),
         Group(title: "光與太空", themes: [.rocket, .outrun, .concert, .city, .prism, .tunnel, .orbit, .constellation, .blackHole]),
         Group(title: "自然", themes: [.lantern, .blossom, .storm, .rain, .snow, .koi, .jellyfish]),
         Group(title: "故事", themes: [.train, .dragon, .phoenix, .whale, .popup, .pixel, .coaster]),
