@@ -22,7 +22,6 @@ final class HUDTheme: GPUTheme {
     private let ink: HUDInk
     private let dataRing, itemRing, railRing: GPURing
     private var settings = SceneSettings()
-    private var palette = Palette(.aurora)
     private var tones = HUDTones()
     private var beat = BeatField()
     private var spectrum = HUDSpectrum()
@@ -48,7 +47,6 @@ final class HUDTheme: GPUTheme {
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings
-        palette = Palette(settings.palette)
         tones = HUDTones(settings.palette)
     }
 
@@ -99,7 +97,7 @@ final class HUDTheme: GPUTheme {
         guard let targets, targets.prepare(pass, quality: settings.quality), let data = dataRing.upload(spectrum.data) else { return }
         let uniforms = makeUniforms(pass), audio = beat.uniforms(pass, colors: (tones.low, tones.mid, tones.high), effects: settings.effects)
         ink.begin(scale: pass.scale * layout.unit)
-        HUDPanel(ink: ink, layout: layout, palette: palette, tones: tones, beat: beat, meters: meters, spectrum: spectrum, motion: motion,
+        HUDPanel(ink: ink, layout: layout, tones: tones, beat: beat, meters: meters, spectrum: spectrum, motion: motion,
                  touch: touch, sparks: sparks, eye: eye(layout), amount: settings.effects.amount).draw()
         encodeWaterfall(pass, targets, uniforms, audio, data)
         encodeFront(pass, targets, uniforms, audio, data)

@@ -7,7 +7,6 @@ import simd
 struct HUDPanel {
     let ink: HUDInk
     let layout: HUDLayout
-    let palette: Palette
     let tones: HUDTones
     let beat: BeatField
     let meters: HUDMeters
@@ -100,7 +99,8 @@ struct HUDPanel {
     private func drawMeters() {
         let top: Float = 50, height = layout.size.y - 26 - top, width: Float = 4.2
         guard height > 12 else { return }
-        for index in 0..<2 {
+        var index = 0
+        while index < 2 {
             ink.part = index == 0 ? .left : .right
             let x = index == 0 ? 15 : layout.size.x - 15 - width, out: Float = index == 0 ? -1 : 1
             // 張力把指示推進紅區。
@@ -113,6 +113,7 @@ struct HUDPanel {
                 ink.line(SIMD2(at, y), SIMD2(at + out * (i == 0 ? 3.4 : 2.2), y), width: 0.8, color: SIMD4(tones.text, 0.5))
                 i += 1
             }
+            index += 1
         }
     }
 
