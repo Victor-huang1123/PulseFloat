@@ -119,7 +119,7 @@ enum StormChannel {
     }
 
     /// 中點位移：2^levels 段，每一層的偏移減半。
-    private static func path(from a: SIMD2<Float>, to b: SIMD2<Float>, sway: Float, levels: Int, dice: inout StormDice) -> [SIMD2<Float>] {
+    static func path(from a: SIMD2<Float>, to b: SIMD2<Float>, sway: Float, levels: Int, dice: inout StormDice) -> [SIMD2<Float>] {
         let count = 1 << levels, along = b - a
         let across = SIMD2(-along.y, along.x)
         var points = [SIMD2<Float>](repeating: a, count: count + 1)
@@ -138,7 +138,7 @@ enum StormChannel {
         return points
     }
 
-    private static func append(_ points: [SIMD2<Float>], from start: Float, to end: Float, light: Float, layer: Float, into segments: inout [StormSegment]) {
+    static func append(_ points: [SIMD2<Float>], from start: Float, to end: Float, light: Float, layer: Float, into segments: inout [StormSegment]) {
         var index = 0
         let last = Float(points.count - 1)
         while index + 1 < points.count {
