@@ -130,8 +130,8 @@ $B <out> --themes <id> --no-sheet --pointer-fuzz 24   # 隨機亂碰 24 輪：�
 - 每次都會印一行：靜音時最後一個動作後幾秒回到靜止、是不是和沒碰過的畫面逐像素相同、平復前一幀還差多少（超過 10/255 就會看到跳一下）。
 - 實機：`PulseFloatLive "bars:20,sweep:2,press:2,silence:6,sweep:4,shake:2,lock:1,sweep:2"`，走和真正的滑鼠同一條路。
 
-寫好之後把主題加進 `PointerContractTests.reactive`。這組測試對每個主題檢查：劃過、按下、拖動之後 3 秒內回到逐像素相同的靜止畫面；
-`reactive` 裡的主題還要在第一幀就有反應（「減少動態效果」開啟時也是），反應到一半才開啟時也停得下來。
+寫好之後把主題從 `PointerContractTests.waiting` 拿掉（只檢查幾個主題：`PULSEFLOAT_THEMES=koi,ink xcrun xctest -XCTest PointerContractTests …`）。這組測試對每個主題檢查：劃過、按下、拖動之後 3 秒內回到逐像素相同的靜止畫面；
+已經有反應的主題還要在第一幀就看得到（「減少動態效果」開啟時也是），反應到一半才開啟時也停得下來。
 
 ## 節日
 

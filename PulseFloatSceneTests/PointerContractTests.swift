@@ -3,11 +3,25 @@ import PulseFloatScene
 import simd
 import XCTest
 
-/// 碰得到的動畫的共同契約：第一幀就有反應，放開 3 秒內回到逐像素相同的靜止畫面。新的反應寫好之後把主題加進 `reactive`。
+/// 碰得到的動畫的共同契約：第一幀就有反應，放開 3 秒內回到逐像素相同的靜止畫面。新的反應寫好之後把主題從 `waiting` 拿掉。
 @MainActor
 final class PointerContractTests: XCTestCase {
-    /// 已經有滑鼠反應的主題，按下與劃過都要看得到。
-    private static let reactive: [ThemeID] = [.bars, .rain]
+    /// 還沒有滑鼠反應的主題；寫好之後從這裡拿掉。
+    private static let waiting: Set<ThemeID> = [
+        .radial, .neon, .led, .hud, .scope, .city, .prism, .tunnel, .orbit, .constellation, .blackHole, .rocket, .storm, .snow, .koi, .jellyfish,
+        .ink, .phoenix, .blossom, .ukiyo, .lantern, .fluid, .liquid, .ferro, .cymatics, .fountain, .vinyl, .rose, .cover, .chip, .mobius,
+        .particleSphere, .terrain, .outrun, .concert, .piano, .watch, .train, .dragon, .whale, .popup, .pixel, .coaster
+    ]
+    /// 環境變數 `PULSEFLOAT_THEMES`：`koi,ink` 只檢查這幾個主題，`2/4` 是四份裡的第二份（`scripts/test.sh` 用它分頭跑）。
+    private static let choice = ProcessInfo.processInfo.environment["PULSEFLOAT_THEMES"] ?? ""
+    private static let named = choice.split(separator: ",").compactMap { ThemeID(rawValue: String($0)) }
+    private static let checked: [ThemeID] = {
+        let share = choice.split(separator: "/").compactMap { Int($0) }
+        guard share.count == 2, share[1] > 0 else { return named.isEmpty ? ThemeID.selectable : named }
+        return ThemeID.selectable.enumerated().filter { $0.offset % share[1] == share[0] - 1 }.map(\.element)
+    }()
+    /// 按下與劃過都要看得到反應的主題。
+    private static let reactive = named.isEmpty ? checked.filter { !waiting.contains($0) } : named
     private let width = 268, height = 104, dt = 1.0 / 60
 
     override func tearDown() async throws {
@@ -52,7 +66,7 @@ final class PointerContractTests: XCTestCase {
     }
 
     func testEveryThemeReturnsToTheSamePictureAfterATouch() throws {
-        for theme in ThemeID.selectable {
+        for theme in Self.checked {
             let renderer = try makeRenderer(theme), audio = DemoAudio(seed: 9)
             try play([.sweep], on: renderer, audio)
             audio.program = .silence

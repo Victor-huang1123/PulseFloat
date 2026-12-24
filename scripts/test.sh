@@ -32,13 +32,14 @@ if [ "$SUITE" != scene ]; then
   run core-rest PulseFloatCoreTests "$(classes PulseFloatCoreTests | grep -vx "$HEAVY" | join)"
 fi
 if [ "$SUITE" != core ]; then
-  # 每個主題都要跑過一遍的幾類最久，各自一個程序；最長的一類再把測試方法輪流分成三份。
-  HEAVY=(PointerContractTests PipelineCatalogTests PianoThemeTests)
+  # 每個主題都要跑過一遍的幾類最久，各自一個程序；最長的兩類再分成三份：一類分測試方法，一類分主題。
+  HEAVY=(PipelineCatalogTests PianoThemeTests)
   for class in "${HEAVY[@]}"; do run "scene-$class" PulseFloatSceneTests "$class"; done
+  for part in 1 2 3; do PULSEFLOAT_THEMES="$part/3" run "scene-pointer-$part" PulseFloatSceneTests PointerContractTests; done
   for part in 0 1 2; do
     run "scene-contract-$part" PulseFloatSceneTests "$(methods SceneRendererTests | awk "NR % 3 == $part" | join)"
   done
-  HEAVY+=(SceneRendererTests)
+  HEAVY+=(SceneRendererTests PointerContractTests)
   run scene-rest PulseFloatSceneTests "$(classes PulseFloatSceneTests | grep -vxF "$(printf '%s\n' "${HEAVY[@]}")" | join)"
 fi
 STATUS=0
