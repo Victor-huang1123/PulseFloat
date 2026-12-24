@@ -90,7 +90,6 @@ public enum SceneThemeFactory {
         switch theme {
         case .blackHole: BlackHoleTheme()
         case .particleSphere: ParticleSphereTheme()
-        case .terrain: TerrainTheme()
         default: nil
         }
     }
