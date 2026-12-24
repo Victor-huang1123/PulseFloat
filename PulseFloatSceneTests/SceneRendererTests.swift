@@ -199,12 +199,18 @@ final class SceneRendererTests: XCTestCase {
         }
     }
 
-    func testUserCameraSurvivesPreviewingAMetalTheme() throws {
-        let renderer = try makeRenderer(.terrain, SceneSettings(presentation: .sculpture))
-        renderer.setUserCamera(yaw: 90, pitch: 20, zoom: 1.5)
-        for theme in [ThemeID.bars, .terrain] { renderer.setTheme(theme, settings: SceneSettings(presentation: .sculpture)) }
-        let stage = try XCTUnwrap(renderer.theme?.stage)
-        XCTAssertEqual([stage.userYaw, stage.userPitch, stage.userZoom], [90, 20, 1.5])
+    func testUserCameraSurvivesPreviewingAnotherTheme() throws {
+        let settings = SceneSettings(presentation: .sculpture)
+        func rest(turned: Bool, previewing: Bool) throws -> SceneImage {
+            let renderer = try makeRenderer(.terrain, settings), audio = DemoAudio(seed: 6)
+            if turned { renderer.setUserCamera(yaw: 90, pitch: 20, zoom: 1.5) }
+            if previewing { for theme in [ThemeID.bars, .terrain] { renderer.setTheme(theme, settings: settings) } }
+            audio.program = .silence
+            return try XCTUnwrap(renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: width, height: height))
+        }
+        let turned = try rest(turned: true, previewing: false), plain = try rest(turned: false, previewing: false)
+        XCTAssertFalse(turned.pixels == plain.pixels, "轉過鏡頭的畫面應該不同")
+        XCTAssertTrue(try rest(turned: true, previewing: true).pixels == turned.pixels, "預覽別的主題再回來，鏡頭要留在原處")
     }
 
     /// Debug build 的寬鬆上限；Release 數字由 PulseFloatShots --perf 量。
