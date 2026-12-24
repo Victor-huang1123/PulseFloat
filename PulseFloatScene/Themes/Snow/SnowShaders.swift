@@ -10,7 +10,7 @@ enum SnowShaders {
         float4 star;    // 星星 x、y、亮度、爆點光環的半徑（沒有時 −1）
         float4 cabin;   // 地基 x、y、比例、窗光 0…1
         float4 air;     // 雪的能見度、密度、落下的相位、橫移的相位（相位以 64 為一圈）
-        float4 mood;    // 畫質 0…2、動態強度、張力、有音樂的程度
+        float4 mood;    // 畫質 0…2、跳動力度、張力、有音樂的程度
         float4 drop;    // 經過秒數、強度、極光的亮度、煙的相位（以 64 為一圈）
         float4 meteor;  // 進度 0…1（沒有時 −1）、種子、強度、—
         float4 sky;     // 地平線的霧色

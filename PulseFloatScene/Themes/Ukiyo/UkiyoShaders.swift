@@ -7,7 +7,7 @@ enum UkiyoShaders {
     struct UkView {
         float4 frame;   // 寬、高、每單位像素數、畫質 0…2
         float4 sea;     // 海平面 y、手繪格數、有音樂 0…1、高頻包絡
-        float4 mood;    // 退潮、動態強度、天色加深、套印誤差
+        float4 mood;    // 退潮、跳動力度、天色加深、套印誤差
         float4 drop;    // 秒數、強度、種子、縮圖
         float4 ink[10]; // 紙、墨線、深、中、淺、赭、朱、白沫、天頂、天際
     };

@@ -6,7 +6,7 @@ enum InkBakeShaders {
         float4 view;       // 寬 px、高 px、每 pt 像素數、縮放（相對 155 pt 高）
         float4 sheet;      // 畫心左、上、寬、高（px）
         float4 clock;      // 音訊時鐘、activity、畫質 0/1/2、瓷青紙 1／宣紙 0
-        float4 beat;       // 大鼓包絡 × 動態強度、高頻包絡、bass、energy
+        float4 beat;       // 大鼓包絡 × 跳動力度、高頻包絡、bass、energy
         float4 boat;       // x、y（畫心比例）、起伏、傾斜
         float4 paper, ink, mist, disc, border;
         float4 mineral[3];

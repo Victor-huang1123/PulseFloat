@@ -14,7 +14,7 @@ final class NeonTheme: GPUTheme {
         var tube: SIMD4<Float>
         /// 管數、最長的管長（pt）、餘暉格數、電弧數
         var counts: SIMD4<Float>
-        /// 光暈強度、動態強度、畫質 0...2、縮圖（1）
+        /// 光暈強度、跳動力度、畫質 0...2、縮圖（1）
         var look: SIMD4<Float>
         var color0, color1, color2, color3, color4: SIMD4<Float>
         /// 每道電弧：前端位置 0...1、亮度、抖動的時間步、方向 × (種子 + 1)
@@ -115,7 +115,7 @@ final class NeonTheme: GPUTheme {
         float4 view;    // 寬、高 pt、每 pt 像素數、音訊時鐘
         float4 tube;    // 左界、間距、管半徑、中線到管口
         float4 counts;  // 管數、最長管長、餘暉格數、電弧數
-        float4 look;    // 光暈強度、動態強度、畫質 0…2、縮圖
+        float4 look;    // 光暈強度、跳動力度、畫質 0…2、縮圖
         float4 color[5];
         float4 arc[4];  // 前端 0…1、亮度、時間步、方向 × (種子 + 1)
     };

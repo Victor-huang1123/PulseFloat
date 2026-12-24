@@ -66,7 +66,7 @@ struct InkRidges {
 
     mutating func update(beat: BeatField, values: [Float], amount: Float) {
         guard !(isAtRest && beat.isAtRest && beat.activity == 0) else { return }
-        // 動態強度只調整多出來的起伏，柔和模式的山仍然跟著音樂。
+        // 跳動力度只調整多出來的起伏，柔和模式的山仍然跟著音樂。
         let gain = 0.72 + 0.28 * amount
         var loudest: Float = 0, i = 0
         while i < Self.controls {

@@ -11,7 +11,7 @@ enum FluidShaders {
         float4 grid;     // 速度格寬、高，染料格寬、高
         float4 space;    // 寬高比、步長（秒）、音訊時鐘（秒）、live（1 模擬…0 靜態極光）
         float4 bands;    // bass、mid、treble、energy
-        float4 flow;     // 平衡、立體聲寬度、動態強度、sway（1 光帶隨音樂起伏…0 停在靜止的曲線）
+        float4 flow;     // 平衡、立體聲寬度、跳動力度、sway（1 光帶隨音樂起伏…0 停在靜止的曲線）
         float4 light;    // 尚未模擬的餘數（秒）、細節等級 0…2、一個像素的高度、中性配色 0…1
         float4 color[3]; // 墨色（淡色端已加深飽和度，淺色桌布上才看得出色相）
         float4 count;    // 墨柱數、讓位（剛推出一股墨 1…0），其餘保留

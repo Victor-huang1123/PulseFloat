@@ -12,7 +12,7 @@ final class RadialTheme: GPUTheme {
         var view: SIMD4<Float>
         /// 圓盤中心、半徑（pt）、圓環旋轉角
         var disc: SIMD4<Float>
-        /// 放射線起點半徑、最長長度（pt）、脈動、動態強度
+        /// 放射線起點半徑、最長長度（pt）、脈動、跳動力度
         var ring: SIMD4<Float>
         /// 歷史的小數相位、每列走幾 pt、縮圖（1）、低頻
         var flow: SIMD4<Float>
@@ -333,7 +333,7 @@ final class RadialTheme: GPUTheme {
     struct RadialUniforms {
         float4 view;   // 寬、高 pt、每 pt 像素數、音訊時鐘
         float4 disc;   // 中心、半徑 pt、旋轉角
-        float4 ring;   // 放射線起點半徑、最長長度、脈動、動態強度
+        float4 ring;   // 放射線起點半徑、最長長度、脈動、跳動力度
         float4 flow;   // 歷史相位、每列 pt、縮圖、低頻
         float4 art;    // 目前／上一張不透明度、目前／上一張是 App 圖示
         float4 look;   // 畫質 0…2、半圈的放射線數

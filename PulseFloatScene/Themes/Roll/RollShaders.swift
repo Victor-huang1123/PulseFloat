@@ -6,7 +6,7 @@ enum RollShaders {
     struct RollFrame {
         float4 view;    // 寬、高、每 pt 的像素、一個白鍵的寬度
         float4 stage;   // 琴鍵上緣、下緣的高度，左緣是第幾個白鍵（-26…26），音條每秒走多遠
-        float4 state;   // 播放中 0…1、張力、大鼓、動態強度
+        float4 state;   // 播放中 0…1、張力、大鼓、跳動力度
         float4 left;    // 左手的顏色；w 畫質 0…2
         float4 right;   // 右手的顏色；w 是否縮圖
         float4 drop;    // 爆點經過秒數、強度、種子

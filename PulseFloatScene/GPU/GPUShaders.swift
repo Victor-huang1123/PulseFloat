@@ -14,7 +14,7 @@ public enum GPUShaders {
 
     // 與 Swift 的 GPUAudio 逐位元相同（全部是 float4）。
     struct GPUAudio {
-        float4 clock;    // x 音訊時鐘（秒，靜音停止）、y dt、z activity 0…1、w 動態強度（0.5 / 1 / 1.6）
+        float4 clock;    // x 音訊時鐘（秒，靜音停止）、y dt、z activity 0…1、w 跳動力度（1…2）
         float4 bands;    // bass、mid、treble、energy
         float4 tone;     // level、centroid（0 低沉…1 明亮）、balance（−1 左…+1 右）、立體聲寬度
         float4 beat;     // 大鼓包絡、起音包絡（任何樂器）、flux、高頻打擊包絡

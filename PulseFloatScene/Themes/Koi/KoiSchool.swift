@@ -155,7 +155,7 @@ struct KoiSchool {
         fish[index].wary = 0.75
     }
 
-    /// 最近一次大鼓的落點與動態強度（每幀在 `update` 之前設定）。
+    /// 最近一次大鼓的落點與跳動力度（每幀在 `update` 之前設定）。
     var lastDrop: SIMD2<Float>?
     var scare: Float = 1
 

@@ -11,7 +11,7 @@ enum RocketShaders {
         float4 frame;    // 視窗寬（單位）、水線離上緣（單位）、每單位像素、畫質 0…2
         float4 camera;   // 鏡頭對準的世界座標 xy、倍率、垂直速度（一格快門內移動的單位）
         float4 anchor;   // 對準點在畫面上的位置（單位，y 由水線往上）、火箭的世界 x、煙的貼圖每單位像素
-        float4 mood;     // show、倒數、大鼓推力、動態強度
+        float4 mood;     // show、倒數、大鼓推力、跳動力度
         float4 film;     // 爆點秒數（沒有時 −1）、軌道比例 0…1、日出 0…1、海浪
         float4 fire;     // 火焰線光源：世界 x、頂端 y、底端 y、亮度
         float4 blast;    // 升空煙：秒數、濃度；落地煙：秒數、濃度

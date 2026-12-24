@@ -6,7 +6,7 @@ enum SongWaveShaders {
     private static let shared = """
     struct SongWaveUniforms {
         float4 view;   // 寬、高（px）、每 pt 像素數、經過秒數
-        float4 pulse;  // 強度（已乘動態強度）、種子、全長（秒）、折射取樣數
+        float4 pulse;  // 強度（已乘跳動力度）、種子、全長（秒）、折射取樣數
         float4 accent; // 玻璃波的顏色
         float4 grid;   // 碎片的欄、列、重新開始、保留
     };

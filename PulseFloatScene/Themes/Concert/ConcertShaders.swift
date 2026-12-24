@@ -7,7 +7,7 @@ enum ConcertShaders {
     struct ConcertView {
         float4 frame;    // 寬 pt、上方留白 pt、每 pt 像素數、光貼圖每 pt 像素數
         float4 cam;      // 中心 x、地平線 y、焦距、鏡頭距離
-        float4 mood;     // 畫質 0…2、動態強度、張力、演出 0…1
+        float4 mood;     // 畫質 0…2、跳動力度、張力、演出 0…1
         float4 air;      // 兩層煙霧的漂移（貼圖座標）
         float4 wall;     // 亮度、換圖進度、目前有封面、之前有封面
         float4 drop;     // 爆點經過秒數、強度、種子、封面縮放

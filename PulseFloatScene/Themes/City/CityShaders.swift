@@ -8,7 +8,7 @@ enum CityShaders {
     constant int CITY_LIGHTS = 10;
     struct CityView {
         float4 frame;   // 設計寬、設計高、每設計點的 px、每 pt 的 px
-        float4 water;   // 水面 y、水深、畫質 0…2、動態強度
+        float4 water;   // 水面 y、水深、畫質 0…2、跳動力度
         float4 beat;    // 大鼓包絡、高頻打擊包絡、該下的種子、音訊時鐘
         float4 level;   // 活動量、地標的燈柱 0…1、皇冠亮度、窗格 px 倍率
         float4 tone[3]; // 適合發光的配色低／中／高

@@ -8,7 +8,7 @@ enum PhoenixShaders {
         float4 deep;    // 羽根的深色；w 火焰流動的相位（秒）
         float4 body;    // 羽身；w 音樂播放的程度
         float4 bright;  // 羽尖；w 細節 0 低 / 1 中 / 2 高
-        float4 hot;     // 火芯；w 動態強度
+        float4 hot;     // 火芯；w 跳動力度
         float4 gold;    // 喙、眼、羽軸；w 1 表示中性配色（銀鳳凰）
         float4 drop;    // x 經過秒數（沒有爆點時很大）、y 強度、z 張力（平滑過）、w 種子
         float4 head;    // xy 位置、z 傾斜、w 不透明度

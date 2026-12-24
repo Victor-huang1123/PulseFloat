@@ -36,7 +36,7 @@ enum CitySeasonShader {
     struct CityShowCall {
         float4 call;    // 組別、火花數、光跡點數、點燃後的秒數
         float4 place;   // 河岸：發射點數、間距、高度、順序；塔：—、塔高、長度、—；閃星：中心、半徑
-        float4 more;    // 種子、壽命、強度、動態強度
+        float4 more;    // 種子、壽命、強度、跳動力度
         float4 first, second;
     };
 

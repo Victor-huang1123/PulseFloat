@@ -15,7 +15,7 @@ enum OutrunShaders {
         float4 road;     // 里程 0…24、速度、濕亮程度、格線亮到多遠
         float4 car;      // x、偏航、俯仰、側傾
         float4 body;     // 懸吊、燈條、排氣管的熱、大鼓的燈
-        float4 mood;     // 張力、動態強度、音樂的有無、響度
+        float4 mood;     // 張力、跳動力度、音樂的有無、響度
         float4 drop;     // 經過秒數、有沒有爆點、路捲起來的程度、光帶
         float lights[12];
         float4 color[10]; // 天頂、中段、地平線、夕陽上緣、夕陽下緣、格線、稜線、尾燈、漆面、門架

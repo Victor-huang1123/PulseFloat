@@ -14,7 +14,7 @@ enum HUDShaders {
         float4 world;    // 鏡頭平移 x、y、往前走了多遠、第二台儀表放在多遠
         float4 form;     // 峽谷、瀑布的長度倍率、弧度、掃描光的強弱
         float4 squash;   // 壓成一條線的程度、線的高度、點亮、瀑布的實心程度
-        float4 front;    // 前景玻璃：不透明度、第幾台、動態強度、線寬倍率
+        float4 front;    // 前景玻璃：不透明度、第幾台、跳動力度、線寬倍率
         float4 touch;    // 頭頂的峽谷降下來多少、保留、頻段數、安靜的程度 0…1
         float4 color[3];
         float4 deep;     // 燻黑玻璃

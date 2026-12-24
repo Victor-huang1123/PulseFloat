@@ -13,7 +13,7 @@ struct BarsWave: Equatable {
 
     /// 波前的位置。
     var front: Float
-    /// 亮度與抬升的幅度（已乘上動態強度）。
+    /// 亮度與抬升的幅度（已乘上跳動力度）。
     var light: Float
     var lift: Float
     /// 光能爬多高（最高柱高的倍數）。

@@ -5,7 +5,7 @@
 enum CoverShaders {
     static let source = GPUShader("""
     struct CoverUniforms {
-        float4 frame;    // x 封面半邊長 px、y 視窗半寬（單位）、z 粒子半徑 px、w 動態強度
+        float4 frame;    // x 封面半邊長 px、y 視窗半寬（單位）、z 粒子半徑 px、w 跳動力度
         float4 audio;    // bass、mid、treble、activity
         float4 pose;     // x 振膜位移、y yaw、z pitch、w 浮雕高度
         float4 clock;    // x 音訊時鐘、y 絲流相位 0…1、z 唱片轉角、w 快門（秒）

@@ -24,7 +24,7 @@ struct StormStrike {
     /// 雲裡的光源位置（x 是還沒依視窗伸縮的雲座標）。
     let place: SIMD3<Float>
     let radius: Float
-    /// 強度 0...1.6（已乘上動態強度）。
+    /// 強度 0...1.6（已乘上跳動力度）。
     let power: Float
     /// 落地點（視窗座標）。
     let foot: Float

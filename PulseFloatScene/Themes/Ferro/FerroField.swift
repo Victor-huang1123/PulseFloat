@@ -73,7 +73,7 @@ struct FerroField {
         publish()
     }
 
-    /// 前進一幀；amount 是動態強度（0.5／1／1.6）。drop 是張力與爆點的場面（nil 表示平常）。
+    /// 前進一幀；amount 是跳動力度（1…2）。drop 是張力與爆點的場面（nil 表示平常）。
     mutating func update(beat: BeatField, values: [Float], amount: Float, drop: FerroDrop? = nil) {
         if let hit = beat.snapHit { strike(hit, amount: amount) }
         let steps = max(1, Int((beat.dt * 120).rounded(.up)))

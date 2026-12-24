@@ -13,7 +13,7 @@ final class SongWavePass {
     private struct Uniforms: BitwiseCopyable {
         /// 寬、高（px）、每 pt 像素數、經過秒數
         var view: SIMD4<Float>
-        /// 強度（已乘動態強度）、種子、全長（秒）、折射取樣數
+        /// 強度（已乘跳動力度）、種子、全長（秒）、折射取樣數
         var pulse: SIMD4<Float>
         /// 玻璃波的顏色（sRGB）
         var accent: SIMD4<Float>

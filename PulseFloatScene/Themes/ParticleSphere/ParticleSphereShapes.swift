@@ -10,7 +10,7 @@ enum ParticleSphereShapes {
         float4 stage;     // 從哪個形狀、到哪個形狀、進度 0…1、這次飛行的種子
         float4 film;      // 爆點秒數（負的是沒有）、爆點的份量、坍縮 0…1、種子
         float4 past;      // 一個快門之前的：進度、爆點秒數、坍縮；w 是快門秒數（0 表示不必畫拖尾）
-        float4 beat;      // 大鼓包絡、能量、低頻、動態強度
+        float4 beat;      // 大鼓包絡、能量、低頻、跳動力度
         float4 make;      // 粒子大小倍率、線條收緊、實心程度、光暈
         float4 light;     // 漫射、鏡面、邊緣透光、環境
         float4 tint[3];   // 低／中／高

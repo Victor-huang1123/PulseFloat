@@ -34,7 +34,7 @@ struct UkiyoView: BitwiseCopyable {
     var frame: SIMD4<Float>
     /// 海平面 y、線條的手繪格數（每秒 12 格）、有音樂 0...1、高頻打擊包絡。
     var sea: SIMD4<Float>
-    /// 退潮 0...1（張力）、動態強度、天色加深 0...1、色版的套印誤差（單位）。
+    /// 退潮 0...1（張力）、跳動力度、天色加深 0...1、色版的套印誤差（單位）。
     var mood: SIMD4<Float>
     /// 爆點：經過秒數、強度、種子、是否縮圖。
     var drop: SIMD4<Float>

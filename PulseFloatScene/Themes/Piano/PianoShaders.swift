@@ -7,7 +7,7 @@ enum PianoShaders {
     struct PianoFrame {
         float4 view;    // 寬 px、高 px、每單位的 px、每 pt 的 px
         float4 camera;  // sin、cos 俯角、距離、琴鍵中線在畫面上的 y（px）
-        float4 state;   // 播放中 0…1、張力、爆點讓出舞台、動態強度
+        float4 state;   // 播放中 0…1、張力、爆點讓出舞台、跳動力度
         float4 look;    // 畫質 0…2、是否縮圖、大鼓包絡、高頻包絡
         float4 low, mid, high; // 低、中、高音的光（線性）
         float4 felt, lamp;

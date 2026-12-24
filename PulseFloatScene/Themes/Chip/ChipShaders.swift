@@ -11,7 +11,7 @@ enum ChipShaders {
         float4 target;     // xyz 注視點、w 畫面垂直位移（NDC）
         float4 z[2];       // 各層高度：0…3 訊號、4、5 時脈、6 矽面
         float4 look;       // x 高畫質為 1、y 流動相位、z 訊號光點量、w 景深（px）
-        float4 pulse;      // x 時脈樹路徑總長、y 演奏中 0…1、z 動態強度、w 最長一條訊號線的長度
+        float4 pulse;      // x 時脈樹路徑總長、y 演奏中 0…1、z 跳動力度、w 最長一條訊號線的長度
         float4 fade;       // x 左右淡出、y 上下淡出（pt）
         float4 deep, tint, clock;
         float4 metal[4];   // 四層訊號線的顏色

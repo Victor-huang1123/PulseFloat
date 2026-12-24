@@ -6,7 +6,7 @@ enum StormShaders {
     private static let shared = """
     struct StormUniforms {
         float4 view;      // 寬高比、x 伸縮（寬高比 / 2.6）、每像素的單位長、每 pt 的單位長
-        float4 levels;    // 雲底高、地面高、靜止 0…活動 1、動態強度
+        float4 levels;    // 雲底高、地面高、靜止 0…活動 1、跳動力度
         float4 phase;     // 飄移、翻湧（1 單位是雜訊貼圖的整數圈）、雨的相位、雨量
         float4 mood;      // 陰沉 0…1、雨滴凝成珠 0…1、步數、光源數
         float4 hole;      // 洞心 x、y、半徑、洞裡的光

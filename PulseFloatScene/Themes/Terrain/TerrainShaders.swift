@@ -16,7 +16,7 @@ enum TerrainShaders {
         float4 place;     // 鏡頭的 x、D，雕塑模式 1，前緣的寬度
         float4 flow;      // 累計列數（含小數）、小數部分、每單位深度幾列、保留的列數
         float4 grid;      // 欄數、兩條稜線隔幾列、稜線條數、高度貼圖的高
-        float4 shape;     // 高度、往遠處張開的比例、資料的深度、動態強度
+        float4 shape;     // 高度、往遠處張開的比例、資料的深度、跳動力度
         float4 mood;      // 壓平、音樂的分量、曲面 1、低音的呼吸
         float4 film;      // 山脈升起的波前、新山脈的分量、縱谷的相位、暗下來的程度
         float4 touch;     // 山丘的 x、D、高度、光

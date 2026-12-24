@@ -10,7 +10,7 @@ enum RoseShaders {
         float4 stone;    // 石材底色、張力
         float4 drift;    // 雲影漂移的 sin/cos 兩組
         float4 sky;      // 白光外圍的淡色
-        float4 more;     // 動態強度、細節 0…2
+        float4 more;     // 跳動力度、細節 0…2
     };
     constexpr sampler nearZero(filter::nearest, address::clamp_to_edge);
 

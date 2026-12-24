@@ -11,7 +11,7 @@ enum CymaticsShaders {
         float4 size;      // 視窗 px、每 pt 像素數、沙粒直徑 px
         float4 modes[6];  // 新圖形三個模態、舊圖形三個模態（m、n、振幅）
         float4 motion;    // 新舊圖形 0…1、打散力道、振動、反光的相位
-        float4 life;      // 沙子還會不會動、動態強度、沙粒數、節線挪動
+        float4 life;      // 沙子還會不會動、跳動力度、沙粒數、節線挪動
         float4 shocks[6]; // 這次要施加的衝擊：從半徑 x 掃到 y、強度、種子
         float4 bands[8];  // 32 段音量，由中心（低）往外（高）
         float4 drop;      // 張力、爆點經過秒數、強度、種子

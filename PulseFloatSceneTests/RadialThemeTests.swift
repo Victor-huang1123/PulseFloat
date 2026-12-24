@@ -110,7 +110,7 @@ final class RadialThemeTests: XCTestCase {
         let early = try reaction(1, frames: 8), late = try reaction(1, frames: 36)
         XCTAssertGreaterThan(early.total, 500, "打鼓要在圓環外看得到")
         XCTAssertGreaterThan(late.distance, early.distance + 40, "波環應該往視窗兩端走")
-        XCTAssertGreaterThan(try reaction(1.6, frames: 14).total, try reaction(0.5, frames: 14).total * 1.2, "動態強度要改變反應幅度")
+        XCTAssertGreaterThan(try reaction(1.6, frames: 14).total, try reaction(0.5, frames: 14).total * 1.2, "跳動力度要改變反應幅度")
     }
 
     func testCentreShowsCoverIconOrVinylAndSettles() throws {

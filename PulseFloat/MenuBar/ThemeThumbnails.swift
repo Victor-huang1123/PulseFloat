@@ -70,11 +70,12 @@ final class ThemeThumbnails {
         return renderer.renderOffscreen(frame: last, dt: 1.0 / 60, width: width, height: height).flatMap(Self.framed)
     }
 
-    /// 縮圖用的主題設定：3D 主題填滿畫面，畫質中等。
+    /// 縮圖用的主題設定：3D 主題填滿畫面，畫質中等，跳動力度固定用標準。
     static func prepare(_ renderer: SceneRenderer, theme: ThemeID, look: VisualizerConfig.Look) {
         var settings = SceneSettings(look: look, aspect: Double(size.width / size.height))
         settings.presentation = .compact
         settings.quality = .medium
+        settings.force = 1
         renderer.contentScale = Float(scale)
         renderer.setTheme(theme, settings: settings)
     }

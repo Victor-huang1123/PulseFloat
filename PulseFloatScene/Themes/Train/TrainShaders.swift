@@ -13,7 +13,7 @@ enum TrainShaders {
         float4 size;     // 寬、高（px）、細節 0…2、是不是縮圖
         float4 water;    // 水面 y、里程、波紋相位 A、B（0…1）
         float4 sky;      // 銀河亮起的程度、天空明暗、漂移相位（0…1）、星光相位（弧度）
-        float4 light;    // 車窗暖光的平均、頭燈、爐火、動態強度
+        float4 light;    // 車窗暖光的平均、頭燈、爐火、跳動力度
         float4 lamp;     // 頭燈位置、w 光柱長度
         float4 beam;     // 頭燈方向、w 靜止的程度
         float4 ring;     // 星環中心、w 相對於穿過那一刻的秒數

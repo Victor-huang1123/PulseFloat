@@ -135,7 +135,7 @@ struct LiquidPool {
         ripples.reserveCapacity(Self.maxRipples)
     }
 
-    /// 前進一幀。amount 是動態強度（0.5／1／1.6）。
+    /// 前進一幀。amount 是跳動力度（1…2）。
     mutating func update(beat: BeatField, values: [Float], amount: Float) {
         let dt = beat.dt
         guard dt > 0 else {

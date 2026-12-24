@@ -8,7 +8,7 @@ enum JellyfishShaders {
         float4 map;       // x、y 每單位的像素數（位置）、大小每單位的像素數、每 pt 像素數
         float4 view;      // 寬、高（px）、海雪漂流距離、1 有音樂…0 靜止
         float4 front;     // 爆點波前：中心、半徑、經過秒數
-        float4 drop;      // 爆點強度、種子、張力、動態強度
+        float4 drop;      // 爆點強度、種子、張力、跳動力度
         float4 whale;     // 鯨魚中心、朝向（橫轉、側傾）
         float4 whale2;    // 尾巴相位、可見度、散開程度、抬頭角度
         float4 tint[3];   // 低／中／高
