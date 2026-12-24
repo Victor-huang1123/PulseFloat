@@ -42,7 +42,7 @@ struct PianoRenderer {
         glowPass = GlowPass(context: context)
         func ring(_ label: String) -> GPURing { GPURing(device: context.device, label: "piano " + label) }
         (keyRing, wireRing, ribbonRing, beamRing, fieldRing) = (ring("keys"), ring("wires"), ring("ribbons"), ring("beams"), ring("field"))
-        ribbons.reserveCapacity(PianoMotion.capacity)
+        ribbons.reserveCapacity(PianoMotion.capacity + PianoTouch.capacity)
         beams.reserveCapacity(PianoLayout.keyCount)
         func state(write: Bool, _ compare: MTLCompareFunction) -> (any MTLDepthStencilState)? {
             let descriptor = MTLDepthStencilDescriptor()
@@ -57,11 +57,11 @@ struct PianoRenderer {
     /// 配色或畫質改變：琴身要重新烘焙。
     mutating func invalidate() { bakeKey = nil }
 
-    mutating func encode(_ pass: GPUPass, motion: PianoMotion, beat: BeatField, tones: PianoTones, settings: SceneSettings) -> Bool {
+    mutating func encode(_ pass: GPUPass, motion: PianoMotion, touch: PianoTouch?, beat: BeatField, tones: PianoTones, settings: SceneSettings) -> Bool {
         let frame = makeFrame(pass, motion: motion, beat: beat, tones: tones, settings: settings)
         guard prepare(pass, frame), let color, let depth, let body, let mask else { return false }
-        fill(motion, drop: beat.drop)
-        guard let keyBuffer = keyRing.upload(keys), let wireBuffer = wireRing.upload(wires), let field = fieldRing.upload(motion.field) else { return false }
+        fill(motion, touch, drop: beat.drop)
+        guard let keyBuffer = keyRing.upload(keys), let wireBuffer = wireRing.upload(wires), let field = fieldRing.upload(touch?.field ?? motion.field) else { return false }
         let ribbonBuffer = ribbonRing.upload(ribbons), beamBuffer = beamRing.upload(beams)
         let motes = pass.isThumbnail ? 0 : 6 * 16 + (settings.quality == .low ? 0 : (settings.quality == .medium ? 50 : 110))
 
@@ -89,7 +89,7 @@ struct PianoRenderer {
             encoder.setFragmentTexture(mask, index: 1)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         }
-        quads(encoder, "piano_wire", format, wireBuffer, wires.count)
+        quads(encoder, "piano_wire", format, wireBuffer, wires.count, isTouched: touch != nil)
         encoder.setVertexBuffer(keyBuffer, offset: 0, index: 1)
         encoder.setFragmentBuffer(keyBuffer, offset: 0, index: 1)
         encoder.setFragmentBuffer(field, offset: 0, index: 3)
@@ -111,19 +111,20 @@ struct PianoRenderer {
         if motes > 0 { quads(encoder, "piano_mote", format, field, motes) }
         encoder.endEncoding()
 
-        bloom(pass, frame: frame, wires: wireBuffer, ribbons: ribbonBuffer, beams: beamBuffer, field: field, motes: min(motes, 6 * 16), isLow: settings.quality == .low)
+        bloom(pass, frame: frame, wires: wireBuffer, ribbons: ribbonBuffer, beams: beamBuffer, field: field, motes: min(motes, 6 * 16),
+              isLow: settings.quality == .low, isTouched: touch != nil)
         return true
     }
 
     /// 只有發光物的半解析度圖，暈開後疊回去。
     private func bloom(_ pass: GPUPass, frame: Frame, wires wireBuffer: any MTLBuffer, ribbons ribbonBuffer: (any MTLBuffer)?,
-                       beams beamBuffer: (any MTLBuffer)?, field: any MTLBuffer, motes: Int, isLow: Bool) {
-        guard let light, frame.state.x > 0 || !ribbons.isEmpty || !beams.isEmpty,
+                       beams beamBuffer: (any MTLBuffer)?, field: any MTLBuffer, motes: Int, isLow: Bool, isTouched: Bool) {
+        guard let light, frame.state.x > 0 || isTouched || !ribbons.isEmpty || !beams.isEmpty,
               let encoder = pass.encoder(to: light, label: "piano light") else { return }
         encoder.setUniforms(frame, index: 0)
         encoder.setUniforms(Float(1), index: 4, vertex: false)
         let format = light.pixelFormat
-        quads(encoder, "piano_wire", format, wireBuffer, wires.count, samples: 1)
+        quads(encoder, "piano_wire", format, wireBuffer, wires.count, samples: 1, isTouched: isTouched)
         if let ribbonBuffer { quads(encoder, "piano_ribbon", format, ribbonBuffer, ribbons.count, samples: 1) }
         if let beamBuffer { quads(encoder, "piano_beam", format, beamBuffer, beams.count, samples: 1) }
         if motes > 0 { quads(encoder, "piano_mote", format, field, motes, samples: 1) }
@@ -137,8 +138,9 @@ struct PianoRenderer {
                                depth: samples > 1 ? Self.depthFormat : .invalid)
     }
 
-    private func quads(_ encoder: any MTLRenderCommandEncoder, _ name: String, _ format: MTLPixelFormat, _ buffer: any MTLBuffer, _ count: Int, samples: Int = samples) {
-        guard count > 0, let pipeline = pipeline(name + "_vertex", name, format, samples > 1 ? .premultiplied : .additive, samples: samples) else { return }
+    private func quads(_ encoder: any MTLRenderCommandEncoder, _ name: String, _ format: MTLPixelFormat, _ buffer: any MTLBuffer, _ count: Int, samples: Int = samples,
+                       isTouched: Bool = false) {
+        guard count > 0, let pipeline = pipeline(name + "_vertex", isTouched ? name + "_touch" : name, format, samples > 1 ? .premultiplied : .additive, samples: samples) else { return }
         encoder.setRenderPipelineState(pipeline)
         encoder.setVertexBuffer(buffer, offset: 0, index: 1)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count)
@@ -146,7 +148,7 @@ struct PianoRenderer {
 
     // MARK: - 資料
 
-    private mutating func fill(_ motion: PianoMotion, drop: BeatPulse) {
+    private mutating func fill(_ motion: PianoMotion, _ touch: PianoTouch?, drop: BeatPulse) {
         var slot = 0
         while slot < keys.count {
             let i = PianoLayout.drawOrder[slot], key = PianoLayout.keys[i], state = motion.keys[i], pose = motion.poses[i]
@@ -161,20 +163,22 @@ struct PianoRenderer {
             wires[(i + PianoLayout.keyCount - 20) % PianoLayout.keyCount] = Wire(
                 ends: SIMD4(wire.start.x, wire.start.y, wire.end.x, wire.end.y), look: SIMD4(wire.radius, wire.isWound ? 1 : 0, key.tone, Float(i)),
                 state: SIMD4(now.level, now.swing, now.flash, 0))
+            if let voice = touch?.voices[i] { add(voice, to: slot, wire: (i + PianoLayout.keyCount - 20) % PianoLayout.keyCount) }
             slot += 1
         }
         ribbons.removeAll(keepingCapacity: true)
         var i = 0
         while i < motion.ribbons.count {
-            let ribbon = motion.ribbons[i]
-            if ribbon.isAlive {
-                let key = PianoLayout.keys[ribbon.key]
-                ribbons.append(Ribbon(place: SIMD4(key.x, key.halfWidth * (key.isBlack ? 1.25 : 1.0), max(0, ribbon.gone) * PianoMotion.speed, ribbon.since * PianoMotion.speed),
-                                      look: SIMD4(key.tone, ribbon.strength, ribbon.gone < 0 ? 1 : 0, Float(i) * 0.618)))
-            }
+            if motion.ribbons[i].isAlive { append(motion.ribbons[i], seed: Float(i) * 0.618) }
+            i += 1
+        }
+        i = 0
+        while let touch, i < touch.ribbons.count {
+            append(touch.ribbons[i], seed: Float(touch.ribbons[i].key) * 0.618)
             i += 1
         }
         beams.removeAll(keepingCapacity: true)
+        if let touch { strikeHammers(touch) }
         guard drop.strength > 0 else { return }
         i = 0
         while i < keys.count {
@@ -193,11 +197,39 @@ struct PianoRenderer {
         }
     }
 
+    private mutating func append(_ ribbon: PianoMotion.Ribbon, seed: Float) {
+        let key = PianoLayout.keys[ribbon.key]
+        let wide: Float = ribbon.strength > PianoTouch.heavy ? 1.9 : (key.isBlack ? 1.25 : 1.0)
+        ribbons.append(Ribbon(place: SIMD4(key.x, key.halfWidth * wide, max(0, ribbon.gone) * PianoMotion.speed, ribbon.since * PianoMotion.speed),
+                              look: SIMD4(key.tone, ribbon.strength, ribbon.gone < 0 ? 1 : 0, seed)))
+    }
+
+    /// 手指的那一份疊在音樂上面；在空中的琴鍵（爆點）不受影響。
+    private mutating func add(_ voice: PianoTouch.Voice, to slot: Int, wire: Int) {
+        let ground = 1 - keys[slot].light.z
+        keys[slot].pose.w = max(-0.12, min(1.5, keys[slot].pose.w + voice.press.value * ground))
+        keys[slot].light.x = min(1.3, keys[slot].light.x + voice.glow * ground)
+        keys[slot].light.w += voice.hop * ground
+        let state = wires[wire].state
+        wires[wire].state = SIMD4(max(state.x, voice.level), max(state.y, voice.swing), min(1.5, state.z + voice.flash), 0)
+    }
+
+    /// 琴槌往上敲到弦的那一點光。
+    private mutating func strikeHammers(_ touch: PianoTouch) {
+        var i = 0
+        while i < touch.voices.count {
+            let power = touch.voices[i].hammer
+            if power > 0.02 {
+                let wire = PianoLayout.wires[i]
+                beams.append(Beam(from: SIMD4(wire.start.x, 1.2, -2.6, 0.13), to: SIMD4(wire.start.x, 2.6, -3.1, 0.13), look: SIMD4(PianoLayout.keys[i].tone, 1.6 * power, 0, 0)))
+            }
+            i += 1
+        }
+    }
+
     private func makeFrame(_ pass: GPUPass, motion: PianoMotion, beat: BeatField, tones: PianoTones, settings: SceneSettings) -> Frame {
-        let width = Float(pass.width), height = Float(pass.height), span = PianoLayout.span
-        let unit = max(0.05, min(width / span.x, height / span.y))
-        // 整台琴置中：下緣在琴鍵中線以下 base 的地方。
-        let line = height * 0.5 + (span.y * 0.5 - PianoLayout.base) * unit
+        let width = Float(pass.width), height = Float(pass.height), unit = PianoLayout.unit(SIMD2(width, height))
+        let line = PianoLayout.line(height, unit: unit)
         let quality: Float = settings.quality == .low ? 0 : (settings.quality == .medium ? 1 : 2), live = motion.live
         func pulse(_ i: Int) -> SIMD4<Float> {
             let slots = beat.snaps.slots

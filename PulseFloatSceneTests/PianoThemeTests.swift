@@ -1,5 +1,5 @@
 import PulseFloatCore
-import PulseFloatScene
+@testable import PulseFloatScene
 import XCTest
 
 /// 鋼琴：音按下對的鍵並升起光、爆點把整排琴鍵帶離琴身再全部放回原位、音樂停止後回到同一張安靜的琴。
@@ -125,5 +125,21 @@ final class PianoThemeTests: XCTestCase {
             XCTAssertTrue(renderer.isAtRest)
             XCTAssertEqual(try draw(renderer, silent, dt: step).pixels, opened.pixels, "dt \(step)")
         }
+    }
+
+    /// 滑奏：再快的一劃也不漏掉任何一個鍵，放開後全部彈回來。
+    func testAFastGlissandoStrikesEveryKey() {
+        var tracker = PointerTracker(), touch = PianoTouch()
+        let size = SIMD2<Float>(402, 155), motion = PianoMotion(), tones = PianoTones(.glacier)
+        var struck = Set<Int>(), frame = 0
+        while frame < 200 {
+            if frame <= 6 { tracker.move(to: SIMD2(Float(frame) / 6 * 398 + 2, 100)) } else if frame == 7 { tracker.exit() }
+            tracker.advance(dt: 1.0 / 60, size: size)
+            touch.update(tracker.field, motion: motion, tones: tones, gain: 1, dt: 1.0 / 60)
+            for (index, voice) in touch.voices.enumerated() where voice.press.value > 0.4 { struck.insert(index) }
+            frame += 1
+        }
+        XCTAssertEqual(struck.count, PianoLayout.keyCount)
+        XCTAssertFalse(touch.isActive)
     }
 }

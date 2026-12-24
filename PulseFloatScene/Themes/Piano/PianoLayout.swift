@@ -72,6 +72,10 @@ enum PianoLayout {
         return depth
     }
 
+    /// 一個單位在畫面上多大，和琴鍵中線的高度；整台琴置中，下緣在琴鍵中線以下 `base` 的地方。
+    static func unit(_ size: SIMD2<Float>) -> Float { max(0.05, min(size.x / span.x, size.y / span.y)) }
+    static func line(_ height: Float, unit: Float) -> Float { height * 0.5 + (span.y * 0.5 - base) * unit }
+
     private static func makeWire(_ key: Key) -> Wire {
         let isWound = key.index < 20
         let lean: Float = switch key.index {
