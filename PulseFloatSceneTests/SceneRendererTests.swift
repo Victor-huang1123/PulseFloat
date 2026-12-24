@@ -99,7 +99,7 @@ final class SceneRendererTests: XCTestCase {
                 let a = try XCTUnwrap(renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: width, height: height))
                 play(renderer, audio, seconds: 0.5, program: .silence)
                 let b = try XCTUnwrap(renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: width, height: height))
-                XCTAssertTrue(a.pixels == b.pixels, "\(theme) \(presentation) 靜音時畫面仍在變")
+                XCTAssertTrue(isSamePicture(a.pixels, b.pixels), "\(theme) \(presentation) 靜音時畫面仍在變")
                 XCTAssertGreaterThan(a.visibleRatio, 0.005, "\(theme) 靜音時保留靜止的畫面，不是全空")
             }
         }
@@ -148,7 +148,7 @@ final class SceneRendererTests: XCTestCase {
             XCTAssertTrue(resized.isAtRest, "\(theme) 縮放結束後應該回到靜止")
             let a = try XCTUnwrap(resized.renderOffscreen(frame: silence, dt: dt, width: end.0, height: end.1))
             let b = try XCTUnwrap(fresh.renderOffscreen(frame: silence, dt: dt, width: end.0, height: end.1))
-            XCTAssertTrue(a.pixels == b.pixels, "\(theme) 縮放後的畫面和直接用這個尺寸打開不同")
+            XCTAssertTrue(isSamePicture(a.pixels, b.pixels), "\(theme) 縮放後的畫面和直接用這個尺寸打開不同")
         }
     }
 
@@ -224,10 +224,10 @@ final class SceneRendererTests: XCTestCase {
     func testForceScalesBeatsAndDropsForEveryThemeAndZeroSwitchesThemOff() throws {
         for theme in Self.themes {
             let still = try hit(theme, force: 0, after: 6)
-            XCTAssertTrue(try hit(theme, force: 0, kick: 0.7, drop: 0.8, after: 6).pixels == still.pixels, "\(theme) 關掉力度後仍跟著鼓點跳")
+            XCTAssertTrue(isSamePicture(try hit(theme, force: 0, kick: 0.7, drop: 0.8, after: 6).pixels, still.pixels), "\(theme) 關掉力度後仍跟著鼓點跳")
             // 低於一半：沒有大場面，和同樣重的一下大鼓一模一樣。
             let light = try hit(theme, force: 0.4, drop: 0.8, after: 45)
-            XCTAssertTrue(light.pixels == (try hit(theme, force: 0.4, kick: 0.8, after: 45)).pixels, "\(theme) 力度 40% 還在演爆點")
+            XCTAssertTrue(isSamePicture(light.pixels, try hit(theme, force: 0.4, kick: 0.8, after: 45).pixels), "\(theme) 力度 40% 還在演爆點")
             XCTAssertGreaterThan(distance(try hit(theme, force: 1, drop: 0.8, after: 45), light), 0, "\(theme) 力度 100% 沒有演爆點")
         }
         for theme in [ThemeID.bars, .train, .radial] {
@@ -265,7 +265,7 @@ final class SceneRendererTests: XCTestCase {
         }
         let turned = try rest(turned: true, previewing: false), plain = try rest(turned: false, previewing: false)
         XCTAssertFalse(turned.pixels == plain.pixels, "轉過鏡頭的畫面應該不同")
-        XCTAssertTrue(try rest(turned: true, previewing: true).pixels == turned.pixels, "預覽別的主題再回來，鏡頭要留在原處")
+        XCTAssertTrue(isSamePicture(try rest(turned: true, previewing: true).pixels, turned.pixels), "預覽別的主題再回來，鏡頭要留在原處")
     }
 
     /// Debug build 的寬鬆上限；Release 數字由 PulseFloatShots --perf 量。

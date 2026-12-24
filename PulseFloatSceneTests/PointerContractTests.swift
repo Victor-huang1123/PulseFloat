@@ -59,14 +59,6 @@ final class PointerContractTests: XCTestCase {
         return try draw(renderer, audio.next(dt: dt))
     }
 
-    /// 同一張畫面。GPU 平行運算偶爾會讓十個左右的數值差 1/255，看不出來，不算不同；更多或更大就是真的不一樣。
-    private func isSame(_ a: [UInt8], _ b: [UInt8]) -> Bool {
-        guard a != b else { return true }
-        guard a.count == b.count else { return false }
-        let steps = zip(a, b).map { abs(Int($0) - Int($1)) }.filter { $0 > 0 }
-        return steps.count <= 64 && steps.allSatisfy { $0 == 1 }
-    }
-
     func testEveryThemeReturnsToTheSamePictureAfterATouch() throws {
         for theme in Self.checked {
             let renderer = try makeRenderer(theme), audio = DemoAudio(seed: 9)
@@ -78,7 +70,7 @@ final class PointerContractTests: XCTestCase {
             try play([.press, .shake], on: renderer, audio)
             let after = try settle(renderer, audio, seconds: 3)
             XCTAssertTrue(renderer.isAtRest, "\(theme) 滑鼠離開 3 秒後還在動")
-            XCTAssertTrue(isSame(rest.pixels, after.pixels), "\(theme) 碰過之後回不到原本的靜止畫面")
+            XCTAssertTrue(isSamePicture(rest.pixels, after.pixels), "\(theme) 碰過之後回不到原本的靜止畫面")
         }
     }
 
@@ -89,7 +81,7 @@ final class PointerContractTests: XCTestCase {
                 if i == 90 { audio.program = .silence }
                 let frame = audio.next(dt: dt)
                 let (a, b) = (try draw(touched, frame), try draw(plain, frame))
-                if i % 60 == 0 { XCTAssertTrue(isSame(a.pixels, b.pixels), "\(theme)\(calm ? "（減少動態）" : "") 沒有碰過的兩份在第 \(i) 幀不一樣") }
+                if i % 60 == 0 { XCTAssertTrue(isSamePicture(a.pixels, b.pixels), "\(theme)\(calm ? "（減少動態）" : "") 沒有碰過的兩份在第 \(i) 幀不一樣") }
             }
             XCTAssertTrue(touched.isAtRest && plain.isAtRest, "\(theme)")
             let rest = try draw(plain, audio.next(dt: dt))
@@ -97,18 +89,18 @@ final class PointerContractTests: XCTestCase {
                 var first: Double?
                 try play([gesture], on: touched, audio) { time, image in
                     XCTAssertFalse(touched.isAtRest, "\(theme) \(gesture)")
-                    if first == nil, !isSame(image.pixels, rest.pixels) { first = time }
+                    if first == nil, !isSamePicture(image.pixels, rest.pixels) { first = time }
                 }
                 XCTAssertLessThan(first ?? .infinity, (gesture == .press ? -0.35 : 0) + dt * 1.5, "\(theme) \(gesture) 第一幀就要看得到")
                 let after = try settle(touched, audio, seconds: 3)
                 XCTAssertTrue(touched.isAtRest, "\(theme) \(gesture) 滑鼠離開 3 秒後還在動")
-                XCTAssertTrue(isSame(after.pixels, rest.pixels), "\(theme) \(gesture) calm=\(calm) 回不到原本的靜止畫面")
+                XCTAssertTrue(isSamePicture(after.pixels, rest.pixels), "\(theme) \(gesture) calm=\(calm) 回不到原本的靜止畫面")
             }
             // 反應到一半才切換「減少動態效果」：已經在動的東西一樣要收完。
             try play([.press, .shake], on: touched, audio)
             touched.prefersReducedMotion.toggle()
             let after = try settle(touched, audio, seconds: 3)
-            XCTAssertTrue(touched.isAtRest && isSame(after.pixels, rest.pixels), "\(theme) 反應到一半切換「減少動態效果」就回不到靜止畫面")
+            XCTAssertTrue(touched.isAtRest && isSamePicture(after.pixels, rest.pixels), "\(theme) 反應到一半切換「減少動態效果」就回不到靜止畫面")
         } }
     }
 

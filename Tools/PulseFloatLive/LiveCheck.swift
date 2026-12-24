@@ -11,7 +11,7 @@ import QuartzCore
 /// 有 `--audio` 時改用那個音檔（不會放出聲音），彈了哪些音、是不是鋼琴都是真的用聽的。
 /// drop 先累積 1.5 秒張力再放一次爆點；song 換到下一首歌。
 /// 滑鼠用 sweep、circle、press、hold、shake（拖動視窗）：走和真的滑鼠相同的入口，不動真的滑鼠；lock、touch 切換鎖定與「滑鼠互動」。
-/// 選單預覽用 menu（真的打開選單）、menu-0（直接打開第一組主題的子選單，看即時縮圖）、hover-fluid（滑過某個主題）、leave（離開選單）、click（選下滑過的主題）檢查。
+/// 選單預覽用 menu（真的打開選單）、menu-0（直接打開第一組主題的子選單，看即時縮圖）、hover-fluid（滑過某個主題，也可以是配色或材質，例如 hover-ember）、leave（離開選單）、click（選下滑過的主題）檢查。
 ///
 /// 每一段結束印出：每秒更新次數、最長的更新間隔（掉幀）、每幀 CPU／GPU 時間、行程的 CPU 使用率與記憶體、主題是否已經靜止。
 @main
@@ -118,7 +118,7 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
                 leaveMenu()
                 if let item = hovered, let action = item.action { NSApp.sendAction(action, to: item.target, from: item) }
             case let name where name.hasPrefix("hover-"):
-                hovered = statusItem?.themeMenu?.items.first { $0.representedObject as? String == String(name.dropFirst(6)) }
+                hovered = Self.item(String(name.dropFirst(6)), in: statusItem?.statusItem.menu)
                 if let menu = hovered?.menu { statusItem?.menu(menu, willHighlight: hovered) }
             default: ThemeID(rawValue: step.name).map { panel.setTheme($0) }
             }
@@ -136,6 +136,15 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
                          panel.visualizerView.canReduceRefreshRate ? "  （已靜止）" : ""))
         }
         if !hold { NSApp.terminate(nil) }
+    }
+
+    /// 選單裡（含子選單）代表這個主題、配色或材質的項目。
+    private static func item(_ name: String, in menu: NSMenu?) -> NSMenuItem? {
+        for item in menu?.items ?? [] {
+            if item.representedObject as? String == name { return item }
+            if let found = Self.item(name, in: item.submenu) { return found }
+        }
+        return nil
     }
 
     private func leaveMenu() {

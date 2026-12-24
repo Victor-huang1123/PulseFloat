@@ -202,7 +202,7 @@ build/DerivedData/Build/Products/Release/PulseFloatLive.app/Contents/MacOS/Pulse
 `occlude` 用不透明視窗把浮動視窗完全蓋住（繪圖應停止，只剩選單列圖示每秒 30 次），`reveal` 拿開。
 `drop` 先累積 1.5 秒張力再放一次爆點，`song` 換到下一首歌。
 `sweep`、`circle`、`press`、`hold`、`shake` 演一次滑鼠的手勢（不送系統事件，不會動到真正的滑鼠），`lock` 切換位置鎖定，`touch` 切換「滑鼠互動」。
-選單預覽：`"bars:2,menu:1,hover-fluid:2,leave:1,hover-orbit:1,click:2"` 打開真的選單、滑過、離開、選下；`menu-0` 直接彈出第一組主題的子選單，看跟著音樂動的縮圖。
+選單預覽：`"bars:2,menu:1,hover-fluid:2,leave:1,hover-orbit:1,click:2"` 打開真的選單、滑過（主題、配色、材質都可以）、離開、選下；`menu-0` 直接彈出第一組主題的子選單，看跟著音樂動的縮圖。
 `--mono-icon` 用單色選單列圖示，`--icon out.png` 把圖示畫成 PNG，`--hold` 播完不結束。
 
 ## 驗收

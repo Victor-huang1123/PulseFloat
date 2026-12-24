@@ -62,7 +62,7 @@ final class DropSceneTests: XCTestCase {
             while t < 3.2 { big.advance(frame: silent, dt: dt); t += dt }
             XCTAssertTrue(big.isAtRest, "\(theme)：靜音 3 秒後要停下來")
             let (first, second) = (try image(big, silent), try image(big, silent))
-            XCTAssertTrue(first.pixels == second.pixels, "\(theme)：停下來之後逐像素相同")
+            XCTAssertTrue(isSamePicture(first.pixels, second.pixels), "\(theme)：停下來之後逐像素相同")
             XCTAssertGreaterThan(first.visibleRatio, 0.005, "\(theme)：靜止時仍有畫面")
         }
         XCTAssertNil(GPUContext.shared?.lastError)
@@ -74,7 +74,7 @@ final class DropSceneTests: XCTestCase {
             let quiet = try renderer(theme, reduced: true), plain = try renderer(theme)
             for index in with.indices {
                 let (a, b) = (try image(quiet, with[index]), try image(plain, without[index]))
-                if index >= at - 1 { XCTAssertTrue(a.pixels == b.pixels, "\(theme) 第 \(index - at) 幀") }
+                if index >= at - 1 { XCTAssertTrue(isSamePicture(a.pixels, b.pixels), "\(theme) 第 \(index - at) 幀") }
             }
         }
     }
