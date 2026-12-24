@@ -5,6 +5,7 @@ enum RainTouchShaders {
     struct RainTouched {
         float4 finger;     // x、y、有多用力 0…1、半徑
         float4 drift;      // 拖動視窗時，外面的街道慢半拍（xy）；z 是指印有幾個
+        float4 bounds;     // 所有指印的範圍（左上 xy、右下 zw）：外面的像素不必一個一個比
         float4 prints[4];  // x、y、按下後的秒數（−1 表示沒有）、還剩多清楚 0…1
         float4 pads[4];    // 指腹的半寬（半高是 1.3 倍）、傾斜的 cos 與 sin、亂數
     };
@@ -77,6 +78,7 @@ enum RainTouchShaders {
     // 指印：指腹的溫度讓四周蒙上一圈霧，紋路碰到玻璃的地方才乾淨。改寫 open；回傳那圈霧有多濃。
     inline float rain_prints(float2 p, constant RainTouched &t, thread float &open) {
         float mist = 0;
+        if (any(p < t.bounds.xy) || any(p > t.bounds.zw)) return mist;
         for (int i = 0; i < int(t.drift.z); i++) {
             float4 k = t.prints[i], pad = t.pads[i];
             if (k.z < 0 || k.w <= 0) continue;
@@ -97,11 +99,12 @@ enum RainTouchShaders {
     // 按下時玻璃彎了一下：一圈細細的波往外走。回傳亮度，push 是折射的位移。
     inline float rain_rings(float2 p, constant RainTouched &t, thread float2 &push) {
         float ring = 0;
-        for (int i = 0; i < int(t.drift.z); i++) {
+        // 新的在後面：碰到第一個已經走完的就不用再看了。
+        for (int i = int(t.drift.z) - 1; i >= 0 && t.prints[i].z <= 0.7; i--) {
             float4 k = t.prints[i];
-            if (k.z < 0 || k.z > 0.7) continue;
             float2 o = p - k.xy;
             float L = length(o), width = 0.020 + 0.085 * k.z, z = (L - \(RainTouch.ringStart) - \(RainTouch.ringSpeed) * k.z) / width;
+            if (abs(z) > 3) continue;
             float g = exp(-z * z) * exp(-k.z / 0.17);
             push -= o / max(L, 1e-3) * z * g * 0.045;
             ring += g * 0.55;

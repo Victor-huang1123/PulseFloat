@@ -102,7 +102,8 @@ func pointerCost(_ theme: ThemeID, _ gesture: PointerGesture, quality: RenderQua
     }
     func middle(_ values: [Double]) -> Double { values.sorted()[values.count / 2] }
     func line(_ pairs: [(Double, Double)]) -> String {
-        String(format: "%.2f ms，每幀多 %.2f", middle(pairs.map(\.1)), middle(pairs.map { $0.0 - $0.1 }))
+        let plain = middle(pairs.map(\.1)), more = middle(pairs.map { $0.0 - $0.1 })
+        return String(format: "%.2f ms，每幀多 %.2f（%.0f%%）", plain, more, more / max(0.001, plain) * 100)
     }
     print("\(theme.rawValue) \(quality.rawValue) \(width)×\(height) 觸碰的成本：GPU 沒碰時 \(line(gpu))；CPU 沒碰時 \(line(cpu))")
 }

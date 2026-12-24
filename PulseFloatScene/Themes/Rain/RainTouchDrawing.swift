@@ -29,6 +29,8 @@ extension RainTouch {
         var finger = SIMD4<Float>.zero
         /// 窗外的街道慢半拍（xy，窗高的倍數）；z 是指印有幾個。
         var drift = SIMD4<Float>.zero
+        /// 所有指印的範圍：左上（xy）、右下（zw）。
+        var bounds = SIMD4<Float>.zero
         /// x、y、按下後的秒數（沒有時是 −1）、還剩多清楚 0...1。
         var print0 = SIMD4<Float>(0, 0, -1, 0), print1 = SIMD4<Float>(0, 0, -1, 0), print2 = SIMD4<Float>(0, 0, -1, 0), print3 = SIMD4<Float>(0, 0, -1, 0)
         /// 指腹的半寬（半高是 1.3 倍）、傾斜的 cos 與 sin、亂數。
@@ -49,6 +51,13 @@ extension RainTouch {
             guard i < prints.count else { return .zero }
             let tilt = -0.32 + 0.30 * prints[i].seed
             return SIMD4(Self.pad * scale, cos(tilt), sin(tilt), prints[i].seed)
+        }
+        if let first = prints.first {
+            // shader 裡指印最遠畫到指腹半寬的 √5 倍。
+            let margin = SIMD2(repeating: 2.25 * Self.pad * scale)
+            var low = first.place, high = first.place, i = 1
+            while i < prints.count { (low, high) = (simd_min(low, prints[i].place), simd_max(high, prints[i].place)); i += 1 }
+            u.bounds = SIMD4(lowHalf: low - margin, highHalf: high + margin)
         }
         (u.print0, u.print1, u.print2, u.print3) = (place(0), place(1), place(2), place(3))
         (u.pad0, u.pad1, u.pad2, u.pad3) = (pad(0), pad(1), pad(2), pad(3))
