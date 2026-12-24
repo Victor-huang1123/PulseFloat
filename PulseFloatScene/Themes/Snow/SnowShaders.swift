@@ -1,6 +1,6 @@
 /// 雪夜的 MSL（自動接在 `GPUShaders.common` 後面）。烘焙的部分在 `SnowSceneShaders`，每幀的光、雪與粒子在這裡。
 enum SnowShaders {
-    static let source = GPUShader(shared + bake + frame + weather)
+    static let source = GPUShader(shared + bake + frame + weather + sleigh + season)
 
     static let shared = """
     // 與 Swift 的 SnowView 逐位元相同。長度都是設計點（畫面高 155）。
