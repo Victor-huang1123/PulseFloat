@@ -153,14 +153,18 @@ final class CoasterTheme: GPUTheme {
             encoder.drawPrimitives(type: .triangle, vertexStart: ranges[kind].lowerBound, vertexCount: ranges[kind].count, instanceCount: copies[kind])
             kind += 1
         }
-        setup(Float(CoasterTrack.count))
-        encoder.setRenderPipelineState(stage.rails)
-        encoder.setVertexBuffer(kit.path, offset: 0, index: 0)
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: (CoasterTrack.count + 1) * 2, instanceCount: 3)
-        encoder.setRenderPipelineState(stage.beams)
-        encoder.setVertexBuffer(kit.beams, offset: 0, index: 0)
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: CoasterPark.shared.beams.count)
+        // 低畫質的倒影只有燈與面：細桿在水波裡本來就看不清楚。
+        if !reflected || settings.quality != .low {
+            setup(Float(CoasterTrack.count))
+            encoder.setRenderPipelineState(stage.rails)
+            encoder.setVertexBuffer(kit.path, offset: 0, index: 0)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: (CoasterTrack.count + 1) * 2, instanceCount: 3)
+            encoder.setRenderPipelineState(stage.beams)
+            encoder.setVertexBuffer(kit.beams, offset: 0, index: 0)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: CoasterPark.shared.beams.count)
+        }
 
+        setup()
         encoder.setDepthStencilState(kit.veil)
         encoder.setRenderPipelineState(stage.bulbs)
         encoder.setVertexBuffer(kit.bulbs, offset: 0, index: 0)
