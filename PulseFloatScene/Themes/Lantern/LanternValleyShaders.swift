@@ -1,8 +1,6 @@
 /// 山谷的夜：星空、四層在霧裡退遠的山、亮著窗的小村、倒映一切的河，與近岸的草。
 enum LanternValleyShaders {
     static let source = """
-    struct LanternAir { float2 px; float detail; };
-
     inline float3 lantern_stars(float2 q, constant LanternFrame &f) {
         float2 g = q * 46.0, cell = floor(g);
         float2 r = hash22(cell + 17.0);
