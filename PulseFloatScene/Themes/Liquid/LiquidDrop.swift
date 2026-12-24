@@ -42,8 +42,10 @@ struct LiquidDrop {
 
     /// 收斂的程度 0...1：先慢後快再穩住。
     var gather: Float { Self.smooth(tension) }
+    /// 交還給平常的 shader 之後，王冠 shader 沒有的毛細波與寬的融合由 0 漸漸回來；平常是 1。
+    var landed: Float { strength > 0 ? Self.ramp(age, Self.end, 2.4) : 1 }
     /// 平常的晃動、漣漪、燈光擺動還剩多少。
-    var calm: Float { isActive ? 0 : (1 - gather) * (strength > 0 ? Self.ramp(age, Self.end, 2.4) : 1) }
+    var calm: Float { isActive ? 0 : (1 - gather) * landed }
 
     /// 依張力或爆點的進度調整一顆液滴的位置、半徑與橢圓；半徑為 0 表示看不見。
     func place(_ body: LiquidPool.Body, index: Int, beat: BeatField) -> (position: SIMD2<Float>, radius: Float, wobble: SIMD2<Float>) {

@@ -139,6 +139,21 @@ final class MobiusThemeTests: XCTestCase {
         }
     }
 
+    /// 小視窗每隔幾片才畫一片鰭片；剪開的環帶也一樣，張力一出現不能換成另一座雕塑。
+    func testFirstBitOfTensionKeepsTheSameSculptureInASmallWindow() throws {
+        let plain = try makeRenderer(), tense = try makeRenderer()
+        var beat = ScriptedBeat(values: [Float](repeating: 0.4, count: 64)), frame = beat.next(.none)
+        let size = (width: 402, height: 155)
+        for _ in 0..<30 {
+            plain.advance(frame: frame, dt: ScriptedBeat.dt)
+            tense.advance(frame: frame, dt: ScriptedBeat.dt)
+            frame = beat.next(.none)
+        }
+        let a = try image(plain, frame, size)
+        frame.features.tension = 0.05
+        XCTAssertLessThan(a.difference(try image(tense, frame, size), x: 0..<size.width, y: 0..<size.height), 2)
+    }
+
     func testStyleAndEffectLevelChangeTheImage() throws {
         func shot(_ settings: SceneSettings) throws -> SceneImage {
             let renderer = try makeRenderer(settings)

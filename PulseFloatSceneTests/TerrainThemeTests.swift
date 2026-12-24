@@ -219,6 +219,13 @@ final class TerrainThemeTests: XCTestCase {
         var k = 0
         while k < history.rows { energy += history.value(k: k, column: 20); k += 1 }
         XCTAssertGreaterThan(energy, 1, "換畫質時保留已經長出來的地形")
+        // 低畫質只有一半的欄數：補出來的欄落在左右兩欄之間，不是一階一階的複本。
+        var copies = 0, column = 0
+        while column + 1 < 64 {
+            if history.value(k: 40, column: column) == history.value(k: 40, column: column + 1) { copies += 1 }
+            column += 1
+        }
+        XCTAssertLessThan(copies, 8, "換到高畫質不能變成階梯")
         renderer.apply(SceneSettings(quality: .medium))
         XCTAssertEqual(theme.history?.columns, 96)
         XCTAssertEqual(theme.history?.rows, 96)
@@ -283,5 +290,24 @@ final class TerrainThemeTests: XCTestCase {
         frame.features.tension = 0
         for _ in 0..<360 { step() }
         XCTAssertEqual(drop.packed, .zero)
+    }
+
+    /// 張力還在就靜音：鬆開之後不留下任何痕跡。
+    func testTensionReleasedInSilenceLeavesTheOrdinaryLandscape() throws {
+        func still(tension: Float) throws -> SceneImage {
+            let renderer = try XCTUnwrap(SceneRenderer()), audio = DemoAudio(seed: 5)
+            renderer.setTheme(.terrain, settings: SceneSettings())
+            for index in 0..<120 {
+                var next = audio.next(dt: dt)
+                (next.features.drop, next.features.tension) = (0, index > 30 ? tension : 0)
+                renderer.advance(frame: next, dt: dt)
+            }
+            for _ in 0..<200 { renderer.advance(frame: .silent(bandCount: 64), dt: dt) }
+            return try XCTUnwrap(renderer.renderOffscreen(frame: .silent(bandCount: 64), dt: dt, width: 390, height: 150))
+        }
+        let plain = try still(tension: 0), tense = try still(tension: 1)
+        var largest = 0, i = 0
+        while i < plain.pixels.count { largest = max(largest, abs(Int(plain.pixels[i]) - Int(tense.pixels[i]))); i += 1 }
+        XCTAssertLessThanOrEqual(largest, 2)
     }
 }

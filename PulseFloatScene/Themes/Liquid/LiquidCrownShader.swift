@@ -89,6 +89,9 @@ enum LiquidCrownShader {
                 }
                 crown = smin(crown, best, 0.034);
             }
+            // 坐回水裡時整圈往內削薄，高度歸零之前就已經沒入液面，不會憑空消失。
+            float sunk = saturate(1 - height * 10);
+            crown += 0.10 * sunk * sunk;
             d = smin(d, crown, 0.085);
         }
         return d;

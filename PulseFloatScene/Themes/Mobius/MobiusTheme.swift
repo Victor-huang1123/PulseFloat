@@ -137,7 +137,7 @@ final class MobiusTheme: GPUTheme {
         func drawFins(_ encoder: any MTLRenderCommandEncoder, _ pipeline: any MTLRenderPipelineState) {
             encoder.setRenderPipelineState(pipeline)
             encoder.drawIndexedPrimitives(type: .triangle, indexCount: pipelines.indexCount, indexType: .uint16,
-                                          indexBuffer: pipelines.indices, indexBufferOffset: 0, instanceCount: cut == nil ? instances : 2 * MobiusGeometry.finCount)
+                                          indexBuffer: pipelines.indices, indexBufferOffset: 0, instanceCount: (cut == nil ? 1 : 2) * instances)
         }
 
         @MainActor

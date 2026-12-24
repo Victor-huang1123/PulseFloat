@@ -25,9 +25,9 @@ struct OrbitDrop: Sendable {
     mutating func update(_ beat: BeatField) {
         if beat.dropHit != nil { held = max(tension, 0.35) }
         burst = beat.drop
-        let released: Float = burst.strength > 0 ? 0.035 : 0.55
-        tension = approach(tension, beat.tension, dt: beat.dt, attack: 0.40, release: released)
-        pull = approach(pull, beat.tension, dt: beat.dt, attack: 0.45, release: burst.strength > 0 ? 0.20 : 0.55)
+        let released: Float = burst.strength > 0 ? 0.035 : 0.50
+        tension = approach(tension, beat.tension, dt: beat.dt, attack: 0.40, release: released, snap: 4e-3)
+        pull = approach(pull, beat.tension, dt: beat.dt, attack: 0.45, release: burst.strength > 0 ? 0.20 : 0.50, snap: 4e-3)
         phase = Float(beat.angle(0.16))
     }
 
