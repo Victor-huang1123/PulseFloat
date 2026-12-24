@@ -21,7 +21,7 @@ final class TrainPipelines {
             case .glint: ("train_glint_vertex", "train_glint_fragment")
             case .rail: ("train_rail_vertex", "train_rail_fragment")
             case .sleeper: ("train_sleeper_vertex", "train_sleeper_fragment")
-            case .ribbon: ("train_ribbon_vertex", "train_rail_fragment")
+            case .ribbon: ("train_ribbon_vertex", "train_ribbon_fragment")
             case .ring: ("train_ring_vertex", "train_dot_fragment")
             case .halo: ("train_halo_vertex", "train_halo_fragment")
             }

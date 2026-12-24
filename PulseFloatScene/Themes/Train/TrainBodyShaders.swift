@@ -85,7 +85,7 @@ enum TrainBodyShaders {
             }
             light *= 1 - 0.5 * smoothstep(0.03 + px, 0.0, abs(uv.y - 0.70));
         }
-        return warm * light * (0.025 + 2.3 * pow(level, 1.25));
+        return warm * light * (0.030 + 2.5 * pow(level, 1.1));
     }
 
     fragment float4 train_body_fragment(TrainBodyOut in [[stage_in]], constant TrainScene &S [[buffer(0)]]) {
@@ -139,14 +139,14 @@ enum TrainBodyShaders {
             c = stone * shade * (amb * 2.1 + keyLight * 1.7 + bounce * night + trainWarm * (lit * 3.2 + fire * 1.5) * fall * out_);
             break;
         }
-        case 11: {
-            float glow = 0.45 + 2.0 * S.light.z;
+        case 12: {
+            float glow = 0.35 + 1.5 * S.light.z;
             float2 p = in.uvw.xy - float2(0.45, 0);
             float who = min(length((p - float2(0, 0.52)) * float2(1, 1.0)) - 0.15, length(p * float2(1, 0.95)) - 0.36);
             c = float3(1.0, 0.34, 0.07) * glow * (0.6 + 0.7 * exp(-sq(in.uvw.y - 0.2) * 5)) * (1 - 0.8 * smoothstep(0.05, -0.05, who)) + train_env(R, 0.05, pool, S) * 0.08;
             break;
         }
-        case 12: c = float3(0.42, 0.18, 0.09) * (amb * 0.8 + keyLight * 0.8) + float3(0.62, 0.36, 0.23) * train_env(R, 0.25, pool * 0.35, S) * 0.8; break;
+        case 11: c = float3(0.72, 0.30, 0.15) * (amb * 0.8 + keyLight * 0.8) + float3(0.92, 0.48, 0.28) * train_env(R, 0.22, pool, S) * 1.1; break;
         case 13: c = float3(0.95, 0.62, 0.26) * (amb * 1.3 + keyLight * 1.1) + float3(0.9, 0.6, 0.3) * train_env(R, 0.4, pool, S) * 0.35; break;
         default: c = in.info.y > 0 ? S.tint[6].rgb * (0.25 + 5.0 * S.drop.z) : float3(1.0, 0.50, 0.17) * (0.05 + 1.4 * S.light.x); break;
         }

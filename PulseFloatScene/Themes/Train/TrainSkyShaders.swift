@@ -64,7 +64,7 @@ enum TrainSkyShaders {
         if (full) {
             float2 st = float2(fract(uv.x), uv.y * 0.5);
             float tw = S.sky.w, cut = smoothstep(0.004, 0.05, q.y);
-            float s = 1.1 * train_stars(st, 128, 11.3, 0.40, 18, tw, pt) + 2.6 * train_stars(st, 50, 47.1, 0.62, 26, tw, pt);
+            float s = (0.45 + 1.1 * m.a) * train_stars(st, 128, 11.3, 0.36, 22, tw, pt) + 3.4 * train_stars(st, 46, 47.1, 0.68, 22, tw, pt);
             if (S.size.z > 0) s += (0.10 + 0.95 * m.a) * train_stars(st, 256, 83.7, 0.32, 9, tw, pt);
             s *= 1 + (1.5 + 3.5 * m.a) * glow;
             c += mix(float3(0.80, 0.90, 1.0), S.tint[4].rgb * 2, 0.25) * s * cut * 1.5;

@@ -18,7 +18,7 @@ struct TrainMotion {
     private(set) var glow: Float = 0
     private var isStill = true
 
-    init() { settleLights(BeatField()) }
+    init() { settleLights(BeatField(), amount: 1) }
 
     var isSettled: Bool { isStill }
 
@@ -57,7 +57,7 @@ struct TrainMotion {
             follow(&levels[i], raw[i], 0.010, 0.13)
             i += 1
         }
-        settleLights(beat)
+        settleLights(beat, amount: amount)
         isStill = !moved && frame.isVisuallySilent
     }
 
@@ -69,16 +69,29 @@ struct TrainMotion {
             var sum: Float = 0, k = -5
             while k <= 5 { sum += BeatField.resample(values, min(count - 1, max(0, i + k)), of: count); k += 1 }
             let v = BeatField.resample(values, i, of: count)
-            raw[i] = pow(min(1, max(0, v + 1.1 * (v - sum / 11))), 1.9)
+            raw[i] = pow(min(1, max(0, v * 0.92 + 1.9 * (v - sum / 11))), 2.4)
             i += 1
         }
     }
 
-    private mutating func settleLights(_ beat: BeatField) {
+    private mutating func settleLights(_ beat: BeatField, amount: Float) {
         let drop = beat.drop.strength > 0, blaze = drop ? TrainDrop.blaze(beat.drop.age) : 0
+        // 大鼓的衝擊傳到哪一節車，那一節的燈就跳亮一下：拍子由右往左跑過整排窗與水裡的光柱。
+        var wave = SIMD8<Float>.zero, k = 0
+        while k < beat.kicks.slots.count {
+            let hit = beat.kicks.slots[k]
+            var car = 0
+            while car < TrainWorld.cars {
+                let t = hit.age - 0.040 * Float(TrainWorld.cars - 1 - car)
+                if hit.strength > 0, t >= 0 { wave[car] = max(wave[car], 0.55 * min(1.3, amount) * hit.strength * hit.strength * exp(-t / 0.13)) }
+                car += 1
+            }
+            k += 1
+        }
         var sum: Float = 0, i = 0
         while i < TrainWorld.windows {
             var light = max(levels[i], Self.resting(i) * calm)
+            light = min(1, light + wave[i / TrainWorld.windowsPerCar] * (0.25 + 0.75 * light))
             // 張力：由車尾往車頭一扇一扇熄燈。
             light *= 1 - simd_smoothstep(0, 1, (hush * 1.25 - 0.06) * 17 - Float(i) * 0.32)
             light = max(light, blaze * (0.80 + 0.20 * levels[i]))

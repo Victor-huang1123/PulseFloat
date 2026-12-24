@@ -79,7 +79,7 @@ enum TrainWaterShaders {
         float4 top = train_project(float3(x, S.water.x, 2.3), S);
         float unit = S.eye.w / top.w, k = S.size.y / 155.0;
         float half_ = max(0.75 * S.back.w, unit * 0.23);
-        float length_ = k * (1.5 + 36.0 * level);
+        float length_ = k * (1.5 + 32.0 * level);
         float2 px = float2((c.x * 2 - 1) * half_ * (1 + 0.5 * c.y), (c.y * length_ - 1.0 * k));
         TrainStreakOut out;
         out.position = float4(top.xy / top.w + float2(2, -2) * px / S.size.xy, 0, 1);
@@ -95,10 +95,9 @@ enum TrainWaterShaders {
         float wobble = (noise.sample(tile, float3(in.world.x / 26.0, y / 14.0 + 0.3, S.water.z)).r - 0.5) * 1.5 * v;
         float across = exp(-sq((in.uv.x + wobble) * (1.55 - 0.35 * v)));
         // 水波把光柱切成一段段亮片，越靠近觀看者越碎。
-        float dash = mix(1.0, smoothstep(0.34, 0.58, n), 0.35 + 0.55 * v);
-        float tip = smoothstep(1.0, 0.80, v) * (0.55 + 0.45 * exp(-v * 2.2) + 0.55 * exp(-sq((v - 0.86) / 0.07)));
-        float lit = in.light.x * in.light.y;
-        float3 c = mix(float3(1.0, 0.36, 0.07), float3(1.0, 0.62, 0.24), in.light.x) * across * dash * tip * lit * 1.15;
+        float dash = mix(1.0, smoothstep(0.32, 0.56, n), 0.25 + 0.35 * v);
+        float tip = smoothstep(1.0, 0.80, v) * (0.60 + 0.30 * exp(-v * 2.2) + 0.70 * exp(-sq((v - 0.86) / 0.08)));
+        float3 c = mix(float3(1.0, 0.36, 0.07), float3(1.0, 0.62, 0.24), in.light.x) * across * dash * tip * pow(in.light.x, 0.6) * in.light.y * 1.05;
         return float4(c, 0);
     }
     """

@@ -205,7 +205,7 @@ final class TrainTheme: GPUTheme {
         out.light = SIMD4(motion.glow, lamp, fire, amount)
         let engine = consist.engine
         out.lamp = SIMD4(engine.point(TrainEngine.headlamp), 13 + 21 * motion.hush + (isDrop ? 6 * TrainDrop.ribbon(age) : 0))
-        out.beam = SIMD4(simd_normalize(engine.x - engine.y * 0.075), motion.calm)
+        out.beam = SIMD4(simd_normalize(engine.x - engine.y * 0.13), motion.calm)
         let ring = path.sample(path.ringArc)
         out.ring = SIMD4(ring.place + ring.up * 2.3, age - TrainDrop.ringTime)
         out.axis = SIMD4(ring.along, 5.0)

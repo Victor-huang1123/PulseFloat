@@ -94,7 +94,7 @@ enum TrainRailShaders {
     struct TrainPathSample { float4 place, along, up; };
     // 光軌離開橋之後才看得見；車尾過了以後慢慢熄滅，最前端正在鋪設的一段最亮。
     inline float train_rail_fade(float s, constant TrainScene &S) {
-        float off = smoothstep(-1.0, 1.5, s) * smoothstep(S.arcs.y - 50, S.arcs.y - 66, s);
+        float off = smoothstep(-1.0, 1.5, s) * smoothstep(S.arcs.y - 56, S.arcs.y - 72, s);
         float built = smoothstep(0.0, 1.5, S.rail.x - s), left = exp(min(0.0, s - S.rail.y) / 34);
         return off * built * left * S.rail.z;
     }
@@ -126,7 +126,7 @@ enum TrainRailShaders {
         return train_rail_point(vid, id, S, P, true);
     }
     fragment float4 train_rail_fragment(TrainGlowOut in [[stage_in]]) {
-        return float4(in.color.rgb * (in.kind.x > 1.5 ? sq(1 - abs(in.uv.x)) : 1 - 0.5 * sq(in.uv.x)), 0);
+        return float4(in.color.rgb * (in.kind.x > 1.5 ? sq(saturate(1 - abs(in.uv.x))) : 1 - 0.5 * saturate(sq(in.uv.x))), 0);
     }
     // 枕木：每 1.25 m 一根，依序彈出來。
     vertex TrainGlowOut train_sleeper_vertex(uint vid [[vertex_id]], uint id [[instance_id]], constant TrainScene &S [[buffer(0)]], const device TrainPathSample *P [[buffer(2)]]) {
@@ -164,6 +164,13 @@ enum TrainRailShaders {
         float off = smoothstep(1.0, 6.0, s) * smoothstep(S.arcs.y - 2, S.arcs.y - 26, s);
         out.color = float4(mix(float3(1.0, 0.52, 0.17), S.tint[6].rgb * 1.2 + float3(0.15), smoothstep(60.0, 100.0, behind)) * (inside * 0.8 * level + trail * 1.7) * S.rail.w * off * train_near(a.place.xyz, S), 0);
         return out;
+    }
+
+    // 光帶不是一片色塊：幾縷細細的光夾著很淡的底。
+    fragment float4 train_ribbon_fragment(TrainGlowOut in [[stage_in]]) {
+        float u = clamp(in.uv.x, -1.0, 1.0);
+        float strands = exp(-sq((u - 0.72) / 0.10)) + exp(-sq((u + 0.72) / 0.10)) + 0.75 * exp(-sq((u - 0.18 * sin(in.uv.y * 0.21)) / 0.16));
+        return float4(in.color.rgb * (strands * 0.95 + 0.16 * sq(1 - u * u)), 0);
     }
 
     // 星塵的環：先聚成一圈，車頭撞穿的那一刻往外、往鏡頭飛散。
