@@ -30,12 +30,12 @@ enum WhaleCloudShaders {
         }
         return float4(height, light, light > 1e-4 ? hue / light : 0, surf);
     }
-    // 雲浪被扯成一朵一朵、高低不齊的浪頭；沒有浪的地方不用查。
-    inline float cloudSurf(constant WhaleFrame &f, texture2d<float> noise, float2 xz, float surf, float lod) {
-        if (abs(surf) < 0.004) return surf;
+    // 雲浪被扯成一朵一朵、高低不齊的浪頭：高度的倍數；沒有浪的地方不用查。
+    inline float cloudSurf(texture2d<float> noise, float2 xz, float surf, float lod) {
+        if (abs(surf) < 0.004) return 1;
         float2 uv = xz / kTile;
         float big = noise.sample(mipRepeat, uv * 2 + float2(0.37, 0.21), level(lod + 0.8)).r, small = noise.sample(mipRepeat, uv * 5 + float2(0.11, 0.63), level(lod + 1.8)).r;
-        return surf * (0.42 + 0.72 * big + 0.62 * small);
+        return 0.42 + 0.72 * big + 0.62 * small;
     }
     inline float cloudDome(constant WhaleFrame &f, float2 xz) {
         float2 d = (xz - float2(f.light.w, 0.05)) / float2(1.15, 0.85);
@@ -68,8 +68,9 @@ enum WhaleCloudShaders {
         float2 cover = depth.sample(linearClamp, in.uv).rg;
         float whaleZ = cover.y > 0.02 ? cover.x / cover.y : -1e3;
         float3 slope = float3(plane - f.eye.xy, -f.eye.z);          // t = 1 在畫面平面上
-        float extra = f.stage.w * 1.15;
-        for (int i = 6; i < 9; i++) extra += 1.25 * max(0.0, f.rings[i].shape.w);
+        float surge = 0;
+        for (int i = 6; i < 9; i++) surge = max(surge, f.rings[i].shape.w); // 幾圈浪不會疊在同一個地方
+        float extra = f.stage.w * 1.15 + 1.25 * surge;
         float ceiling = -0.40 + extra, dy = slope.y;
         float near = 0.42, far = 3.9;
         float a = (ceiling - f.eye.y) / dy, b = (-1.30 - f.eye.y) / dy;
@@ -89,7 +90,8 @@ enum WhaleCloudShaders {
             float3 p = f.eye.xyz + slope * t;
             float lod = max(0.0, log2(t * 2.2));
             float4 wave = cloudRings(f, p.xz);
-            wave.w = cloudSurf(f, noise, p.xz, wave.w, lod);
+            float torn = cloudSurf(noise, p.xz, wave.w, lod);
+            wave.w *= torn;
             float base = cloudBase(f, noise, p.xz, lod), dome = f.stage.w * cloudDome(f, p.xz) * (0.45 + 1.1 * base);
             float top = kFloor + kRelief * base + wave.x * (0.7 + 0.6 * base) + wave.w + dome;
             float gap = top - p.y;
@@ -107,7 +109,7 @@ enum WhaleCloudShaders {
                 // 雲穹與雲浪自己的坡面：迎著月亮的一側亮、背面沉下去。
                 float2 beyond = p.xz + toward * 0.12;
                 float4 rise = cloudRings(f, beyond);
-                float ahead = f.stage.w * cloudDome(f, beyond) * (0.45 + 1.1 * q1) + rise.x + cloudSurf(f, noise, beyond, rise.w, lod + 0.5);
+                float ahead = f.stage.w * cloudDome(f, beyond) * (0.45 + 1.1 * q1) + rise.x + rise.w * torn;
                 lit = saturate(lit + (dome + wave.x + wave.w - ahead) * 2.6);
                 float2 under = p.xz + toward * (0.15 - p.y);
                 float2 e = (under - f.lamps[2].xz) / float2(1.75, 0.42);
@@ -225,6 +227,10 @@ enum WhaleCloudShaders {
         float4 torn = noise.sample(mipRepeat, in.at * grain * 0.8 + seed.yx);
         float2 at = in.at + (torn.rg - 0.5) * float2(0.30, 0.55);
         float slim = mix(0.52, 1.0, smoothstep(-1.0, 0.45, at.x)), r = length(float2(at.x, at.y / slim));
+        CloudPixel out;
+        out.front = 0;
+        out.back = 0;
+        if (r >= 1) return out;
         float2 uv = at * grain + seed;
         float n = mix(noise.sample(mipRepeat, uv).r, torn.b, 0.30);
         float2 across = float2(-in.way.y, in.way.x), moon = float2(0.62, 0.70), local = float2(dot(moon, in.way.xy), dot(moon, across));
@@ -237,7 +243,6 @@ enum WhaleCloudShaders {
         float lit = saturate(rim * 0.72 + (n - up) * (2.2 - 0.8 * worn) + 0.30 * (1 - body)) * (1 - 0.65 * in.way.z);
         float3 color = cloudLight(f, in.world, lit, (1 - body) * 0.5 * rim, 0.70 + 0.30 * n) + tone(f, 0.45) * in.look.w * (0.10 + 0.40 * (1 - n) * (1 - rim));
         float4 c = float4(color, 1) * body * saturate(in.look.x * 2.2);
-        CloudPixel out;
         out.front = c * in.look.z;
         out.back = c * (1 - in.look.z);
         return out;
