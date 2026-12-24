@@ -25,6 +25,8 @@ public enum PipelineSurvey {
                     // 低彩度配色、一般配色與材質各一次。
                     renderer.setTheme(theme, settings: SceneSettings(style: index == 0 ? .palette : .porcelain, palette: index == 1 ? .mono : .aurora, quality: quality))
                     renderer.setNowPlaying(artworks[index % artworks.count])
+                    // 碰著的這一遍，爆點前後都要有：先等上一次爆點完全過去。
+                    if steps.lowerBound > 0 { audio.program = .silence; for _ in 0..<50 { renderer.advance(frame: audio.next(dt: 0.05), dt: 0.05) } }
                     // 音樂 1.5 秒再靜音 0.5 秒，中間放一次爆點、換一次歌：火花、波紋、大場面、換封面的動畫與靜止的畫面都會出現。
                     for step in steps {
                         audio.program = step < 90 || (120..<168).contains(step) ? .music : .silence
