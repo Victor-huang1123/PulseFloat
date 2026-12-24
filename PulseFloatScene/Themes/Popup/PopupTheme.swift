@@ -28,6 +28,8 @@ final class PopupTheme: GPUTheme {
     private var colors = Palette(.glacier).simd
     private var beat = BeatField()
     private var motion = PopupMotion()
+    private var pointer = PointerField()
+    private var touch: PopupTouch?
     private var cards: [PopupCard] = [], wide: [PopupCard] = []
     private var targetSize = SIMD2(0, 0)
     private var colorMSAA, depthMSAA, shadowMap, heroMap: (any MTLTexture)?
@@ -40,7 +42,7 @@ final class PopupTheme: GPUTheme {
         wide.reserveCapacity(32)
     }
 
-    var isAtRest: Bool { beat.isAtRest && motion.isSettled }
+    var isAtRest: Bool { beat.isAtRest && motion.isSettled && touch == nil }
 
     func apply(_ settings: SceneSettings) {
         self.settings = settings
@@ -51,6 +53,24 @@ final class PopupTheme: GPUTheme {
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
         motion.update(frame: frame, beat: beat)
+        react()
+    }
+
+    func setPointer(_ pointer: PointerField) { self.pointer = pointer }
+
+    private func react() {
+        if touch == nil {
+            guard !pointer.isIdle else { return }
+            touch = PopupTouch()
+        }
+        // 爆點翻頁的短片裡只留一點點；張力掀起頁角時不搶。
+        let isBusy = beat.drop.strength > 0 || motion.fold > 0.02
+        touch?.update(pointer, lens: lens(width: pointer.size.x, height: pointer.size.y), dt: beat.dt, amount: beat.drop.strength > 0 ? 0.3 : 1 - 0.5 * motion.fold, isBusy: isBusy)
+        if pointer.isIdle, touch?.isOver == true { touch = nil }
+    }
+
+    private func lens(width: Float, height: Float) -> PopupLens {
+        PopupLens(width: width, height: height, thump: PopupMotion.bounce(beat, layer: 2) * min(1.4, settings.effects.amount), yaw: 0.022 * motion.swing * beat.wave(0.21))
     }
 
     // MARK: - 繪製
@@ -61,7 +81,7 @@ final class PopupTheme: GPUTheme {
             return
         }
         pipelines.bake(pass)
-        let stage = PopupStage(motion: motion, beat: beat, amount: settings.effects.amount, isThumbnail: pass.isThumbnail)
+        let stage = PopupStage(motion: motion, beat: beat, amount: settings.effects.amount, isThumbnail: pass.isThumbnail, touch: touch)
         stage.build(into: &cards)
         partition()
         guard let buffer = cardRing.upload(cards) else { return }
@@ -168,11 +188,7 @@ final class PopupTheme: GPUTheme {
     private func uniforms(_ pass: GPUPass, hero: SIMD4<Float>) -> Uniforms {
         let amount = settings.effects.amount, width = Float(pass.width), height = Float(pass.height), small = pass.isThumbnail
         let isDropping = beat.drop.strength > 0, age = beat.drop.age, thump = PopupMotion.bounce(beat, layer: 2) * min(1.4, amount)
-        let unit = min(width / Self.span.x, height / Self.span.y)
-        // 書放在視窗底部；視窗比較高的時候往中間挪一點。
-        let tall = height / unit, center = Self.bottom - max(0, tall - Self.span.y) * 0.42 + tall / 2 - 0.07 * thump
-        let yaw = 0.022 * motion.swing * beat.wave(0.21), right = SIMD3(cos(yaw), 0, -sin(yaw))
-        let back = SIMD3(sin(yaw) * cos(Self.pitch), sin(Self.pitch), cos(yaw) * cos(Self.pitch)), up = simd_cross(back, right)
+        let lens = lens(width: width, height: height), unit = lens.unit, center = lens.center, right = lens.right, up = lens.up, back = lens.back
 
         // 檯燈被震得晃一下：影子跟著變長再縮回來。
         let light = simd_normalize(SIMD3(-0.50 - 0.16 * thump, 0.80 - 0.12 * thump, 0.64))
@@ -191,7 +207,19 @@ final class PopupTheme: GPUTheme {
             prints.w = Float(motion.chapter.next.rawValue)
             if lift > 0 { prints.y = prints.w }
         }
-        var flash: Float = 0, i = 0
+        var flash: Float = 0, i = 0, pool: Float = -2.6, bright: Float = 0
+        if let touch {
+            flash = 0.9 * touch.glow * touch.glow + 1.3 * touch.flash * touch.flash
+            bright = (0.16 + 0.10 * touch.flash) * touch.glow * touch.glow
+            pool += (max(-6, min(6, touch.lampX)) + 2.6) * touch.glow * touch.glow
+            let peek = touch.peek
+            if peek > 0, turn.w == 0 {
+                // 指尖掀起前角：底下已經是下一章。
+                turn = SIMD4(0.02 * peek, 0.34 * peek, 0.95 * peek, min(0.5, peek * 5))
+                prints.y = Float(motion.chapter.next.rawValue)
+                prints.w = prints.y
+            }
+        }
         while i < beat.snaps.slots.count {
             let hit = beat.snaps.slots[i]
             if hit.strength > 0 { flash = max(flash, (0.35 + 0.65 * hit.strength) * exp(-hit.age / 0.075)) }
@@ -203,7 +231,7 @@ final class PopupTheme: GPUTheme {
             right: SIMD4(right, 2 * unit * Self.cameraDistance / width), up: SIMD4(up, 2 * unit * Self.cameraDistance / height), back: SIMD4(back, Self.cameraDistance),
             eye: SIMD4(back * Self.cameraDistance, -2 * center * unit / height),
             lightRight: SIMD4(lightRight, 1 / 6.3), lightUp: SIMD4(lightUp, 1 / 3.3), lightDir: SIMD4(light, 1 / 14), lightAt: SIMD4(lightUp * 0.66, 0), hero: hero,
-            lamp: SIMD4(lamp, -2.6, flash * min(1.3, amount), taps), turn: turn, prints: prints,
+            lamp: SIMD4(lamp + bright, pool, flash * min(1.3, amount), taps), turn: turn, prints: prints,
             fine: SIMD4(unit, small || settings.quality == .low ? 0 : 1, motion.flashSeed, 0.014),
             paper0: p[0], paper1: p[1], paper2: p[2], paper3: p[3], paper4: p[4], paper5: p[5], paper6: p[6], paper7: p[7], paper8: p[8], paper9: p[9],
             page0: g[0], page1: g[1], page2: g[2], page3: g[3])
