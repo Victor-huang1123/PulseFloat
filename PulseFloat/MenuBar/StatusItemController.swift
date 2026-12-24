@@ -205,6 +205,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         statusItem.menu = menu
     }
 
+    /// 打開的選單裡有正在動、而且要知道彈了哪些音的縮圖。
+    var showsNotes: Bool { themeMenu?.showsNotes ?? false }
+
     /// 只接收 FrameClock 的幀；以約 30 fps 更新，容許 timestamp 的 2 ms 抖動。
     func show(frame: SpectrumFrame, dt: TimeInterval, isSilent: Bool) {
         themeMenu?.update(frame: frame, dt: dt, isSilent: isSilent)

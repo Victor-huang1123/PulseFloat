@@ -43,9 +43,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let nowPlaying = NowPlayingMonitor()
         nowPlaying.onArtworkChange = { [weak visualizer] artwork in visualizer?.artwork = artwork }
         visualizer.onRadialVisibilityChange = { [weak self] _ in self?.updateNowPlayingActivity() }
-        // 聽出彈了哪些音最費力，只在畫面上有琴鍵時做。
-        source.listensForNotes = false
-        visualizer.onNotesVisibilityChange = { [weak source] in source?.listensForNotes = $0 }
         songChanges.onSongChange = { [weak self] in
             // 正在讀封面時，波等新封面到了才由繪圖器自己演。
             guard let self, !usesNowPlayingArtwork else { return }

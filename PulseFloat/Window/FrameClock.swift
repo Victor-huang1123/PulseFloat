@@ -113,6 +113,8 @@ final class FrameClock {
         let elapsed = previousTimestamp.map { timestamp - $0 } ?? 0
         previousTimestamp = timestamp
         let dt = elapsed.isFinite ? min(0.05, max(0, elapsed)) : 0
+        // 聽出彈了哪些音最費力，只在視窗或打開的選單裡有琴鍵時做。
+        source.listensForNotes = visualizerView.showsNotes || statusItemController.showsNotes
         let frame = source.nextFrame(dt: dt)
         let isSilent = frame.isVisuallySilent
         visualizerView.show(frame: frame, dt: dt, isSilent: isSilent)

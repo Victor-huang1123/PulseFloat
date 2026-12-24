@@ -17,6 +17,8 @@ final class LiveThumbnails {
     /// 每個主題每秒更新的次數。
     private static let rate = 20.0
     private static let warmUp: TimeInterval = 0.4
+    /// 這一組裡有主題要知道彈了哪些音。
+    let showsNotes: Bool
     private let look: VisualizerConfig.Look
     private var slots: [Slot]
     private var next = 0
@@ -26,6 +28,7 @@ final class LiveThumbnails {
     init(items: [(item: NSMenuItem, theme: ThemeID)], look: VisualizerConfig.Look) {
         self.look = look
         slots = items.filter(\.theme.rendersOnGPU).map { Slot(item: $0.item, theme: $0.theme) }
+        showsNotes = slots.contains(where: \.theme.showsNotes)
     }
 
     /// 每一幀都要呼叫：狀態一幀不漏才接得到鼓點，畫面則輪流畫。

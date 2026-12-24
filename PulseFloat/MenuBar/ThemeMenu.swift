@@ -16,6 +16,8 @@ final class ThemeMenu {
     private var task: Task<Void, Never>?
     private var openMenu: NSMenu?
     private var live: LiveThumbnails?
+    /// 正在動的縮圖裡，有主題要知道彈了哪些音。
+    var showsNotes: Bool { live?.showsNotes ?? false }
 
     init(delegate: any NSMenuDelegate, makeItem: (ThemeID) -> NSMenuItem) {
         var groupItems: [NSMenuItem] = [], entries: [(NSMenuItem, ThemeID)] = []

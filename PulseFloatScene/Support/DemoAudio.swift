@@ -33,11 +33,8 @@ public final class DemoAudio {
         self.seed = seed == 0 ? 1 : seed
     }
 
-    /// 要不要聽出彈了哪些音；見 `LiveSpectrumSource.listensForNotes`。
-    public var listensForNotes: Bool {
-        get { source.listensForNotes }
-        set { source.listensForNotes = newValue }
-    }
+    /// 這一幀要不要有彈了哪些音；見 `LiveSpectrumSource.listensForNotes`。合成的音樂彈了什麼是已知的，不必用聽的。
+    public var listensForNotes = true
 
     /// 已經播放的秒數（音樂與靜音都算）。
     public var seconds: Double { Double(clock) / sampleRate }
@@ -64,9 +61,30 @@ public final class DemoAudio {
                 if let base = buffer.baseAddress { ring.writeInterleaved(base, frameCount: count, channelCount: 2) }
             }
         }
+        let isSynthetic = track.count < 2
+        source.listensForNotes = listensForNotes && !isSynthetic
         var frame = source.nextFrame(dt: step)
-        if program == .music { rewrite?(&frame, seconds, step) }
+        if program == .music {
+            if isSynthetic, listensForNotes { press(&frame, fresh: count) }
+            rewrite?(&frame, seconds, step)
+        }
         return frame
+    }
+
+    /// 寫上合成的音樂此刻按著的鍵，以及最後 fresh 個樣本裡按下的鍵（0 是 A0）：貝斯與副歌的旋律每拍一個音，和弦每小節重彈。
+    private func press(_ frame: inout SpectrumFrame, fresh: Int) {
+        let beat = clock / 24_000 % 4, isChorus = clock / 384_000 % 2 == 1
+        var notes = [Float](repeating: 0, count: NoteBank.keyCount), strikes = notes
+        func hold(_ key: Int, every: Int, for length: Int, force: Float) {
+            let age = clock % every
+            guard age < length else { return }
+            notes[key] = force * Float(exp(-Double(age) / sampleRate))
+            if age < fresh { strikes[key] = force }
+        }
+        hold([12, 12, 15, 10][beat], every: 24_000, for: 22_000, force: 0.85)
+        if isChorus { hold([60, 62, 65, 62][beat], every: 24_000, for: 20_000, force: 0.7) }
+        for key in [36, 40, 43] { hold(key, every: 96_000, for: 92_000, force: 0.5) }
+        (frame.notes, frame.strikes) = (notes, strikes)
     }
 
     /// 前進 seconds 秒（每幀 1/60 秒），回傳最後一幀。
