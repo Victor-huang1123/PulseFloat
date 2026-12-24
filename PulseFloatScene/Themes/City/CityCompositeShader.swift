@@ -70,12 +70,15 @@ enum CityCompositeShader {
             float wave = (vnoise(float2(at.x * 0.045, d * 0.75 - time * 0.55)) - 0.5) * 2 + (vnoise(float2(at.x * 0.13 + 9, d * 1.7 - time * 0.9)) - 0.5) * 0.9;
             // 張力讓水面平成一面鏡子。
             if (staged) wave *= 1 - 0.85 * view.calm.x;
+            // 跨年的水面更靜：倒影清楚得像另一片天空。tone[0].a 平常是 1。
+            float still = staged ? saturate(view.tone[0].a - 1) : 0;
+            if (staged) wave *= 1 - 0.55 * still;
             int taps = quality > 1.5 ? 9 : quality > 0.5 ? 6 : 4;
             float4 sum = 0;
             float total = 0;
             for (int i = 0; i < taps; i++) {
                 float k = (float(i) + 0.5) / float(taps) - 0.5;
-                float2 from = float2(at.x + wave * sway + k * sway * 0.8, surface - max(0.4, height + k * (3.0 + d * 1.5)));
+                float2 from = float2(at.x + wave * sway + k * sway * 0.8, surface - max(0.4, height + k * (3.0 + d * 1.5) * (1 - 0.65 * still)));
                 float w = 1 - abs(k);
                 sum += lights.sample(linearClamp, from / size) * w;
                 total += w;
@@ -83,6 +86,7 @@ enum CityCompositeShader {
             sum /= max(total, 1e-3);
             float2 soft = float2(at.x + wave * sway, surface - height) / size;
             float3 mirror = sum.rgb * 1.5 + glow.sample(linearClamp, soft).rgb * 0.55;
+            if (staged) mirror *= 1 + 0.55 * still;
             // 水平的細波把倒影切成一段段。
             float ripple = 0.55 + 0.9 * vnoise(float2(at.x * 0.10 + time * 0.12, d * 2.6 - time * 0.7));
             if (staged) ripple = mix(ripple, 0.95, 0.8 * view.calm.x);

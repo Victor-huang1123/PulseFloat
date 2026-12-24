@@ -59,6 +59,13 @@ T07 把所有主題搬到 GPU，並加入十一個新主題、全主題共用的
 - 「減少動態效果」開啟時 `SceneRenderer` 直接把 `drop` 與 `tension` 清成 0，主題不必自己處理。
 - `DropSceneTests` 對每個主題檢查：0.4 秒內明顯不同於一般的大鼓、張力看得到、演到一半靜音 3 秒內停下來。
 
+## 節日
+
+- `Occasion`（PulseFloatCore）是純值：12/24–25 是聖誕，12/31–1/1 是跨年並帶著倒數秒數。App 每一幀用 `OccasionClock` 問一次，換日、睡眠、改時間、換時區都會跟上。
+- `SceneRenderer.occasion` 交給 `GPUTheme.setOccasion(_:calm:)`（預設不做事）。雪夜的 `SnowSeason`、城市的 `CitySeason` 只在自己的日子建立，平常是 nil，畫面逐像素不變。
+- 會動的東西一律由倒數的秒數算出來，不累積狀態；演出中 `isAtRest` 必須是 false，沒有音樂時畫面時鐘才會維持全速。
+- 節日的 pipeline 不在 `PipelineCatalog` 裡，節日一開始就一幀建一個；大場面進行中不能才第一次用到。
+
 ## 換歌
 
 音樂進行中封面換成另一首歌時（中央沒有封面的主題不讀歌曲資訊，改聽 Music 與 Spotify 自己送出的換歌通知，不需要自動化權限；瀏覽器沒有這種通知），`SceneRenderer` 疊上 `SongWavePass`：一圈厚玻璃的波由中央掃過整個畫面（約 1.4 秒）。封面粒子與黑膠有自己的換歌動畫（`ownsSongChange` 回傳 true），不疊。`PulseFloatShots --song` 看換歌的影格。
@@ -92,6 +99,8 @@ $B <out> --themes <id> --strip --rest --light --no-sheet --audio <歌.wav> --siz
 - `<id>-drop.png`（`--drop`）：在 `--at` 之後的大鼓上放一次爆點，從爆點前 1 秒看到後 2.3 秒；不必等音樂裡真的有爆點。
   加 `--cells` 另外把每一格存成原尺寸；`--song` 是換歌的影格；`--perf --perf-drop` 量爆點進行中的耗時。
 - `<id>-sheet.png`：深色／淺色桌布 × 主歌、副歌拍點、靜音。
+- `--occasion christmas` 或 `--occasion newyear:<第一格在午夜前幾秒>`（負的是之後）：節日的樣子，連續動作、爆點、影片、效能都適用。
+  `--step <毫秒>` 改 `--strip` 的格距，`--silence` 全程沒有音樂（跨年的倒數與煙火不需要音樂）。
 - `--audio` 用真實音樂；合成的示範音樂太規律，**兩種都要看**。
 
 ## 示範影片
