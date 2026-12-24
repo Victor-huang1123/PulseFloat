@@ -444,7 +444,8 @@ public struct DropDetector: Sendable {
             }
         }
         if goal > 0, faint == 0, chatter > Self.chatterLimit { goal = 0 }
-        tension += (goal - tension) * (1 - exp(-Self.blockSeconds / (goal > tension ? 0.35 : 0.25)))
+        // 停了那麼久還沒回來就是音樂停了：很快放掉，畫面才來得及靜下來。
+        tension += (goal - tension) * (1 - exp(-Self.blockSeconds / (goal > tension ? 0.35 : faint > 0 || heard == 0 ? 0.08 : 0.25)))
         if goal == 0, tension < 0.002 { tension = 0 }
     }
 }

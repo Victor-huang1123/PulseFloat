@@ -20,12 +20,20 @@ enum PianoDrop {
     /// 螺旋的軸：畫面中央偏上。
     static let axis = SIMD2<Float>(7.6, 1.6)
     private static let sweep: Float = 0.30, rise: Float = 0.42
-    private static let firstLanding: Float = 1.50, landings: Float = 0.60, fall: Float = 0.46
+    private static let firstLanding: Float = 1.40, landings: Float = 0.58, fall: Float = 0.46
     /// 最後一個鍵落定。
     static let lastLanding = firstLanding + landings
 
     static func launch(_ along: Float) -> Float { sweep * along - 0.02 }
     static func landing(_ along: Float) -> Float { firstLanding + landings * along }
+    /// 結尾的光由最後落定的鍵往回跑，0.2 秒到另一端。
+    static func chord(_ along: Float) -> Float { lastLanding + 0.2 * (1 - along) }
+    /// 那道光經過之後的亮度 0...1；2.4 秒前淡完。
+    static func chordLight(age: Float, along: Float) -> Float {
+        let since = age - chord(along)
+        return since > 0 ? 1.7 * (1 - exp(-since / 0.045)) * exp(-since / 0.15) * ending(age) : 0
+    }
+    private static func ending(_ age: Float) -> Float { 1 - smooth(2.22, 2.39, age) }
 
     /// 螺旋在這一刻、這一欄的相位；黑鍵在對面。
     static func phase(age: Float, along: Float, isBlack: Bool, seed: Float) -> Float {
@@ -36,13 +44,10 @@ enum PianoDrop {
         let start = launch(along), land = landing(along)
         guard age > start else { return Pose() }
         var pose = Pose()
-        let ending = 1 - smooth(2.22, 2.39, age)
         if age >= land {
             let since = age - land
-            pose.y = 0.42 * abs(sin(since * 19)) * exp(-since / 0.07) * ending
-            // 最後一個鍵落下時整個鍵盤一起亮。
-            let all = age - lastLanding
-            pose.flash = 0.8 * exp(-since / 0.09) * ending + (all > 0 ? 1.9 * exp(-all / 0.10) * ending : 0)
+            pose.y = 0.42 * abs(sin(since * 19)) * exp(-since / 0.07) * ending(age)
+            pose.flash = 0.8 * exp(-since / 0.09) * ending(age) + 0.85 * chordLight(age: age, along: along)
             return pose
         }
         // 往外：猛然彈起、略微衝過頭；回來：越落越快。
@@ -52,7 +57,7 @@ enum PianoDrop {
         let reach = eased * (1 - pow(back, 2.6))
         // 起飛與降落都走最近的方向，不會多轉一圈。
         let whole = 2 * Float.pi, now = phase(age: age, along: along, isBlack: isBlack, seed: seed)
-        let anchor = phase(age: age < 1 ? start + rise : land, along: along, isBlack: isBlack, seed: seed)
+        let anchor = phase(age: age < 0.9 ? start + rise : land, along: along, isBlack: isBlack, seed: seed)
         let nearest = now - whole * (anchor / whole).rounded()
         pose.angle = nearest * reach
         let far = SIMD2(axis.x + radius * cos(now), axis.y - (isBlack ? 2.1 : 3.2) + radius * sin(now))
