@@ -65,6 +65,7 @@ public enum GPUThemeFactory {
         case .city: CityTheme(context: context)
         case .prism: PrismTheme(context: context)
         case .chip: ChipTheme(context: context)
+        case .board: BoardTheme(context: context)
         case .ink: InkTheme(context: context)
         case .ferro: FerroTheme(context: context)
         case .cymatics: CymaticsTheme(context: context)
@@ -105,7 +106,7 @@ public enum GPUThemeFactory {
     public static var shaders: [GPUShader] {
         [Canvas2D.source, GlowPass.source, TransitionShaders.source, SongWaveShaders.source, BarsShaders.source, RadialTheme.source, NeonTheme.source, LedShaders.source,
          SpaceStage.source, OrbitShaders.source, ConstellationShaders.source, HUDShaders.source, MobiusShaders.source,
-         FluidShaders.source, LiquidShader.source, CoverShaders.source, CityShaders.source, PrismShaders.source, ChipShaders.source,
+         FluidShaders.source, LiquidShader.source, CoverShaders.source, CityShaders.source, PrismShaders.source, ChipShaders.source, BoardShaders.source,
          InkShaders.source, FerroShaders.source, CymaticsShaders.source, VinylShaders.source, TunnelShaders.source,
          ScopeShaders.source, StormShaders.source, RainShaders.source, SnowShaders.source, KoiShaders.source, JellyfishShaders.source, RoseShaders.source,
          OutrunShaders.source, ConcertShaders.source, PhoenixShaders.source, BlossomShaders.source, UkiyoShaders.source, FountainShaders.source, PianoShaders.source, RollShaders.source, WatchShaders.source,

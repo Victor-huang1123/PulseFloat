@@ -9,7 +9,7 @@ final class PointerContractTests: XCTestCase {
     /// 還沒有滑鼠反應的主題；寫好之後從這裡拿掉。
     private static let waiting: Set<ThemeID> = [
         .radial, .neon, .scope, .prism, .tunnel, .orbit, .constellation, .rocket, .snow, .jellyfish, .ink, .phoenix, .blossom, .ukiyo, .fluid,
-        .liquid, .ferro, .cymatics, .fountain, .rose, .cover, .chip, .mobius, .outrun, .concert, .watch, .train, .whale, .coaster, .roll
+        .liquid, .ferro, .cymatics, .fountain, .rose, .cover, .chip, .board, .mobius, .outrun, .concert, .watch, .train, .whale, .coaster, .roll
     ]
     /// 環境變數 `PULSEFLOAT_THEMES`：`koi,ink` 只檢查這幾個主題，`2/4` 是四份裡的第二份（`scripts/test.sh` 用它分頭跑）。
     private static let choice = ProcessInfo.processInfo.environment["PULSEFLOAT_THEMES"] ?? ""
