@@ -170,8 +170,8 @@ final class RocketTheme: GPUTheme {
         let phase = Float(beat.angle(0.105 * 2 * .pi) / (2 * .pi))
         let launch = flying ? RocketFilm.launchSmoke(t) : .zero, landing = flying ? RocketFilm.landingSmoke(t) : .zero
         let steam = flying ? RocketFilm.steam(t) : 0, sunrise = flying ? RocketFilm.sunrise(t) : 0
-        // 落地的蒸氣又厚又軟：越濃解析度越低，看不出差別，GPU 省下三分之一。
-        let coarse = 1 - 0.22 * max(steam, landing.y), vapourScale = Float(targets.back?.width ?? pass.width) * coarse / width
+        // 落地的蒸氣又厚又軟：越濃解析度越低，最濃時只算一半的像素，看不出差別。
+        let coarse = 1 - 0.30 * max(steam, landing.y), vapourScale = Float(targets.back?.width ?? pass.width) * coarse / width
         let work = SIMD3<Float>(1.0, 0.94, 0.84) * simd_mix(SIMD3(repeating: 1), tones.1 / max(1e-3, tones.1.max()), SIMD3(repeating: 0.10))
         return View(
             frame: SIMD4(width, 7.3 * tall, unit, quality == .high ? 2 : quality == .medium ? 1 : 0),
