@@ -24,6 +24,9 @@ struct RadialDrop: Sendable {
     private static let spinTime: Float = 1.75
     private static let ringDelay: SIMD3<Float> = SIMD3(0, 0.17, 0.38)
 
+    /// 收回到最後一小段時 1→0：漩渦才有的樣子淡掉、平常的樣子淡入，兩種畫法接得起來。
+    var swirl: Float { min(1, max(0, open) / 0.25) }
+
     /// 正在演出；false 時所有值都是平常的樣子。
     var isActive: Bool { squeeze > 0 || pulse.strength > 0 || lag > 0 }
 
@@ -95,7 +98,7 @@ struct RadialDrop: Sendable {
                 while i <= steps {
                     let s0 = Float(i - 1) / Float(steps), s1 = Float(i) / Float(steps), to = point(s1, late)
                     let c0 = simd_mix(root, tip, SIMD3(repeating: s0)), c1 = simd_mix(root, tip, SIMD3(repeating: s1))
-                    canvas.line(from: from, to: to, width: g.width * (1 - 0.25 * s0), endWidth: g.width * (1 - 0.25 * s1),
+                    canvas.line(from: from, to: to, width: g.width * (1 - 0.25 * swirl * s0), endWidth: g.width * (1 - 0.25 * swirl * s1),
                                 color: SIMD4(c0, faint * (1 + (fade - 1) * s0)), endColor: SIMD4(c1, faint * (1 + (fade - 1) * s1)), glow: ghost == 0 ? glow : 0)
                     from = to
                     i += 1
@@ -103,7 +106,7 @@ struct RadialDrop: Sendable {
             }
             ghost -= 1
         }
-        canvas.circle(center: end, radius: g.width * 0.75, color: SIMD4(lifted(tip, 0.45), fade), glow: 1.6 * max(0, open) * fade)
+        canvas.circle(center: end, radius: g.width * 0.75, color: SIMD4(lifted(tip, 0.45), fade * swirl), glow: 1.6 * max(0, open) * fade)
     }
 
     /// 張力：細小的光從視窗四周被吸向圓環，越近越快、越亮。

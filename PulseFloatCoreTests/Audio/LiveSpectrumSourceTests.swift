@@ -111,6 +111,45 @@ final class LiveSpectrumSourceTests: XCTestCase {
         XCTAssertLessThan(maxValue(frame), 0.001)
     }
 
+    /// 每秒 fps 幀地播一段聲音，回傳每一幀的特徵。
+    private func play(_ source: LiveSpectrumSource, _ ring: SampleRingBuffer, seconds: Double, fps: Double = 60, sound: (Double) -> Double) -> [AudioFeatures] {
+        let count = Int(source.sampleRate / fps)
+        return (0..<Int(seconds * fps)).map { frame in
+            let chunk = (0..<count).map { Float(sound(Double(frame * count + $0) / source.sampleRate)) }
+            chunk.withUnsafeBufferPointer { ring.write($0.baseAddress!, count: count) }
+            return source.nextFrame(dt: 1 / fps).features
+        }
+    }
+
+    private func pad(_ t: Double) -> Double { 0.05 * (sin(2 * .pi * 220 * t) + sin(2 * .pi * 330 * t)) }
+
+    private func beat(_ t: Double) -> Double {
+        let local = t.truncatingRemainder(dividingBy: 0.5)
+        return pad(t) + 0.6 * sin(2 * .pi * (45 * local + 2.5 * (1 - exp(-30 * local)))) * exp(-9 * local)
+    }
+
+    func testTensionHoldsThroughASilentBeatAndRelaxesWhenTheAudioStops() throws {
+        let ring = SampleRingBuffer(), source = LiveSpectrumSource(ring: ring, sampleRate: sampleRate)
+        _ = play(source, ring, seconds: 10, sound: beat)
+        let tense = try XCTUnwrap(play(source, ring, seconds: 5, sound: pad).last?.tension)
+        XCTAssertGreaterThan(tense, 0.5)
+        // 爆點前全停一拍：屏住呼吸，不能先放鬆。
+        for features in play(source, ring, seconds: 0.5, sound: { _ in 0 }) { XCTAssertEqual(features.tension, tense, accuracy: 0.02) }
+        // 完全沒有新樣本：一點一點放鬆到 0，不會一幀跳掉。
+        var last = tense
+        for _ in 0..<150 {
+            let next = source.nextFrame(dt: frameDt).features.tension
+            XCTAssertLessThan(last - next, 0.1)
+            last = next
+        }
+        XCTAssertEqual(last, 0)
+    }
+
+    func testHighSampleRatesAtThirtyFramesHearEveryKick() {
+        let ring = SampleRingBuffer(), source = LiveSpectrumSource(ring: ring, sampleRate: 192_000)
+        XCTAssertEqual(play(source, ring, seconds: 6, fps: 30, sound: beat).filter { $0.kick > 0.5 }.count, 12, accuracy: 1)
+    }
+
     func testVeryQuietInputBelowMinus90DbfsIsSilence() {
         let ring = SampleRingBuffer()
         let source = LiveSpectrumSource(ring: ring, sampleRate: sampleRate)

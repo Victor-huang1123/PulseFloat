@@ -176,15 +176,16 @@ public final class SceneRenderer {
 
     public func setNowPlaying(_ artwork: CenterArtwork?) {
         guard artwork != self.artwork else { return }
-        let isNextSong = self.artwork != nil && artwork?.kind == .cover
+        // 封面晚到（先顯示 App 圖示再換成封面）不是換歌。
+        let isNextSong = self.artwork?.kind == .cover && artwork?.kind == .cover
         self.artwork = artwork
         forwardArtwork()
         needsRender = true
         if isNextSong { startSongWave() }
     }
 
-    /// 換歌：一圈玻璃波由中央掃過整個畫面。音樂停著、轉場中或「減少動態效果」時不演。
-    private func startSongWave() {
+    /// 換歌：一圈玻璃波由中央掃過整個畫面。音樂停著、轉場中或「減少動態效果」時不演。拿不到封面的主題由宿主直接呼叫。
+    public func startSongWave() {
         guard hasTheme, !isAtRest, !prefersReducedMotion, transition == nil, gpuTheme?.ownsSongChange != true else { return }
         songWaveCount &+= 1
         songWave = BeatPulse(strength: Self.songWaveStrength, seed: (Float(songWaveCount) * 0.618_034).truncatingRemainder(dividingBy: 1))

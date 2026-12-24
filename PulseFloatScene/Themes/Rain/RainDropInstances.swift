@@ -38,7 +38,7 @@ extension RainDrops {
                 guard d.r > 0, d.moving == (layer == 1) else { continue }
                 var wide = d.r, tall = d.r * 1.06
                 var spread: Float = 0
-                if d.age < 0.6, d.splash > 0 {
+                if d.age < Self.splashTime, d.splash > 0 {
                     // 落下：先攤成兩倍大的薄片，再收攏、回彈兩下。
                     let open = exp(-d.age / 0.055) * d.splash
                     let ring = exp(-d.age / 0.13) * sin(d.age * 46) * 0.16 * d.splash

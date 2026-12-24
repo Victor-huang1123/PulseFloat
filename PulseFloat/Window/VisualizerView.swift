@@ -137,6 +137,13 @@ final class VisualizerView: NSView {
         onNeedsFullRate?()
     }
 
+    /// 換歌了，但這個主題不讀封面：直接演玻璃波。看不到畫面時略過，免得重新露出才補演。
+    func songChanged() {
+        guard isOnScreen, sceneActive else { return }
+        sceneHost.startSongWave()
+        onNeedsFullRate?()
+    }
+
     /// 隱藏時丟棄殘影；恢復顯示後由下一個共用 tick 提供最新資料。
     func resetRendering() {
         renderer = RendererFactory.make(theme: look.theme)

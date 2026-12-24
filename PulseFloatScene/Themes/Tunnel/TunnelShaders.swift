@@ -251,7 +251,7 @@ enum TunnelShaders {
                 light *= 1 - 0.62 * smoothstep(0.0, 0.5, u.warp.x);
                 light += mix(hue, float3(1), 0.25) * warp_tracks(u, h.s, h.side, z, footS / total) * u.warp.x * 1.2;
                 float2 frame = warp_frame(u, h.q, z, footS);
-                light += (mix(hue, hazeColor, 0.22) * frame.x * (0.55 + 0.75 * smoothstep(1.0, 4.0, z)) * smoothstep(0.1, 0.6, u.warp.x) + mix(hue, float3(1), 0.45) * frame.y * 0.95) * max(u.warp.z, 0.0);
+                light += (mix(hue, hazeColor, 0.22) * frame.x * 1.30 * smoothstep(0.8, 4.0, z) * smoothstep(0.1, 0.6, u.warp.x) + mix(hue, float3(1), 0.45) * frame.y * 0.95) * max(u.warp.z, 0.0);
             }
             if (u.stage.x > 0) {
                 // 炸開的光：波前掃過整條隧道，後面拖著一大段餘光。

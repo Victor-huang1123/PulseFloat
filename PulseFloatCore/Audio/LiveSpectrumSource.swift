@@ -39,6 +39,7 @@ public final class LiveSpectrumSource: SpectrumSource {
     private var bank: NoteBank
     private var fresh: [Float]
     private var readPosition = 0
+    private var tension: Float = 0
     private let fftSize = 4096
     private var silentSeconds: Double
     private var staleSeconds: Double = 0
@@ -53,7 +54,8 @@ public final class LiveSpectrumSource: SpectrumSource {
         drums = DrumDetector(sampleRate: sampleRate)
         drops = DropDetector(sampleRate: sampleRate)
         bank = NoteBank(sampleRate: sampleRate)
-        fresh = [Float](repeating: 0, count: fftSize)
+        // 192 kHz、每秒 30 幀時一幀有 6400 個新樣本，比 FFT 還長；留到 ring 一次能讀的上限，鼓點與爆點才不會漏聽。
+        fresh = [Float](repeating: 0, count: ring.capacity)
         scratch = [Float](repeating: 0, count: fftSize)
         sideScratch = [Float](repeating: 0, count: fftSize)
         silentSeconds = Self.silenceHoldSeconds
@@ -125,6 +127,9 @@ public final class LiveSpectrumSource: SpectrumSource {
         }
         var frame = pipeline.process(dt: step)
         let (hits, arc) = listen(stale: stale)
+        // 音訊中斷時偵測器已經歸零，畫面仍要慢慢放鬆。
+        tension = stale ? tension * exp(-Float(step) / 0.25) : arc.tension
+        if tension < 0.002 { tension = 0 }
         let analyzer = analyzer
         let features = features
         let centers = pipeline.bandLayout.center
@@ -140,10 +145,11 @@ public final class LiveSpectrumSource: SpectrumSource {
             frame.features.kick = hits.kick
             frame.features.snap = hits.snap
             frame.features.drop = arc.drop
-            frame.features.tension = arc.tension
             frame.wave = makeWave()
             frame.notes = bank.notes
         }
+        // 爆點前常有半拍到一拍全停：偵測器會屏住張力，安靜的那一刻也要照樣傳下去。
+        frame.features.tension = tension
         return frame
     }
 

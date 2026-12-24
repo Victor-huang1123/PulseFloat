@@ -226,4 +226,13 @@ final class NowPlayingParsingTests: XCTestCase {
         XCTAssertEqual(NowPlayingParsing.centerSquareCrop(width: 0, height: 100), .zero)
         XCTAssertEqual(NowPlayingParsing.centerSquareCrop(width: 100, height: -5), .zero)
     }
+
+    func testPlayingSongOnlyComesFromAPlayingNotification() {
+        let song: [AnyHashable: Any] = ["Player State": "Playing", "Name": "Show", "Artist": "A", "Track ID": "spotify:track:1"]
+        XCTAssertEqual(NowPlayingParsing.playingSong(in: song), "Show|A")
+        XCTAssertEqual(NowPlayingParsing.playingSong(in: ["Player State": "Playing", "Name": "Show"]), "Show|")
+        XCTAssertNil(NowPlayingParsing.playingSong(in: song.merging(["Player State": "Paused"]) { $1 }))
+        XCTAssertNil(NowPlayingParsing.playingSong(in: ["Player State": "Playing", "Name": ""]))
+        XCTAssertNil(NowPlayingParsing.playingSong(in: nil))
+    }
 }

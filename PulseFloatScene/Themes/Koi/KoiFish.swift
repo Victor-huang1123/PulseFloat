@@ -55,6 +55,8 @@ struct KoiFishState {
     var launch = SIMD2<Float>.zero
 
     var direction: SIMD2<Float> { SIMD2(cos(heading), sin(heading)) }
+    /// 胸鰭划水的角度：尾巴擺兩下才划一下，左右相反。
+    var scull: Float { sin(phase * 0.5 + 1.2) * 0.16 * (1 - pose) }
 
     mutating func settle(_ breed: KoiBreed, world: SIMD2<Float>) {
         position = breed.home * world
@@ -152,7 +154,8 @@ struct KoiFishState {
     /// 游得越快，尾巴擺得越快；滑行時幅度小。
     mutating func beatTail(length: Float, dt: Float) {
         let rate = 3.6 + min(260, speed) / length * 6.4
-        phase = (phase + rate * dt).truncatingRemainder(dividingBy: 2 * .pi)
+        // 胸鰭用一半的相位，所以兩圈才歸零。
+        phase = (phase + rate * dt).truncatingRemainder(dividingBy: 4 * .pi)
         let target = min(0.62, 0.20 + speed / length * 0.13)
         swing += (target - swing) * (1 - exp(-dt / 0.10))
     }

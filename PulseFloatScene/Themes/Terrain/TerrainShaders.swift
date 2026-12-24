@@ -195,13 +195,16 @@ enum TerrainShaders {
     float fog = mix(1.0, u_mode.x, smoothstep(0.18, 1.0, sd));
     if (u_mode.x <= 0.0) { fog = (1.0 - smoothstep(0.35 + 0.4 * in.ts.w, 0.97, sd)) * tr_window(in.tc.xyw); }   // 精簡模式：遠端完全融進霧裡
     if (u_edge.y > 0.0) { fog *= smoothstep(0.0, u_edge.y, in.tv.x) * smoothstep(1.0, 1.0 - u_edge.y, in.tv.x); }
-    // 浪頭：脈衝色的光往上漸亮，最高處近乎白
+    // 浪的顏色：脈衝色；脈衝色是白色的材質（霓虹）改用沿頻率軸的光色，整片浪才不會變成一塊死白
+    float chroma = max(u_beatCol.r, max(u_beatCol.g, u_beatCol.b)) - min(u_beatCol.r, min(u_beatCol.g, u_beatCol.b));
+    float3 surge = mix(mix(u_lineCol.rgb, u_lineFreq.rgb, u_lineFreq.a * smoothstep(0.05, 0.95, in.tv.x)), u_beatCol.rgb, smoothstep(0.08, 0.3, chroma));
+    // 浪頭：光往上漸亮，最高處近乎白
     if (in.ts.x > 0.0) {
         float shine = saturate(in.ts.x);
         // 浪腹是深而飽和的脈衝色，光從頂上透下來
         float belly = smoothstep(0.0, 0.12, in.ts.z);
-        color = mix(color, float4(u_beatCol.rgb * (0.16 + 0.3 * light * light), 1.0), 0.86 * belly);
-        float3 tip = mix(u_beatCol.rgb, float3(1.0), 0.8 * smoothstep(0.75, 1.05, in.ts.x));
+        color = mix(color, float4(surge * (0.16 + 0.3 * light * light), 1.0), 0.86 * belly);
+        float3 tip = mix(surge, float3(1.0), 0.8 * smoothstep(0.75, 1.05, in.ts.x));
         color = mix(color, float4(tip, 1.0), smoothstep(0.0, 0.62, shine));
     }
     color *= fog;
@@ -235,7 +238,7 @@ enum TerrainShaders {
     // 沿著浪面往上爬的光絲
     if (in.ts.x > 0.0) {
         float vein = colLine * smoothstep(0.02, 0.2, in.ts.z) * (0.35 + 0.65 * saturate(in.ts.x)) * fog;
-        lc = mix(lc, mix(u_beatCol.rgb, float3(1.0), 0.55), saturate(in.ts.z * 3.0));
+        lc = mix(lc, mix(surge, float3(1.0), 0.55), saturate(in.ts.z * 3.0));
         la = max(la, 0.75 * vein);
     }
     if (in.ts.y > 0.0) {

@@ -124,6 +124,8 @@ final class TerrainHistory {
     var effects: Float = 1
     /// 爆點與張力；由主題每幀設定。
     var drop = TerrainDrop()
+    /// 貼圖裡的爆點參數還不是 0：張力歸零的那一幀也要再上傳一次，否則靜音的地景會留著最後一點張力。
+    private var showsDrop = false
     private var target: [Float]
     private var mirror: [Float]
     private var kernel: TerrainKernel
@@ -153,7 +155,7 @@ final class TerrainHistory {
         uploadAll()
     }
 
-    /// 把 old 的歷史依深度與頻率位置最近鄰取樣到這個緩衝（head 從 0 開始）。
+    /// 把 old 的歷史依深度與頻率位置取樣到這個緩衝：高度線性內插（低畫質換到高畫質才不會變成階梯），鼓點標記取最近的（head 從 0 開始）。
     private func resample(from old: TerrainHistory) {
         head = 0
         sliceCount = old.sliceCount
@@ -166,12 +168,13 @@ final class TerrainHistory {
             let oldK = Int((Double(k) * Double(old.rows - 1) / Double(rows - 1)).rounded())
             let oldSlot = Self.slot(head: old.head, k: oldK, rows: old.rows)
             let newSlot = Self.slot(head: head, k: k, rows: rows)
+            let depth = Double(k) * Double(old.rows - 1) / Double(rows - 1)
             var j = 0
             while j < columns {
                 let oldJ = Int((Double(j) * Double(old.columns - 1) / Double(columns - 1)).rounded())
                 let src = (oldSlot * old.columns + oldJ) * 4
                 let dst = (newSlot * columns + j) * 4
-                mirror[dst] = old.mirror[src]
+                mirror[dst] = old.height(depth: depth, across: Double(j) * Double(old.columns - 1) / Double(columns - 1))
                 mirror[dst + 1] = old.mirror[src + 1]
                 mirror[dst + 2] = old.mirror[src + 2]
                 mirror[dst + 3] = old.mirror[src + 3]
@@ -187,6 +190,13 @@ final class TerrainHistory {
             slow[j] = old.slow[oldJ]
             j += 1
         }
+    }
+
+    /// 兩個格點之間的高度（雙線性內插）。
+    private func height(depth: Double, across: Double) -> Float {
+        let k = Int(depth), j = Int(across), v = Float(depth - Double(k)), u = Float(across - Double(j))
+        let near = value(k: k, column: j) * (1 - u) + value(k: k, column: j + 1) * u
+        return near * (1 - v) + (value(k: k + 1, column: j) * (1 - u) + value(k: k + 1, column: j + 1) * u) * v
     }
 
     /// 網格第 k 列（0 = 最前面的即時列）對應的槽。
@@ -245,7 +255,7 @@ final class TerrainHistory {
 
     /// 前進一幀；回傳畫面是否可能改變。靜音時地景凍結，只有還在跑的衝擊波會走完。
     func advance(values: [Float], features f: AudioFeatures, dt: Double) -> Bool {
-        let wasReacting = hasReaction
+        let wasReacting = hasReaction || showsDrop
         react(f, dt: dt)
         guard !f.isSilent else {
             lastTime = f.time
@@ -371,6 +381,7 @@ final class TerrainHistory {
             let scene = drop.packed
             k = 0
             while k < 4 { mirror[base + 16 + k] = scene[k]; k += 1 }
+            showsDrop = !drop.isSettled
         }
         upload(row: rows, x: 0, width: min(columns, 5))
     }

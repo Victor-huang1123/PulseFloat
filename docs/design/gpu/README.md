@@ -61,7 +61,7 @@ T07 把所有主題搬到 GPU，並加入十一個新主題、全主題共用的
 
 ## 換歌
 
-音樂進行中封面換成另一首歌時，`SceneRenderer` 疊上 `SongWavePass`：一圈厚玻璃的波由中央掃過整個畫面（約 1.4 秒）。封面粒子與黑膠有自己的換歌動畫（`ownsSongChange` 回傳 true），不疊。`PulseFloatShots --song` 看換歌的影格。
+音樂進行中封面換成另一首歌時（中央沒有封面的主題不讀歌曲資訊，改聽 Music 與 Spotify 自己送出的換歌通知，不需要自動化權限；瀏覽器沒有這種通知），`SceneRenderer` 疊上 `SongWavePass`：一圈厚玻璃的波由中央掃過整個畫面（約 1.4 秒）。封面粒子與黑膠有自己的換歌動畫（`ownsSongChange` 回傳 true），不疊。`PulseFloatShots --song` 看換歌的影格。
 
 ## 波形
 

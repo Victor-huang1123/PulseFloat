@@ -63,9 +63,9 @@ public struct DropDetector: Sendable {
             return total
         }
 
-        func sum(slots count: Int, now: Int) -> Float {
-            var total: Float = 0, back = 0
-            while back < count {
+        func sum(slots count: Int, skipping: Int = 0, now: Int) -> Float {
+            var total: Float = 0, back = skipping
+            while back < skipping + count {
                 total += slots[(now - back) & 63]
                 back += 1
             }
@@ -370,6 +370,7 @@ public struct DropDetector: Sendable {
         slotFilled = 0
         steadiest = max(steadiest * (1 - History.slotSeconds / 40), bodies.count(above: usualBody * 0.7, slots: 32, now: slot))
         spreads.slots[slot] = 10 * log10f(max(1e-12, meanPower)) - meanDb
+        if hasBeat, heard > 6 { followVolume() }
         // 兩秒裡該有的大鼓少了一大半，就是節奏離開了。
         let expected = steadiest / 2, present = bodies.count(above: usualBody * 0.6, slots: 16, now: slot)
         if !hasBeat || expected < 1 || present >= expected * 0.6 {
@@ -384,6 +385,38 @@ public struct DropDetector: Sendable {
             scoreSlot = (scoreSlot + 1) & 31
             scores[scoreSlot] = -9
         }
+    }
+
+    /// 播放器的音量調小了：低頻、高頻與整體變小得一樣多、已經停住，而且大鼓還在。不換算的話，變輕的大鼓會被當成節奏離開。
+    /// 把調小之前的記憶換算成現在的音量。
+    private mutating func followVolume() {
+        func mean(_ count: Int, skipping: Int = 0) -> SIMD3<Float> {
+            let scale = 1 / Float(count)
+            return SIMD3(Self.db((subPowers.sum(slots: count, skipping: skipping, now: slot) * scale).squareRoot()),
+                         Self.db((powers.sum(slots: count, skipping: skipping, now: slot) * scale).squareRoot()),
+                         Self.db(highs.sum(slots: count, skipping: skipping, now: slot) * scale))
+        }
+        // 最近一秒和再往前隔半秒的四秒相比。
+        let change = mean(8) - mean(32, skipping: 12), shift = change.sum() / 3
+        guard shift < -5, change.max() - change.min() < 3.5, abs((mean(4) - mean(4, skipping: 4)).sum()) < 7.5 else { return }
+        let gain = exp2f(shift / 6.02)
+        guard bodies.count(above: usualBody * gain * 0.6, slots: 12, now: slot) >= steadiest * 0.225 else { return }
+        var back = 8
+        while back < 64 {
+            let at = (slot - back) & 63
+            peaks.slots[at] *= gain
+            highs.slots[at] *= gain
+            punches.slots[at] *= gain
+            bodies.slots[at] *= gain
+            troughs.slots[at] *= gain
+            powers.slots[at] *= gain * gain
+            subPowers.slots[at] *= gain * gain
+            back += 1
+        }
+        (usual, usualBody, loudest) = (usual * gain, usualBody * gain, loudest * gain)
+        // 音量的落差混在平均裡看起來像說話，會擋住之後的張力與爆點：從現在的音量、兩秒前的起伏重新算起。
+        meanPower = powers.sum(slots: 8, now: slot) / Float(8 * Self.blocksPerSlot)
+        meanDb = 10 * log10f(max(1e-12, meanPower)) - spreads.slots[(slot - 16) & 63]
     }
 
     /// 節奏離開越久越緊；高頻或整體越來越滿（riser、小鼓滾奏）時更快，平靜的間奏慢，太久沒有動靜就放鬆。

@@ -13,6 +13,8 @@ struct RainDrops {
     /// 大鼓波前的起始半徑與速度（MSL 用同樣的值）。
     static let frontStart: Float = 0.10
     static let frontSpeed: Float = 3.4
+    /// 落下後濺開、收攏所需的秒數。
+    static let splashTime: Float = 0.6
     private static let runnable: Float = 0.031
     private static let largest: Float = 0.082
 
@@ -30,7 +32,7 @@ struct RainDrops {
         var sinceBead: Float = 0
         var lastX: Float = 0, lastY: Float = 0
         /// 落下後經過的秒數（濺開 → 收攏）；splash 是濺開的幅度。
-        var age: Float = 1, splash: Float = 0
+        var age: Float = splashTime, splash: Float = 0
         var wobble: Float = 0, wobbleAge: Float = 1
         var push = SIMD2<Float>.zero
         var moving: Bool { slip > 0 || hold > 0 }
@@ -127,7 +129,7 @@ struct RainDrops {
     }
 
     @discardableResult
-    private mutating func add(x: Float, y: Float, r: Float, life: Float = -1, splash: Float = 0, age: Float = 1) -> Int? {
+    private mutating func add(x: Float, y: Float, r: Float, life: Float = -1, splash: Float = 0, age: Float = splashTime) -> Int? {
         var i = 0
         while i < drops.count, drops[i].r > 0 { i += 1 }
         guard i < drops.count else { return nil }
@@ -298,7 +300,7 @@ struct RainDrops {
         var i = 0
         while i < drops.count {
             if drops[i].r > 0 {
-                if drops[i].age < 1 { drops[i].age = min(1, drops[i].age + dt); isSettling = true }
+                if drops[i].age < Self.splashTime { drops[i].age += dt; isSettling = true }
                 if drops[i].wobbleAge < 1 { drops[i].wobbleAge = min(1, drops[i].wobbleAge + dt); isSettling = true }
             }
             i += 1

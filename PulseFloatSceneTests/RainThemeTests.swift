@@ -108,6 +108,22 @@ final class RainThemeTests: XCTestCase {
         XCTAssertLessThan(sharpness(still), 0.8 * sharpness(clear), "靜止時霧已經回來")
     }
 
+    func testSilenceRightAfterTheDropStillSettlesWithinThreeSeconds() throws {
+        let renderer = try makeRenderer()
+        var i = 0
+        while i < 60 {
+            renderer.advance(frame: music(i), dt: dt)
+            i += 1
+        }
+        renderer.advance(frame: music(i, kick: 1, drop: 1), dt: dt)
+        var k = 0
+        while k < 180 {
+            renderer.advance(frame: silence(i), dt: dt)
+            k += 1
+        }
+        XCTAssertTrue(renderer.isAtRest, "最後補上的水滴也要在 3 秒內落定")
+    }
+
     func testResizingInSilenceGivesTheSamePictureAsOpeningAtThatSize() throws {
         let resized = try makeRenderer(), fresh = try makeRenderer()
         var i = 0

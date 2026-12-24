@@ -145,7 +145,7 @@ final class KoiRenderer {
             }
             state.spine(breed, length: breed.length * grow, into: &fish, at: base)
             let (body, patch, accent) = scene.tones.fish(breed.pattern)
-            let scull = sin(state.phase * 0.5 + 1.2) * 0.16 * (1 - state.pose), at = base + KoiFishState.joints
+            let scull = state.scull, at = base + KoiFishState.joints
             fish[at] = SIMD4(breed.length, alpha, lift, breed.depth)
             fish[at + 1] = SIMD4(breed.pattern.rawValue, breed.seed, state.fin + scull, state.fin - scull)
             fish[at + 2] = SIMD4(body, 1)

@@ -21,8 +21,9 @@ struct CoverDrop {
             squeeze = 0
             pull = 0
         }
-        squeeze = approach(squeeze, beat.tension, dt: beat.dt, attack: 0.22, release: 0.45)
-        if squeeze > 0 {
+        squeeze = approach(squeeze, beat.tension, dt: beat.dt, attack: 0.22, release: 0.45, snap: 4e-3)
+        // 張力一消失相位就開始歸位，與鬆開同時進行，靜音後才來得及在三秒內停下。
+        if beat.tension > 0 {
             pull += beat.dt * 1.5 * squeeze * beat.activity
             pull -= pull.rounded(.down)
         } else {

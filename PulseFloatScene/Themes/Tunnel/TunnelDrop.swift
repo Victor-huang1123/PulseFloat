@@ -19,7 +19,7 @@ struct TunnelDrop {
             held = hush
             hush = 0
         }
-        hush = approach(hush, beat.tension, dt: beat.dt, attack: 0.30, release: 0.55, snap: 2e-3)
+        hush = approach(hush, beat.tension, dt: beat.dt, attack: 0.30, release: 0.50, snap: 4e-3)
         pulse = beat.drop
         if !isActive { held = 0 }
     }

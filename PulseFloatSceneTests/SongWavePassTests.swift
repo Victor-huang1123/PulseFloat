@@ -150,6 +150,7 @@ final class SongWavePassTests: XCTestCase {
         let (first, second) = (DemoArtwork.artwork(0), DemoArtwork.artwork(1))
         XCTAssertTrue(try change(.bars, from: nil, to: first).isSame, "第一首歌的封面載入")
         XCTAssertTrue(try change(.bars, from: first, to: DemoArtwork.appIcon()).isSame, "封面換成 App 圖示")
+        XCTAssertTrue(try change(.bars, from: DemoArtwork.appIcon(), to: first).isSame, "晚到的封面取代 App 圖示")
         XCTAssertTrue(try change(.bars, from: first, to: second, isPlaying: false).isSame, "沒有音樂")
         XCTAssertTrue(try change(.bars, from: first, to: second, reduced: true).isSame, "減少動態效果")
     }

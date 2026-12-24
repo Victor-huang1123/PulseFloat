@@ -70,6 +70,8 @@ struct CymaticsConductor {
             let place = (peakAt * peak + secondAt * second) / (peak + second)
             tone = approach(tone, place, dt: beat.dt, attack: 0.35, release: 0.35)
         }
+        // 節奏回來時音色本來就會大變，不算換段落；否則沙子剛落成新圖形，下一拍又被打散。
+        if beat.drop.strength > 0 { toneAtChange = tone }
         // 爆點一定換成新的圖形。
         guard beat.dropHit != nil || (age >= Self.hold && isDue(beat)) else { return false }
         choose(seed: beat.kickHit?.seed ?? beat.snapHit?.seed ?? 0)
@@ -77,12 +79,12 @@ struct CymaticsConductor {
     }
 
     private func isDue(_ beat: BeatField) -> Bool {
+        // 爆點的立體駐波還在空中：等沙子落下再說。
+        if beat.drop.strength > 0 { return false }
         let hit = beat.kickNow
         if hit > 0.7 && age > 3.4 { return true }
         // 音色明顯變了（段落、換和弦）：不必等，但仍落在拍子上。
         if hit > 0.4 && age > 1.6 && abs(tone - toneAtChange) > 0.2 { return true }
-        // 爆點的立體駐波還在空中：等沙子落下再說。
-        if beat.drop.strength > 0 { return false }
         return age > 6.5 && (hit > 0 || beat.snapNow > 0.3 || beat.onset > 0.5)
     }
 
