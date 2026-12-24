@@ -1,7 +1,7 @@
 /// 書本身：攤開的兩頁、一疊紙的切口、布面的封底，以及爆點時翻過整個視窗的那一張紙。
 enum PopupBookShaders {
     static let source = """
-    constant int BOOK_COLS = 36;
+    constant int BOOK_COLS = 40;
 
     struct PopupBookOut {
         float4 position [[position]];
@@ -153,7 +153,7 @@ enum PopupBookShaders {
 
     vertex PopupBookOut popup_sheet_vertex(uint vid [[vertex_id]], constant PopupScene &s [[buffer(1)]]) {
         float2 q = sheet_corner(vid);
-        const float e = 0.03, lift = 0.006;
+        const float e = 0.03, lift = 0;
         PopupBookOut out;
         out.world = sheet_point(q.x, q.y, lift, s);
         out.normal = normalize(cross(sheet_point(q.x, q.y + e, lift, s) - sheet_point(q.x, q.y - e, lift, s),
@@ -185,7 +185,7 @@ enum PopupBookShaders {
 
     vertex float4 popup_sheet_shadow_vertex(uint vid [[vertex_id]], constant PopupScene &s [[buffer(1)]]) {
         float2 q = sheet_corner(vid);
-        return popup_light(sheet_point(q.x, q.y, 0.006, s), s);
+        return popup_light(sheet_point(q.x, q.y, 0, s), s);
     }
 
     """

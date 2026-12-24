@@ -1,7 +1,9 @@
 /// 剪紙卡片：一張格狀網格，沿著真正的摺線摺起來；外形由距離場切出，四個取樣點各自判斷，邊緣在任何大小都銳利。
 enum PopupCardShaders {
     static let source = """
-    constant int CARD_COLS = 4, CARD_ROWS = 12;
+    // 寬的紙片（PopupTheme.wideCard 以上）橫向切得比較細，翻頁時才貼得住彎曲的書頁。
+    constant int CARD_ROWS = 12;
+    inline uint card_cols(PopupCard c) { return c.right.w > 1.4 ? 16 : 4; }
 
     struct PopupCardOut {
         float4 position [[position]];
@@ -27,11 +29,11 @@ enum PopupCardShaders {
         return popup_ride(c.origin.xyz + c.right.xyz * x + c.up.xyz * y + n * z, c.more.x, s);
     }
 
-    inline float2 card_corner(uint vid, thread float2 &middle) {
-        uint quad = vid / 6, col = quad % uint(CARD_COLS), row = quad / uint(CARD_COLS);
+    inline float2 card_corner(uint vid, uint cols, thread float2 &middle) {
+        uint quad = vid / 6, col = quad % cols, row = quad / cols;
         const uint corners = 0x1A4; // 0,1,2 / 2,1,3，每個頂點兩個位元
         uint c = (vid % 6) < 5 ? (corners >> ((vid % 6) * 2)) & 3 : 3;
-        float2 grid = float2(CARD_COLS, CARD_ROWS), at = float2(col, row);
+        float2 grid = float2(cols, CARD_ROWS), at = float2(col, row);
         middle = (at + 0.5) / grid;
         return (at + float2(c & 1, c >> 1)) / grid;
     }
@@ -39,7 +41,7 @@ enum PopupCardShaders {
     vertex PopupCardOut popup_card_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], const device PopupCard *cards [[buffer(0)]],
                                           constant PopupScene &s [[buffer(1)]]) {
         PopupCard c = cards[iid];
-        float2 middle, at = card_corner(vid, middle);
+        float2 middle, at = card_corner(vid, card_cols(c), middle);
         // 法線往這一格的中央偏一點取：摺線兩側各有自己的朝向，彎曲處仍然平滑。
         float2 q = mix(at, middle, 0.08);
         const float e = 0.012;
@@ -150,7 +152,7 @@ enum PopupCardShaders {
     vertex PopupShadowOut popup_card_shadow_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], const device PopupCard *cards [[buffer(0)]],
                                                    constant PopupScene &s [[buffer(1)]]) {
         PopupCard c = cards[iid];
-        float2 middle, at = card_corner(vid, middle);
+        float2 middle, at = card_corner(vid, card_cols(c), middle);
         PopupShadowOut out;
         out.position = popup_light(card_point(c, at.x - 0.5, at.y, s), s);
         float slide = c.origin.w / c.up.w, v = slide + at.y * (1 - slide), across = c.more.w < 0 ? 1 - at.x : at.x;

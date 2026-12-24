@@ -128,13 +128,14 @@ struct PopupMotion {
         jacks[best] = PopupJack(age: 0, strength: hit.strength, seed: hit.seed)
     }
 
-    /// 這一層被大鼓震起來的位移 -1...1：打下的那一幀就在最高點，前面的層跳得多、後面的慢半拍地晃。
-    static func bounce(_ beat: BeatField, layer: Int) -> Float {
+    /// 這一層被大鼓震起來的位移 -1...1：打下的那一幀就在最高點，前面的層跳得多、後面的晃得慢。
+    /// delay 是離書背較遠的地方晚多少秒才輪到。
+    static func bounce(_ beat: BeatField, layer: Int, delay: Float = 0) -> Float {
         let hertz = 3.7 - 0.17 * Float(layer), reach = 1.12 - 0.075 * Float(layer)
         var sum: Float = 0, i = 0
         while i < beat.kicks.slots.count {
-            let hit = beat.kicks.slots[i]
-            if hit.strength > 0 { sum += hit.strength * hit.strength * exp(-hit.age * 6.2) * cos(2 * .pi * hertz * hit.age) }
+            let hit = beat.kicks.slots[i], t = hit.age - delay
+            if hit.strength > 0, t >= 0 { sum += hit.strength * hit.strength * exp(-t * 6.2) * cos(2 * .pi * hertz * t) }
             i += 1
         }
         return min(1.3, max(-1.3, sum)) * reach

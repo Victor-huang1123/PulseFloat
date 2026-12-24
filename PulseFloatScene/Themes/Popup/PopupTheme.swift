@@ -13,7 +13,7 @@ final class PopupTheme: GPUTheme {
     }
 
     // 鏡頭：由正前方往下看 24 度。
-    nonisolated static let pitch: Float = 0.42, cameraDistance: Float = 19
+    nonisolated static let pitch: Float = 0.42, cameraDistance: Float = 24
     nonisolated static let cameraBack = SIMD3<Float>(0, sin(pitch), cos(pitch)), cameraUp = SIMD3<Float>(0, cos(pitch), -sin(pitch))
     /// 書攤開佔的寬與高（書的單位）；bottom 是封底前緣在畫面上的位置。
     nonisolated static let span = SIMD2<Float>(11.95, 4.55), bottom: Float = -1.08
@@ -28,7 +28,7 @@ final class PopupTheme: GPUTheme {
     private var colors = Palette(.glacier).simd
     private var beat = BeatField()
     private var motion = PopupMotion()
-    private var cards: [PopupCard] = []
+    private var cards: [PopupCard] = [], wide: [PopupCard] = []
     private var targetSize = SIMD2(0, 0)
     private var colorMSAA, depthMSAA, shadowMap: (any MTLTexture)?
 
@@ -37,6 +37,7 @@ final class PopupTheme: GPUTheme {
         pipelines = PopupPipelines.shared(context)
         cardRing = GPURing(device: context.device, label: "popup cards")
         cards.reserveCapacity(320)
+        wide.reserveCapacity(32)
     }
 
     var isAtRest: Bool { beat.isAtRest && motion.isSettled }
@@ -61,6 +62,7 @@ final class PopupTheme: GPUTheme {
         }
         pipelines.bake(pass)
         PopupStage(motion: motion, beat: beat, amount: settings.effects.amount, isThumbnail: pass.isThumbnail).build(into: &cards)
+        partition()
         guard let buffer = cardRing.upload(cards) else { return }
         let scene = uniforms(pass), audio = beat.uniforms(pass, colors: colors, effects: settings.effects)
         encodeShadows(pass, pipelines, scene, buffer)
@@ -84,14 +86,39 @@ final class PopupTheme: GPUTheme {
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 40 * 10 * 6)
         }
         encoder.setRenderPipelineState(pipelines.card)
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 4 * 12 * 6, instanceCount: cards.count)
+        draw(encoder)
         encoder.setRenderPipelineState(pipelines.book)
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 37 * 2, instanceCount: 8)
+        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 41 * 2, instanceCount: 8)
 
         encoder.setDepthStencilState(pipelines.readOnly)
         encoder.setRenderPipelineState(pipelines.contact)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 14, instanceCount: cards.count)
         encoder.endEncoding()
+    }
+
+    /// 橫向切 16 格的寬紙片；和 MSL 的 `card_cols` 用同一個界線。
+    private static let wideCard: Float = 1.4
+
+    /// 寬的紙片（多半在後面）移到陣列最後，和其他的分兩次畫。
+    private func partition() {
+        wide.removeAll(keepingCapacity: true)
+        var kept = 0, i = 0
+        while i < cards.count {
+            if cards[i].right.w > Self.wideCard {
+                wide.append(cards[i])
+            } else {
+                cards[kept] = cards[i]
+                kept += 1
+            }
+            i += 1
+        }
+        cards.replaceSubrange(kept..<cards.count, with: wide)
+    }
+
+    private func draw(_ encoder: any MTLRenderCommandEncoder) {
+        let narrow = cards.count - wide.count
+        if narrow > 0 { encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 4 * 12 * 6, instanceCount: narrow) }
+        if !wide.isEmpty { encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 16 * 12 * 6, instanceCount: wide.count, baseInstance: narrow) }
     }
 
     private func encodeShadows(_ pass: GPUPass, _ pipelines: PopupPipelines, _ scene: Uniforms, _ buffer: any MTLBuffer) {
@@ -107,7 +134,7 @@ final class PopupTheme: GPUTheme {
         encoder.setUniforms(scene, index: 1, fragment: false)
         encoder.setFragmentTexture(pipelines.atlas, index: 0)
         encoder.setRenderPipelineState(pipelines.cardShadow)
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 4 * 12 * 6, instanceCount: cards.count)
+        draw(encoder)
         if scene.turn.w > 0 {
             encoder.setRenderPipelineState(pipelines.sheetShadow)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 40 * 10 * 6)
@@ -136,7 +163,7 @@ final class PopupTheme: GPUTheme {
         let isDropping = beat.drop.strength > 0, age = beat.drop.age, thump = PopupMotion.bounce(beat, layer: 2) * min(1.4, amount)
         let unit = min(width / Self.span.x, height / Self.span.y)
         // 書放在視窗底部；視窗比較高的時候往中間挪一點。
-        let tall = height / unit, center = Self.bottom - max(0, tall - Self.span.y) * 0.42 + tall / 2 - 0.045 * thump
+        let tall = height / unit, center = Self.bottom - max(0, tall - Self.span.y) * 0.42 + tall / 2 - 0.07 * thump
         let yaw = 0.022 * motion.swing * beat.wave(0.21), right = SIMD3(cos(yaw), 0, -sin(yaw))
         let back = SIMD3(sin(yaw) * cos(Self.pitch), sin(Self.pitch), cos(yaw) * cos(Self.pitch)), up = simd_cross(back, right)
 

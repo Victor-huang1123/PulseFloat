@@ -14,8 +14,9 @@ enum PopupDrop {
 
     /// 翻動的紙：根部與外緣的切線角、前角領先多少。爆點那一幀外緣已經掀到半空中。
     static func turn(_ age: Float) -> SIMD3<Float> {
-        let base = Float.pi * smooth(0.03, 0.40, age), tip = 0.95 + (.pi - 0.95) * smooth(0.02, turned, age)
-        return SIMD3(base, tip, 0.34 * (1 - smooth(0.10, 0.36, age)))
+        let u = min(1, age / turned), base = Float.pi * smooth(-0.05, 0.41, age), tip = 0.85 + (.pi - 0.85) * (0.45 * u + 0.55 * smooth(0, 1, u))
+        // 手捏著前角翻：前角先走，紙面扭成一個斜斜的曲面，從正面才看得到整張紙。
+        return SIMD3(base, tip, 0.30 + 0.85 * smooth(0, 0.16, age) - 1.15 * smooth(0.22, 0.44, age))
     }
 
     /// 舊的一章還剩多少沒摺下去的，在 0.16 秒內壓平。
@@ -39,8 +40,8 @@ enum PopupDrop {
     /// 由書背竄出來：0 還壓在書裡，1 完全打開。
     static func hatch(_ age: Float) -> Float { smooth(0.50, 0.86, age) }
 
-    /// 轉一整圈，落地時正好轉完。
-    static func spin(_ age: Float) -> Float { 2 * .pi * smooth(0.66, 2.05, age) }
+    /// 竄出來的途中轉一整圈，停在最近處時剛好面向觀看者。
+    static func spin(_ age: Float) -> Float { 2 * .pi * smooth(0.50, 1.22, age) }
 
     /// 收回原位時的一點回彈。
     static func settle(_ age: Float) -> Float {

@@ -46,7 +46,7 @@ enum PopupPaperShaders {
         float facing = dot(n, u.lightDir.xyz), side = facing >= 0 ? 1.0 : -1.0;
         float lit = popup_shadow(p + n * side * 0.012 + u.lightDir.xyz * 0.010, pixel, u, map);
         // 燈罩的光圈：左上最亮，往右下慢慢暗。
-        float2 away = float2((p.x - u.lamp.y) / 7.4, (p.z + 0.2) / 5.5);
+        float2 away = float2((p.x - u.lamp.y) / 7.4, clamp((p.z + 0.2) / 5.5, -0.35, 0.35));
         float pool = 1.10 / (1 + dot(away, away) * 1.15);
         float3 key = float3(1.0, 0.925, 0.80) * (1.36 * pool * u.lamp.x);
         float3 sky = mix(float3(0.17, 0.155, 0.15), float3(0.25, 0.28, 0.335), n.y * 0.5 + 0.5) * (0.42 + 0.58 * u.lamp.x);
@@ -64,7 +64,7 @@ enum PopupPaperShaders {
         float pick = step(0.62, fract(seed * 7.31 + u.fine.z * 3.7 + floor(p.y * 3.0) * 0.37));
         float flash = u.lamp.z * pick;
         float3 gold = u.papers[7].rgb;
-        float3 c = gold * (0.34 + 0.75 * shine) + gold * float3(0.25, 0.24, 0.20) * shine * shine;
+        float3 c = gold * mix(float3(0.62, 0.47, 0.30), float3(1.08), shine) + gold * float3(0.25, 0.24, 0.20) * shine * shine;
         return c * (0.35 + 0.65 * u.lamp.x) + float3(1.0, 0.93, 0.72) * flash * (0.35 + 0.5 * shine);
     }
 

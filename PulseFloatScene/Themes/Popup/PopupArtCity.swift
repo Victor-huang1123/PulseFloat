@@ -20,7 +20,8 @@ extension PopupArt {
             d.box(.cut, -0.50, 0.13, 0.90, 0.25, round: 0.06)
             d.disc(.cut, -0.18, 0.26, 0.14)
             d.disc(.cut, 0.12, 0.27, 0.11)
-            d.box(.first, -0.84, 0.075, 0.48, 0.10, round: 0.012)
+            d.box(.first, -0.95, 0.0, 0.62, 0.095)
+            d.box(.first, 0.55, 0.1, 0.95, 0.165)
             return d
         case .rosette:
             // 摺扇：外緣是 40 個褶的鋸齒，靠近外圈有一環貼上去的紙。

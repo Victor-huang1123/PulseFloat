@@ -65,21 +65,23 @@ struct PopupStage {
             if isTurning, !isOld, piece.x < 0.3, beat.drop.age < 0.38 { continue }
             let state = fold(layer: piece.layer, x: piece.x, isOld: isOld), size = atlas.size(piece.art) * piece.scale
             let bounce = bounces[piece.layer]
-            var x = piece.x, y = piece.y, slide: Float = 0, width = size.x, height = size.y, turn: Float = 0, shrink: Float = 1
+            var x = piece.x, y = piece.y, slide: Float = 0, width = size.x, height = size.y, turn: Float = 0, shrink: Float = 1, isWhole = false
             var card = PopupCard()
             card.more = SIMD4(rides, 1 - state.x, 1, piece.isFlipped ? -1 : 1)
             card.look = SIMD4(piece.papers, 0, 0, piece.seed)
-            var pitch = 0.10 * bounce * (1 - 0.06 * Float(piece.layer)) + state.y * 0.75 + 0.012 * sway * beat.wave(0.9, Double(piece.x) * 1.7)
+            var pitch = 0.15 * bounce * (1 - 0.06 * Float(piece.layer)) + state.y * 0.75 + 0.012 * sway * beat.wave(0.9, Double(piece.x) * 1.7)
             switch piece.role {
             case .fixed:
-                y += max(0, bounce) * 0.06
+                y += max(0, bounce) * 0.11
             case .strip(let index):
                 let stretch = isThumbnail ? 2 : 1
                 var level = motion.levels[index * stretch].x
                 if isThumbnail { level = max(level, motion.levels[index * stretch + 1].x) }
                 // 紙片由書頁的切縫往上滑；大鼓時整排往上一彈，低音那一側彈得最多。
                 let low = 1 - Float(index * stretch) / Float(PopupLayout.strips)
-                let shown = PopupLayout.restHeight(piece.x, piece.seed) + pow(max(0, level), 1.25) * 1.95 + bounce * (0.13 + 0.16 * low)
+                // 一半立刻跳起，另一半是由書背往兩側傳出去的波。
+                let ripple = PopupMotion.bounce(beat, layer: piece.layer, delay: abs(piece.x) * 0.030) * min(1.4, amount)
+                let shown = PopupLayout.restHeight(piece.x, piece.seed) + pow(max(0, level), 1.6) * 1.90 + bounce * (0.12 + 0.20 * low) + ripple * 0.22
                 slide = height - min(height - 0.02, max(0.12, shown))
                 pitch *= 0.7
                 turn = 0.10 * sin(piece.seed * 40) + 0.08 * bounce * (piece.seed > 0.5 ? 1 : -1)
@@ -89,27 +91,27 @@ struct PopupStage {
                 y *= 1 - state.x
                 shrink = 1 - state.x * 0.9
                 pitch = 0
-                card.more.y = 0
+                isWhole = true
                 appendStrut(x: x, z: piece.z - 0.02, top: y + size.y * 0.3 * shrink, rides: rides, into: &cards)
             case .rosette:
                 shrink = (1 - state.x) * (1 + 0.055 * bounce)
                 y = (y + size.y / 2) * (1 - state.x) - size.y / 2 * shrink
                 card.look.z = 40
-                card.more.y = 0
+                isWhole = true
                 pitch = 0
             case .tram:
                 x += 0.9 + sway * 3.0 * beat.wave(0.19)
-                y += max(0, bounce) * 0.09
+                y += max(0, bounce) * 0.17
             case .planet:
                 y += 0.05 * bounce
                 y *= 1 - state.x
                 shrink = 1 - state.x * 0.95
                 card.look.z = 0
-                card.more.y = 0
+                isWhole = true
                 appendStrut(x: x, z: piece.z - 0.03, top: y + 0.3, rides: rides, into: &cards)
             case .ring:
                 shrink = 1 - state.x * 0.95
-                card.more.y = 0
+                isWhole = true
                 pitch = 0
             }
             width *= shrink
@@ -134,8 +136,8 @@ struct PopupStage {
             }
             card.origin = SIMD4(base, slide)
             card.right = SIMD4(right, width)
+            if isWhole { card.more.y = 0 }
             card.up = SIMD4(up, height)
-            let isWhole = card.more.y == 0
             card.fold = SIMD4(isWhole ? 0 : state.x * 1.50 + max(0, -bounce) * 0.10, piece.creases, piece.fold, isWhole ? 0 : 0.03 * bounce)
             card.rect = atlas.cells[piece.art.rawValue].rect
             cards.append(card)
@@ -221,10 +223,11 @@ struct PopupStage {
         let start = SIMD3<Float>(0.3, 0.3, 0.1), leaving = isDropping && !isOld ? 1 - PopupDrop.smooth(0.9, 1.5, age) : 0
         let rest = home + (start - home) * leaving
         let scale = stance.scale + (stance.closeScale - stance.scale) * near
-        let center = rest + (close - rest) * near - PopupTheme.cameraUp * (stance.lift * scale * near)
-        let pose = PopupPose(origin: center, yaw: stance.yaw * (1 - near) + spin + 0.30 * sway * beat.wave(0.37) * (1 - near), pitch: 0.34 * near,
+        var pose = PopupPose(origin: rest + (close - rest) * near, yaw: stance.yaw + (stance.closeYaw - stance.yaw) * near + spin + 0.30 * sway * beat.wave(0.37) * (1 - near),
+                             pitch: stance.closePitch * near,
                              roll: stance.roll * (1 - 0.4 * near) + 0.06 * bounce + 0.03 * sway * beat.wave(0.55, 1.2),
                              scale: scale * (1 - 0.82 * down), open: 1 - down)
+        pose.origin -= pose.direction(stance.middle) * (scale * near)
         if near < 0.02, leaving < 0.05 {
             appendStrut(x: home.x, z: home.z - 0.03, top: home.y - PopupLayout.pageHeight(home.x) + 0.2, rides: 1, into: &cards)
         }

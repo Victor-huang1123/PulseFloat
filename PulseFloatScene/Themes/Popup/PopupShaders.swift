@@ -34,7 +34,7 @@ enum PopupShaders {
     // 翻動的紙在離書背 s 處的切線角：由根部線性變到外緣，前角先走。
     inline float2 sheet_angles(float z, constant PopupScene &u) {
         float lead = u.turn.z * (z / PAGE_D * 0.5 + 0.5);
-        return float2(u.turn.x, min(PI, u.turn.y + lead));
+        return float2(min(PI, u.turn.x + lead * 0.30), min(PI, u.turn.y + lead));
     }
 
     // 紙上一點：s 離書背的長度、lift 高出紙面多少。角度線性變化時曲線是圓弧，可以直接積分。
@@ -44,14 +44,14 @@ enum PopupShaders {
         float2 p = abs(k) < 1e-3 ? s * float2(cos(a.x + 0.5 * k * s), sin(a.x + 0.5 * k * s))
                                  : float2(sin(end) - sin(a.x), cos(a.x) - cos(end)) / k;
         float2 n = float2(-sin(end), cos(end));
-        p += n * (page_height(s) * cos(end) + lift);
+        p += n * ((page_height(s) + 0.010) * cos(end) + lift); // 平躺在哪一邊都在頁面之上
         return float3(p, z);
     }
 
     // 站在右頁上的東西跟著翻起的紙走。
     inline float3 popup_ride(float3 p, float on, constant PopupScene &u) {
         if (on * u.turn.w <= 0 || p.x <= 0) return p;
-        return sheet_point(p.x, p.z, p.y - page_height(p.x), u);
+        return sheet_point(p.x, p.z, p.y - page_height(p.x) + 0.006, u);
     }
 
     inline float4 popup_project(float3 p, constant PopupScene &u) {
