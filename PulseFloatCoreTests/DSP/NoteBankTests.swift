@@ -67,9 +67,10 @@ final class NoteBankTests: XCTestCase {
     }
 
     func testFastRepeatsOfOneKeyAreCountedExactly() {
-        for key in [32, 44, 56] {
-            let presses = (0..<8).map { Press(key: key, time: 0.2 + Double($0) * 0.125, length: 0.115) }
-            XCTAssertEqual(listen(play(presses, seconds: 1.6)).strikes.map(\.key), Array(repeating: key, count: 8), "琴鍵 \(key)")
+        // 停下來之後也不能順著節奏多算一下。
+        for (key, step) in [(26, 0.1), (32, 0.125), (38, 0.125), (44, 0.125), (56, 0.16)] {
+            let presses = (0..<8).map { Press(key: key, time: 0.2 + Double($0) * step, length: step * 0.92) }
+            XCTAssertEqual(listen(play(presses, seconds: 0.6 + step * 8)).strikes.map(\.key), Array(repeating: key, count: 8), "琴鍵 \(key)")
         }
     }
 

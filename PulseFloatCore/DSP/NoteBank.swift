@@ -73,7 +73,7 @@ public struct NoteBank: Sendable {
                 continue
             }
             net?.step(spectrum.frame)
-            if let net { tracker.update(net.result, notes: &notes, strikes: &strikes) }
+            if let net { tracker.update(net.result, spectrum: spectrum, notes: &notes, strikes: &strikes) }
         }
     }
 }

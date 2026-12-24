@@ -27,7 +27,7 @@ build/PianoEars tune /tmp/b.weights                         # 挑判斷的門檻
 cp /tmp/b.weights PulseFloatCore/Resources/NoteNet.weights
 ```
 
-現在這份權重前後共練了約六個小時（含試做的幾輪）。
+現在這份權重前後共練了約七個小時（含試做的幾輪）。
 
 量 CPU 時要照 App 的節奏，每秒叫 60 次，並同時看核心時脈：一樣的運算，電腦閒著、時脈 1.1–1.6 GHz 時佔一顆核心的 3–5%，
 時脈 3 GHz 以上時約 1.3%。連續執行只會量到 0.7%，不能代表實際使用。App 只在畫面上有琴鍵（鋼琴、琴譜）時才聽。
