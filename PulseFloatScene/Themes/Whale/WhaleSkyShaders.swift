@@ -8,6 +8,13 @@ enum WhaleSkyShaders {
         return float2(x, 0.62 + 0.24 * along.x + 0.10 * sin(along.x * 2.2) + along.y);
     }
 
+    // 低解析度的雲放大時取四點平均，前進時抖動的顆粒就看不見了。
+    inline float4 soften(texture2d<float> t, float2 uv) {
+        float2 d = 0.75 / float2(t.get_width(), t.get_height());
+        return (t.sample(linearClamp, uv + d * float2(1, 0.4)) + t.sample(linearClamp, uv + d * float2(-0.4, 1))
+            + t.sample(linearClamp, uv + d * float2(-1, -0.4)) + t.sample(linearClamp, uv + d * float2(0.4, -1))) * 0.25;
+    }
+
     fragment float4 whale_scene(FullscreenOut in [[stage_in]], constant WhaleFrame &f [[buffer(0)]],
                                 texture2d<float> noise [[texture(0)]], texture2d<float> whale [[texture(1)]],
                                 texture2d<float> front [[texture(2)]], texture2d<float> back [[texture(3)]]) {
@@ -17,13 +24,15 @@ enum WhaleSkyShaders {
 
         // 夜空：中央最深，往視窗邊緣溶進桌布，邊界有雲氣一樣的起伏。
         float veil = noise.sample(mipRepeat, screen * 0.11 + float2(f.drift.x * 2, 0.2)).g;
-        float ring = pow(pow(abs(q.x), 3.2) + pow(abs(q.y), 3.2), 1.0 / 3.2) + (veil - 0.5) * 0.42;
-        float air = 1 - smoothstep(0.42, 0.98, ring);
+        float ring = pow(pow(abs(q.x), 3.2) + pow(abs(q.y), 3.2), 1.0 / 3.2) + (veil - 0.5) * 0.26;
+        float air = 1 - smoothstep(0.50, 1.02, ring);
         float horizon = exp(-pow(max(0.0, screen.y + 0.36) / 0.42, 2.0));
         float3 sky = f.deep.rgb * (0.85 + 0.5 * veil) + f.mist.rgb * (0.10 + 0.42 * horizon + 0.12 * veil) * f.mist.w;
         float2 moonAt = float2(1.62, 0.60);
         float moonFar = length(screen - moonAt);
-        sky += f.moon.rgb * f.moon.w * f.mist.w * (0.20 * exp(-moonFar * 2.1) + 0.10 * exp(-moonFar * 0.9));
+        sky += f.moon.rgb * f.moon.w * f.mist.w * (0.42 * exp(-moonFar * 3.0) + 0.13 * exp(-moonFar * 1.0));
+        // 越靠邊越淡的地方用較亮的霧色：在淺色桌布上是藍色的薄霧，不是灰影。
+        sky = mix(f.mist.rgb * 0.95 * (0.35 + 0.65 * f.mist.w), sky, smoothstep(0.0, 0.7, air));
         float alpha = f.deep.w;
 
         // 幾顆真正的星星。
@@ -40,8 +49,10 @@ enum WhaleSkyShaders {
             float2 m = (screen - moonAt) / 0.205;
             float z = sqrt(max(0.0, 1 - dot(m, m)));
             float sea = smoothstep(0.42, 0.62, noise.sample(mipRepeat, m * 0.13 + 0.62).g), pit = noise.sample(mipRepeat, m * 0.42 + 0.2).r;
-            float3 face = f.moon.rgb * (0.80 - 0.26 * sea + 0.10 * pit) * (0.72 + 0.28 * z);
+            float3 face = f.moon.rgb * (0.98 - 0.42 * sea + 0.16 * (pit - 0.4)) * (0.62 + 0.38 * z);
             sky = mix(sky, face * f.moon.w * (0.35 + 0.65 * f.mist.w), disc);
+            alpha = max(alpha, disc * 0.98);
+            air = max(air, disc * smoothstep(1.02, 0.86, max(abs(q.x), abs(q.y))));
         }
 
         // 爆點：體內的星雲攤成橫貫天空的銀河。
@@ -54,14 +65,15 @@ enum WhaleSkyShaders {
             float width = (0.26 + 0.12 * lump) * (0.45 + 0.55 * open), core = exp(-pow(off / width, 2.0)), wide = exp(-pow(off / (width * 2.3), 2.0));
             float lane = smoothstep(0.42, 0.66, dust + 0.22 * silk) * exp(-pow((off + 0.02) / (width * 0.5), 2.0));
             float3 hot = mix(tone(f, 0.5 + 0.45 * u), f.moon.rgb, 0.42);
-            float3 gas = hot * core * (0.30 + 0.95 * silk + 0.5 * lump) + tone(f, 0.5 - 0.5 * u) * wide * (0.16 + 0.55 * dust * dust + 0.35 * silk);
-            sky += gas * (1 - 0.62 * lane) * reach * (0.55 + 0.45 * open) * 1.05;
+            float3 warm = tone(f, 0.95 - 0.9 * saturate(u + 0.5));
+            float3 gas = hot * core * (0.10 + 0.95 * silk * lump * 1.7 + 0.25 * lump) + warm * warm * wide * (0.10 + 0.80 * dust * dust + 0.55 * silk * silk);
+            sky += gas * (1 - 0.80 * lane) * reach * (0.45 + 0.55 * open) * 1.0;
             alpha = max(alpha, saturate(wide * reach * 1.2) * 0.96);
         }
         float amount = alpha * air;
         float4 color = float4(sky * amount, amount);
 
-        float4 behind = back.sample(linearClamp, in.uv), over = front.sample(linearClamp, in.uv), body = whale.sample(linearClamp, in.uv);
+        float4 behind = soften(back, in.uv), over = soften(front, in.uv), body = whale.sample(linearClamp, in.uv);
         color = behind + color * (1 - behind.a);
         color = body + color * (1 - body.a);
         color = over + color * (1 - over.a);

@@ -42,9 +42,9 @@ enum WhaleStarShaders {
             if (age > life) return out;
             float slow = (1 - exp(-age * 3.0)) / 3.0;
             float3 v = float3(-0.35 - 1.1 * h.x, (h.y - 0.36) * 1.7, (k.y - 0.4) * 1.0) * (0.45 + 0.75 * power);
-            float3 p = from + float3(k.z - 0.5, h.x - 0.5, 0) * 0.06 + v * slow + float3(0, -0.13 * age * age, 0);
+            float3 p = from + float3(k.z - 0.6, h.x - 0.5, h.y - 0.5) * float3(0.30, 0.12, 0.2) + v * slow + float3(0, -0.13 * age * age, 0);
             plane = toPlane(f, p);
-            size = (0.9 + 1.7 * k.z * k.z) * unit;
+            size = (0.65 + 1.35 * pow(k.z, 3.0)) * unit;
             light = power * pow(1 - age / life, 1.3) * 1.25 * (0.7 + 0.3 * sin(age * 22 + h.x * 40));
             hue = 0.05 + 0.5 * h.y;
         } else if (id < kickTotal + snapTotal) {
@@ -80,8 +80,8 @@ enum WhaleStarShaders {
             float2 d = sky - start.xy, turn = float2(-d.y, d.x);
             float curl = sin(place * PI) * (home > 0 ? -0.22 : 0.30) * (0.5 + h.z);
             plane = float3(mix(start.xy, sky, place) + turn * curl, 1);
-            size = (0.55 + 1.7 * pow(k.z, 5.0)) * unit * (1 + 0.8 * sin(place * PI));
-            light = smoothstep(0.0, 0.12, place) * (0.35 + 0.95 * k.z * k.z) * (0.75 + 0.25 * sin(age * 9 + h.y * 50));
+            size = (0.42 + 1.5 * pow(k.z, 9.0)) * unit * (1 + 0.35 * sin(place * PI));
+            light = smoothstep(0.0, 0.12, place) * (0.30 + 0.90 * k.z * k.z) * (0.75 + 0.25 * sin(age * 9 + h.y * 50));
             hue = 0.5 + 0.5 * u * 0.9;
         }
         if (light <= 0.004) return out;

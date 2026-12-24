@@ -71,7 +71,7 @@ enum WhaleBodyShaders {
         float silk = noise.sample(mipRepeat, float2(p.x * 2.0 - slow, p.y * 2.4 + 0.12 + wide * 0.10)).b;
         float knots = noise.sample(mipRepeat, float2(p.x * 4.0 + slow * 2, p.y * 4.2 + 0.7)).g;
         float mass = smoothstep(0.30, 0.78, wide) * 0.75 + silk * 0.55;
-        float3 a = tone(f, hue), b = tone(f, fract(hue + 0.30) < hue ? hue - 0.42 : hue + 0.30);
+        float3 a = tone(f, hue), b = tone(f, 0.5 + 0.5 * cos(hue * 3.6 + 0.6));
         float3 color = mix(a, b, smoothstep(0.40, 0.75, knots));
         return color * mass * (0.55 + 0.9 * knots);
     }
@@ -94,11 +94,11 @@ enum WhaleBodyShaders {
         if (body) {
             float angle = in.detail.w;
             // 喉腹的褶溝：從下巴到肚臍，一道一道沿著身體。
-            float zone = smoothstep(0.50, 0.40, angle) * smoothstep(0.045, 0.10, s) * smoothstep(0.60, 0.50, s + angle * 0.12);
+            float zone = smoothstep(0.46, 0.34, angle) * smoothstep(0.045, 0.10, s) * smoothstep(0.60, 0.44, s + angle * 0.10);
             zone *= smoothstep(0.002, 0.014, mouthLine(min(s, 0.262)) + smoothstep(0.20, 0.44, s) * 0.10 - in.local.y);
-            float u = angle * 27 + 0.5 + sin(s * 9) * 0.12, wide = max(fwidth(u), 1e-4);
+            float u = angle * 23 + 0.5 + sin(s * 9) * 0.12, wide = max(fwidth(u), 1e-4);
             float d = abs(fract(u) - 0.5);
-            groove = (1 - smoothstep(0.07, 0.07 + max(0.16, wide), d)) * zone * saturate(1.4 - wide * 1.6);
+            groove = (1 - smoothstep(0.04, 0.05 + max(0.14, wide), d)) * zone * saturate(1.4 - wide * 1.6);
             lines = zone;
             relief += cos(u * TAU) * -0.35 * zone * saturate(1 - wide * 1.4);
             float m = in.local.y - mouthLine(s), mw = max(fwidth(m), 1e-5);
@@ -107,7 +107,7 @@ enum WhaleBodyShaders {
             eye = length(e * float2(1, 1.25));
             pale = smoothstep(0.42, 0.10, angle) * 0.5;
         } else if (in.part != 4) {
-            pale = in.part == 3 ? 0.10 : 0.55;
+            pale = in.part == 3 ? 0.10 : 0.34;
         }
         N = normalize(N + (float3(0, 1, 0) * relief + float3(relief * 0.6, 0, 0)) * (detail > 0 ? 1.0 : 0.5));
 
@@ -120,7 +120,7 @@ enum WhaleBodyShaders {
         float gloss = pow(saturate(dot(N, H)), 46.0) * 0.55 + pow(saturate(dot(N, H)), 9.0) * 0.16;
         float fresnel = pow(1 - facing, 3.2);
         float sky = saturate(N.y * 0.5 + 0.5);
-        color += f.moon.rgb * f.mist.w * (gloss * (0.7 + 0.5 * skin.a) + fresnel * (0.10 + 0.95 * saturate(toMoon + 0.30)) + 0.07 * sky * sky);
+        color += f.moon.rgb * f.mist.w * (gloss * (0.7 + 0.5 * skin.a) + fresnel * (0.10 + 1.45 * saturate(toMoon + 0.30)) + 0.07 * sky * sky);
         // 雲海反射上來的光。
         color += f.mist.rgb * f.mist.w * (0.30 * saturate(-N.y) + 0.35 * fresnel * saturate(0.2 - N.y));
 
@@ -147,7 +147,7 @@ enum WhaleBodyShaders {
             float3 gas = nebula(f, noise, q * float2(1, 1) + float2(0.02 * run, 0), hue);
             float deepFade = smoothstep(-bottom * 1.1, fill, h);
             float power = 0.14 + 1.0 * level + 0.45 * wave;
-            float3 glow = gas * gas * 0.55 * (0.16 + below * power * (0.5 + 1.0 * deepFade)) + gas * below * power * 0.34 * (0.4 + 0.6 * deepFade);
+            float3 glow = gas * gas * 0.95 * (0.20 + below * power * (0.5 + 1.0 * deepFade)) + gas * below * power * 0.42 * (0.4 + 0.6 * deepFade);
             glow += tone(f, hue) * tone(f, hue) * below * power * 0.13;
             // 光的水面：一道柔亮的線，下方慢慢沉下去。
             float rim = exp(-pow((h - fill) / (0.0055 + 0.004 * level), 2.0)), halo = exp(-pow((h - fill) / 0.026, 2.0));
@@ -163,7 +163,7 @@ enum WhaleBodyShaders {
             color = mix(color, color * 0.72, inside) + glow * inside * (0.12 + 0.88 * lit) * f.camera.w;
             color += glow * inside * lit * (1 - f.camera.w) * 0.55;
             // 褶溝：跟著所在的頻段亮。
-            float ridge = groove * (0.13 + 1.30 * level * (0.6 + 0.4 * level) + 0.6 * wave);
+            float ridge = groove * (0.12 + 1.10 * level * (0.4 + 0.6 * level) + 0.6 * wave);
             color = mix(color, color * 0.62, lines * (1 - groove) * 0.35);
             color += mix(tone(f, hue), f.moon.rgb, 0.18 + 0.25 * level) * ridge * lit * (0.35 + 0.65 * facing);
             color = mix(color, f.deep.rgb * 0.35, mouth * 0.85);

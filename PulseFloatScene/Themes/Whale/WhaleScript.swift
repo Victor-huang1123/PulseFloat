@@ -62,12 +62,12 @@ enum WhaleScript {
 
     /// 爆點經過秒數：破雲、騰空、慢慢翻身、落下、在雲裡轉回來、浮上來。
     private static let motherLeap = Track([
-        (0, WhalePose(center: SIMD3(-0.52, -1.16, 0.10), pitch: 1.02, yaw: 0.10, roll: 0.10, arch: 0.05, spread: 0.1, fluke: 0.1)),
-        (0.24, WhalePose(center: SIMD3(-0.22, -0.18, 0.50), pitch: 0.98, yaw: 0.16, roll: 0.32, arch: 0.28, spread: 0.55, fluke: -0.2)),
-        (0.55, WhalePose(center: SIMD3(0.08, 0.50, 0.85), pitch: 0.84, yaw: 0.20, roll: 0.85, arch: 0.42, spread: 1.0, fluke: -0.1)),
-        (0.85, WhalePose(center: SIMD3(0.24, 0.66, 0.90), pitch: 0.62, yaw: 0.22, roll: 1.42, arch: 0.30, spread: 1.1)),
-        (1.12, WhalePose(center: SIMD3(0.38, 0.38, 0.80), pitch: 0.34, yaw: 0.20, roll: 1.95, arch: 0.05, spread: 0.9)),
-        (1.35, WhalePose(center: SIMD3(0.50, -0.66, 0.50), pitch: 0.06, yaw: 0.14, roll: 2.25, arch: -0.1, spread: 0.6)),
+        (0, WhalePose(center: SIMD3(-0.62, -0.86, 0.10), pitch: 1.00, yaw: 0.10, roll: 0.10, arch: 0.05, spread: 0.1, fluke: 0.1)),
+        (0.24, WhalePose(center: SIMD3(-0.46, -0.16, 0.25), pitch: 0.94, yaw: 0.16, roll: 0.32, arch: 0.28, spread: 0.55, fluke: -0.2)),
+        (0.55, WhalePose(center: SIMD3(-0.28, 0.32, 0.40), pitch: 0.80, yaw: 0.20, roll: 0.85, arch: 0.42, spread: 1.0, fluke: -0.1)),
+        (0.85, WhalePose(center: SIMD3(-0.08, 0.56, 0.45), pitch: 0.60, yaw: 0.22, roll: 1.42, arch: 0.30, spread: 1.1)),
+        (1.12, WhalePose(center: SIMD3(0.16, 0.38, 0.45), pitch: 0.34, yaw: 0.20, roll: 1.95, arch: 0.05, spread: 0.9)),
+        (1.35, WhalePose(center: SIMD3(0.40, -0.66, 0.40), pitch: 0.06, yaw: 0.14, roll: 2.25, arch: -0.1, spread: 0.6)),
         (1.52, WhalePose(center: SIMD3(0.40, -1.75, 0.10), pitch: 0.10, yaw: 0.12, roll: 1.2, arch: 0, spread: 0.2)),
         (1.68, WhalePose(center: SIMD3(0.10, -1.55, 0), pitch: 0.34, yaw: 0.14, roll: 0.30, arch: 0.3)),
         (1.95, WhalePose(center: SIMD3(0.24, -0.20, 0), pitch: 0.26, yaw: 0.15, roll: 0.16, arch: 0.30)),
@@ -101,7 +101,7 @@ enum WhaleScript {
         let rise = smooth(0.08, 0.60, age) * (1 - smooth(1.02, 1.42, age))
         let push = 0.07 * exp(-age / 0.16)
         func shake(_ t: Float, _ size: Float) -> Float { t > 0 ? size * sin(t * 52) * exp(-t / 0.13) : 0 }
-        return SIMD3(shake(age, 0.018), 0.50 * rise + shake(age + 0.02, 0.03) + shake(age - splashTime, 0.035), 1 + push - 0.03 * rise)
+        return SIMD3(shake(age, 0.018), 0.60 * rise + shake(age + 0.02, 0.03) + shake(age - splashTime, 0.035), 1 + push - 0.20 * rise)
     }
 
     /// 體內的星星飛出去、攤成銀河（0 在身體裡…1 完全攤開）。

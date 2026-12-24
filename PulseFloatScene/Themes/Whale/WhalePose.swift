@@ -14,7 +14,7 @@ struct WhalePose {
     /// 正的是頭尾翹起，負的是弓背。
     var arch: Float = 0
     /// 尾幹相對於身體多轉的角度，讓尾鰭看得到面積。
-    var twist: Float = 0.30
+    var twist: Float = 0.42
     /// 尾幹往遠處彎的角度，身體是一道立體的弧。
     var curl: Float = 0.62
     /// 胸鰭：0 收在身側往後斜，1 完全張開。

@@ -44,7 +44,7 @@ enum WhaleCloudShaders {
             float3 d = f.lamps[i].xyz - p;
             glow += tone(f, float(i) / 5.0) * f.lamps[i].w / (0.16 + dot(d, d));
         }
-        return color + glow * (0.10 + 0.10 * hollow) + tone(f, 0.55) * f.stage.z * cloudDome(f, p.xz) * (0.45 + 1.1 * thin + 0.5 * (1 - hollow));
+        return color + glow * (0.05 + 0.10 * hollow) + tone(f, 0.50) * f.stage.z * cloudDome(f, p.xz) * (0.22 + 0.7 * thin + 1.1 * (1 - hollow) * (1 - hollow));
     }
 
     struct CloudPixel { float4 front [[color(0)]]; float4 back [[color(1)]]; };
@@ -68,7 +68,7 @@ enum WhaleCloudShaders {
             if (dy > 0) { if (f.eye.y > ceiling) return out; far = min(far, a); } else far = min(far, b);
         }
         if (far <= near) return out;
-        int steps = f.eye.w > 1.5 ? 44 : (f.eye.w > 0.5 ? 30 : 18);
+        int steps = f.eye.w > 1.5 ? 56 : (f.eye.w > 0.5 ? 36 : 20);
         float ratio = pow(far / near, 1.0 / float(steps));
         float jitter = fract(52.9829189 * fract(dot(in.position.xy, float2(0.06711056, 0.00583715))));
         float t = near * pow(ratio, jitter - 0.5), clear = 1;
@@ -83,12 +83,12 @@ enum WhaleCloudShaders {
             float top = kFloor + kRelief * base + wave.x * (0.7 + 0.6 * base) + dome;
             float gap = top - p.y;
             if (gap > 0) {
-                float soft = 0.045 + 0.030 * t;
+                float soft = 0.055 + 0.035 * t;
                 float density = saturate(gap / soft);
                 // 小雲球咬出邊緣。
                 float fine = noise.sample(mipRepeat, float2(p.x / kTile * 8 + f.drift.x * 8, p.z / kTile * 8 + p.y * 0.7), level(lod + 0.6)).r;
                 density *= saturate(density * 1.4 + fine * 0.9 - 0.30);
-                float alpha = 1 - exp(-density * dt * f.eye.z * 9.0);
+                float alpha = 1 - exp(-density * dt * f.eye.z * 7.0);
                 // 往月亮的方向找兩步，比自己高的雲就是影子。
                 float q1 = cloudBase(f, noise, p.xz + toward * 0.10, lod + 0.5), q2 = cloudBase(f, noise, p.xz + toward * 0.26, lod + 1.5);
                 float shade = saturate((kFloor + kRelief * q2 + dome - p.y - 0.20) * 3.0);
@@ -96,8 +96,8 @@ enum WhaleCloudShaders {
                 float2 under = p.xz + toward * (0.15 - p.y);
                 float2 e = (under - f.lamps[2].xz) / float2(1.75, 0.42);
                 lit *= 1 - 0.62 * exp(-dot(e, e)) * saturate(1.4 - abs(f.lamps[2].y - 0.1)) * saturate(f.lamps[2].y + 1.0);
-                float3 color = cloudLight(f, p, lit, 1 - density, saturate(1.2 - gap * 3.4));
-                color += tone(f, wave.z) * wave.y * (0.55 + 0.6 * base);
+                float3 color = cloudLight(f, p, lit, 1 - density, saturate(1.2 - gap * 3.4) * smoothstep(0.15, 0.62, base));
+                color += tone(f, wave.z) * wave.y * (0.35 + 0.7 * base);
                 // 遠處溶進天色。
                 float haze = saturate((t - 1.1) / 2.9);
                 color = mix(color, f.mist.rgb * 0.75 * f.mist.w, haze * 0.75);
@@ -133,10 +133,10 @@ enum WhaleCloudShaders {
         if (int(iid) < counts.x) {
             // 破雲的雲冠：打下的那一幀已經炸開一圈。
             float t = age + 0.055, turn = h.x * TAU, out1 = 0.22 + 0.55 * h.y;
-            float speed = 1.0 + 2.3 * k.x, up = (1.5 + 2.5 * k.y) * (1.15 - 0.5 * k.x);
+            float speed = 1.0 + 2.3 * k.x, up = (0.9 + 2.3 * k.y * k.y) * (1.15 - 0.4 * k.x);
             float ease = (1 - exp(-t * 2.6)) / 2.6;
             p = float3(-0.12 + cos(turn) * (out1 + speed * ease), -0.86 + up * t - 3.1 * t * t, 0.12 + sin(turn) * (out1 * 0.6 + speed * 0.42 * ease));
-            size = (0.085 + 0.15 * h.z) * (1 + 1.5 * min(t, 0.9));
+            size = (0.09 + 0.13 * h.z) * (1 + 1.2 * min(t, 0.9));
             alpha = (0.92 - 0.35 * k.z) * (1 - smoothstep(0.55 + 0.25 * k.z, 0.95 + 0.35 * k.z, age));
             glow = exp(-age * 3.2) * 1.1;
         } else if (int(iid) < counts.x + counts.y) {
@@ -146,9 +146,9 @@ enum WhaleCloudShaders {
             if (t >= 0) {
                 float3 v = float3((h.x - 0.62) * 0.55, 0.55 * h.y, (h.z - 0.3) * 0.6);
                 p = born.xyz + v * t + float3(0, -1.55 * t * t, 0);
-                size = (0.035 + 0.075 * k.y) * (1 + 2.4 * t);
-                alpha = 0.80 * smoothstep(0.0, 0.05, t) * (1 - smoothstep(0.25, 0.62 + 0.3 * k.x, t));
-                glow = 0.25;
+                size = (0.030 + 0.055 * k.y) * (1 + 1.9 * t);
+                alpha = 0.62 * smoothstep(0.0, 0.05, t) * (1 - smoothstep(0.25, 0.62 + 0.3 * k.x, t));
+                glow = 0.1;
             }
         } else {
             // 落下的雲冠：沿著身體的長度濺起來。
@@ -174,11 +174,11 @@ enum WhaleCloudShaders {
     fragment CloudPixel whale_puff(PuffOut in [[stage_in]], constant WhaleFrame &f [[buffer(0)]], texture2d<float> noise [[texture(0)]]) {
         float r = length(in.at);
         float2 uv = in.at * 0.085 + float2(in.look.y, in.look.y * 1.7);
-        float n = noise.sample(mipRepeat, uv).r, up = noise.sample(mipRepeat, uv + float2(0.018, -0.020)).r;
-        float body = saturate((1.02 - r - (1 - n) * 0.62) * 2.3);
+        float n = noise.sample(mipRepeat, uv).r, up = noise.sample(mipRepeat, uv + float2(0.014, -0.016)).r;
+        float body = saturate((1.0 - r - (0.85 - n) * 0.85) * 2.0);
         float z = sqrt(max(0.0, 1 - r * r));
-        float lit = saturate(0.52 + 0.42 * dot(float2(in.at.x, in.at.y), float2(0.62, 0.70)) + (n - up) * 2.6 - z * 0.12);
-        float3 color = cloudLight(f, in.world, lit, 1 - body, 0.55 + 0.45 * n) + tone(f, 0.55) * in.look.w * (0.25 + 0.6 * (1 - body));
+        float lit = saturate(0.40 + 0.42 * dot(float2(in.at.x, in.at.y), float2(0.62, 0.70)) + (n - up) * 3.0 - z * 0.10);
+        float3 color = cloudLight(f, in.world, lit, (1 - body) * 0.5, 0.35 + 0.65 * n) + tone(f, 0.45) * in.look.w * (0.12 + 0.45 * (1 - n) * saturate(0.4 - in.at.y));
         float4 c = float4(color, 1) * body * in.look.x;
         CloudPixel out;
         out.front = c * in.look.z;

@@ -53,8 +53,8 @@ struct WhaleFrame: BitwiseCopyable {
         moon = SIMD4(tones.moon, 1 - 0.55 * dive)
         drop = SIMD4(age ?? 10, beat.drop.strength, dive, beat.drop.seed)
         let blaze = age.map(WhaleScript.blaze) ?? 0
-        let under = age.map { exp(-$0 / 0.28) * 1.5 } ?? WhaleScript.smooth(0.30, 1, dive) * 0.95
-        let bulge = age.map { 0.42 * exp(-$0 / 0.16) } ?? WhaleScript.smooth(0.55, 1, dive) * 0.17
+        let under = age.map { exp(-$0 / 0.22) * 0.85 } ?? WhaleScript.smooth(0.30, 1, dive) * 0.9
+        let bulge = age.map { 0.30 * exp(-$0 / 0.13) } ?? WhaleScript.smooth(0.55, 1, dive) * 0.17
         stage = SIMD4(age.map(WhaleScript.galaxy) ?? 0, blaze, under, bulge)
         let turn = Float(1 / (2 * Double.pi))
         drift = SIMD4(Float(beat.angle(0.055)) * turn, Float(beat.angle(0.045)) * turn, Float(beat.angle(0.9)), beat.snap)
@@ -76,7 +76,7 @@ struct WhaleFrame: BitwiseCopyable {
             if power > 0 {
                 let fade = exp(-age / 0.42) * max(0, 1 - age / WhaleMotion.sprayLife.x), x = (spray.a.x + spray.b.x) / 2
                 made[i] = WhaleRing(shape: SIMD4(x, 0.05, 0.16 + 2.1 * (1 - exp(-age / 0.75)), 0.15 * power * power * fade * amount),
-                                    look: SIMD4(0.085 + 0.10 * age, 0.85 * power * power * fade * amount, 0.10 + 0.55 * min(1, age), 1.25))
+                                    look: SIMD4(0.085 + 0.10 * age, 0.50 * power * power * fade * amount, 0.10 + 0.55 * min(1, age), 1.25))
             }
             i += 1
         }
@@ -85,8 +85,8 @@ struct WhaleFrame: BitwiseCopyable {
             // 破雲：雲穹裂成一圈往外的雲浪；落下：一道橫貫視窗的浪。
             if age < 1.6 {
                 let fade = exp(-age / 0.45) * (1 - WhaleScript.smooth(1.1, 1.6, age))
-                made[6] = WhaleRing(shape: SIMD4(WhaleScript.burst.x, WhaleScript.burst.y, 0.42 + 2.4 * (1 - exp(-age / 0.7)), 0.42 * fade),
-                                    look: SIMD4(0.20 + 0.16 * age, 0.85 * fade, 0.55, 1.3))
+                made[6] = WhaleRing(shape: SIMD4(WhaleScript.burst.x, WhaleScript.burst.y, 0.42 + 2.4 * (1 - exp(-age / 0.7)), 0.34 * fade),
+                                    look: SIMD4(0.20 + 0.16 * age, 0.55 * fade, 0.55, 1.3))
             }
             let t = age - WhaleScript.splashTime
             if t > 0 {
@@ -108,7 +108,7 @@ struct WhaleFrame: BitwiseCopyable {
                 let t = Float(i) / 5, s = 0.88 - 0.78 * t
                 let level = BeatField.sample(motion.levels, at: t), dark = motion.dive * 1.45
                 let on = motion.dive > 0 ? WhaleScript.smooth(dark - 0.25, dark, 1 - s) : 1
-                values[i] = SIMD4(motion.mother.point(s, SIMD2(-0.05, 0)), on * (0.10 + 0.9 * level * level + 0.8 * blaze))
+                values[i] = SIMD4(motion.mother.point(s, SIMD2(-0.05, 0)), on * (0.10 + 0.8 * level * level + 0.35 * blaze))
                 i += 1
             }
         }
