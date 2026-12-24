@@ -114,6 +114,13 @@ enum FountainSceneShaders {
             float glint = pow(saturate(slope.y * 0.9 + abs(slope.x) * 0.25), 1.5);
             float3 surface = deep + bed + mirror * (0.65 + 0.35 * fresnel) + (soft * 0.8 + lamp * 0.16) * glint;
             surface += fountainTone(v, saturate(p.x / rx * 0.5 + 0.5)) * 0.10 * smoothstep(2.2, 0.0, inside) * fresnel;
+            // 張力：池面靜成一面鏡子，中央的燈在上面拖出一片光。
+            surface += fountainTone(v, 0.5) * v.mood.w * (0.30 * exp(-abs(p.x) / 46) + 0.09) * (0.35 + 0.65 * fresnel);
+            if (drop > 0) {
+                // 爆點那一幀起，一圈光貼著水面由中央跑到池邊。
+                float front = length(float2(p.x, q.y * rx * 0.62)) - 20 - 780 * age, thick = 5 + 34 * age;
+                surface += (fountainTone(v, 0.5) * 1.5 + 0.35) * (exp(-pow(front / thick, 2.0)) + 0.35 * exp(min(front, 0.0) / 40) * step(front, 0.0)) * exp(-age / 0.16) * drop;
+            }
             surface *= 0.72 + 0.28 * smoothstep(0.0, 2.5, inside);
             surface = 1 - exp(-surface * 1.15);
             color = mix(color, surface, pool);
@@ -123,7 +130,8 @@ enum FountainSceneShaders {
         alpha *= stone;
 
         // 空中的水與霧。
-        float3 light = water.sample(linearClamp, in.uv).rgb, halo = mist.sample(linearClamp, in.uv).rgb;
+        float4 wet = water.sample(linearClamp, in.uv);
+        float3 light = wet.rgb, halo = mist.sample(linearClamp, in.uv).rgb;
         float cloud = fbm(float2(p.x * 0.022, p.y * 0.035) + v.drift.xy * 1.6, v.mood.x < 1 ? 2 : 3);
         float3 haze = halo * (0.30 + v.mood.z * (0.25 + 0.55 * cloud));
         float up = v.basin.z - p.y;
@@ -132,7 +140,7 @@ enum FountainSceneShaders {
             float bank = exp(-pow(max(up - 2, 0.0) / (16 + 30 * cloud), 1.6)) * smoothstep(-8.0, 2.0, up) * smoothstep(1.0, 0.7, abs(q.x));
             haze += fountainTone(v, saturate(p.x / rx * 0.5 + 0.5)) * bank * storm * (0.2 + 1.2 * cloud) * 0.95;
         }
-        float body = max(light.r, max(light.g, light.b));
+        float body = max(light.r, max(light.g, light.b)) - wet.a;
         light += haze;
         if (drop > 0 && age > 0.4) {
             float2 c = float2(p.x, up + 118);
@@ -148,9 +156,11 @@ enum FountainSceneShaders {
         // 保留色相的壓縮，只讓最亮的地方偏白：淺色桌布上水冠仍然有顏色。
         float peak = max(light.r, max(light.g, light.b)), bent = 1 - exp(-peak * 1.12);
         float3 shown = mix(light * (bent / max(peak, 1e-4)), 1 - exp(-light * 1.25), 0.72);
-        // 水本身比光多遮住一點桌布，在淺色桌布上才有深淺；光暈則剛好等於自己的亮度。
+        // 水本身比光多遮住一點桌布：淺色桌布上水絲與水冠的邊緣因此比較深、比較飽和，深色桌布上幾乎看不出差別。
+        // 偏白的水滴遮多了會變成灰點，所以看飽和度；沒有色相的配色本來就靠灰階。光暈則剛好等於自己的亮度。
         float cover = saturate(max(shown.r, max(shown.g, shown.b)));
-        cover += (1 - cover) * 0.40 * smoothstep(0.08, 0.9, body) * inner;
+        float hue = v.tone[0].w > 0.5 ? 1.0 : smoothstep(0.30, 0.62, 1 - min(shown.r, min(shown.g, shown.b)) / max(cover, 1e-3));
+        cover += (1 - cover) * mix(0.30, 0.70, hue) * smoothstep(0.10, 0.45, body) * inner;
         color = color * (1 - cover * 0.55) + shown * (1 - 0.35 * color);
         alpha = cover + alpha * (1 - cover);
         color = min(color, 1.0);

@@ -10,7 +10,25 @@ enum FountainCurtainShaders {
         float points = pow(max(0.5 + 0.5 * cos(q * PI * 9 + shift), 0.0), 1.6);
         return (127 - 24 * q * q) * (0.89 + 0.09 * points) * (0.93 + 0.09 * column);
     }
-    inline float fountainFuse(float q) { return 0.19 * abs(q); }
+    inline float fountainFuse(float q) { return 0.14 * abs(q); }
+
+    // 命中的那一下，中央炸開一頂往外張的水冠：前後兩半各一片薄薄的水壁，上緣是一圈水珠。
+    inline float fountainSplash(float2 p, float age) {
+        float t = age + 0.036, tall = 400 * t - 756 * t * t, wide = 9 + 165 * t;
+        if (t > 0.46 || tall <= 0) return 0;
+        float r = wide * (0.62 + 0.38 * min(p.y / tall, 1.4)), k = p.x / r, sum = 0;
+        if (abs(k) >= 1) return 0;
+        float deep = sqrt(1 - k * k);
+        for (int wall = 0; wall < 2; wall++) {
+            float facing = wall == 0 ? 1.0 : -1.0, turn = acos(k) * facing, y = p.y + facing * deep * wide * 0.12;
+            float spike = pow(abs(cos(turn * 5.5 + 0.6)), 3.0), ragged = vnoise(float2(turn * 9 + 70, t * 7)) + 0.5 * vnoise(float2(turn * 27 + 90, y * 0.12));
+            float top = tall * (0.50 + 0.34 * spike + 0.26 * ragged);
+            float inside = smoothstep(0.0, 1.5, y) * smoothstep(top + 1.0, top - 2.0, y);
+            float streak = vnoise(float2(turn * 14 + 40, y * 0.10 - t * 26));
+            sum += inside * (0.05 + 0.75 * streak * streak * streak + 0.55 * exp(-(top - y) / 3.2) * (0.3 + streak)) * min(1 / max(deep, 0.25), 2.6) * (wall == 0 ? 1.0 : 0.55);
+        }
+        return sum * smoothstep(0.46, 0.20, t);
+    }
 
     fragment float4 fountain_curtain_fragment(FullscreenOut in [[stage_in]], constant FountainView &v [[buffer(0)]], const device FountainJet *jets [[buffer(1)]]) {
         float2 p = in.uv * v.frame.xy - float2(v.frame.x * 0.5, v.frame.z);
@@ -19,13 +37,14 @@ enum FountainCurtainShaders {
         float side = smoothstep(1.03, 0.93, abs(q) + 0.05 * vnoise(float2(p.x * 0.9, 5)) + 0.05 * vnoise(float2(p.x * 0.25, y * 0.06 + 9 * v.drop.y)));
         if (side <= 0 || y < 0) return 0;
         float t = v.drop.y + 0.034 - fountainFuse(q), g = v.flow.x;
-        if (t <= 0) return 0;
         float f = clamp(q, -1.0, 1.0) * 0.5 + 0.5, cell = q * 9 * 0.5 + 0.5;
         float gun = (fract(cell) - 0.5) / 9 * 2 * v.basin.x * 0.93;   // 離最近一支水砲多遠
         float density = 0, white = 0;
-        // 每支水砲點火的那一下，池面炸開一圈水花。
-        float puff = 3 + 90 * t, skirt = t > 0.3 ? 0.0 : exp(-gun * gun / (puff * puff)) * exp(-y / (4 + 95 * t)) * exp(-t / 0.075)
-            * (0.5 + 1.6 * vnoise(float2(gun, y) * 0.8 / (0.3 + 4 * t) + 40 * abs(q))) * (1 + 1.4 * exp(-q * q * 40));
+        // 每支水砲點火的那一下，池面炸開一圈水花；時間以那支水砲為準，水花才不會被切掉一半。
+        float lit = v.drop.y + 0.034 - fountainFuse(floor(cell) / 4.5), puff = 3 + 90 * lit;
+        float skirt = lit <= 0 || lit > 0.3 ? 0.0 : exp(-gun * gun / (puff * puff)) * exp(-y / (4 + 95 * lit)) * exp(-lit / 0.075)
+            * (0.5 + 1.6 * vnoise(float2(gun, y) * 0.8 / (0.3 + 4 * lit) + 40 * abs(q))) * (1 + 1.4 * exp(-q * q * 40));
+        skirt += 1.25 * fountainSplash(float2(p.x, y), v.drop.x);
         int layers = v.mood.x < 1 ? 1 : 3;
         for (int layer = 0; layer < layers; layer++) {
             float seed = float(layer) * 57 + 11;
@@ -76,10 +95,35 @@ enum FountainCurtainShaders {
         return float4(color * density * light * side * v.drop.z, 0);
     }
 
+    constant int fountainBubbles = 150;
+
+    // 張力裡的水泡：沿著中央那道光慢慢往上飄，越到底越多。
+    inline FountainDotOut fountainBubble(constant FountainView &v, uint vid, float n) {
+        float3 r = hash31(n * 1.73), r2 = hash31(n * 3.19 + 3);
+        float turn = v.time.x / 1.8 + r.x, life = fract(turn);
+        float show = smoothstep(0.35 + 0.35 * r2.y, 0.75 + 0.25 * r2.y, v.mood.w) * sin(PI * life);
+        if (show <= 0) return fountainNone();
+        float seed = hash11(r2.x * 91 + fmod(floor(turn), 32.0)), side = (r.y + r.z - 1) * (1 + 0.8 * seed);
+        float2 at = float2(side * 17 + 2.2 * sin(TAU * (life + r2.z)), life * (18 + 66 * r2.x * r2.x));
+        return fountainDot(v, vid, float2(at.x, fountainFront(v, 0) - at.y - 1), float2(0), 0.30 + 0.75 * pow(seed, 3.0), mix(fountainTone(v, 0.5), float3(1), 0.5) * show * 1.3);
+    }
+
     // 水幕撕開的水滴，以及大雨落回池面時濺起的水花。
     vertex FountainDotOut fountain_burst_vertex(uint vid [[vertex_id]], uint instance [[instance_id]], constant FountainView &v [[buffer(0)]]) {
+        if (instance < uint(fountainBubbles)) return fountainBubble(v, vid, float(instance));
         float3 r = hash31(float(instance) * 1.73 + v.drop.w * 512), r2 = hash31(float(instance) * 3.19 + v.drop.w * 97 + 3);
-        float q = r.x * 1.94 - 0.97, x = q * v.basin.x * 0.93, g = v.flow.x;
+        float g = v.flow.x;
+        if (instance < uint(fountainBubbles) + 260) {
+            // 水冠上緣甩出去的水珠。
+            float t = v.drop.x + 0.03 - 0.05 * r.x, turn = r.y * TAU, up = 330 + 210 * r.z;
+            float2 out = float2(cos(turn) * (170 + 190 * r2.x), sin(turn) * 24);
+            float high = up * t - 0.5 * g * t * t;
+            if (v.drop.z <= 0 || t <= 0 || high < 0) return fountainNone();
+            float3 spray = mix(fountainTone(v, 0.5), float3(1), 0.6) * (1.4 * v.drop.z * smoothstep(0.46, 0.18, t));
+            return fountainDot(v, vid, float2(cos(turn) * 9 + out.x * t, fountainFront(v, 0) - high + out.y * t), float2(out.x, up - g * t), 0.34 + 0.8 * pow(r2.z, 3.0), spray);
+        }
+        if (v.drop.z <= 0) return fountainNone();
+        float q = r.x * 1.94 - 0.97, x = q * v.basin.x * 0.93;
         float tau = v.drop.y + 0.034 - fountainFuse(q) - fountainPour * r.y;
         if (tau <= 0) return fountainNone();
         float speed = sqrt(2 * g * fountainCrown(q, r.z, 0) * (0.86 + 0.22 * r2.x)), land = 2 * speed / g, drift = (r2.y - 0.5) * 34;
