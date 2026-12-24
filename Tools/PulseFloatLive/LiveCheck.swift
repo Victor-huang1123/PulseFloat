@@ -68,6 +68,8 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
                                           isNowPlayingArtworkEnabled: { true }, setNowPlayingArtworkEnabled: { _ in }, nowPlayingSummary: { nil })
         let clock = FrameClock(source: source, visualizerView: panel.visualizerView, statusItemController: status, isCapturing: { false })
         panel.visualizerView.artwork = DemoArtwork.artwork(0)
+        source.audio.listensForNotes = false
+        panel.visualizerView.onNotesVisibilityChange = { [audio = source.audio] in audio.listensForNotes = $0 }
         self.panel = panel
         statusItem = status
         self.clock = clock

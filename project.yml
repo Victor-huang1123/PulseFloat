@@ -13,8 +13,8 @@ settings:
     CODE_SIGN_STYLE: Manual
     DEVELOPMENT_TEAM: ""
     ENABLE_USER_SCRIPT_SANDBOXING: YES
-    MARKETING_VERSION: 0.6.0
-    CURRENT_PROJECT_VERSION: 6
+    MARKETING_VERSION: 0.7.0
+    CURRENT_PROJECT_VERSION: 7
 targets:
   PulseFloat:
     type: application
@@ -46,6 +46,8 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.victorhuang.PulseFloatCore
+        # Accelerate 目前的 BLAS 介面；沒有這個定義會用到已淘汰的舊介面。
+        OTHER_SWIFT_FLAGS: "$(inherited) -Xcc -DACCELERATE_NEW_LAPACK"
   PulseFloatScene:
     type: framework
     platform: macOS

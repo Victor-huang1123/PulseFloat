@@ -33,6 +33,12 @@ public final class DemoAudio {
         self.seed = seed == 0 ? 1 : seed
     }
 
+    /// 要不要聽出彈了哪些音；見 `LiveSpectrumSource.listensForNotes`。
+    public var listensForNotes: Bool {
+        get { source.listensForNotes }
+        set { source.listensForNotes = newValue }
+    }
+
     /// 已經播放的秒數（音樂與靜音都算）。
     public var seconds: Double { Double(clock) / sampleRate }
 

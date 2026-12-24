@@ -207,6 +207,31 @@ final class LiveSpectrumSourceTests: XCTestCase {
         XCTAssertEqual(frame.peaks.count, 32)
     }
 
+    func testNotesAreHeardOnlyWhileTheyAreNeeded() {
+        let ring = SampleRingBuffer(), source = LiveSpectrumSource(ring: ring, sampleRate: sampleRate)
+        /// 彈一下 A4，回傳這 0.6 秒裡報了哪些鍵。
+        func pluck() -> Set<Int> {
+            var clock = 0, heard: Set<Int> = []
+            for _ in 0..<36 {
+                let chunk = (0..<800).map { i -> Float in
+                    let t = Double(clock + i) / sampleRate
+                    let tone = [1, 0.5, 0.3, 0.2, 0.12].enumerated().reduce(0.0) { $0 + $1.element * sin(2 * .pi * 440 * Double($1.offset + 1) * t) }
+                    return Float(tone * 0.1 * exp(-6 * t) * min(1, t / 0.003))
+                }
+                clock += chunk.count
+                chunk.withUnsafeBufferPointer { ring.write($0.baseAddress!, count: chunk.count) }
+                let frame = source.nextFrame(dt: frameDt)
+                XCTAssertEqual(frame.notes.count, source.listensForNotes ? 88 : 0)
+                heard.formUnion(frame.strikes.indices.filter { frame.strikes[$0] > 0 })
+            }
+            return heard
+        }
+        source.listensForNotes = false
+        XCTAssertEqual(pluck(), [])
+        source.listensForNotes = true
+        XCTAssertEqual(pluck(), [48])
+    }
+
     func testFramesStayFiniteAndInRange() {
         let ring = SampleRingBuffer()
         let source = LiveSpectrumSource(ring: ring, sampleRate: sampleRate)

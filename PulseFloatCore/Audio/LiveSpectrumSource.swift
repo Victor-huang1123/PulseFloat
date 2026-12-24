@@ -27,6 +27,11 @@ public final class LiveSpectrumSource: SpectrumSource {
     public private(set) var mode: Mode = .silent
     /// 分析用的取樣率（Hz）。
     public private(set) var sampleRate: Double
+    /// 要不要聽出彈了哪些音。這是分析裡最費力的一步：畫面用不到時關掉，`notes` 與 `strikes` 就是空陣列。
+    public var listensForNotes = true {
+        // 停下來的這段時間沒有聽到聲音，記憶已經過期。
+        didSet { if listensForNotes, !oldValue { bank.reset() } }
+    }
 
     private let ring: SampleRingBuffer
     private let pipeline: SpectrumPipeline
@@ -146,8 +151,7 @@ public final class LiveSpectrumSource: SpectrumSource {
             frame.features.snap = hits.snap
             frame.features.drop = arc.drop
             frame.wave = makeWave()
-            frame.notes = bank.notes
-            frame.strikes = bank.strikes
+            if listensForNotes { (frame.notes, frame.strikes) = (bank.notes, bank.strikes) }
         }
         bank.clearStrikes()
         // 爆點前常有半拍到一拍全停：偵測器會屏住張力，安靜的那一刻也要照樣傳下去。
@@ -193,7 +197,7 @@ public final class LiveSpectrumSource: SpectrumSource {
         return fresh.withUnsafeBufferPointer { buffer in
             let samples = UnsafeBufferPointer(rebasing: buffer[0..<count])
             let hits = drums.process(samples)
-            bank.process(samples)
+            if listensForNotes { bank.process(samples) }
             return (hits, drops.process(samples, kick: hits.kick))
         }
     }

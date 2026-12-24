@@ -176,6 +176,9 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
         }
     }
 
+    /// 要知道彈了哪些音（`SpectrumFrame.notes` 與 `strikes`）的主題；沒有列在這裡的主題收到的是空陣列。
+    public var showsNotes: Bool { self == .piano || self == .roll }
+
     /// 使用雕塑材質色彩的主題（無限 Möbius 與 3D 主題）。
     public var usesSculptureStyle: Bool { self == .mobius || self == .analysis || isScene }
 
