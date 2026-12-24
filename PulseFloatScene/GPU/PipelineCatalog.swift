@@ -360,7 +360,7 @@ enum PipelineCatalog {
         .init("rain_drop_vertex", "rain_drop", 115, blend: .premultiplied),
         .init("rain_lamp_vertex", "rain_lamp", 92, blend: .additive),
         .init("rain_spark_vertex", "rain_spark", 80, blend: .premultiplied),
-        .init("rain_stroke_vertex", "rain_stroke", 65, blend: .maximum),
+        .init("rain_stroke_vertex", "rain_stroke", 115, blend: .maximum),
         .init("rain_track_vertex", "rain_track", 10, blend: .premultiplied),
         .init("rocket_hull_vertex", "rocket_hull_fragment", 115, blend: .premultiplied, samples: 4, depth: 252),
         .init("rocket_spark_vertex", "rocket_spark_fragment", 115, blend: .premultiplied, samples: 4, depth: 252),

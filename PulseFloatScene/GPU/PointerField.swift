@@ -8,7 +8,7 @@ import simd
 public struct PointerField: Equatable, Sendable {
     /// 這一幀的位置，一定在畫面裡；沒有人碰時是最後碰到的地方。
     public var position = SIMD2<Float>.zero
-    /// 上一幀的位置。筆觸由這裡連到 `position`，劃得再快也不會斷；剛碰到的第一幀從碰到的那一點開始。
+    /// 上一幀的位置。筆觸由這裡連到 `position`，劃得再快也不會斷；剛碰到的第一幀從碰到的那一點開始（兩者相同，可能離上次很遠）。
     public var previous = SIMD2<Float>.zero
     /// 速度（pt/s），約 50 ms 的平滑，長度不超過 `topSpeed`；停下來就回到 0。慢慢移動約 100，隨手劃過約 600。
     public var velocity = SIMD2<Float>.zero
@@ -20,7 +20,7 @@ public struct PointerField: Equatable, Sendable {
     public var pressCount = 0
     /// 視窗被拖動時鬆的東西往哪裡晃，每軸 -1...1：視窗往右加速時是負的（東西落在左邊），停下時往右衝過頭，約 1.5 秒內晃回 0。
     public var sway = SIMD2<Float>.zero
-    /// 畫面的尺寸（pt）。`update` 裡沒有 `GPUPass`，用它把位置換算成主題自己的座標。
+    /// 畫面的尺寸（pt）。`update` 裡沒有 `GPUPass`，用它把位置換算成主題自己的座標。沒有人碰之後不再更新，畫的時候用 `pass.size`。
     public var size = SIMD2<Float>(402, 155)
     /// 「減少動態效果」：只改變光與顏色，不位移、不噴東西（`sway` 這時一直是 0）。隨時可能切換：已經在動的東西仍然要推進到停下來。
     public var calm = false

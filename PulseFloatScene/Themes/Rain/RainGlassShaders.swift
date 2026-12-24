@@ -88,11 +88,12 @@ enum RainGlassShaders {
             milk = mix(milk, drowned * 0.42 + wide * 0.62 + (audio.color[1].rgb * 0.6 + u.warm.rgb * 0.4) * 0.022, haze * 0.92);
         }
         // 手的溫度呵出來的霧比較白。音樂正響時滿窗都是光斑：痕跡四周蓋上一層均勻的乳白，光斑化開，擦亮的地方才跳得出來。
-        if (T) {
+        float white = T ? max(breath, wiped.halo * mix(0.30, 0.95, loud)) : 0.0;
+        if (T && white > 0) {
             float3 cloud = view.sample(mipClamp, at, level(base + 4.3)).rgb;
             cloud = cloud * 0.50 + wide * 0.70 + luma(wide) * 0.75 + 0.030;
             float3 near = mix(soft * 0.62 + wide * 0.62 + luma(wide) * 0.35 + 0.012, cloud, loud);
-            milk = mix(milk, near, max(breath, wiped.halo * mix(0.30, 0.95, loud)));
+            milk = mix(milk, near, white);
         }
         float3 lit = mix(sharp * 1.12, milk, fog);
         if (T && wiped.open > 0) {

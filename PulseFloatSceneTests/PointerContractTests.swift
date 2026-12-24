@@ -96,6 +96,29 @@ final class PointerContractTests: XCTestCase {
         } }
     }
 
+    func testStrangeInputNeverBreaksAReaction() throws {
+        let sizes = [(8, 4), (960, 368), (268, 104), (90, 260)], odd: [Float] = [.nan, .infinity, -1e38, -5, 3, 60, 1e38]
+        for theme in Self.reactive {
+            let renderer = try makeRenderer(theme)
+            for i in 0..<32 {
+                let (width, height) = sizes[i / 4 % sizes.count], point = SIMD2(odd[i % 7], odd[(i * 3 + 2) % 7])
+                renderer.pointerMoved(to: point)
+                renderer.windowMoved(by: point)
+                for press in 0..<(i % 12 == 0 ? 100 : 0) { renderer.pointerPressed(at: SIMD2(Float(press % width), 2)) }
+                if i % 9 == 8 { renderer.pointerExited() }
+                if i % 16 == 15 { renderer.prefersReducedMotion.toggle() }
+                let frame = SpectrumFrame.silent(bandCount: [0, 128, 1, 64][i / 8])
+                XCTAssertNotNil(renderer.renderOffscreen(frame: frame, dt: [0, 0.05, .nan, 1.0 / 60][i % 4], width: width, height: height))
+            }
+            renderer.pointerExited()
+            for _ in 0..<240 where !renderer.isAtRest { renderer.advance(frame: .silent(bandCount: 64), dt: dt) }
+            XCTAssertTrue(renderer.isAtRest, "\(theme) 停不下來")
+            let after = try draw(renderer, .silent(bandCount: 64)), plain = try makeRenderer(theme)
+            for _ in 0..<240 { plain.advance(frame: .silent(bandCount: 64), dt: dt) }
+            XCTAssertGreaterThan(after.visibleRatio, 0.5 * (try draw(plain, .silent(bandCount: 64))).visibleRatio, "\(theme) 畫面壞掉了")
+        }
+    }
+
     func testChangingThemesAndHidingForgetThePointer() throws {
         let renderer = try makeRenderer(.bars), frame = SpectrumFrame.silent(bandCount: 64)
         for _ in 0..<300 { renderer.advance(frame: frame, dt: dt) }

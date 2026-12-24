@@ -70,7 +70,8 @@ T07 把所有主題搬到 GPU，並加入十一個新主題、全主題共用的
 
 主題實作 `setPointer(_:)` 記下 `PointerField`，在 `update` 推進反應、在 `encode` 畫出來。`SceneRenderer` 在每次 `update` 之前呼叫；
 沒有人碰的時候完全不呼叫，放開之後一定會再收到一次 `isIdle` 的狀態。座標是 pt、左上原點、y 向下，和 `Canvas2D`、`GPUPass.size` 相同；
-`update` 裡沒有 `GPUPass`，尺寸用 `pointer.size`。
+`update` 裡沒有 `GPUPass`，尺寸用 `pointer.size`；沒有人碰之後它就不再更新，畫的時候一律用 `pass.size`，
+會留在畫面上一陣子的東西存成相對的位置，視窗縮放後才不會跑掉。
 
 ```swift
 private var pointer = PointerField()
@@ -98,7 +99,10 @@ var isAtRest: Bool { beat.isAtRest && bend.isStill }
 
 - **存在感**：一律乘上 `presence`（或讓它推動彈簧）。滑鼠離開後 `position` 停在最後的地方、`presence` 淡到 0，反應就會原地平復，不會跳走。
 - **劃過**：判斷碰到什麼用 `distance(to:)` 或 `influence(at:radius:)`，它們量的是這一幀劃過的整段線；劃得快時一幀就跳過好幾十 pt，只看 `position` 會漏掉中間的東西。
-- **按下**：`press` 只在一幀有值，連按兩下會分在兩幀，`pressCount` 每一下都不同，可以當亂數種子。按住拖動是在搬視窗，位置會停住，只有 `sway` 在變。
+- **留下痕跡**：每一幀只連 `previous` → `position`。滑鼠離開再從別處進來時 `position` 會直接換地方，那一幀兩者相同；自己記上一幀的位置就會拉出一條沒劃過的線。
+- **按下**：`press` 只在一幀有值（那一幀的 `dt` 可能是 0，不要因此提早離開），連按兩下會分在兩幀，`pressCount` 每一下都不同，可以當亂數種子。按住拖動是在搬視窗，位置會停住，只有 `sway` 在變。
+- **立體主題**：游標換成 NDC 是 `x / size.x * 2 - 1` 與 `1 - y / size.y * 2`，光線方向是 `forward + right * right.w * x + up * up.w * y`（`CameraView`），
+  和地面、球面求交點才知道碰到哪裡；雕塑模式的鏡頭會動，用這一幀的鏡頭算。
 - **拖動**：`sway` 直接當成鬆的東西的位移（每軸 -1...1，已經會晃、會停），乘上你要的 pt 就好。
 - **減少動態效果**：`calm` 是 true 時只留光與顏色，不位移、不噴東西；`sway` 這時一直是 0。它可能在反應進行到一半時切換，
   所以只擋「產生新的」，推進與收尾不能跳過，不然畫面永遠停不下來。
