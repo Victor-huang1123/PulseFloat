@@ -197,7 +197,7 @@ struct DragonMotion {
             let flying = simd_normalize(ahead - behind + SIMD3(1e-6, 0, 0)), homing = DragonDrop.homing(t), facing = DragonDrop.facing(t)
             // 咬住龍珠以後頭保持水平，由脖子帶著起伏。
             let level = SIMD3(flying.x, flying.y * (1 - 0.72 * DragonDrop.step(1.16, 1.42, t)), flying.z)
-            let track = simd_normalize(simd_mix(level, simd_normalize(SIMD3(0.24, 0.13, 1)), SIMD3(repeating: facing)))
+            let track = simd_normalize(simd_mix(level, simd_normalize(SIMD3(0.20, 0.05, 1)), SIMD3(repeating: facing)))
             forward = simd_normalize(simd_mix(track, home.forward, SIMD3(repeating: homing)))
             // 側飛時頭略轉向鏡頭，看得到眼睛。
             forward = simd_normalize(forward + SIMD3(0, 0, 0.28 * (1 - homing) * (1 - facing)))

@@ -259,7 +259,9 @@ enum DragonHeadShaders {
         float pale = in.part > 0.5 ? smoothstep(-0.18, -0.25, in.clay.y) : smoothstep(0.0, -0.10, p.y) * 0.4;
         skin = mix(skin, mix(s.main.rgb, s.cloudHigh.rgb, 0.45), pale * 0.6);
         float ridge = saturate(in.look.z), groove = saturate(-in.look.z);
-        float metal = saturate(in.look.y * 1.15 + ridge * 0.25);
+        // 鼻孔一圈貴金屬，正面看時鼻頭才有細節。
+        float nostril = length((p - float3(0.950, 0.120, 0.135)) * float3(1, 1.25, 1));
+        float metal = saturate(in.look.y * 1.15 + ridge * 0.25 + 0.75 * smoothstep(0.072, 0.058, nostril) * smoothstep(0.034, 0.046, nostril));
         float3 albedo = mix(skin, s.metal.rgb * (0.42 + 0.5 * smoothstep(0.1, 0.7, ridge + in.ao - 0.4)), metal);
         albedo *= 1 - 0.65 * groove;
         float film = 0.5 + 0.5 * cos((dot(n, v) * 1.6 + tint * 0.3) * TAU);
@@ -270,7 +272,7 @@ enum DragonHeadShaders {
         if (in.look.x > 0.3) ao *= 0.45 + 0.55 * smoothstep(0.0, 0.75, in.clay.x);
         float3 c = dragon_shade(in.world, n, v, albedo, (0.22 + 0.65 * metal) * (1 - in.look.x), 0.45 + 0.30 * metal + 0.25 * in.look.x, ao, dragon_sun(in.world, normalize(in.normal), 0.020, s, shadow), s);
         // 鼻孔與喉嚨在吼叫時透出內裡的火光。
-        float3 inside = s.pearlLight.rgb * float3(1.0, 0.42, 0.22) * s.headP.w * in.look.x * smoothstep(0.42, 0.0, in.clay.x) * 0.9;
+        float3 inside = s.pearlLight.rgb * float3(1.0, 0.42, 0.22) * s.headP.w * in.look.x * pow(smoothstep(0.55, -0.05, in.clay.x), 2.0) * 0.75;
         c += inside;
         out.color = dragon_encode(dragon_haze(c, in.world, s));
         out.glow = float4(inside * 0.35, 1);
