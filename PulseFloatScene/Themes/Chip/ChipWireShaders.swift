@@ -9,10 +9,9 @@ enum ChipWireShaders {
         float2 local;             // 沿線、橫向（以線段中心為原點）
         float4 size [[flat]];     // 半長、半寬、離焦造成的模糊（單位）、層
         float4 info [[flat]];
-        float4 arc [[flat]];      // 起點與終點的弧長、葉節點與根節點的閃光
-        float4 state [[flat]];    // 可見下限、溶解程度、閃光、爆點時長到哪裡
+        float4 arc [[flat]];      // 起點與終點的弧長、葉節點與根節點的光
+        float4 state [[flat]];    // 可見下限、淡掉的程度、亮度、爆點時長到哪裡
         float2 axis [[flat]];
-        float flash [[flat]];
     };
     // shadow 為 true 時畫的是壓在下一層上的接觸陰影：同一條線放低、加寬、放軟。
     inline WireOut wireVertex(uint vid, const device Wire &w, constant Chip &c, constant GPUAudio &a, const device float4 *states, bool shadow, bool surging) {
@@ -22,7 +21,7 @@ enum ChipWireShaders {
         float2 dir = span > 1e-4 ? along / span : float2(1, 0), side = float2(-dir.y, dir.x);
         float layer = w.shape.x, z = height(c, layer), hw = w.shape.y;
         float4 state = states[uint(w.info.z)];
-        hw *= 1 + 0.75 * min(1.0, state.z);    // 剛接通的線短暫變粗；兩側間距仍大於半軌
+        hw *= 1 + 0.35 * min(1.0, state.z);    // 剛接通的線稍微變粗
         if (surging) state.w = 1e6;
         if (surging && c.surge.y > 0 && (w.info.x < 0.5 || (w.info.x > 2.5 && w.info.x < 3.5))) {
             float2 grow = growSpan(w.info.w, c);
@@ -47,9 +46,7 @@ enum ChipWireShaders {
         out.info = w.info;
         out.state = state;
         out.axis = dir;
-        float2 flash = clockFlash(c, a);
-        out.arc = float4(w.shape.z, w.shape.w, flash);
-        out.flash = w.info.x > 3.5 ? (w.shape.z >= c.pulse.x - 0.5 ? flash.x : w.shape.z < 0.5 ? flash.y : 0) : 0;
+        out.arc = float4(w.shape.z, w.shape.w, clockLight(1, a), clockLight(0, a));
         return out;
     }
     vertex WireOut chip_wire_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], const device Wire *wires [[buffer(0)]], constant Chip &c [[buffer(1)]],
@@ -64,11 +61,8 @@ enum ChipWireShaders {
         float2 c = saturate((wide - abs(local)) / px + 0.5);
         return c.x * c.y * min(1.0, half_.y / wide.y) * min(1.0, half_.x / wide.x);
     }
-    // 被拆掉的線由每一小段各自消失，新的線由終點往起點長回來。
-    inline float presence(float s, float4 state) {
-        float gone = state.y > 0 ? step(hash11(floor(s * 1.5) + 3.0), state.y * 1.02) : 0;
-        return step(state.x, s + 0.01) * (1 - gone);
-    }
+    // 被拆掉的線整條淡掉，新的線由終點往起點長回來。
+    inline float presence(float s, float4 state) { return step(state.x, s + 0.01) * (1 - state.y); }
 
     inline Surface wireSurface(WireOut in, constant Chip &c, constant GPUAudio &a, const device float *bands) {
         Surface s;
@@ -87,15 +81,15 @@ enum ChipWireShaders {
         }
         if (kind > 0.5 && kind < 1.5 || kind > 3.5) {
             bool tap = kind > 3.5;
-            float e = clockPulse(arc, c, a);
+            float e = clockLight(arc / c.pulse.x, a);
             s.color = mix(c.metal[3].rgb, c.clock.rgb, 0.30) * (0.52 + 0.40 * sheen) * bevel * ambient(c);
             if (tap) {
                 float ring = smoothstep(0.55, 0.75, max(abs(in.local.x) / in.size.x, abs(across)));
                 s.color *= 0.55 + 0.6 * ring;
-                e = max(e * 0.8, in.flash * 1.25);
+                e *= 1.15;
             }
             float core = 1 - 0.30 * across * across;
-            s.light = c.clock.rgb * e * core * 1.35 * (0.35 + 0.65 * c.pulse.z);
+            s.light = c.clock.rgb * e * core * 0.88 * (0.35 + 0.65 * c.pulse.z);
             return s;
         }
         float3 metal = c.metal[clamp(int(layer + 0.5), 0, 3)].rgb;
@@ -110,7 +104,7 @@ enum ChipWireShaders {
             // 高畫質：時脈樹的光也落在底下的金屬上。
             float2 off = in.p.xy - leafCentre(in.p.xy);
             float fall = in.arc.z * exp(-dot(off, off) / 20.0) + in.arc.w * exp(-dot(in.p.xy, in.p.xy) / 70.0);
-            s.color += metal * c.clock.rgb * fall * bevel * (0.45 + 0.12 * layer) * c.pulse.z;
+            s.color += metal * c.clock.rgb * fall * bevel * (0.30 + 0.08 * layer) * c.pulse.z;
         }
         float gap = 15, travel = arc - c.look.y * (0.75 + 0.5 * in.info.y) + in.info.y * 97;
         float slot = floor(travel / gap), ahead = (1 - fract(travel / gap)) * gap;
@@ -118,10 +112,10 @@ enum ChipWireShaders {
         float on = smoothstep(odds - 0.04, odds + 0.10, level * 0.55 * c.look.z) * saturate(level * c.look.z * 24);
         float spark = on * exp(-ahead / 2.6) * smoothstep(0.0, 0.35, ahead);
         s.light = mix(hue, c.clock.rgb, 0.25) * spark * 1.5 * step(kind, 0.5);
-        // 重繞：剛接通的線整條亮，生長中的前緣最亮。
+        // 重繞：接上的線柔和地亮著，生長中的前緣稍亮一點。
         if (in.info.z > 0.5) {
-            float tip = in.state.x > 0 ? exp(-max(0.0, arc - in.state.x) / 3.5) : 0;
-            s.light += mix(c.accent.rgb, c.clock.rgb, 0.35) * (in.state.z * 1.15 + tip);
+            float tip = in.state.x > 0 ? 0.6 * in.state.z * exp(-max(0.0, arc - in.state.x) / 5.0) : 0;
+            s.light += mix(hue, c.clock.rgb, 0.45) * (in.state.z + tip);
         }
         return s;
     }
@@ -141,12 +135,12 @@ enum ChipWireShaders {
     fragment float4 chip_shadow_fragment(WireOut in [[stage_in]], constant Chip &c [[buffer(1)]]) { return shadowColor(in, c); }
 
     // MARK: via：兩層之間的金屬柱
-    struct Via { float4 at; float4 info; }; // at：x、y、下層、上層索引；info：半寬、弧長、狀態、種類（1 時脈；訊號線是負的總長與起點）
+    struct Via { float4 at; float4 info; }; // at：x、y、下端（0…5 金屬層、6 矽面、7 + i 第 i 棟的屋頂）、上層；info：半寬、弧長、狀態、種類（1 時脈；訊號線是負的總長與起點）
     struct ViaOut { float4 position [[position]]; float across; float up; float4 info [[flat]]; float4 state [[flat]]; float half_ [[flat]]; float2 at [[flat]]; float flash [[flat]]; };
-    inline ViaOut viaVertex(uint vid, const device Via &v, constant Chip &c, constant GPUAudio &a, const device float4 *states, bool surging) {
+    inline ViaOut viaVertex(uint vid, const device Via &v, constant Chip &c, constant GPUAudio &a, const device float4 *states, const device float4 *roofs, bool surging) {
         float top = float(vid >> 1), side = float(vid & 1) * 2 - 1;
         float4 state = states[uint(v.info.z)];
-        float z = height(c, top > 0.5 ? v.at.w : v.at.z);
+        float z = top > 0.5 ? height(c, v.at.w) : v.at.z > 6.5 ? roofs[uint(v.at.z) - 7].x : height(c, v.at.z);
         float4 p = project(float3(v.at.xy, z), c);
         float unit = 1 / pixelsPerUnit(p.w, c, a), reach = v.info.x + 1.5 * unit;
         p.x += side * reach * c.right.w;
@@ -154,25 +148,25 @@ enum ChipWireShaders {
         if (surging) state.w = 1e6;
         if (surging && c.surge.y > 0 && v.info.w < 0.5) {
             state.w = growHead(-v.info.w, growSpan(-v.info.w, c), c);
-            if (grownPresence(v.at.xy, v.info.y, state.w, c) < 0.5) state.y = 1;
+            state.y = max(state.y, 1 - grownPresence(v.at.xy, v.info.y, state.w, c));
         }
         out.position = state.y >= 1 || state.x > v.info.y ? float4(-2, -2, 0, 1) : p;
         out.across = side * reach; out.up = z / height(c, 5); out.info = v.info; out.state = state; out.half_ = v.info.x; out.at = v.at.xy;
-        out.flash = clockPulse(v.info.y, c, a) * 0.8 + (v.info.w > 0.5 && v.info.y >= c.pulse.x - 0.5 ? clockFlash(c, a).x : 0);
+        out.flash = v.info.w > 0.5 ? clockLight(v.info.y / c.pulse.x, a) : 0;
         return out;
     }
     inline Surface viaSurface(ViaOut in, constant Chip &c) {
         Surface s;
         float px = fwidth(in.across), wide = max(in.half_, px * 0.5);
-        s.alpha = saturate((wide - abs(in.across)) / px + 0.5) * min(1.0, in.half_ / wide);
+        s.alpha = saturate((wide - abs(in.across)) / px + 0.5) * min(1.0, in.half_ / wide) * (1 - in.state.y);
         float round_ = in.across / in.half_, shade = ambient(c) * (0.24 + 0.30 * in.up) * (1.0 - 0.45 * smoothstep(-0.4, 1.0, round_));
         bool clock = in.info.w > 0.5;
         s.color = (clock ? mix(c.metal[3].rgb, c.clock.rgb, 0.25) : c.metal[2].rgb) * shade;
-        s.light = clock ? c.clock.rgb * in.flash * 0.75 * c.pulse.z : c.accent.rgb * in.state.z * 0.8;
+        s.light = clock ? c.clock.rgb * in.flash * 0.55 * c.pulse.z : mix(c.metal[3].rgb, c.clock.rgb, 0.45) * in.state.z * 0.8;
         return s;
     }
     vertex ViaOut chip_via_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], const device Via *vias [[buffer(0)]], constant Chip &c [[buffer(1)]],
-                                  constant GPUAudio &a [[buffer(2)]], const device float4 *states [[buffer(5)]]) { return viaVertex(vid, vias[iid], c, a, states, false); }
+                                  constant GPUAudio &a [[buffer(2)]], const device float4 *states [[buffer(5)]], const device float4 *roofs [[buffer(6)]]) { return viaVertex(vid, vias[iid], c, a, states, roofs, false); }
     fragment float4 chip_via_fragment(ViaOut in [[stage_in]], constant Chip &c [[buffer(1)]]) { return visible(viaSurface(in, c)); }
     fragment float4 chip_via_glow(ViaOut in [[stage_in]], constant Chip &c [[buffer(1)]]) { return luminous(viaSurface(in, c)); }
     """

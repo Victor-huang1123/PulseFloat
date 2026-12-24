@@ -53,6 +53,8 @@ struct ChipLayout {
     }
 
     let macros: [Macro]
+    /// 會隨音樂升降的每一棟，由遠到近。
+    let buildings: [ChipBuilding]
     private(set) var clock: [ClockSegment] = []
     private(set) var taps: [ClockTap] = []
     private(set) var cells: [Cell] = []
@@ -74,6 +76,7 @@ struct ChipLayout {
             Macro(kind: .sram, x0: 38, y0: 5, x1: 71, y1: 25),
             Macro(kind: .analog, x0: -73, y0: 6, x1: -56, y1: 25),
         ]
+        buildings = Self.buildings(around: macros)
         growClock()
         placePads()
         placeCells(&random)
