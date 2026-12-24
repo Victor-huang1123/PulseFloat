@@ -22,8 +22,10 @@ final class ChipGeometry {
     }
 
     static let layerCount = 6
-    static let slabHeight: Float = 0.9, dieThickness: Float = 3.4
-    static let slabIndex: Float = 7
+    /// 晶粒的厚度。
+    static let dieThickness: Float = 3.4
+    /// via 的下端：0…5 是金屬層，6 是矽面，7 + i 是第 i 棟的屋頂。
+    private static let ground: Float = 6, firstRoof: Float = 7
 
     let layout: ChipLayout
     let blocks, wires, vias, steps: any MTLBuffer
@@ -77,13 +79,21 @@ final class ChipGeometry {
         let w = Float(ChipLayout.halfWidth), d = Float(ChipLayout.halfDepth)
         var made = [Block(rect: SIMD4(-w, -d, w, d), info: SIMD4(-dieThickness, 0, 0, 0))]
         // 由遠到近，近的蓋住遠的。
-        for (i, pad) in layout.pads.sorted(by: { $0.y < $1.y }).enumerated() {
-            made.append(Block(rect: SIMD4(pad.x - pad.z, pad.y - pad.w, pad.x + pad.z, pad.y + pad.w), info: SIMD4(0, 0.38, 2, Float(i) / 97)))
+        for pad in layout.pads.sorted(by: { $0.y < $1.y }) {
+            made.append(Block(rect: SIMD4(pad.x - pad.z, pad.y - pad.w, pad.x + pad.z, pad.y + pad.w), info: SIMD4(0, 0.38, 3, lap(pad))))
         }
-        for macro in layout.macros.sorted(by: { $0.y1 < $1.y1 }) {
-            made.append(Block(rect: rect(macro), info: SIMD4(0, slabHeight, 1, hue(macro.kind))))
+        for (i, building) in layout.buildings.enumerated() {
+            made.append(Block(rect: building.rect, info: SIMD4(0, Float(i), building.macro == nil ? 2 : 1, building.macro.map(hue) ?? 0.5)))
         }
         return made
+    }
+
+    /// pad 在晶粒四周那一圈的位置 0...1：由左前角往右，再沿右側、後排、左側繞回來。
+    private static func lap(_ pad: SIMD4<Float>) -> Float {
+        let w: Float = 76.4, d: Float = 29.4, around = 4 * (w + d)
+        if pad.y == d { return (pad.x + w) / around }
+        if pad.x == w { return (2 * w + d - pad.y) / around }
+        return pad.y == -d ? (2 * w + 2 * d + w - pad.x) / around : (4 * w + 2 * d + pad.y + d) / around
     }
 
     private static func rect(_ macro: ChipLayout.Macro) -> SIMD4<Float> { SIMD4(Float(macro.x0), Float(macro.y0), Float(macro.x1), Float(macro.y1)) }
@@ -131,8 +141,7 @@ final class ChipGeometry {
                                                info: SIMD4(0, phase, state, net)))
                 } else {
                     let low = min(a.layer, b.layer), high = max(a.layer, b.layer)
-                    let onMacro = layout.macros.contains { $0.contains(Int(from.x), Int(from.y)) }
-                    pillar(&vias, at: from, low: low, high: high, onMacro: onMacro, info: SIMD4(0.15, arc + 0.5, state, -net))
+                    pillar(&vias, at: from, low: low, high: high, floor: floor(layout, from), info: SIMD4(0.15, arc + 0.5, state, -net))
                     // 換層處的金屬墊片（enclosure）比線寬大一點。
                     wires[high].append(Wire(ends: SIMD4(from.x - 0.27, from.y, from.x + 0.27, from.y), shape: SIMD4(Float(high), 0.27, arc, arc + 1),
                                             info: SIMD4(3, phase, state, net)))
@@ -174,26 +183,31 @@ final class ChipGeometry {
         // 時脈來源：PLL 輸出走垂直層接到根節點。
         let top = ChipLayout.clockVertical, height = Float(top)
         wires[top].append(Wire(ends: SIMD4(0, -15, 0, 0), shape: SIMD4(height, 0.40, 0, 0), info: SIMD4(1, 0, 0, 0)))
-        pillar(&vias, at: SIMD2(0, -15), low: -1, high: top, onMacro: true, info: SIMD4(0.24, 0, 0, 1))
+        pillar(&vias, at: SIMD2(0, -15), low: -1, high: top, floor: floor(layout, SIMD2(0, -15)), info: SIMD4(0.24, 0, 0, 1))
         for tap in layout.taps {
             let half: Float = tap.level == 0 ? 1.25 : tap.level == leaf ? 0.62 : 0.86 - 0.06 * Float(tap.level)
             // 葉節點停在水平層；其他分支點要接到兩層，墊片畫在上面那一層。
             let layer = tap.level == leaf ? ChipLayout.clockHorizontal : top
-            let onMacro = layout.macros.contains { $0.contains(Int(tap.at.x), Int(tap.at.y)) }
-            pillar(&vias, at: tap.at, low: -1, high: layer, onMacro: onMacro, info: SIMD4(tap.level == leaf ? 0.20 : 0.28, tap.distance, 0, 1))
+            pillar(&vias, at: tap.at, low: -1, high: layer, floor: floor(layout, tap.at), info: SIMD4(tap.level == leaf ? 0.20 : 0.28, tap.distance, 0, 1))
             wires[layer].append(Wire(ends: SIMD4(tap.at.x - half, tap.at.y, tap.at.x + half, tap.at.y),
                                      shape: SIMD4(Float(layer), half, tap.distance, tap.distance), info: SIMD4(4, 0, 0, 0)))
         }
     }
 
     /// 穿過好幾層的 via 堆疊拆成一層一段，跟著該層一起畫，前面的金屬線才會正確蓋住它。
-    private static func pillar(_ vias: inout [[Via]], at point: SIMD2<Float>, low: Int, high: Int, onMacro: Bool, info: SIMD4<Float>) {
+    private static func pillar(_ vias: inout [[Via]], at point: SIMD2<Float>, low: Int, high: Int, floor: Float, info: SIMD4<Float>) {
         var layer = low + 1
         while layer <= high {
-            let base = layer > 0 ? Float(layer - 1) : onMacro ? slabIndex : 6
+            let base = layer > 0 ? Float(layer - 1) : floor
             vias[layer].append(Via(at: SIMD4(point.x, point.y, base, Float(layer)), info: info))
             layer += 1
         }
+    }
+
+    /// 接腳站在哪裡：所在那一棟的屋頂，或矽面。
+    private static func floor(_ layout: ChipLayout, _ p: SIMD2<Float>) -> Float {
+        let i = layout.buildings.firstIndex { p.x >= $0.rect.x && p.x <= $0.rect.z && p.y >= $0.rect.y && p.y <= $0.rect.w }
+        return i.map { firstRoof + Float($0) } ?? ground
     }
 
     /// 整條路徑的弧長；換一次層算一格。

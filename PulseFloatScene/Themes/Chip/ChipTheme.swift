@@ -3,7 +3,8 @@ import PulseFloatCore
 import simd
 
 /// 晶片：斜俯視的矽晶粒與立體的金屬繞線（Metal）。
-/// 頻譜是由前往後延伸的功率熱圖；大鼓是沿 H-tree 擴散、同時抵達所有葉節點的時脈脈衝；小鼓拆線重繞；hi-hat 點亮 IO pad。
+/// 每個巨集與元件區是一棟樓，跟著自己的頻段升降、發光；大鼓點亮整棵 H-tree，同時讓金屬層張開再輕輕落回；
+/// 重的小鼓偶爾拆一條線重繞；高頻是沿著 IO pad 跑的一道光。
 @MainActor
 final class ChipTheme: GPUTheme {
     private let context: GPUContext
@@ -14,9 +15,12 @@ final class ChipTheme: GPUTheme {
     private let bandRing: GPURing
     private let stateRing: GPURing
     private let waveRing: GPURing
+    private let roofRing: GPURing
     private let bloom: GlowPass
     private var colors = ChipColors(.glacier)
     private var states: [SIMD4<Float>] = []
+    private var roofs: [SIMD4<Float>] = []
+    /// 正在擴張的搜尋波前；最多一個。
     private var waves: [Wave] = []
     private var msaa: (any MTLTexture)?
     private var glowSource: (any MTLTexture)?
@@ -28,7 +32,7 @@ final class ChipTheme: GPUTheme {
     private struct Uniforms: BitwiseCopyable {
         var right, up, forward, target: SIMD4<Float>
         var z0, z1, look, pulse, fade: SIMD4<Float>
-        var deep, tint, clock, accent: SIMD4<Float>
+        var deep, tint, clock: SIMD4<Float>
         var metal0, metal1, metal2, metal3: SIMD4<Float>
         var gate, surge: SIMD4<Float>
     }
@@ -36,13 +40,15 @@ final class ChipTheme: GPUTheme {
     init(context: GPUContext) {
         self.context = context
         geometry = ChipGeometry.shared(context)
-        motion = ChipMotion(netCount: geometry?.layout.reroutes.count ?? 0)
+        motion = ChipMotion(netCount: geometry?.layout.reroutes.count ?? 0, buildings: geometry?.layout.buildings ?? [])
         bandRing = GPURing(device: context.device, label: "chip bands")
         stateRing = GPURing(device: context.device, label: "chip states")
         waveRing = GPURing(device: context.device, label: "chip waves")
+        roofRing = GPURing(device: context.device, label: "chip roofs")
         bloom = GlowPass(context: context)
         states = [SIMD4<Float>](repeating: .zero, count: 1 + (geometry?.fields.count ?? 0))
-        waves.reserveCapacity(6)
+        roofs = [SIMD4<Float>](repeating: .zero, count: max(1, motion.city.buildings.count))
+        waves.reserveCapacity(1)
     }
 
     var isAtRest: Bool { beat.isAtRest && motion.isSettled }
@@ -54,7 +60,7 @@ final class ChipTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        motion.update(frame: frame, beat: beat, amount: settings.amount)
+        motion.update(frame: frame, beat: beat)
     }
 
     func encode(_ pass: GPUPass) {
@@ -93,20 +99,23 @@ final class ChipTheme: GPUTheme {
         let geometry: ChipGeometry
         let uniforms: Uniforms
         let audio: GPUAudio
-        let bands, states: any MTLBuffer
+        let bands, states, roofs: any MTLBuffer
         let waves: (any MTLBuffer)?
         let waveCount: Int
         let isDropping: Bool
 
         @MainActor init?(_ theme: ChipTheme, _ geometry: ChipGeometry, _ pass: GPUPass) {
             theme.fillStates(geometry)
-            guard let bands = theme.bandRing.upload(theme.motion.bands), let states = theme.stateRing.upload(theme.states) else { return nil }
+            uniforms = theme.makeUniforms(pass)
+            theme.motion.city.fill(&theme.roofs, low: uniforms.z0.x, high: uniforms.z0.z, scene: theme.scene)
+            guard let bands = theme.bandRing.upload(theme.motion.bands), let states = theme.stateRing.upload(theme.states),
+                  let roofs = theme.roofRing.upload(theme.roofs) else { return nil }
             self.geometry = geometry
             self.bands = bands
             self.states = states
+            self.roofs = roofs
             waves = theme.waveRing.upload(theme.waves)
             waveCount = theme.waves.count
-            uniforms = theme.makeUniforms(pass)
             isDropping = theme.motion.gate > 0 || theme.beat.drop.strength > 0
             audio = theme.beat.uniforms(pass, colors: theme.colors.heat, amount: theme.settings.amount)
         }
@@ -128,6 +137,7 @@ final class ChipTheme: GPUTheme {
         encoder.setFragmentBuffer(scene.bands, offset: 0, index: 3)
         encoder.setFragmentBuffer(geometry.steps, offset: 0, index: 4)
         encoder.setVertexBuffer(scene.states, offset: 0, index: 5)
+        encoder.setVertexBuffer(scene.roofs, offset: 0, index: 6)
         encoder.setFragmentTexture(geometry.die, index: 0)
         encoder.setRenderPipelineState(block)
         encoder.setVertexBuffer(geometry.blocks, offset: 0, index: 0)
@@ -150,6 +160,9 @@ final class ChipTheme: GPUTheme {
 
     // MARK: 每幀資料
 
+    /// 爆點與張力的大場面現在演到哪裡。
+    private var scene: ChipDrop { ChipDrop(gate: motion.gate, drop: beat.drop) }
+
     /// 每條可重繞的線的顯示狀態與正在擴張的波前。
     private func fillStates(_ geometry: ChipGeometry) {
         waves.removeAll(keepingCapacity: true)
@@ -162,50 +175,42 @@ final class ChipTheme: GPUTheme {
             }
             net += 1
         }
+        guard let item = motion.active else { return }
+        let t = item.age, base = 1 + item.net * ChipMotion.candidates
+        let field = geometry.fields[item.net * ChipMotion.candidates + item.to]
         // 分區斷電時搜尋的波前也跟著暗。
-        let amount = min(1.3, 0.35 + 0.65 * settings.amount) * (1 - 0.55 * motion.gate)
-        var i = 0
-        while i < motion.active.count {
-            let item = motion.active[i], t = item.age, base = 1 + item.net * ChipMotion.candidates
-            let field = geometry.fields[item.net * ChipMotion.candidates + item.to]
-            let power = (0.45 + 0.55 * item.strength) * amount
-            // 拆線：先整條閃一下，再一小段一小段消失。
-            let gone = min(1, max(0, (t - 0.02) / 0.16))
-            states[base + item.from] = SIMD4(0, gone, power * exp(-t / 0.10), 0)
-            // 搜尋期間新路徑還不存在；找到終點後由終點往起點接回來。
-            let traced = min(1, max(0, (t - ChipMotion.searchTime) / ChipMotion.traceTime))
-            let settled = max(0, t - ChipMotion.searchTime - ChipMotion.traceTime)
-            states[base + item.to] = SIMD4(field.length * (1 - traced), traced > 0 ? 0 : 1, power * 1.1 * exp(-settled / 0.26), 0)
-            let front = field.reach * min(1, (t + 0.03) / ChipMotion.searchTime)
-            let fade = max(0, 1 - max(0, t - ChipMotion.searchTime) / 0.30)
-            if fade > 0 {
-                waves.append(Wave(rect: field.rect, info: SIMD4(Float(field.offset), front, fade * fade * min(1, power), field.reach)))
-            }
-            i += 1
-        }
+        let power = item.strength * min(1.3, 0.35 + 0.65 * settings.amount) * (1 - 0.55 * motion.gate)
+        // 舊的線慢慢淡掉；搜尋期間新路徑還不存在，找到終點後由終點往起點接回來，亮著接通、慢慢冷卻。
+        states[base + item.from] = SIMD4(0, ChipDrop.smooth(t / ChipMotion.searchTime), 0, 0)
+        let traced = ChipDrop.smooth((t - ChipMotion.searchTime) / ChipMotion.traceTime)
+        let cooled = ChipDrop.smooth((t - ChipMotion.searchTime - ChipMotion.traceTime) / (ChipMotion.duration - ChipMotion.searchTime - ChipMotion.traceTime))
+        states[base + item.to] = SIMD4(field.length * (1 - traced), traced > 0 ? 0 : 1, power * 0.8 * (1 - cooled), 0)
+        let front = field.reach * ChipDrop.smooth(0.12 + 0.88 * t / ChipMotion.searchTime)
+        let fade = ChipDrop.smooth(t / 0.12) * (1 - ChipDrop.smooth((t - ChipMotion.searchTime) / 0.45))
+        if fade > 0 { waves.append(Wave(rect: field.rect, info: SIMD4(Float(field.offset), front, 0.6 * fade * power, field.reach))) }
     }
 
     private func makeUniforms(_ pass: GPUPass) -> Uniforms {
         let size = pass.size, amount = settings.amount
-        let scene = ChipDrop(gate: motion.gate, drop: beat.drop)
+        let scene = scene
         let yaw = -0.105 + motion.sway * 0.075 * beat.wave(0.23) + scene.yaw, pitch = 0.72 + motion.sway * 0.030 * beat.wave(0.31, 1)
         let forward = SIMD3(sin(yaw) * cos(pitch), cos(yaw) * cos(pitch), sin(pitch))
         let right = simd_normalize(simd_cross(SIMD3(0, 0, 1), forward)) * -1, up = simd_cross(forward, right) * -1
         // 高度固定容納整個晶粒的前後緣；左右超出視窗。窄視窗改為以寬度為準。
         let aspect = size.x / max(1, size.y), tall = max(52, 112 / max(0.2, aspect)) * scene.zoom
-        let sy = 2 / tall, sx = sy / aspect, stretch = (1 + motion.lift) * scene.stretch(amount: amount)
+        let sy = 2 / tall, sx = sy / aspect, stretch = scene.stretch(amount: amount)
         let isSmall = pass.isThumbnail
-        func z(_ base: Float) -> Float { base * stretch }
+        func z(_ base: Float, _ layer: Int) -> Float { (base + scene.hover(playing: motion.playing)) * stretch + motion.lift(layer: layer, beat: beat, amount: amount) }
         let drift = motion.sway * 2.6 * beat.wave(0.17)
         return Uniforms(
             right: SIMD4(right, sx), up: SIMD4(up, sy), forward: SIMD4(forward, 1 / 120), target: SIMD4(drift, 1.5, 0, 0.02),
-            z0: SIMD4(z(1.5), z(2.2), z(3.2), z(4.0)), z1: SIMD4(z(6.2), z(7.0), 0, ChipGeometry.slabHeight),
+            z0: SIMD4(z(1.5, 0), z(2.2, 1), z(3.2, 2), z(4.0, 3)), z1: SIMD4(z(6.2, 4), z(7.0, 5), 0, 0),
             look: SIMD4(settings.quality == .high ? 1 : 0, motion.flow, motion.traffic, settings.quality == .low || isSmall ? 0 : 0.9 * pass.scale * min(2, size.y / 155)),
-            pulse: SIMD4(ChipLayout.clockReach, 0.26, 0.4 + 0.6 * amount, geometry?.longest ?? 1),
+            pulse: SIMD4(ChipLayout.clockReach, motion.playing, 0.4 + 0.6 * amount, geometry?.longest ?? 1),
             fade: SIMD4(min(size.x * 0.085, 48), min(size.y * 0.05, 8), 0, 0),
-            deep: SIMD4(colors.deep, 1), tint: SIMD4(colors.tint, 1), clock: SIMD4(colors.clock, 1), accent: SIMD4(colors.accent, 1),
+            deep: SIMD4(colors.deep, 1), tint: SIMD4(colors.tint, 1), clock: SIMD4(colors.clock, 1),
             metal0: SIMD4(colors.metal[0], 1), metal1: SIMD4(colors.metal[1], 1), metal2: SIMD4(colors.metal[2], 1), metal3: SIMD4(colors.metal[3], 1),
-            gate: SIMD4(scene.gate, 0, 0, 0), surge: SIMD4(scene.age, scene.strength, scene.seed, scene.strength * (0.45 + 0.55 * amount)))
+            gate: SIMD4(scene.gate, motion.lap, motion.shimmer, 0), surge: SIMD4(scene.age, scene.strength, scene.seed, scene.strength * (0.7 + 0.3 * amount)))
     }
 
     /// 尺寸或取樣數改變時重建貼圖；平常只比對大小。
