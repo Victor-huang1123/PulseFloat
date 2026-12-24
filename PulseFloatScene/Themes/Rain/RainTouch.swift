@@ -67,10 +67,10 @@ struct RainTouch {
         // 視窗大的時候手指相對小一點；劃得越快，擦得越窄。
         let scale = min(1.15, max(0.55, pow(155 / pointer.size.y, 0.45)))
         let reach = 0.102 * scale * (0.62 + 0.38 * pointer.presence) * (1.08 - 0.28 * pointer.pace)
-        if let place = lifted, simd_distance(place, to) > 2.1 * Self.pad * scale { lifted = nil }
+        if let place = lifted, simd_distance(place, to) > 2.2 * Self.pad * scale { (lifted, isTouching) = (nil, false) }
         if pointer.presence > 0, lifted == nil {
             let from = isTouching ? pointer.previous * unit : to
-            if from != to || !isTouching { wipe(from: from, to: to, radius: reach, calm: pointer.calm, rain) }
+            if from != to || !isTouching { wipe(from: from, to: to, radius: reach, pad: Self.pad * scale, calm: pointer.calm, rain) }
         }
         isTouching = pointer.presence > 0
         finger = SIMD4(to.x, to.y, lifted == nil ? pointer.presence * min(1, pointer.speed / 160) : 0, reach)
@@ -134,7 +134,7 @@ struct RainTouch {
 
     // MARK: 擦
 
-    private mutating func wipe(from a: SIMD2<Float>, to b: SIMD2<Float>, radius r: Float, calm: Bool, _ rain: RainDrops) {
+    private mutating func wipe(from a: SIMD2<Float>, to b: SIMD2<Float>, radius r: Float, pad: Float, calm: Bool, _ rain: RainDrops) {
         quiet = 0
         if let last = marks.last, last.age < 0.03, last.b == a, simd_distance(last.a, b) < 0.03 {
             (marks[marks.count - 1].b, marks[marks.count - 1].r, marks[marks.count - 1].age) = (b, r, 0)
@@ -143,7 +143,7 @@ struct RainTouch {
             marks.append(Mark(a: a, b: b, r: r))
         }
         // 滑過舊的指印就把它擦掉。
-        prints.removeAll { $0.time > 0.2 && Self.distance($0.place, a, b) < r + 0.3 * Self.pad }
+        prints.removeAll { $0.time > 0.2 && Self.distance($0.place, a, b) < r + 0.3 * pad }
         let k = aspect / rain.aspect
         var i = 0
         while i < rain.drops.count {

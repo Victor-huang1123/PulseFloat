@@ -85,7 +85,7 @@ enum RainGlassShaders {
         float3 lit = mix(sharp * 1.12, milk, fog);
         if (T && wiped.open > 0) {
             // 擦乾淨的地方看得見對焦的街道：暗部壓深，窗光與街燈才亮得起來；殘留的水膜讓它微微扭曲。
-            float2 clean = (at - ZOOM_CENTRE) * (1 - 0.035 * focus) + ZOOM_CENTRE + wiped.film * float2(0.004, 0.010) * toUV;
+            float2 clean = (at - ZOOM_CENTRE) * (1 - 0.035 * focus) + ZOOM_CENTRE + wiped.film * float2(0.0015, 0.0035) * toUV;
             float3 street = city.sample(mipClamp, clean, level(0)).rgb;
             street = street * street / (street + 0.022) * 3.3 + soft * 0.08 + wide * 0.09;
             lit = mix(lit, street * (1 + 0.30 * wiped.film), wiped.open);

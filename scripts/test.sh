@@ -31,9 +31,10 @@ if [ "$SUITE" != scene ]; then
   run core-rest PulseFloatCoreTests "$(classes PulseFloatCoreTests | grep -vx "$HEAVY" | join)"
 fi
 if [ "$SUITE" != core ]; then
-  HEAVY=SceneRendererTests
-  run scene-contract PulseFloatSceneTests "$HEAVY"
-  run scene-rest PulseFloatSceneTests "$(classes PulseFloatSceneTests | grep -vx "$HEAVY" | join)"
+  # 每個主題都要跑過一遍的三類最久，各自一個程序。
+  HEAVY=(SceneRendererTests PointerContractTests PipelineCatalogTests)
+  for class in "${HEAVY[@]}"; do run "scene-$class" PulseFloatSceneTests "$class"; done
+  run scene-rest PulseFloatSceneTests "$(classes PulseFloatSceneTests | grep -vxF "$(printf '%s\n' "${HEAVY[@]}")" | join)"
 fi
 STATUS=0
 for pid in "${PIDS[@]}"; do wait "$pid" || STATUS=1; done

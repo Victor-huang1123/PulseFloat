@@ -60,7 +60,7 @@ enum RainTouchShaders {
             w.ridge = (1 - q * q) * saturate(s.y * 1.6) * smoothstep(0.7, 1.9, pixels);
             w.slope = -inward * q;
         }
-        float line = vnoise(float2(s.x * 12.0 + (inward.y < 0 ? 31.0 : 0.0), dot(p, float2(2.1, 1.6))));
+        float line = vnoise(float2(s.x * 9.0 + (inward.y < 0 ? 31.0 : 0.0), dot(p, float2(2.1, 1.6))));
         w.film = s.y * (line - 0.5) * 2 * smoothstep(0.10, 0.25, s.x);
         return w;
     }

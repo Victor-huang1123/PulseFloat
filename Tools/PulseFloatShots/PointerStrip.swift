@@ -63,17 +63,34 @@ private func restReport(_ theme: ThemeID, _ gesture: PointerGesture) -> String {
     while waited < 60 || (!plain.isAtRest && waited < 480) { _ = step(); waited += 1 }
     guard plain.isAtRest else { return "沒有滑鼠時 8 秒內也不會靜止" }
     // 一直沒有動作的時候也要有反應：記下手勢進行中有多少幀和沒碰過的不同。
-    var hand = PointerPlayer(gesture), changed = 0, pictures = step()
+    // 平復前的最後一幀還差很多的話，回到靜止時就會看到畫面跳一下。
+    var hand = PointerPlayer(gesture), changed = 0, pop = 0, pictures = step()
     while hand.time < gesture.end + 6 {
         hand.advance(dt: dt, size: points, on: touched)
         pictures = step()
-        if pictures.0?.pixels != pictures.1?.pixels { changed += 1 }
+        let gap = largestDifference(pictures.0?.pixels ?? [], pictures.1?.pixels ?? [])
+        if gap > 0 { (changed, pop) = (changed + 1, gap) }
         if hand.time > gesture.end, touched.isAtRest { break }
     }
     guard touched.isAtRest else { return "滑鼠離開 6 秒後還沒有靜止" }
     let same = pictures.0?.pixels == pictures.1?.pixels
     return String(format: "最後一個動作後 %.2f 秒回到靜止，", hand.time - gesture.end) + (same ? "和沒碰過的畫面逐像素相同" : "但畫面和沒碰過的不同")
-        + (changed == 0 ? "（靜音時沒有反應）" : "")
+        + (changed == 0 ? "（靜音時沒有反應）" : "，平復前一幀最多差 \(pop)/255")
+}
+
+/// 兩張圖每個通道最多差多少。
+private func largestDifference(_ a: [UInt8], _ b: [UInt8]) -> Int {
+    guard a != b, a.count == b.count else { return a == b ? 0 : 255 }
+    var i = 0, most: UInt8 = 0
+    a.withUnsafeBufferPointer { a in
+        b.withUnsafeBufferPointer { b in
+            while i < a.count {
+                most = max(most, a[i] > b[i] ? a[i] - b[i] : b[i] - a[i])
+                i += 1
+            }
+        }
+    }
+    return Int(most)
 }
 
 /// 疊上游標；影格的像素密度固定是 2。
