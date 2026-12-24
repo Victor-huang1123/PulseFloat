@@ -18,24 +18,46 @@ final class HUDThemeTests: XCTestCase {
         try XCTUnwrap(renderer.renderOffscreen(frame: frame, dt: ScriptedBeat.dt, width: width, height: height))
     }
 
-    /// 大鼓從左下（低頻端）送出光包：先亮左邊的走線，之後才亮上方靠近儀表的走線。
-    func testKickDispatchesPacketsFromTheLowEnd() throws {
+    /// 大鼓：右上的拍點環在同一幀亮起；壓力波由低頻端出發，稍後才到高頻端。
+    func testKickFiresTheRingAndSendsAWaveAwayFromTheLowEnd() throws {
         let struck = try makeRenderer(), calm = try makeRenderer()
         var a = ScriptedBeat(values: [Float](repeating: 0.4, count: 64)), b = a
-        // 版面在第一次繪製時才建立。
-        for _ in 0..<60 { _ = try image(struck, a.next()); _ = try image(calm, b.next()) }
-        func compare(after frames: Int, _ first: ScriptedBeat.Hit) throws -> (left: Double, top: Double) {
-            struck.advance(frame: a.next(first), dt: ScriptedBeat.dt)
-            calm.advance(frame: b.next(), dt: ScriptedBeat.dt)
-            for _ in 0..<frames { struck.advance(frame: a.next(), dt: ScriptedBeat.dt); calm.advance(frame: b.next(), dt: ScriptedBeat.dt) }
-            let x = try image(struck, a.next()), y = try image(calm, b.next())
-            return (x.difference(y, x: 4..<22, y: 80..<196), x.difference(y, x: 260..<440, y: 2..<12))
+        for _ in 0..<60 { struck.advance(frame: a.next(), dt: ScriptedBeat.dt); calm.advance(frame: b.next(), dt: ScriptedBeat.dt) }
+        let hit = try image(struck, a.next(.kick)), plain = try image(calm, b.next())
+        XCTAssertGreaterThan(hit.difference(plain, x: 462..<516, y: 6..<56), 6, "拍點環要在打下的那一幀就亮")
+        XCTAssertLessThan(hit.difference(plain, x: 380..<440, y: 70..<120), 2, "波還沒到高頻端")
+        for _ in 0..<27 { struck.advance(frame: a.next(), dt: ScriptedBeat.dt); calm.advance(frame: b.next(), dt: ScriptedBeat.dt) }
+        let later = try image(struck, a.next()), still = try image(calm, b.next())
+        XCTAssertGreaterThan(later.difference(still, x: 380..<440, y: 70..<120), 2, "半秒後波應該走到高頻端")
+    }
+
+    /// 速度由鼓點推算：規律的鼓點要準，亂打的時候不能硬湊出一個數字。
+    func testTempoIsReadFromTheKicksOnlyWhenTheyAreRegular() {
+        func tempo(_ times: [Double]) -> Int? {
+            var tempo = HUDTempo(), beat = BeatField(), script = ScriptedBeat(values: [0.5]), next = 0, clock = 0.0
+            while next < times.count {
+                clock += ScriptedBeat.dt
+                let hits = clock >= times[next]
+                if hits { next += 1 }
+                beat.update(frame: script.next(hits ? .kick : .none), dt: ScriptedBeat.dt)
+                tempo.update(beat)
+            }
+            return tempo.beatsPerMinute
         }
-        let early = try compare(after: 4, .kick)
-        XCTAssertGreaterThan(early.left, 5, "左側走線應該亮起")
-        XCTAssertLessThan(early.top, 0.5, "光包還沒到上方")
-        let later = try compare(after: 22, .none)
-        XCTAssertGreaterThan(later.top, 2, "光包應該跑到上方走線")
+        XCTAssertEqual(Double(tempo((1...24).map { Double($0) * 60 / 128 }) ?? 0), 128, accuracy: 1)
+        XCTAssertEqual(Double(tempo((1...20).map { Double($0) * 60 / 92 }) ?? 0), 92, accuracy: 1)
+        var time = 0.0, random = SplitMix(seed: 5)
+        XCTAssertNil(tempo((1...24).map { _ in time += 0.2 + 0.7 * Double(random.next()); return time }), "亂打不是一個速度")
+    }
+
+    /// 準線讀出來的響度量自波形：1 kHz、−12 dBFS 的正弦波在 1 kHz 讀到約 −12，在別處小很多。
+    func testCrosshairMeasuresTheLoudnessOfOneBand() throws {
+        let amplitude = pow(10, Float(-12) / 20), wave = (0..<SpectrumFrame.waveLength).map { SIMD2<Float>(repeating: amplitude * sin(Float($0) * 2 * .pi * 1000 / 48_000)) }
+        let here = try XCTUnwrap(HUDMeters.loudness(of: wave, at: HUDLayout.position(1000)))
+        XCTAssertEqual(here, -12, accuracy: 2.5)
+        XCTAssertLessThan(try XCTUnwrap(HUDMeters.loudness(of: wave, at: HUDLayout.position(4000))), -45)
+        XCTAssertNil(HUDMeters.loudness(of: [], at: 0.5))
+        XCTAssertEqual(HUDMeters.frequency(at: HUDLayout.position(250)).0, "250")
     }
 
     /// 聲音突然停掉：前景立刻平了，後方仍留著剛才的頻譜往深處退；三秒內全部流走並回到靜止構圖。
@@ -46,15 +68,15 @@ final class HUDThemeTests: XCTestCase {
         let silence = SpectrumFrame.silent(bandCount: 64)
         for _ in 0..<12 { renderer.advance(frame: silence, dt: ScriptedBeat.dt) }
         let fading = try image(renderer, silence), rest = try image(fresh, silence)
-        let plot = (x: 120..<400, y: 50..<150)
+        let plot = (x: 120..<400, y: 40..<130)
         XCTAssertGreaterThan(fading.difference(rest, x: plot.x, y: plot.y), 1, "歷史曲線應該還在")
         for _ in 0..<170 { renderer.advance(frame: silence, dt: ScriptedBeat.dt) }
         XCTAssertTrue(renderer.isAtRest, "靜音 3 秒內要收斂")
         XCTAssertTrue(try image(renderer, silence).pixels == image(fresh, silence).pixels)
     }
 
-    /// 爆點演完的那一刻由貼圖換回直接繪製：前後兩幀的差別不能比平常的一幀大，三片玻璃才是真的歸位。
-    func testExplodedLayersDockWithoutAJump() throws {
+    /// 爆點演完的那一刻鏡頭停在第二台儀表前、換回平常的那一台：前後兩幀的差別不能比平常的一幀大。
+    func testTheFlightLandsWithoutAJump() throws {
         let renderer = try makeRenderer()
         var beat = ScriptedBeat(values: [Float](repeating: 0.4, count: 64))
         for _ in 0..<90 { _ = try image(renderer, beat.next()) }
@@ -67,7 +89,7 @@ final class HUDThemeTests: XCTestCase {
             last = next
         }
         let swap = Int(HUDMotion.end / Float(ScriptedBeat.dt))
-        XCTAssertGreaterThan(steps[0..<20].max() ?? 0, 5, "爆點要真的拉開")
+        XCTAssertGreaterThan(steps[0..<20].max() ?? 0, 5, "爆點要真的飛出去")
         XCTAssertLessThan(steps[(swap - 3)...(swap + 2)].max() ?? 99, (steps[(swap + 3)...].max() ?? 0) + 0.4)
     }
 
