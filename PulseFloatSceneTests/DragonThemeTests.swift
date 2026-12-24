@@ -67,4 +67,19 @@ final class DragonThemeTests: XCTestCase {
             XCTAssertLessThan(gap(motion, fresh, 10) + gap(motion, fresh, 60) + simd_distance(motion.headPlace, fresh.headPlace), 1e-4)
         }
     }
+
+    /// 示範音樂的靜音帶著慢慢衰減的尾巴，比一下子全部歸零更難停下來。
+    func testFadingMusicComesToRest() {
+        let audio = DemoAudio(seed: 9)
+        var beat = BeatField(), motion = DragonMotion(), i = 0
+        audio.program = .music
+        while i < 180 + 200 {
+            if i == 180 { audio.program = .silence }
+            let frame = audio.next(dt: dt)
+            beat.update(frame: frame, dt: dt)
+            motion.update(frame: frame, beat: beat, amount: 1)
+            i += 1
+        }
+        XCTAssertTrue(motion.isSettled)
+    }
 }

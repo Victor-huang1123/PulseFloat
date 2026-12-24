@@ -46,14 +46,15 @@ struct DragonMotion {
     // MARK: - 每幀
 
     mutating func update(frame: SpectrumFrame, beat: BeatField, amount: Float) {
-        let dt = beat.dt
-        swing = approach(swing, beat.activity > 0 ? 1 : 0, dt: dt, attack: 0.5, release: 0.42, snap: 4e-3)
+        // 靜音後活動量與張力會留一點尾巴，低於門檻就當成沒有。
+        let dt = beat.dt, playing = beat.activity > 0.02, tension = beat.tension > 0.004 ? beat.tension : 0
+        swing = approach(swing, playing ? 1 : 0, dt: dt, attack: 0.5, release: 0.42, snap: 4e-3)
         if beat.dropHit != nil { coilFrom = coil }
-        coil = beat.drop.strength > 0 ? 0 : approach(coil, beat.tension, dt: dt, attack: 0.16, release: 0.30, snap: 4e-3)
+        coil = beat.drop.strength > 0 ? 0 : approach(coil, tension, dt: dt, attack: 0.16, release: 0.30, snap: 4e-3)
         var i = 0
         while i < Self.spineCount {
             let value = BeatField.resample(frame.values, i, of: Self.spineCount)
-            levels[i] = approach(levels[i], value, dt: dt, attack: 0.022, release: 0.15, snap: 4e-3)
+            levels[i] = approach(levels[i], value > 0.01 ? value : 0, dt: dt, attack: 0.022, release: 0.15, snap: 4e-3)
             i += 1
         }
         let kick = beat.kickNow * beat.kickNow
