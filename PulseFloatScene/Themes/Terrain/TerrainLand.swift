@@ -53,9 +53,9 @@ struct TerrainLand: BitwiseCopyable {
     }
 }
 
-/// 深度狀態。
+/// 三種深度狀態：地面寫入深度、稜線與火花只比較、天空不管深度。
 @MainActor
-struct TerrainMeshes {
+struct TerrainDepthStates {
     let nearest, visible, ignore: any MTLDepthStencilState
 
     init?(_ context: GPUContext) {

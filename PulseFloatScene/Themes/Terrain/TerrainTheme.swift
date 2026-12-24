@@ -12,7 +12,7 @@ import simd
 @MainActor
 final class TerrainTheme: GPUTheme {
     private let context: GPUContext
-    private let meshes: TerrainMeshes?
+    private let meshes: TerrainDepthStates?
     private let bloom: GlowPass
     private let ring: GPURing
     private let targets: TerrainTargets
@@ -34,7 +34,7 @@ final class TerrainTheme: GPUTheme {
 
     init(context: GPUContext) {
         self.context = context
-        meshes = TerrainMeshes(context)
+        meshes = TerrainDepthStates(context)
         bloom = GlowPass(context: context)
         ring = GPURing(device: context.device, label: "terrain history")
         targets = TerrainTargets(context: context)
