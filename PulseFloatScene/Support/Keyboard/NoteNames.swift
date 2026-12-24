@@ -6,8 +6,9 @@ import simd
 
 /// 88 個鍵的音名（A0...C8，黑鍵用升記號）與它們的排字。
 enum NoteNames {
-    /// 字形在 `NoteGlyphs` 裡的順序。
-    static let glyphs: [String] = ["C", "D", "E", "F", "G", "A", "B", "♯", "0", "1", "2", "3", "4", "5", "6", "7", "8"]
+    /// 字形在 `NoteGlyphs` 裡的順序：前面 17 個給音名，其餘只有和弦名用到。
+    static let glyphs: [String] = ["C", "D", "E", "F", "G", "A", "B", "♯", "0", "1", "2", "3", "4", "5", "6", "7", "8",
+                                   "9", "♭", "/", "m", "a", "j", "s", "u", "d", "i", "g"]
     private static let scale: [(letter: Int, isSharp: Bool)] = [(0, false), (0, true), (1, false), (1, true), (2, false), (3, false), (3, true), (4, false), (4, true), (5, false), (5, true), (6, false)]
 
     /// 一個鍵的字形：字母、升記號（沒有時是 -1）、八度。
@@ -35,8 +36,23 @@ struct NoteGlyph: BitwiseCopyable {
     var rim: SIMD4<Float>
 }
 
-/// 音名用的距離場字形：一張小貼圖畫得出任何大小、帶外框的清楚小字。字形整個行程只烘焙一次。
+/// 音名與和弦名用的距離場字形：一張小貼圖畫得出任何大小、帶外框的清楚小字。字形整個行程只烘焙一次。
 struct NoteGlyphs {
+    /// 排好的一行字：每個字的字形、大小（字級的倍數）與抬高多少；最多 16 個字。
+    struct Line: Equatable {
+        private(set) var glyphs = SIMD16<Int8>(repeating: 0), scales = SIMD16<Float>(repeating: 0), raises = SIMD16<Float>(repeating: 0)
+        private(set) var count = 0
+        /// 整行有多寬（字級的倍數）。
+        private(set) var width: Float = 0
+
+        mutating func add(_ glyph: Int, scale: Float, raise: Float) {
+            guard count < 16 else { return }
+            (glyphs[count], scales[count], raises[count]) = (Int8(glyph), scale, raise)
+            width += atlas.advances[glyph] * scale
+            count += 1
+        }
+    }
+
     /// 每個字格的像素、字級、距離場涵蓋的距離（px）。
     private static let cell = 64, em: Float = 42, reach: Float = 11
     private struct Atlas {
@@ -75,6 +91,29 @@ struct NoteGlyphs {
         if part.y >= 0 { add(part.y, NoteNames.sharpScale, raise: 0.05) }
         // 八度與字母同一條基線。
         add(part.z, NoteNames.octaveScale, raise: -0.35 * (1 - NoteNames.octaveScale))
+    }
+
+    /// 和弦名的一行字：根音最大，種類與斜線後面的低音小一點，同一條基線；升降記號靠上。
+    static func line(_ chord: Chord) -> Line {
+        var line = Line(), scale: Float = 1
+        for (index, letter) in chord.name.enumerated() {
+            guard let glyph = NoteNames.glyphs.firstIndex(of: String(letter)) else { continue }
+            if index > 0, scale == 1, letter != "♯", letter != "♭" { scale = 0.66 }
+            let isRaised = (letter == "♯" || letter == "♭") && scale == 1
+            line.add(glyph, scale: isRaised ? 0.74 : scale, raise: isRaised ? 0.13 : -0.35 * (1 - scale))
+        }
+        return line
+    }
+
+    /// 從 start（第一個字的左緣、大寫字母的中線，px）往右排一行字。
+    static func append(_ line: Line, to glyphs: inout [NoteGlyph], start: SIMD2<Float>, size: Float, ink: SIMD4<Float>, rim: SIMD4<Float>) {
+        var x = start.x, i = 0
+        while i < line.count {
+            let glyph = Int(line.glyphs[i]), scale = line.scales[i], wide = atlas.advances[glyph] * size * scale
+            glyphs.append(NoteGlyph(place: SIMD4(x + wide * 0.5, start.y - line.raises[i] * size, size * scale, Float(glyph)), ink: ink, rim: rim))
+            x += wide
+            i += 1
+        }
     }
 
     // MARK: - 烘焙
@@ -160,7 +199,7 @@ struct NoteGlyphs {
         float4 ink [[flat]];
         float4 rim [[flat]];
     };
-    constant float note_cell = \(Float(cell) / em), note_reach = \(reach / em), note_count = \(Float(17));
+    constant float note_cell = \(Float(cell) / em), note_reach = \(reach / em), note_count = \(Float(NoteNames.glyphs.count));
 
     // view 是畫面的寬高（px）。
     inline NoteGlyphOut note_glyph_place(uint vid, NoteGlyph g, float2 view) {

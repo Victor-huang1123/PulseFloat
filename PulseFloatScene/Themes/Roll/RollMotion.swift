@@ -44,6 +44,7 @@ struct RollMotion {
 
     private(set) var heard = HeardKeys()
     private(set) var view = RollView()
+    private(set) var chord = RollChord()
     private(set) var bars = [Bar](repeating: Bar(), count: capacity)
     private(set) var keys = [Key](repeating: Key(), count: HeardKeys.count)
     /// 播放中 0...1；安靜之後音條一起淡掉的程度 0...1；張力。
@@ -60,7 +61,7 @@ struct RollMotion {
     }
 
     var isSettled: Bool {
-        guard live == 0, tension == 0, view.isSettled, !hasBars else { return false }
+        guard live == 0, tension == 0, chord.presence == 0, view.isSettled, !hasBars else { return false }
         var i = 0
         while i < keys.count {
             if !keys[i].isStill { return false }
@@ -92,6 +93,7 @@ struct RollMotion {
         silence = isPlaying ? 0 : silence + dt
         hush = isPlaying ? max(0, hush - dt / 0.25) : min(1, hush + (silence > 0.7 ? dt / 1.4 : 0))
         view.update(heard.keys, isPlaying: isPlaying, dt: dt)
+        chord.update(heard.keys, isPlaying: isPlaying, dt: dt)
         lettering = hasBars ? approach(lettering, nameSize, dt: dt, attack: 0.1, release: 0.1, snap: 0.02) : nameSize
         advanceBars(dt, drop: beat.drop, isHit: beat.dropHit != nil)
         play(dt, drop: beat.drop)

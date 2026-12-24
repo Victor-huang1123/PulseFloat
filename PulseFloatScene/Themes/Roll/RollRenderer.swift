@@ -37,7 +37,7 @@ struct RollRenderer {
         (barRing, keyRing, nameRing) = (ring("bars"), ring("keys"), ring("names"))
         bars.reserveCapacity(RollMotion.capacity)
         keys.reserveCapacity(HeardKeys.count)
-        names.reserveCapacity((RollMotion.capacity + 8) * 3)
+        names.reserveCapacity((RollMotion.capacity + 8) * 3 + 32)
     }
 
     mutating func encode(_ pass: GPUPass, motion: RollMotion, beat: BeatField, settings: SceneSettings) {
@@ -48,6 +48,7 @@ struct RollRenderer {
         if !pass.isThumbnail {
             labelOctaves(motion, stage, hands)
             nameBars(motion, stage, hands, drop: beat.drop)
+            nameChord(motion.chord, stage, hands)
         }
         guard let encoder = pass.encoder(label: "roll") else { return }
         defer { encoder.endEncoding() }
@@ -100,6 +101,9 @@ struct RollRenderer {
         func x(_ at: Float) -> Float { (at - low) * white }
         /// 走了 seconds 秒的光在哪個高度。
         func y(_ seconds: Float) -> Float { top * (1 - seconds / RollMotion.travel) }
+        /// 和弦名的字級，以及第一個字母的左緣與中線。
+        var chordSize: Float { min(40 * scale, max(17 * scale, size.y * 0.155)) }
+        var chordPlace: SIMD2<Float> { SIMD2(13 * scale, 6 * scale + chordSize * 0.5) }
         /// 視窗左右的邊緣淡出。
         func edge(_ x: Float) -> Float {
             let soft = min(RollStage.soft * scale, size.x * 0.1)
@@ -160,6 +164,24 @@ struct RollRenderer {
         }
     }
 
+    private mutating func nameChord(_ chord: RollChord, _ stage: Stage, _ hands: HandColors) {
+        guard chord.presence > 0.01 else { return }
+        let ink = simd_mix(SIMD3<Float>(repeating: 1), hands.right, SIMD3(repeating: 0.22)), rim = hands.left * 0.16
+        func write(_ line: NoteGlyphs.Line, alpha: Float, shift: Float) {
+            guard alpha > 0.01 else { return }
+            NoteGlyphs.append(line, to: &names, start: stage.chordPlace + SIMD2(0, shift * stage.chordSize), size: stage.chordSize,
+                              ink: SIMD4(ink, alpha), rim: SIMD4(rim, alpha * 0.8))
+        }
+        write(chord.last, alpha: chord.farewell * chord.presence, shift: -0.18 * (1 - chord.farewell))
+        write(chord.line, alpha: chord.arrival * chord.presence, shift: 0.22 * (1 - chord.arrival))
+    }
+
+    /// 和弦名底下的音名讓開。
+    private func isClear(_ x: Float, _ y: Float, _ chord: RollChord, _ stage: Stage) -> Float {
+        let soft = 5 * stage.scale, corner = stage.chordPlace + SIMD2(chord.line.width * stage.chordSize, stage.chordSize * 0.55)
+        return 1 - chord.presence * (1 - PianoDrop.smooth(corner.x, corner.x + soft * 2, x)) * (1 - PianoDrop.smooth(corner.y, corner.y + soft, y))
+    }
+
     private mutating func nameBars(_ motion: RollMotion, _ stage: Stage, _ hands: HandColors, drop: BeatPulse) {
         let size = motion.lettering * stage.scale
         var pass = 0
@@ -169,13 +191,13 @@ struct RollRenderer {
             while i < motion.bars.count {
                 let bar = motion.bars[i]
                 if bar.isAlive, bar.name > 0.01, bar.isHeld == (pass == 1) {
-                    let x = stage.x(PianoLayout.keys[bar.key].x)
+                    let x = stage.x(PianoLayout.keys[bar.key].x), y = motion.nameRow(bar) * size
                     // 只要音條還看得到就有名字：和音條的下緣一起淡掉。
-                    var alpha = motion.nameFade(bar) * bar.name * (1 - motion.hush) * stage.edge(x)
+                    var alpha = motion.nameFade(bar) * bar.name * (1 - motion.hush) * stage.edge(x) * isClear(x, y, motion.chord, stage)
                     if bar.isLoose { alpha *= 1 - PianoDrop.smooth(0.02, 0.20, drop.age) }
                     if alpha > 0.01 {
                         let tag = hands.tag(isLeft: bar.isLeft, lit: bar.isHeld ? 1 : 1 - PianoDrop.smooth(0, bar.isCut ? 0.05 : 0.35, bar.gone))
-                        NoteGlyphs.append(bar.key, to: &names, center: SIMD2(x, motion.nameRow(bar) * size), size: size,
+                        NoteGlyphs.append(bar.key, to: &names, center: SIMD2(x, y), size: size,
                                           ink: SIMD4(tag.ink, alpha), rim: SIMD4(tag.rim, alpha * 0.95))
                     }
                 }
