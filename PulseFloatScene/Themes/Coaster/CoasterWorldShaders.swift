@@ -87,6 +87,8 @@ enum CoasterWorldShaders {
         // 波峰上零星的亮線。
         float crest = pow(saturate(0.5 + 0.28 * (slope.x + slope.y)), 6.0);
         color += (s.tone[2].rgb * 0.10 + seen.rgb * 0.5) * crest * near;
+        // 地平線傾斜時的鋸齒：最後一個多像素融進岸影。
+        color = mix(color, s.tone[0].rgb * 0.6 + s.tone[1].rgb * 0.12, smoothstep(-2.0 * pixel, 0.0, d.y));
         return float4(color, 1);
     }
 

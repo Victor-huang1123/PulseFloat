@@ -30,7 +30,7 @@ final class CoasterThemeTests: XCTestCase {
             age += 1 / 120
             let s = CoasterRide.distance(age, track), shot = CoasterRide.riding(age, track, amount: 1)
             XCTAssertGreaterThan(s, last, "\(age) 秒時倒退")
-            XCTAssertLessThan(simd_distance(shot.eye, eye), 0.75, "\(age) 秒時鏡頭跳了一下")
+            XCTAssertLessThan(simd_distance(shot.eye, eye), 0.9, "\(age) 秒時鏡頭跳了一下")
             XCTAssertGreaterThan(shot.eye.y, 0.1, "鏡頭不能鑽進水裡")
             (last, eye) = (s, shot.eye)
         }

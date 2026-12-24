@@ -149,7 +149,7 @@ struct CoasterMotion {
         if chained || (running > m.turnEnd && running < m.turnEnd + 9) { return (running, speed * 0.17, speed, 0, 0.5) }
         let least = speed * Self.parking * 0.36
         var best = track.length
-        for place in [5, 11, 17, 23, m.foot - 4.6, m.loopEnd + 2.4, m.turnEnd + 1.5, m.turnEnd + 9] as [Float] {
+        for place in [5, 11, 17, 23, m.foot - 4.6, m.loopEnd + 0.8, m.turnEnd + 1.5, m.turnEnd + 9] as [Float] {
             let gap = track.wrapped(place - running)
             if gap >= least, gap < best { best = gap }
         }

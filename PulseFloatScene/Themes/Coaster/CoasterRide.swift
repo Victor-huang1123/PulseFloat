@@ -97,7 +97,9 @@ enum CoasterRide {
         }
         gaze(SIMD3(-7.0, 3.2 - 1.6 * smooth(0, 0.22, age), -3.0), 0.86 * (1 - smooth(0.16, 0.46, age)))
         gaze(CoasterTrack.wheelCenter, 0.85 * smooth(0.98, 1.16, age) * (1 - smooth(1.27, 1.35, age)))
-        // 甩尾時只跟著傾斜一半，地平線才不會消失。
+        // 甩尾時先看向燈火通明的碼頭，而不是黑暗的海面。
+        gaze(SIMD3(2.6, 1.3, 1.0), 0.55 * smooth(1.42, 1.56, age) * (1 - smooth(1.72, 1.9, age)))
+        // 鏡頭只跟著傾斜一半，地平線才不會消失。
         car.up = simd_normalize(simd_mix(car.up, SIMD3(0, 1, 0), SIMD3(repeating: 0.55 * smooth(1.46, 1.62, age))))
         let u = smoother((age - leave) / (land - leave))
         return blend(car, wide, u, over: SIMD3(0.8, 3.4, 15))

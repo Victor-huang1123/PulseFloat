@@ -52,10 +52,10 @@ enum CoasterSparkShaders {
         float3 p = center + dir * reach * grow - float3(0, 0.9 * t * t, 0), q = center + dir * reach * last - float3(0, 0.9 * t * t, 0);
         float3 hue = mix(led_ramp(s, fract(b.x * 1.7 + 0.2 * r.y)), s.tone[6].rgb, burst % 3 == 1 ? 0.75 : 0.15);
         float sparkle = u > 0.55 ? 0.4 + 1.2 * step(0.5, fract(r.z * 7 + floor(t * 30) * 0.37)) : 1;
-        float bright = t < 0 || u >= 1 ? 0 : (1 - u) * (1 - u) * 4.5 * sparkle * min(1.3, s.mood.z);
+        float bright = t < 0 || u >= 1 ? 0 : (1 - u) * (1 - u) * 7.0 * sparkle * min(1.3, s.mood.z);
         p.y *= mirror.x;
         q.y *= mirror.x;
-        return spark_quad(s, audio, id, p, q, 0.045, float4(hue * bright, 0), mirror.w);
+        return spark_quad(s, audio, id, p, q, 0.055, float4(hue * bright, 0), mirror.w);
     }
 
     // 小鼓：射擊攤上方的一小把火花。每下 `mirror.z` 顆。

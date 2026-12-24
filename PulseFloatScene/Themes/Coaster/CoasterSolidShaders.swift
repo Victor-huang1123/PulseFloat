@@ -78,6 +78,7 @@ enum CoasterSolidShaders {
         float rim = pow(saturate(n.y * 0.6 + 0.4), 3.0);
         float3 c = paint * light + (s.tone[2].rgb * 0.22 + light * 0.35) * rim * shine;
         if (kind == 5 || kind == 6) c += paint * s.tone[6].rgb * 0.75 * park_power(s, in.world);
+        if (kind == 2) c += paint * mix(s.tone[5].rgb, s.tone[6].rgb, 0.8) * kick_ring(audio, distance(in.world, s.wheel.xyz) / wheel_radius) * s.mood.z * 1.6;
         if (kind == 4) {
             // 燈柱本身也是燈管：水面到音量的高度都透著光。
             float level = level_at(levels, in.world.x), y = in.world.y / column_height;

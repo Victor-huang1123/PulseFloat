@@ -59,9 +59,9 @@ enum CoasterShaders {
         for (int i = 0; i < 6; i++) {
             float age = audio.kicks[i].x, power = audio.kicks[i].y;
             if (power <= 0 || age > 0.9) continue;
-            float reach = mix(0.45, 1.25, power), front = 0.34 + (reach - 0.34) * (1 - exp(-age * 6.5));
-            float d = (r - front) / (r > front ? 0.07 : 0.20);
-            sum += power * power * exp(-d * d) * exp(-age * 3.6);
+            float reach = mix(0.45, 1.25, power), front = 0.34 + (reach - 0.34) * (1 - exp(-age * 5.5));
+            float d = (r - front) / (r > front ? 0.06 : 0.12);
+            sum += power * power * exp(-d * d) * exp(-age * 3.4);
         }
         return sum;
     }
