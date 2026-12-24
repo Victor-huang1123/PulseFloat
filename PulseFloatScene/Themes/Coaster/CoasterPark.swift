@@ -111,7 +111,7 @@ struct CoasterPark: Sendable {
             if abs(p.z - CoasterTrack.trestleDepth) > 0.45 { beam(SIMD3(p.x, p.y - 0.17, p.z), SIMD3(p.x, 0, p.z), 0.026, .wood) }
             s += 1.15
         }
-        for x in [Float(14.9), 15.7, 14.8] { beam(SIMD3(x, 2.4, -1.2), SIMD3(x, 0, -1.2), 0.04, .wood) }
+        beam(SIMD3(15.6, 1.4, -1.2), SIMD3(15.6, 0, -1.2), 0.04, .wood)
     }
 
     private mutating func addColumns() {
