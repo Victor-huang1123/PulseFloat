@@ -31,7 +31,7 @@ import UniformTypeIdentifiers
 //   --perf             report.md／perf.json：CPU、GPU 每幀時間。--quick 減少取樣；--perf-drop 每 2.5 秒放一次爆點，量大場面進行中的時間。
 //   --audio <音檔>     用真實音樂取代合成的示範音樂（總表、影格、影片、效能都適用）。
 //   --palette ember --style amber --effects vivid --quality high --size 804x310
-//   --mirror --gap 0.28 --bands 64   直條的鏡像、柱間距與頻段數。
+//   --mirror --gap 0.28 --bands 64   直條的鏡像、柱間距與頻段數。--presentation sculpture 雕塑模式；--surface surface 音訊地形的曲面。
 //   --artwork <圖檔>（預設是程式畫的示範封面；--artwork app 是 App 圖示；--no-artwork 不放）
 //   --pipelines <檔案>  （取代輸出資料夾）重新產生 PipelineCatalog.swift：背景預先編譯的 pipeline 清單。
 // 效能：每個主題 × 畫質 × 呈現方式，量 CPU update、CPU encode、GPU（離屏，等 GPU 完成，精確到該幀）。
@@ -189,8 +189,8 @@ func kickFrame(after start: Double) -> Int {
 
 func settings(_ theme: ThemeID, presentation: ScenePresentation = .compact, style: SculptureStyle? = nil, quality: RenderQuality = baseQuality,
               palette: PaletteID = palette) -> SceneSettings {
-    SceneSettings(style: style ?? defaultStyle(theme), palette: palette, presentation: presentation, quality: quality,
-                  aspect: Double(width) / Double(height), effects: effects,
+    SceneSettings(style: style ?? defaultStyle(theme), palette: palette, presentation: option("--presentation").flatMap(ScenePresentation.init(rawValue:)) ?? presentation, quality: quality,
+                  aspect: Double(width) / Double(height), terrainSurface: option("--surface").flatMap(TerrainSurface.init(rawValue:)) ?? .wireframe, effects: effects,
                   mirror: arguments.contains("--mirror"), barGap: option("--gap").flatMap(Double.init) ?? 0.28)
 }
 
