@@ -19,15 +19,21 @@ final class RainTheme: GPUTheme {
     private let dropRing: GPURing
     private let trackRing: GPURing
     private let sparkRing: GPURing
+    private let strokeRing: GPURing
     private var dropList: [RainDropInstance] = []
     private var trackList: [RainTrackInstance] = []
     private var sparkList: [RainSparkInstance] = []
+    private var strokeList: [RainTrackInstance] = []
+    /// 手指擦過的地方；第一次有人碰才配置。
+    private var stroke: (any MTLTexture)?
+    private var pointer = PointerField()
 
     init(context: GPUContext) {
         self.context = context
         dropRing = GPURing(device: context.device, label: "rain drops")
         trackRing = GPURing(device: context.device, label: "rain tracks")
         sparkRing = GPURing(device: context.device, label: "rain sparks")
+        strokeRing = GPURing(device: context.device, label: "rain strokes")
         dropList.reserveCapacity(RainDrops.capacity)
         trackList.reserveCapacity(RainDrops.trackCapacity)
         sparkList.reserveCapacity(RainDrops.sparkCapacity)
@@ -37,8 +43,11 @@ final class RainTheme: GPUTheme {
 
     func apply(_ settings: SceneSettings) { self.settings = settings }
 
+    func setPointer(_ pointer: PointerField) { self.pointer = pointer }
+
     func update(frame: SpectrumFrame, dt: Double) {
         motion.update(frame: frame, dt: dt, amount: settings.effects.amount)
+        motion.touch(pointer, amount: settings.effects.amount)
     }
 
     private struct Textures {
@@ -139,7 +148,9 @@ final class RainTheme: GPUTheme {
     }
 
     private func drawWater(_ pass: GPUPass, _ t: Textures, _ uniforms: RainUniforms, _ audio: GPUAudio) {
-        motion.drops.fill(&dropList, aspect: motion.aspect)
+        dropList.removeAll(keepingCapacity: true)
+        motion.drops.append(to: &dropList, aspect: motion.aspect, touch: motion.touch)
+        motion.touch?.spill.append(to: &dropList, aspect: motion.aspect, touch: motion.touch, isSpill: true)
         motion.drops.fill(&trackList, aspect: motion.aspect)
         draw(pass, to: t.wipe, format: .r8Unorm, vertex: "rain_track_vertex", fragment: "rain_track", blend: .premultiplied,
              buffer: trackRing.upload(trackList), count: trackList.count, uniforms, audio)
@@ -147,9 +158,25 @@ final class RainTheme: GPUTheme {
              buffer: dropRing.upload(dropList), count: dropList.count, uniforms, audio)
     }
 
+    /// 手指擦過的地方畫成一張距離場；沒有人碰過時回傳 nil。
+    private func drawStroke(_ pass: GPUPass, _ uniforms: RainUniforms, _ audio: GPUAudio) -> (any MTLTexture)? {
+        guard let touch = motion.touch else { return nil }
+        let w = max(4, pass.width / 2), h = max(4, pass.height / 2)
+        if stroke?.width != w || stroke?.height != h { stroke = context.texture(width: w, height: h, format: .rg16Float, label: "rain stroke") }
+        guard let stroke else { return nil }
+        touch.fill(&strokeList)
+        draw(pass, to: stroke, format: .rg16Float, vertex: "rain_stroke_vertex", fragment: "rain_stroke", blend: .maximum,
+             buffer: strokeRing.upload(strokeList), count: strokeList.count, uniforms, audio)
+        return stroke
+    }
+
     private func drawGlass(_ pass: GPUPass, _ t: Textures, _ uniforms: RainUniforms, _ audio: GPUAudio) {
-        pass.fullscreen(context.renderPipeline(RainShaders.source, fragment: settings.quality == .low ? "rain_glass_low" : "rain_glass"),
-                        label: "rain glass") {
+        let stroke = drawStroke(pass, uniforms, audio), name = settings.quality == .low ? "rain_glass_low" : "rain_glass"
+        pass.fullscreen(context.renderPipeline(RainShaders.source, fragment: stroke == nil ? name : name + "_touch"), label: "rain glass") {
+            if let stroke, let touch = motion.touch {
+                $0.setUniforms(touch.uniforms(height: pointer.size.y, calm: pointer.calm), index: 2)
+                $0.setFragmentTexture(stroke, index: 5)
+            }
             $0.setUniforms(audio, index: 0)
             $0.setUniforms(uniforms, index: 1)
             $0.setFragmentTexture(t.view, index: 0)
@@ -158,7 +185,9 @@ final class RainTheme: GPUTheme {
             $0.setFragmentTexture(t.wipe, index: 3)
             $0.setFragmentTexture(t.mist, index: 4)
         }
-        motion.drops.fill(&sparkList, aspect: motion.aspect)
+        sparkList.removeAll(keepingCapacity: true)
+        motion.drops.append(to: &sparkList, aspect: motion.aspect)
+        motion.touch?.spill.append(to: &sparkList, aspect: motion.aspect)
         guard !sparkList.isEmpty else { return }
         draw(pass, to: nil, format: .bgra8Unorm, vertex: "rain_spark_vertex", fragment: "rain_spark", blend: .premultiplied,
              buffer: sparkRing.upload(sparkList), count: sparkList.count, uniforms, audio)

@@ -45,6 +45,8 @@ public final class GPUContext {
         case additive
         /// 只用來源的 alpha 當遮罩：out = dst × src.a（把畫好的內容在邊緣淡掉）。
         case mask
+        /// 每個通道各自取最大值：同一筆重疊的地方不會越疊越亮（筆觸、距離場）。
+        case maximum
 
         fileprivate var factors: (source: MTLBlendFactor, destination: MTLBlendFactor) {
             switch self {
@@ -52,6 +54,7 @@ public final class GPUContext {
             case .premultiplied: (.one, .oneMinusSourceAlpha)
             case .additive: (.one, .one)
             case .mask: (.zero, .sourceAlpha)
+            case .maximum: (.one, .one)
             }
         }
     }
@@ -171,6 +174,7 @@ public final class GPUContext {
                 attachment.sourceAlphaBlendFactor = variant.blend.factors.source
                 attachment.destinationRGBBlendFactor = variant.blend.factors.destination
                 attachment.destinationAlphaBlendFactor = variant.blend.factors.destination
+                if variant.blend == .maximum { (attachment.rgbBlendOperation, attachment.alphaBlendOperation) = (.max, .max) }
             }
         }
         return descriptor

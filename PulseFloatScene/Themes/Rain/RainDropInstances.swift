@@ -25,9 +25,8 @@ struct RainSparkInstance: BitwiseCopyable {
 }
 
 extension RainDrops {
-    /// 小的先畫、滑動中的最後畫（蓋在上面）。
-    func fill(_ list: inout [RainDropInstance], aspect shown: Float) {
-        list.removeAll(keepingCapacity: true)
+    /// 小的先畫、滑動中的最後畫（蓋在上面）。touch 不是 nil 時，被手指擦掉的先藏起來，視窗拖動時往反方向滑。
+    func append(to list: inout [RainDropInstance], aspect shown: Float, touch: RainTouch? = nil, isSpill: Bool = false) {
         let k = shown / aspect
         var layer = 0
         while layer < 2 {
@@ -58,7 +57,15 @@ extension RainDrops {
                     y += d.push.y * kick
                 }
                 let tail = min(1, d.v * 0.9) * (d.moving ? 1 : 0)
-                list.append(RainDropInstance(place: SIMD4(x * k, y, wide * (1 - 0.10 * tail), tall), shape: SIMD4(d.seed, tail, spread, 0)))
+                var place = SIMD4(x * k, y, wide * (1 - 0.10 * tail), tall)
+                if let touch {
+                    let size = isSpill ? 1 : touch.shown(i - 1, d), drift = touch.drift(d)
+                    guard size > 0 else { continue }
+                    // 滑動的水滴沿著滑的方向拉長。
+                    let pull = min(0.35, 4 * abs(drift.x))
+                    place = SIMD4(place.x + drift.x, place.y + drift.y, place.z * size * (1 + pull), place.w * size * (1 - 0.3 * pull))
+                }
+                list.append(RainDropInstance(place: place, shape: SIMD4(d.seed, tail, spread, 0)))
             }
             layer += 1
         }
@@ -78,8 +85,7 @@ extension RainDrops {
         }
     }
 
-    func fill(_ list: inout [RainSparkInstance], aspect shown: Float) {
-        list.removeAll(keepingCapacity: true)
+    func append(to list: inout [RainSparkInstance], aspect shown: Float) {
         let scale = shown / aspect
         var i = 0
         while i < sparks.count {

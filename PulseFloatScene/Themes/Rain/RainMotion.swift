@@ -27,6 +27,8 @@ struct RainMotion {
 
     private(set) var beat = BeatField()
     private(set) var drops: RainDrops
+    /// 手指碰過的玻璃；沒有人碰時是 nil。
+    private(set) var touch: RainTouch?
     /// 目前視窗的寬高比。
     private(set) var aspect: Float = 2.6
     private var levels = [Float](repeating: 0, count: RainStreet.columns)
@@ -42,9 +44,19 @@ struct RainMotion {
         while i < levels.count { levels[i] = Self.restLevel(i); i += 1 }
     }
 
-    var isAtRest: Bool { beat.isAtRest && flow == 0 && haze == 0 && wash < 0 && isLampSettled && !drops.isSettling }
+    var isAtRest: Bool { beat.isAtRest && flow == 0 && haze == 0 && wash < 0 && isLampSettled && !drops.isSettling && touch == nil }
 
     mutating func resize(aspect: Float) { self.aspect = aspect }
+
+    /// 在 `update` 之後呼叫：手指這一幀做的事。平復之後整個丟掉，和從來沒有人碰過一樣。
+    mutating func touch(_ pointer: PointerField, amount: Float) {
+        guard touch != nil || !pointer.isIdle else { return }
+        var hand = touch ?? RainTouch(aspect: aspect, seed: Int(pointer.position.x * 8) &+ pointer.pressCount)
+        touch = nil
+        let glass = RainTouch.Glass(aspect: aspect, flow: flow, haze: haze, sheet: wash >= 0 ? Self.edge(wash) : -1, amount: amount)
+        hand.update(pointer, glass: glass, rain: &drops, dt: beat.dt)
+        if hand.isActive { touch = hand }
+    }
 
     /// 靜止時的天際線：幾扇還亮著的窗，柔和起伏。
     private static func restLevel(_ i: Int) -> Float {

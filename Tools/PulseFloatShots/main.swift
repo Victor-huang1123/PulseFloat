@@ -257,7 +257,8 @@ for theme in themes {
     var cells: [[CGImage?]] = []
     var captions: [[String]] = []
     if arguments.contains("--reference") { referenceSheet(theme) }
-    if let gesture, option("--video") == nil, !arguments.contains("--perf") { pointerStrip(theme, gesture) }
+    // 影片、示範影片與效能把手勢演在自己的畫面裡，不另外出影格。
+    if let gesture, !["--video", "--reel", "--showcase", "--perf"].contains(where: arguments.contains) { pointerStrip(theme, gesture) }
     if ["--strip", "--rest", "--drop", "--song"].contains(where: arguments.contains) {
         let start = kickFrame(after: stripStart)
         let suffix = arguments.contains("--light") ? "-light" : ""

@@ -15,8 +15,8 @@ struct RainDrops {
     static let frontSpeed: Float = 3.4
     /// 落下後濺開、收攏所需的秒數。
     static let splashTime: Float = 0.6
-    private static let runnable: Float = 0.031
-    private static let largest: Float = 0.082
+    static let runnable: Float = 0.031
+    static let largest: Float = 0.082
 
     struct Drop {
         var x: Float = 0, y: Float = 0
@@ -41,16 +41,16 @@ struct RainDrops {
     struct Track { var a = SIMD2<Float>.zero, b = SIMD2<Float>.zero, r: Float = 0, age: Float = .infinity }
     struct Spark { var p = SIMD2<Float>.zero, v = SIMD2<Float>.zero, r: Float = 0, life: Float = 0, span: Float = 1, light: Float = 0 }
 
-    private(set) var drops = [Drop](repeating: Drop(), count: capacity)
-    private(set) var tracks = [Track](repeating: Track(), count: trackCapacity)
-    private(set) var sparks = [Spark](repeating: Spark(), count: sparkCapacity)
+    var drops = [Drop](repeating: Drop(), count: capacity)
+    var tracks = [Track](repeating: Track(), count: trackCapacity)
+    var sparks = [Spark](repeating: Spark(), count: sparkCapacity)
     private var trackCursor = 0, sparkCursor = 0
-    private var random = RainRandom(state: 0x9E37_79B9)
+    var random = RainRandom(state: 0x9E37_79B9)
     /// 水平座標目前對應的寬高比。
     private(set) var aspect: Float
-    private var rain: Float = 0
+    var rain: Float = 0
     /// 洗過之後還要補回的水滴數，與下一顆的倒數。
-    private var refill = 0
+    var refill = 0
     /// 抖動或濺開還沒結束。
     private(set) var isSettling = false
 
@@ -59,10 +59,18 @@ struct RainDrops {
         compose()
     }
 
+    /// 還沒有水的玻璃：手指推出來的水自己流，不動到原本的雨。
+    init(emptyWithSeed seed: UInt32, aspect: Float) {
+        self.aspect = aspect
+        drops = [Drop](repeating: Drop(), count: 140)
+        tracks = [Track](repeating: Track(), count: 360)
+        random = RainRandom(state: seed | 1)
+    }
+
     static func kickOrigin(seed: Float, aspect: Float) -> SIMD2<Float> { SIMD2(aspect * (0.5 + (seed - 0.5) * 0.34), 0.80) }
 
     /// 視窗比例改變時水平位置跟著縮放。只在水會流動時真的改寫；靜止時由 `fill` 換算，來回拖拉也不會累積誤差。
-    private mutating func adopt(aspect new: Float) {
+    mutating func adopt(aspect new: Float) {
         guard new != aspect else { return }
         let k = new / aspect
         aspect = new
@@ -115,7 +123,7 @@ struct RainDrops {
         }
     }
 
-    private func isFree(_ x: Float, _ y: Float, _ r: Float) -> Bool {
+    func isFree(_ x: Float, _ y: Float, _ r: Float) -> Bool {
         var i = 0
         while i < drops.count {
             let d = drops[i]
@@ -129,7 +137,7 @@ struct RainDrops {
     }
 
     @discardableResult
-    private mutating func add(x: Float, y: Float, r: Float, life: Float = -1, splash: Float = 0, age: Float = splashTime) -> Int? {
+    mutating func add(x: Float, y: Float, r: Float, life: Float = -1, splash: Float = 0, age: Float = splashTime) -> Int? {
         var i = 0
         while i < drops.count, drops[i].r > 0 { i += 1 }
         guard i < drops.count else { return nil }
@@ -149,111 +157,9 @@ struct RainDrops {
         trackCursor = (trackCursor + 1) % tracks.count
     }
 
-    private mutating func addSpark(_ p: SIMD2<Float>, _ v: SIMD2<Float>, r: Float, span: Float, light: Float) {
+    mutating func addSpark(_ p: SIMD2<Float>, _ v: SIMD2<Float>, r: Float, span: Float, light: Float) {
         sparks[sparkCursor] = Spark(p: p, v: v, r: r, life: span, span: span, light: light)
         sparkCursor = (sparkCursor + 1) % sparks.count
-    }
-
-    // MARK: 打擊
-
-    /// 大鼓：撐不住的大水滴鬆脫。輕的一下最多一顆，而且同時滑動的數量有上限，密集的鼓不會把玻璃洗光。
-    mutating func kick(_ strength: Float) {
-        var wanted = strength > 0.75 ? 2 : (strength > 0.4 ? 1 : 0)
-        var running = 0, i = 0
-        while i < drops.count { if drops[i].r > 0, drops[i].moving { running += 1 }; i += 1 }
-        while wanted > 0, running < 6 {
-            var best = -1, weight: Float = 0
-            i = 0
-            while i < drops.count {
-                let d = drops[i]
-                if d.r > Self.runnable, !d.moving, d.y < 0.72 {
-                    let w = d.r * (0.6 + 0.8 * RainRandomHash.value(d.seed + strength + Float(wanted)))
-                    if w > weight { weight = w; best = i }
-                }
-                i += 1
-            }
-            guard best >= 0 else { return }
-            release(best, speed: 0.5 + 0.6 * strength)
-            wanted -= 1
-            running += 1
-        }
-    }
-
-    private mutating func release(_ i: Int, speed: Float) {
-        drops[i].slip = random.next(0.35...0.9)
-        drops[i].hold = 0
-        drops[i].v = max(drops[i].v, speed)
-        drops[i].life = -1
-        drops[i].lastX = drops[i].x
-        drops[i].lastY = drops[i].y
-    }
-
-    /// 小鼓：幾顆雨滴打上玻璃，濺出一圈小水珠；很輕的（hi-hat）只有一把細雨。
-    mutating func snap(_ strength: Float, treble: Float, amount: Float) {
-        var hits = strength > 0.75 ? 3 : (strength > 0.45 ? 2 : 0)
-        while hits > 0 {
-            // 落在右半邊的機會多一點：低頻在左、高頻在右。
-            let x = (0.08 + 0.86 * pow(random.next(), 0.72)) * aspect, y = random.next(0.10...0.80)
-            impact(SIMD2(x, y), r: random.next(0.024...0.037) * (0.75 + 0.35 * strength), strength: strength, amount: amount)
-            hits -= 1
-        }
-        var specks = 3 + Int((5 * strength + 4 * treble) * amount)
-        while specks > 0 {
-            let p = SIMD2(random.next() * aspect, random.next(0.04...0.94))
-            let r = random.next(0.0045...0.0085)
-            if isFree(p.x, p.y, r) { add(x: p.x, y: p.y, r: r, life: random.next(1.5...5), splash: 0.4, age: 0) }
-            addSpark(p, .zero, r: r * 1.5, span: random.next(0.10...0.20), light: (0.5 + 0.8 * strength) * amount)
-            specks -= 1
-        }
-    }
-
-    private mutating func impact(_ p: SIMD2<Float>, r: Float, strength: Float, amount: Float) {
-        var volume = r * r * r, i = 0
-        while i < drops.count {
-            let d = drops[i]
-            if d.r > 0, simd_distance(SIMD2(d.x, d.y), p) < d.r + r {
-                volume += d.r * d.r * d.r
-                drops[i].r = 0
-            }
-            i += 1
-        }
-        add(x: p.x, y: p.y, r: min(Self.largest * 0.8, cbrt(volume)), splash: 0.6 + 0.4 * strength, age: 0)
-        addSpark(p, .zero, r: r * 1.5, span: 0.14, light: (0.05 + 0.12 * strength) * amount)
-        let count = 8
-        let start = random.next() * 6.28
-        i = 0
-        while i < count {
-            let angle = start + (Float(i) + random.next(-0.85...0.85)) * 6.28318 / Float(count)
-            let direction = SIMD2(cos(angle), sin(angle))
-            let speed = random.next(0.18...0.95) * (0.6 + 0.5 * strength)
-            addSpark(p + direction * r * random.next(0.9...1.6), direction * speed, r: random.next(0.003...0.0065),
-                     span: random.next(0.12...0.24), light: random.next(0.4...1) * (0.30 + 0.38 * strength) * amount)
-            i += 1
-        }
-    }
-
-    // MARK: 爆點
-
-    /// 水幕掃到 edge：上面的水滴與痕跡全部帶走。
-    mutating func wash(above edge: Float) {
-        var i = 0
-        while i < drops.count { if drops[i].r > 0, drops[i].y < edge { drops[i].r = 0 }; i += 1 }
-        i = 0
-        while i < tracks.count { if tracks[i].a.y < edge { tracks[i].age = .infinity }; i += 1 }
-        refill = 150
-        rain = 0
-    }
-
-    /// 洗過之後雨滴重新落定；progress 0...1 是補回的比例。
-    mutating func resettle(_ progress: Float) {
-        let left = Int((1 - progress) * 150)
-        while refill > left {
-            refill -= 1
-            let isBig = refill % 3 == 0
-            let r = isBig ? random.next(0.022...0.052) : random.next(0.005...0.013)
-            let x = random.next() * aspect, y = random.next(0.02...0.98)
-            if isFree(x, y, r * 1.1) { add(x: x, y: y, r: r, life: isBig ? -1 : random.next(8...20), splash: 0.5, age: 0) }
-        }
     }
 
     // MARK: 每幀
@@ -262,20 +168,10 @@ struct RainDrops {
     mutating func update(aspect: Float, dt: Float, flow: Float, energy: Float, kicks: BeatPulses, amount: Float) {
         let step = dt * flow
         if step > 0 { adopt(aspect: aspect) }
+        subside(dt)
         shake(dt: dt, kicks: kicks, amount: amount)
-        var i = 0
-        while i < sparks.count {
-            if sparks[i].life > 0 {
-                sparks[i].life = max(0, sparks[i].life - dt)
-                sparks[i].p += sparks[i].v * dt
-                sparks[i].v *= exp(-dt / 0.10)
-                isSettling = true
-            }
-            i += 1
-        }
         guard step > 0 else { return }
-        var bigCount = 0
-        i = 0
+        var bigCount = 0, i = 0
         while i < drops.count { if drops[i].r > 0.024 { bigCount += 1 }; i += 1 }
         i = 0
         while i < tracks.count { if tracks[i].age < Self.fogAgain { tracks[i].age += step }; i += 1 }
@@ -294,8 +190,18 @@ struct RainDrops {
         }
     }
 
-    /// 波前經過時水滴抖一下、往外彈；抖動與濺開的時間也在這裡前進。
-    private mutating func shake(dt: Float, kicks: BeatPulses, amount: Float) {
+    /// 只讓已經在動的水往下流：不下雨、不凝結（手指推出來的水用）。
+    mutating func pour(_ dt: Float) {
+        subside(dt)
+        var i = 0
+        while i < drops.count {
+            if drops[i].r > 0, drops[i].moving { slide(i, dt) }
+            i += 1
+        }
+    }
+
+    /// 抖動、濺開與飛出去的水珠用真正的時間走完。
+    private mutating func subside(_ dt: Float) {
         isSettling = false
         var i = 0
         while i < drops.count {
@@ -305,6 +211,20 @@ struct RainDrops {
             }
             i += 1
         }
+        i = 0
+        while i < sparks.count {
+            if sparks[i].life > 0 {
+                sparks[i].life = max(0, sparks[i].life - dt)
+                sparks[i].p += sparks[i].v * dt
+                sparks[i].v *= exp(-dt / 0.10)
+                isSettling = true
+            }
+            i += 1
+        }
+    }
+
+    /// 大鼓的波前經過時水滴抖一下、往外彈。
+    private mutating func shake(dt: Float, kicks: BeatPulses, amount: Float) {
         var k = 0
         while k < kicks.slots.count {
             let kick = kicks.slots[k]
@@ -313,20 +233,25 @@ struct RainDrops {
             let origin = Self.kickOrigin(seed: kick.seed, aspect: aspect)
             let front = Self.frontStart + Self.frontSpeed * kick.age
             let before = kick.age > 0 ? front - Self.frontSpeed * dt : -1
-            i = 0
-            while i < drops.count {
-                if drops[i].r > 0 {
-                    let offset = SIMD2(drops[i].x, drops[i].y) - origin
-                    let distance = simd_length(offset)
-                    if distance <= front, distance > before {
-                        drops[i].wobble = kick.strength * amount * exp(-kick.age / 0.5)
-                        drops[i].wobbleAge = 0
-                        drops[i].push = offset / max(1e-3, distance)
-                        isSettling = true
-                    }
+            jolt(from: origin, before: before, front: front, strength: kick.strength * amount * exp(-kick.age / 0.5))
+        }
+    }
+
+    /// 離 origin 在 before...front 之間的水滴抖一下。只動外觀，水滴的位置與大小不變。
+    mutating func jolt(from origin: SIMD2<Float>, before: Float, front: Float, strength: Float) {
+        var i = 0
+        while i < drops.count {
+            if drops[i].r > 0 {
+                let offset = SIMD2(drops[i].x, drops[i].y) - origin
+                let distance = simd_length(offset)
+                if distance <= front, distance > before {
+                    drops[i].wobble = strength
+                    drops[i].wobbleAge = 0
+                    drops[i].push = offset / max(1e-3, distance)
+                    isSettling = true
                 }
-                i += 1
             }
+            i += 1
         }
     }
 

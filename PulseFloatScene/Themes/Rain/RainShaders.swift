@@ -1,7 +1,7 @@
 /// 雨窗的 MSL（自動接在 `GPUShaders.common` 後面）。街道與燈在 `RainSceneShaders`，玻璃上的水在 `RainGlassShaders`。
 /// 除了最後輸出，全部是線性光。
 enum RainShaders {
-    static let source = GPUShader(shared + RainSceneShaders.text + RainGlassShaders.text)
+    static let source = GPUShader(shared + RainSceneShaders.text + RainWaterShaders.text + RainTouchShaders.text + RainGlassShaders.text)
 
     private static let shared = """
     // 與 Swift 的 RainUniforms 相同；座標以窗高為 1（x 0…寬高比，y 向下）。
