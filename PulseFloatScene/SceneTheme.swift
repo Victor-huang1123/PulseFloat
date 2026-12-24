@@ -22,11 +22,13 @@ public struct SceneSettings: Equatable, Sendable {
     public var reflection: Bool
     /// 柱間距佔 pitch 的比例 0.05...0.6。
     public var barGap: Double
+    /// 琴譜：左上角寫出和弦名稱。
+    public var chords: Bool
 
     public init(style: SculptureStyle = .porcelain, palette: PaletteID = .aurora,
                 presentation: ScenePresentation = .compact, quality: RenderQuality = .medium, aspect: Double = 2.6,
                 terrainSurface: TerrainSurface = .wireframe, force: Double = 1,
-                mirror: Bool = false, reflection: Bool = true, barGap: Double = 0.28) {
+                mirror: Bool = false, reflection: Bool = true, barGap: Double = 0.28, chords: Bool = true) {
         self.style = style
         self.palette = palette
         self.presentation = presentation
@@ -37,6 +39,7 @@ public struct SceneSettings: Equatable, Sendable {
         self.mirror = mirror
         self.reflection = reflection
         self.barGap = barGap.isFinite ? min(0.6, max(0.05, barGap)) : 0.28
+        self.chords = chords
     }
 
     /// 特效幅度的倍率 1...2。力度小於 1 時是打擊本身變輕（`SceneRenderer` 統一處理），幅度不再另外縮小。
@@ -45,6 +48,6 @@ public struct SceneSettings: Equatable, Sendable {
     public init(look: VisualizerConfig.Look, aspect: Double) {
         self.init(style: look.sculptureStyle, palette: look.palette, presentation: look.presentation,
                   quality: look.quality, aspect: aspect, terrainSurface: look.terrainSurface,
-                  force: look.force, mirror: look.mirror, reflection: look.reflection, barGap: look.barGap)
+                  force: look.force, mirror: look.mirror, reflection: look.reflection, barGap: look.barGap, chords: look.chords)
     }
 }

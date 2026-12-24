@@ -155,7 +155,7 @@ public final class LiveSpectrumSource: SpectrumSource {
             frame.features.snap = hits.snap
             frame.features.drop = arc.drop
             frame.wave = makeWave()
-            if listensForNotes { (frame.notes, frame.strikes) = (bank.notes, bank.strikes) }
+            if listensForNotes { (frame.notes, frame.strikes, frame.piano) = (bank.notes, bank.strikes, bank.piano) }
         }
         bank.clearStrikes()
         // 爆點前常有半拍到一拍全停：偵測器會屏住張力，安靜的那一刻也要照樣傳下去。

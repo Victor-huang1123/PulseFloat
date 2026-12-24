@@ -102,4 +102,45 @@ struct Backing {
         let tones = (1...8).map { (2 * Double.pi * hz * Double($0) / rate, hum * dice.unit() / Double($0), dice.unit() * 6) }
         for i in mix.indices { for tone in tones { mix[i] += Float(tone.1 * sin(tone.0 * Double(i) + tone.2)) } }
     }
+
+    /// 像說話的聲音：音高滑來滑去的嗓音經過會動的共振峰，夾著氣音與停頓；一到三個人。
+    func talk(into mix: inout [Float], _ dice: inout Dice) {
+        for _ in 0..<dice.pick([1, 1, 1, 2, 3]) {
+            let base = dice.ratio(80, 280), tract = dice.range(0.85, 1.2), level = dice.ratio(0.3, 1), seconds = Double(mix.count) / rate
+            var phase = 0.0, pitch = base, time = dice.range(0, 0.6), breath = 0.0
+            var centers = [500.0, 1_500, 2_600], states = [(Double, Double)](repeating: (0, 0), count: 3)
+            while time < seconds {
+                let length = dice.ratio(0.06, 0.32), isVoiced = dice.chance(0.78), to = base * exp(dice.gauss() * 0.22), loud = level * dice.ratio(0.3, 1)
+                let next = [dice.ratio(270, 850) * tract, dice.ratio(800, 2_400) * tract, dice.ratio(2_200, 3_400) * tract]
+                let first = Int(time * rate), count = Int(length * rate)
+                var turn = [0.0, 0, 0], fade = [0.0, 0, 0], gain = [0.0, 0, 0]
+                for i in 0..<count where first + i < mix.count {
+                    if i % 32 == 0 {
+                        pitch += (to - pitch) * 0.04
+                        for k in 0..<3 {
+                            centers[k] += (next[k] - centers[k]) * 0.05
+                            let r = exp(-.pi * (60 + 0.06 * centers[k]) / rate)
+                            turn[k] = 2 * r * cos(2 * .pi * centers[k] / rate)
+                            fade[k] = -r * r
+                            gain[k] = (1 - r) / Double(k + 1)
+                        }
+                    }
+                    let n = dice.gauss()
+                    phase += pitch / rate
+                    if phase >= 1 { phase -= 1 }
+                    breath = 0.6 * breath + 0.4 * n
+                    let pulse: Double = phase < 0.1 ? 6 : -0.6, source: Double = isVoiced ? pulse + 0.1 * n : n - breath
+                    var sum = 0.0
+                    for k in 0..<3 {
+                        let y = turn[k] * states[k].0 + fade[k] * states[k].1 + gain[k] * source
+                        states[k] = (y, states[k].0)
+                        sum += y
+                    }
+                    let swell = sqrt(sin(.pi * (Double(i) + 0.5) / Double(count)))
+                    mix[first + i] += Float(sum * loud * swell)
+                }
+                time += length * dice.range(0.85, 1.1) + (dice.chance(0.16) ? dice.ratio(0.1, 0.9) : 0)
+            }
+        }
+    }
 }

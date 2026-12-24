@@ -17,6 +17,8 @@ public struct SpectrumFrame: Sendable, Equatable {
     /// 這一幀剛被按下的鍵：88 個值，0 表示沒有，否則是 0...1 的力度。同一個鍵連彈時 `notes` 可能一直大於 0，這裡仍然每彈一次給一次。
     /// 什麼時候是空陣列和 `notes` 相同。
     public var strikes: [Float]
+    /// 有多確定現在是鋼琴或電鋼琴自己在彈 0...1；和 `notes` 一起分析，沒有在聽時是 0。
+    public var piano: Float = 0
 
     /// 有波形時 `wave` 的長度。
     public static let waveLength = 2048

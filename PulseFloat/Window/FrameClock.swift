@@ -6,6 +6,7 @@ import PulseFloatCore
 @MainActor
 final class FrameClock {
     private let source: any SpectrumSource
+    private let panel: FloatingPanelController
     private let visualizerView: VisualizerView
     private let statusItemController: StatusItemController
     private let isCapturing: () -> Bool
@@ -35,13 +36,14 @@ final class FrameClock {
 
     init(
         source: any SpectrumSource,
-        visualizerView: VisualizerView,
+        panel: FloatingPanelController,
         statusItemController: StatusItemController,
         isCapturing: @escaping () -> Bool
     ) {
         self.source = source
         self.isCapturing = isCapturing
-        self.visualizerView = visualizerView
+        self.panel = panel
+        visualizerView = panel.visualizerView
         self.statusItemController = statusItemController
         target.clock = self
         visualizerView.onNeedsFullRate = { [weak self] in self?.resumeFullRate() }
@@ -114,8 +116,10 @@ final class FrameClock {
         previousTimestamp = timestamp
         let dt = elapsed.isFinite ? min(0.05, max(0, elapsed)) : 0
         // 聽出彈了哪些音最費力，只在視窗或打開的選單裡有琴鍵時做。
-        source.listensForNotes = visualizerView.showsNotes || statusItemController.showsNotes
+        source.listensForNotes = visualizerView.showsNotes || statusItemController.showsNotes || panel.listensForPiano
         let frame = source.nextFrame(dt: dt)
+        // 靜音時更新得很慢，要用真正經過的時間。
+        panel.hear(frame, seconds: elapsed)
         let isSilent = frame.isVisuallySilent
         visualizerView.show(frame: frame, dt: dt, isSilent: isSilent)
         statusItemController.show(frame: frame, dt: dt, isSilent: isSilent)

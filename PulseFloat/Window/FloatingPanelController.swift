@@ -8,6 +8,7 @@ final class FloatingPanelController {
     private(set) var isLocked = false
     var isVisible: Bool { panel.isVisible }
     let visualizerView: VisualizerView
+    private var pianoWatch = PianoWatch()
     /// 在視窗上按右鍵的選單。
     var contextMenu: NSMenu? {
         get { chromeView.menu }
@@ -28,6 +29,46 @@ final class FloatingPanelController {
         installContentView()
         observeFrame()
         updatePointerTracking()
+    }
+
+    // MARK: - 聽到鋼琴時琴譜自己浮出來
+
+    /// 視窗正在顯示沒有琴鍵的主題，而且使用者要琴譜自己浮出來。
+    private var watchesPiano: Bool { config.look.floatsRoll && !config.look.theme.showsNotes && visualizerView.isOnScreen }
+    /// 這一刻要不要聽是不是鋼琴；畫面時鐘每次更新前問一次。
+    var listensForPiano: Bool { watchesPiano && pianoWatch.isListening }
+    /// 現在畫面上的設定：琴譜浮出來時只有主題不同，不存檔。
+    private var shown: VisualizerConfig {
+        var shown = config
+        if pianoWatch.isShowing { shown.look.theme = .roll }
+        return shown
+    }
+
+    /// 每一幀告訴它聽到了什麼；seconds 是真正經過的時間。
+    func hear(_ frame: SpectrumFrame, seconds: TimeInterval) {
+        let before = pianoWatch.isShowing
+        if watchesPiano {
+            pianoWatch.update(piano: frame.piano, isSilent: frame.features.isSilent, dt: seconds)
+        } else if pianoWatch != PianoWatch() {
+            pianoWatch = PianoWatch()
+        }
+        // 選單正在預覽別的樣子時不打斷，預覽結束自然會換過去。
+        if pianoWatch.isShowing != before, !visualizerView.isPreviewing { visualizerView.update(config: shown) }
+    }
+
+    /// 聽到鋼琴時琴譜要不要自己浮出來。
+    func setFloatsRoll(_ floats: Bool) {
+        guard config.look.floatsRoll != floats else { return }
+        config.look.floatsRoll = floats
+        onConfigChange?(config)
+    }
+
+    /// 琴譜要不要寫出和弦名稱。
+    func setChords(_ chords: Bool) {
+        guard config.look.chords != chords else { return }
+        config.look.chords = chords
+        visualizerView.update(config: shown)
+        onConfigChange?(config)
     }
 
     /// 移動或縮放後記住位置與大小；螢幕配置改變（接上／拔掉外接螢幕、改解析度）時夾回可用範圍。
@@ -86,14 +127,15 @@ final class FloatingPanelController {
     func preview(_ look: VisualizerConfig.Look?) {
         // 視窗隱藏時沒有人看得到，不必建立主題；nil 仍要處理，隱藏前就開始的預覽才換得回來。
         guard look == nil || isVisible else { return }
-        var shown = config
-        if let look { shown.look = look }
+        var next = shown
+        if let look { next.look = look }
         visualizerView.isPreviewing = look != nil
-        visualizerView.update(config: shown)
+        visualizerView.update(config: next)
     }
 
     func setTheme(_ theme: ThemeID) {
         visualizerView.isPreviewing = false
+        pianoWatch.dismiss()
         config.look.theme = theme
         config = config.clamped()
         visualizerView.update(config: config)
@@ -103,7 +145,7 @@ final class FloatingPanelController {
     func setPalette(_ palette: PaletteID) {
         guard config.look.palette != palette else { return }
         config.look.palette = palette
-        visualizerView.update(config: config)
+        visualizerView.update(config: shown)
         onConfigChange?(config)
     }
 
@@ -111,7 +153,7 @@ final class FloatingPanelController {
     func setSculptureStyle(_ style: SculptureStyle) {
         guard config.look.sculptureStyle != style else { return }
         config.look.sculptureStyle = style
-        visualizerView.update(config: config)
+        visualizerView.update(config: shown)
         onConfigChange?(config)
     }
 
@@ -119,7 +161,7 @@ final class FloatingPanelController {
     func setPresentation(_ presentation: ScenePresentation) {
         guard config.look.presentation != presentation else { return }
         config.look.presentation = presentation
-        visualizerView.update(config: config)
+        visualizerView.update(config: shown)
         onConfigChange?(config)
     }
 
@@ -127,7 +169,7 @@ final class FloatingPanelController {
     func setQuality(_ quality: RenderQuality) {
         guard config.look.quality != quality else { return }
         config.look.quality = quality
-        visualizerView.update(config: config)
+        visualizerView.update(config: shown)
         onConfigChange?(config)
     }
 
@@ -138,7 +180,7 @@ final class FloatingPanelController {
         next = next.clamped()
         guard next.look.force != config.look.force else { return }
         config = next
-        visualizerView.update(config: config)
+        visualizerView.update(config: shown)
         onConfigChange?(config)
     }
 
@@ -154,7 +196,7 @@ final class FloatingPanelController {
     func setTerrainSurface(_ surface: TerrainSurface) {
         guard config.look.terrainSurface != surface else { return }
         config.look.terrainSurface = surface
-        visualizerView.update(config: config)
+        visualizerView.update(config: shown)
         onConfigChange?(config)
     }
 
@@ -182,7 +224,7 @@ final class FloatingPanelController {
         config = config.clamped()
         chromeView.mode = config.look.windowMode
         installContentView()
-        visualizerView.update(config: config)
+        visualizerView.update(config: shown)
         chromeView.refreshHover()
         onConfigChange?(config)
     }

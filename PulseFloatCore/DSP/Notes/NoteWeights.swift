@@ -8,12 +8,17 @@ enum NoteWeights {
 
     private final class Anchor {}
 
-    /// 隨框架附上的權重訓練出來的網路；整個行程只讀一次。檔案不見或壞掉時是 nil，那就聽不到任何音。
-    static let network: NoteNet? = {
-        guard let url = Bundle(for: Anchor.self).url(forResource: "NoteNet", withExtension: "weights"),
-              let data = try? Data(contentsOf: url), let weights = decode(data) else { return nil }
-        return NoteNet(weights: weights)
+    /// 隨框架附上的權重；整個行程只讀一次。檔案不見或壞掉時是 nil，那就聽不到任何音，也認不出鋼琴。
+    static let bundled: (net: NoteNet, ear: PianoEar)? = {
+        guard let url = Bundle(for: Anchor.self).url(forResource: "NoteNet", withExtension: "weights"), let data = try? Data(contentsOf: url) else { return nil }
+        return decode(data).flatMap(split)
     }()
+
+    /// 檔案裡先是網路，再是 `PianoEar`。
+    static func split(_ weights: [Float]) -> (net: NoteNet, ear: PianoEar)? {
+        guard let net = NoteNet(weights: Array(weights.prefix(NoteNet.weightCount))), let ear = PianoEar(weights: Array(weights.dropFirst(NoteNet.weightCount))) else { return nil }
+        return (net, ear)
+    }
 
     static func encode(_ weights: [Float]) -> Data {
         var half = [UInt16](repeating: 0, count: weights.count)

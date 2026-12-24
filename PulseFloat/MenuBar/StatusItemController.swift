@@ -18,6 +18,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private var visibilityItem: NSMenuItem?
     private var lockItem: NSMenuItem?
     private var touchItem: NSMenuItem?
+    private var floatsRollItem: NSMenuItem?
+    private var chordsItem: NSMenuItem?
     /// 主題的子選單與縮圖。
     private(set) var themeMenu: ThemeMenu?
     private var windowModeItems: [NSMenuItem] = []
@@ -153,6 +155,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             (TerrainSurface.wireframe.rawValue, "線框"), (TerrainSurface.surface.rawValue, "半透明曲面"),
         ], action: #selector(selectTerrainSurface(_:)), into: &surfaceItems, in: menu)
 
+        let chords = makeItem(title: "顯示和弦名稱", action: #selector(toggleChords))
+        chords.toolTip = "琴譜左上角寫出現在是什麼和弦；彈音階、聽不出和弦時不顯示。"
+        chordsItem = chords
+        menu.addItem(chords)
+
         menu.addItem(.separator())
         for row in [forceRow, opacityRow] {
             let item = NSMenuItem()
@@ -175,6 +182,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         touch.toolTip = "滑鼠劃過、按下或拖動視窗時，畫面會像真的東西一樣有反應。鎖定並點擊穿透時不會。"
         touchItem = touch
         menu.addItem(touch)
+        let floatsRoll = makeItem(title: "聽到鋼琴時浮出琴譜", action: #selector(toggleFloatsRoll))
+        floatsRoll.toolTip = "正在顯示別的主題時，聽到鋼琴或電鋼琴自己在彈，就暫時換成琴譜；停下來幾秒後換回來。"
+        floatsRollItem = floatsRoll
+        menu.addItem(floatsRoll)
         let lock = makeItem(title: "鎖定並點擊穿透", action: #selector(toggleLock))
         lockItem = lock
         menu.addItem(lock)
@@ -283,6 +294,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         surfaceMenuItem?.isHidden = current.theme != .terrain
         lockItem?.state = panelController.isLocked ? .on : .off
         touchItem?.state = current.touch ? .on : .off
+        floatsRollItem?.state = current.floatsRoll ? .on : .off
+        chordsItem?.state = current.chords ? .on : .off
+        chordsItem?.isHidden = panelController.visualizerView.look.theme != .roll
         themeMenu?.select(current.theme)
         for item in paletteItems {
             item.state = (item.representedObject as? String) == panelController.config.look.palette.rawValue ? .on : .off
@@ -472,6 +486,14 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     @objc private func toggleTouch() {
         panelController.setTouch(!panelController.config.look.touch)
+    }
+
+    @objc private func toggleFloatsRoll() {
+        panelController.setFloatsRoll(!panelController.config.look.floatsRoll)
+    }
+
+    @objc private func toggleChords() {
+        panelController.setChords(!panelController.config.look.chords)
     }
 
     @objc private func selectTheme(_ item: NSMenuItem) {

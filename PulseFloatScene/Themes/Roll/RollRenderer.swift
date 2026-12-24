@@ -25,6 +25,8 @@ struct RollRenderer {
 
     private let context: GPUContext
     private let glyphs: NoteGlyphs
+    /// 和弦名稱看得到多少；使用者關掉時是 0。
+    private var chordPresence: Float = 0
     private let barRing, keyRing, nameRing: GPURing
     private var bars: [Bar] = []
     private var keys: [Key] = []
@@ -47,6 +49,7 @@ struct RollRenderer {
         names.removeAll(keepingCapacity: true)
         if !pass.isThumbnail {
             labelOctaves(motion, stage, hands)
+            chordPresence = settings.chords ? motion.chord.presence : 0
             nameBars(motion, stage, hands, drop: beat.drop)
             nameChord(motion.chord, stage, hands)
         }
@@ -165,21 +168,21 @@ struct RollRenderer {
     }
 
     private mutating func nameChord(_ chord: RollChord, _ stage: Stage, _ hands: HandColors) {
-        guard chord.presence > 0.01 else { return }
+        guard chordPresence > 0.01 else { return }
         let ink = simd_mix(SIMD3<Float>(repeating: 1), hands.right, SIMD3(repeating: 0.22)), rim = hands.left * 0.16
         func write(_ line: NoteGlyphs.Line, alpha: Float, shift: Float) {
             guard alpha > 0.01 else { return }
             NoteGlyphs.append(line, to: &names, start: stage.chordPlace + SIMD2(0, shift * stage.chordSize), size: stage.chordSize,
                               ink: SIMD4(ink, alpha), rim: SIMD4(rim, alpha * 0.8))
         }
-        write(chord.last, alpha: chord.farewell * chord.presence, shift: -0.18 * (1 - chord.farewell))
-        write(chord.line, alpha: chord.arrival * chord.presence, shift: 0.22 * (1 - chord.arrival))
+        write(chord.last, alpha: chord.farewell * chordPresence, shift: -0.18 * (1 - chord.farewell))
+        write(chord.line, alpha: chord.arrival * chordPresence, shift: 0.22 * (1 - chord.arrival))
     }
 
     /// 和弦名底下的音名讓開。
     private func isClear(_ x: Float, _ y: Float, _ chord: RollChord, _ stage: Stage) -> Float {
         let soft = 5 * stage.scale, corner = stage.chordPlace + SIMD2(chord.line.width * stage.chordSize, stage.chordSize * 0.55)
-        return 1 - chord.presence * (1 - PianoDrop.smooth(corner.x, corner.x + soft * 2, x)) * (1 - PianoDrop.smooth(corner.y, corner.y + soft, y))
+        return 1 - chordPresence * (1 - PianoDrop.smooth(corner.x, corner.x + soft * 2, x)) * (1 - PianoDrop.smooth(corner.y, corner.y + soft, y))
     }
 
     private mutating func nameBars(_ motion: RollMotion, _ stage: Stage, _ hands: HandColors, drop: BeatPulse) {

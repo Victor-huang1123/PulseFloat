@@ -67,7 +67,7 @@ final class LiveCheck: NSObject, NSApplicationDelegate {
         let status = StatusItemController(panelController: panel, audioStatus: { "音訊：示範音樂" }, isDockIconVisible: { false }, setDockIconVisible: { _ in },
                                           isNowPlayingArtworkEnabled: { true }, setNowPlayingArtworkEnabled: { _ in }, nowPlayingSummary: { nil },
                                           dropNotes: DropNotesMenu(notebook: DropNotebook(tape: { nil }, song: { nil })))
-        let clock = FrameClock(source: source, visualizerView: panel.visualizerView, statusItemController: status, isCapturing: { false })
+        let clock = FrameClock(source: source, panel: panel, statusItemController: status, isCapturing: { false })
         panel.visualizerView.artwork = DemoArtwork.artwork(0)
         self.panel = panel
         statusItem = status

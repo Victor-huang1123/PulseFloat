@@ -276,8 +276,9 @@ final class ThemeSelectionTests: XCTestCase {
         XCTAssertTrue(old.look.touch && old.look.theme == .rain && old.look.force == 1.6)
         let broken = try JSONDecoder().decode(VisualizerConfig.self, from: Data(#"{"look":{"theme":"rain","touch":"maybe"}}"#.utf8))
         XCTAssertTrue(broken.look.touch && broken.look.theme == .rain)
+        XCTAssertTrue(old.look.chords && old.look.floatsRoll)
         var config = VisualizerConfig()
-        config.look.touch = false
+        (config.look.touch, config.look.chords, config.look.floatsRoll) = (false, false, false)
         XCTAssertEqual(try JSONDecoder().decode(VisualizerConfig.self, from: JSONEncoder().encode(config)), config)
     }
 }

@@ -135,6 +135,25 @@ final class NoteBankTests: XCTestCase {
         var deaf = NoteBank(sampleRate: 48_000, net: nil)
         play([Press(key: 44, time: 0)], seconds: 0.3).withUnsafeBufferPointer { deaf.process($0) }
         XCTAssertEqual(pressed(deaf), [])
-        XCTAssertNotNil(NoteWeights.network, "框架裡要有完好的權重檔")
+        XCTAssertNotNil(NoteWeights.bundled, "框架裡要有完好的權重檔")
+        XCTAssertNil(NoteWeights.split(weights), "少了辨認鋼琴的那一段")
+    }
+
+    func testPianoIsToldApartFromNoiseAndDrums() {
+        // 左手分散和弦、右手旋律，三秒。
+        let left = [15, 22, 27, 31, 12, 19, 24, 27, 8, 15, 20, 24], right = [51, 55, 58, 56, 55, 51]
+        let presses = left.enumerated().map { Press(key: $1, time: 0.1 + Double($0) * 0.25, length: 0.5) } + right.enumerated().map { Press(key: $1, time: 0.1 + Double($0) * 0.5, length: 0.45) }
+        let piano = listen(play(presses, seconds: 3)).bank
+        XCTAssertGreaterThan(piano.piano, 0.6)
+        // 每 0.25 秒一下的鼓：一小段漸弱的噪音。
+        var seed: UInt64 = 9
+        let drums = (0..<144_000).map { i -> Float in
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return (Float(seed >> 40) / Float(1 << 23) - 1) * 0.5 * exp(-Float(i % 12_000) / 2_400)
+        }
+        XCTAssertLessThan(listen(drums).bank.piano, 0.3)
+        var bank = piano
+        bank.reset()
+        XCTAssertEqual(bank.piano, 0)
     }
 }

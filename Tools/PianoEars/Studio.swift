@@ -31,7 +31,8 @@ final class Studio {
 
     deinit { if let setup { vDSP_destroy_fftsetup(setup) } }
 
-    enum Scene { case solo(Composer.Style?), other, band, empty }
+    /// only：指定的樂器獨奏；crowd：一定有鼓的樂團；talk：說話。
+    enum Scene { case solo(Composer.Style?), other, band, empty, only(Instrument.Kind), crowd, talk }
 
     func record(seed: UInt64, scene fixed: Scene? = nil, keepsAudio: Bool = false) -> Song {
         var dice = Dice(seed), chance = dice.unit()
@@ -44,19 +45,24 @@ final class Studio {
         switch scene {
         case .solo(let style): play(Instrument(.piano, &dice), style, start, 1, &dice)
         case .other: play(Instrument(dice.pick([.electric, .plucked, .plucked, .mallet, .mallet, .harpsichord, .synth, .sustained]), &dice), nil, start, 1, &dice)
-        case .band:
+        case .only(let kind): play(Instrument(kind, &dice), nil, start, 1, &dice)
+        case .band, .crowd:
             play(Instrument(dice.chance(0.7) ? .piano : dice.pick([.electric, .plucked, .mallet, .synth]), &dice), nil, start, 1, &dice)
             if dice.chance(0.45) { play(Instrument(.bass, &dice), dice.chance(0.5) ? .melody : .repeats, start, dice.ratio(0.3, 1.5), &dice) }
             if dice.chance(0.25) { play(Instrument(.sustained, &dice), .hymn, start, dice.ratio(0.1, 0.6), &dice) }
             if dice.chance(0.3) { play(Instrument(.voice, &dice), .melody, start, dice.ratio(0.3, 1.5), &dice) }
         case .empty: break
+        case .talk: Backing().talk(into: &mix, &dice)
         }
-        let isEmpty = hits.isEmpty
+        let isEmpty: Bool, isCrowd: Bool
+        if case .empty = scene { isEmpty = true } else { isEmpty = false }
+        if case .crowd = scene { isCrowd = true } else { isCrowd = false }
         normalize(to: 0.25)
         if dice.chance(0.75) { color(&dice) }
         if dice.chance(0.7) { room(&dice) }
         let backing = Backing()
         if case .band = scene, dice.chance(0.85) { backing.drums(into: &mix, level: dice.ratio(0.06, 0.9), &dice) }
+        if isCrowd { backing.drums(into: &mix, level: dice.ratio(0.12, 0.9), &dice) }
         if isEmpty, dice.chance(0.6) { backing.drums(into: &mix, level: 0.5, &dice) }
         if dice.chance(isEmpty ? 0.8 : 0.6) { backing.noise(into: &mix, level: isEmpty ? dice.ratio(0.0005, 0.3) : dice.ratio(0.00005, 0.012), &dice) }
         if dice.chance(0.25) { compress(&dice) }

@@ -448,6 +448,10 @@ public struct VisualizerConfig: Codable, Equatable, Sendable {
         public var force: Double
         /// 畫面會不會回應滑鼠（劃過、按下、拖動視窗），預設會。
         public var touch: Bool
+        /// 琴譜要不要寫出和弦名稱，預設要。
+        public var chords: Bool
+        /// 正在顯示別的主題時，聽到鋼琴或電鋼琴就暫時換成琴譜，預設會。
+        public var floatsRoll: Bool
 
         /// 建立設定；參數單位與範圍同各屬性，預設值來自原型；不自動夾值。
         public init(
@@ -463,7 +467,9 @@ public struct VisualizerConfig: Codable, Equatable, Sendable {
             quality: RenderQuality = .medium,
             terrainSurface: TerrainSurface = .wireframe,
             force: Double = 1,
-            touch: Bool = true
+            touch: Bool = true,
+            chords: Bool = true,
+            floatsRoll: Bool = true
         ) {
             self.theme = theme
             self.palette = palette
@@ -478,6 +484,8 @@ public struct VisualizerConfig: Codable, Equatable, Sendable {
             self.terrainSurface = terrainSurface
             self.force = force
             self.touch = touch
+            self.chords = chords
+            self.floatsRoll = floatsRoll
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -494,6 +502,8 @@ public struct VisualizerConfig: Codable, Equatable, Sendable {
             case terrainSurface
             case force
             case touch
+            case chords
+            case floatsRoll
         }
 
         /// 0.6 以前的三段「動態強度」。
@@ -532,6 +542,8 @@ public struct VisualizerConfig: Codable, Equatable, Sendable {
             terrainSurface = surfaceValue.flatMap(TerrainSurface.init(rawValue:)) ?? defaults.terrainSurface
             force = (try? container.decodeIfPresent(Double.self, forKey: .force)) ?? Self.legacyForce(decoder) ?? defaults.force
             touch = (try? container.decodeIfPresent(Bool.self, forKey: .touch)) ?? defaults.touch
+            chords = (try? container.decodeIfPresent(Bool.self, forKey: .chords)) ?? defaults.chords
+            floatsRoll = (try? container.decodeIfPresent(Bool.self, forKey: .floatsRoll)) ?? defaults.floatsRoll
         }
     }
 

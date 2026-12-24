@@ -3,7 +3,8 @@ import os
 
 setvbuf(stdout, nil, _IOLBF, 0)
 let arguments = CommandLine.arguments
-func load(_ path: String) -> [Float]? { FileManager.default.contents(atPath: path).flatMap(NoteWeights.decode) }
+/// 只要網路的部分；檔案後面可能還有 `PianoEar` 的權重。
+func load(_ path: String) -> [Float]? { FileManager.default.contents(atPath: path).flatMap(NoteWeights.decode).map { Array($0.prefix(NoteNet.weightCount)) } }
 
 switch arguments.count > 1 ? arguments[1] : "" {
 case "train":
@@ -17,8 +18,13 @@ case "exam":
 case "tune":
     guard arguments.count > 2, let weights = load(arguments[2]), let net = NoteNet(weights: weights) else { print("讀不到權重"); break }
     print(Tuner(Exam.songs(perStyle: arguments.count > 3 ? Int(arguments[3]) ?? 4 : 4), net).run())
+case "ear":
+    // ear 權重檔 輸出檔 [幾首]
+    guard arguments.count > 3, let weights = load(arguments[2]), let net = NoteNet(weights: weights) else { print("讀不到權重"); break }
+    let ear = EarLesson(net: net).run(songs: arguments.count > 4 ? Int(arguments[4]) ?? 1_600 : 1_600)
+    try NoteWeights.encode(weights + ear).write(to: URL(fileURLWithPath: arguments[3]))
 default:
-    print("用法：PianoEars train 分鐘 輸出檔 [接著練的檔]｜exam 權重檔 [首數]｜tune 權重檔 [首數]")
+    print("用法：PianoEars train 分鐘 輸出檔 [接著練的檔]｜exam 權重檔 [首數]｜tune 權重檔 [首數]｜ear 權重檔 輸出檔 [首數]")
 }
 
 /// 一邊寫曲子一邊練；GPU 忙的時間不超過六成，記憶體吃緊時停下來等。

@@ -90,6 +90,8 @@ struct NoteNet: Sendable {
     private let plans: [Plan]
     private let cycle: Int
     private var past: [Float]
+    /// 長時間沒有聲音時的 `past`：每一格都一樣，所以和 `now` 走到哪裡無關。
+    private var quiet: [Float] = []
     private var gathered: [Float]
     /// 最後一格的分數（尚未經過 sigmoid）在最前面：`heads` 列，每列 88 個；後面是暫存空間。
     private(set) var result: [Float]
@@ -133,8 +135,38 @@ struct NoteNet: Sendable {
         gathered = [Float](repeating: 0, count: (Self.layers.map(\.columns).max() ?? 0) * Self.keys)
         result = [Float](repeating: 0, count: (Self.layers.map(\.outputs).max() ?? 0) * Self.keys)
         // 先聽一段安靜，記憶才會和長時間沒聲音時一樣。
-        let quiet = [Float](repeating: 0, count: NoteSpectrum.frameCount)
-        for _ in 0...Self.memory { step(quiet) }
+        let nothing = [Float](repeating: 0, count: NoteSpectrum.frameCount)
+        for _ in 0...Self.memory { step(nothing) }
+        quiet = past
+    }
+
+    /// 回到剛開始聽的狀態。
+    mutating func reset() {
+        quiet.withUnsafeBufferPointer { quiet in
+            past.withUnsafeMutableBufferPointer { past in
+                guard let from = quiet.baseAddress, let to = past.baseAddress else { return }
+                to.update(from: from, count: past.count)
+            }
+        }
+    }
+
+    /// 最後一層看到的東西：`ear` 個通道，每個 88 鍵。
+    static let ear = layers[layers.count - 1].inputs
+
+    /// 每個通道在 88 鍵上的平均與最大值：聽得出是什麼樣的聲音，和彈了哪些音無關。target 要有 `ear * 2` 個。
+    func summarize(into target: inout [Float]) {
+        past.withUnsafeBufferPointer { past in
+            target.withUnsafeMutableBufferPointer { target in
+                guard let x = past.baseAddress, let y = target.baseAddress, let last = plans.last else { return }
+                var i = 0
+                while i < Self.ear {
+                    let row = x + last.past + i * last.width
+                    vDSP_meanv(row, 1, y + i, vDSP_Length(Self.keys))
+                    vDSP_maxv(row, 1, y + Self.ear + i, vDSP_Length(Self.keys))
+                    i += 1
+                }
+            }
+        }
     }
 
     /// 接著聽一格（`NoteSpectrum.frame`）。

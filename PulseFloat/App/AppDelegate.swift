@@ -64,7 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         let clock = FrameClock(
             source: source,
-            visualizerView: floatingPanel.visualizerView,
+            panel: floatingPanel,
             statusItemController: statusItem,
             isCapturing: { if case .running = tap.state { true } else { false } }
         )

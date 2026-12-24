@@ -12,6 +12,7 @@ public struct NoteBank: Sendable {
 
     private var spectrum: NoteSpectrum
     private var net: NoteNet?
+    private var ear: PianoEar?
     private var tracker = NoteTracker()
     /// 連續幾格完全沒有聲音；夠久之後網路的答案不會再變，就不必再算。
     private var silence = NoteNet.memory
@@ -19,12 +20,15 @@ public struct NoteBank: Sendable {
     public private(set) var notes = [Float](repeating: 0, count: keyCount)
     /// 上次 `clearStrikes()` 之後剛被按下的鍵：0 沒有，否則是 0...1 的力度；還在響的鍵再按一次也算。
     public private(set) var strikes = [Float](repeating: 0, count: keyCount)
+    /// 有多確定現在是鋼琴或電鋼琴自己在彈 0...1；從頭開始聽的前半秒是 0。
+    public var piano: Float { ear?.certainty ?? 0 }
 
-    public init(sampleRate: Double = 48_000) { self.init(sampleRate: sampleRate, net: NoteWeights.network) }
+    public init(sampleRate: Double = 48_000) { self.init(sampleRate: sampleRate, net: NoteWeights.bundled?.net, ear: NoteWeights.bundled?.ear) }
 
-    /// 換一組權重或門檻：訓練工具與測試用。net 是 nil 時聽不到任何音。
-    init(sampleRate: Double, net: NoteNet?, tuning: NoteTracker.Tuning = NoteTracker.Tuning()) {
+    /// 換一組權重或門檻：訓練工具與測試用。net 是 nil 時聽不到任何音，ear 是 nil 時認不出鋼琴。
+    init(sampleRate: Double, net: NoteNet?, ear: PianoEar? = nil, tuning: NoteTracker.Tuning = NoteTracker.Tuning()) {
         self.net = net
+        self.ear = ear
         tracker.tuning = tuning
         spectrum = NoteSpectrum(sampleRate: 48_000)
         setSampleRate(sampleRate)
@@ -41,11 +45,9 @@ public struct NoteBank: Sendable {
     public mutating func reset() {
         spectrum.reset()
         tracker.reset()
-        // 餵安靜的格子把記憶洗掉。
-        while silence < NoteNet.memory {
-            net?.step(spectrum.frame)
-            silence += 1
-        }
+        net?.reset()
+        ear?.reset()
+        silence = NoteNet.memory
         clear()
         clearStrikes()
     }
@@ -69,11 +71,14 @@ public struct NoteBank: Sendable {
             silence = spectrum.isSilent ? min(silence + 1, NoteNet.memory + 1) : 0
             if silence > NoteNet.memory {
                 tracker.reset()
+                ear?.reset()
                 clear()
                 continue
             }
             net?.step(spectrum.frame)
-            if let net { tracker.update(net.result, notes: &notes, strikes: &strikes) }
+            guard let net else { continue }
+            tracker.update(net.result, notes: &notes, strikes: &strikes)
+            ear?.listen(net)
         }
     }
 }
