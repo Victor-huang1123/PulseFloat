@@ -20,10 +20,10 @@ func capture(_ theme: ThemeID, presentation: ScenePresentation, style: Sculpture
     renderer.setTheme(theme, settings: settings(theme, presentation: presentation, style: style, quality: quality, palette: palette))
     renderer.setNowPlaying(nowPlaying)
     let audio = makeAudio()
-    // GPU 模擬類的主題每一幀都要真的畫，才會和 App 裡看到的一樣；SceneKit 主題只前進狀態就好。
+    // 模擬在 GPU 上進行：每一幀都要真的畫，才會和 App 裡看到的一樣。
     func step() {
         renderer.occasion = occasion(audio.seconds)
-        if theme.isScene { renderer.advance(frame: audio.next(dt: dt), dt: dt) } else { _ = renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: width, height: height) }
+        _ = renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: width, height: height)
     }
     func advance(to seconds: Double) { while audio.seconds < seconds - 1e-6 { step() } }
     // 真實音樂：前段與後段各找一個重的大鼓；合成音樂的時間點是固定的。

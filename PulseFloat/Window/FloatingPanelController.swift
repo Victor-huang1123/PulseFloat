@@ -110,7 +110,7 @@ final class FloatingPanelController {
         onConfigChange?(config)
     }
 
-    /// SceneKit 主題的呈現方式（精簡／雕塑）。
+    /// 立體主題的呈現方式（精簡／雕塑）。
     func setPresentation(_ presentation: ScenePresentation) {
         guard config.look.presentation != presentation else { return }
         config.look.presentation = presentation

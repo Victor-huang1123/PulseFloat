@@ -114,6 +114,6 @@ public enum GPUThemeFactory {
 }
 
 extension ThemeID {
-    /// 由 `SceneRenderer` 在 GPU 上繪製（SceneKit 或 Metal 主題）。
+    /// 由 `SceneRenderer` 在 GPU 上繪製。
     public var rendersOnGPU: Bool { self != .analysis }
 }

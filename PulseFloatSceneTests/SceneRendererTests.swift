@@ -3,7 +3,7 @@ import PulseFloatScene
 import QuartzCore
 import XCTest
 
-/// 所有 GPU 主題（SceneKit 與 Metal）的共同契約：畫得出東西、靜音時逐像素靜止並回報 isAtRest、
+/// 所有 GPU 主題的共同契約：畫得出東西、靜音時逐像素靜止並回報 isAtRest、
 /// 所有風格／畫質／呈現方式都能套用、CPU 每幀工作量有上限。
 @MainActor
 final class SceneRendererTests: XCTestCase {
@@ -11,7 +11,7 @@ final class SceneRendererTests: XCTestCase {
     private static let metalThemes: [ThemeID] = ThemeID.selectable.filter { !$0.isScene }
     private static let themes = sceneThemes + metalThemes
 
-    /// 只有 SceneKit 主題區分精簡／雕塑。
+    /// 只有立體主題區分精簡／雕塑。
     private func presentations(_ theme: ThemeID) -> [ScenePresentation] { theme.isScene ? ScenePresentation.allCases : [.compact] }
 
     override func tearDown() async throws {
@@ -25,7 +25,6 @@ final class SceneRendererTests: XCTestCase {
         let renderer = try XCTUnwrap(SceneRenderer(), "這台機器沒有 Metal 裝置")
         renderer.setTheme(theme, settings: settings)
         XCTAssertTrue(renderer.hasTheme, "\(theme) 應該是 GPU 主題")
-        XCTAssertEqual(renderer.theme != nil, SceneThemeFactory.make(theme) != nil)
         return renderer
     }
 
@@ -100,9 +99,7 @@ final class SceneRendererTests: XCTestCase {
                 let a = try XCTUnwrap(renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: width, height: height))
                 play(renderer, audio, seconds: 0.5, program: .silence)
                 let b = try XCTUnwrap(renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: width, height: height))
-                // SceneKit 重畫同一個場景，約每 400 次有一次在幾個像素上差一兩階（GPU 忙碌時才出現）；App 靜止時不重畫，看不到。
-                let allowed = theme.isScene ? 40 : 0
-                XCTAssertLessThanOrEqual(zip(a.pixels, b.pixels).lazy.filter { $0 != $1 }.count, allowed, "\(theme) \(presentation) 靜音時畫面仍在變")
+                XCTAssertTrue(a.pixels == b.pixels, "\(theme) \(presentation) 靜音時畫面仍在變")
                 XCTAssertGreaterThan(a.visibleRatio, 0.005, "\(theme) 靜音時保留靜止的畫面，不是全空")
             }
         }

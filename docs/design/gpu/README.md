@@ -1,8 +1,7 @@
 # GPU 主題：架構、工具與驗收規則（T07）
 
 T07 把所有主題搬到 GPU，並加入十一個新主題、全主題共用的鼓點偵測與四種轉場。
-每個 Metal 主題是一個 `GPUTheme`（`PulseFloatScene/GPU/GPUTheme.swift`，**先讀它的規則**），由 `SceneRenderer` 畫進 `CAMetalLayer`；
-黑洞、粒子球、地形仍是 SceneKit 主題（`PulseFloatScene/Themes/*Theme.swift`，鼓點直接讀 `frame.features.kick`／`snap`），兩種由同一個 `SceneRenderer` 管理與轉場。
+每個 Metal 主題是一個 `GPUTheme`（`PulseFloatScene/GPU/GPUTheme.swift`，**先讀它的規則**），由 `SceneRenderer` 畫進 `CAMetalLayer`，主題之間的轉場也由它負責。黑洞、粒子球、地形另有雕塑模式與可以轉動的鏡頭（`OrbitCamera`）。
 
 第二批主題（城市煙火、稜鏡、晶片、水墨山水、磁流體、聲紋沙畫、黑膠唱機、時空隧道）的設計見 [new-themes.md](new-themes.md)；
 第三批（示波器、雷雲、雨窗、雪夜、錦鯉池、深海水母、彩繪花窗）與全主題的爆點見 [more-themes.md](more-themes.md)；

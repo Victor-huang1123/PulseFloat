@@ -18,7 +18,7 @@ public struct SculptureStyleColors: Sendable {
     public let fill: Fill
     /// 重低音脈衝經過時鰭片混入的顏色。
     public let pulse: RGB
-    /// 材質粗糙度 0...1（SceneKit physically based）。
+    /// 材質粗糙度 0...1。
     public let roughness: Double
     /// 材質金屬度 0...1。
     public let metalness: Double

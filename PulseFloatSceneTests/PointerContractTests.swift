@@ -8,9 +8,8 @@ import XCTest
 final class PointerContractTests: XCTestCase {
     /// 還沒有滑鼠反應的主題；寫好之後從這裡拿掉。
     private static let waiting: Set<ThemeID> = [
-        .radial, .neon, .led, .hud, .scope, .city, .prism, .tunnel, .orbit, .constellation, .blackHole, .rocket, .storm, .snow, .koi, .jellyfish,
-        .ink, .phoenix, .blossom, .ukiyo, .lantern, .fluid, .liquid, .ferro, .cymatics, .fountain, .vinyl, .rose, .cover, .chip, .mobius,
-        .particleSphere, .terrain, .outrun, .concert, .piano, .watch, .train, .dragon, .whale, .popup, .pixel, .coaster
+        .radial, .neon, .scope, .prism, .tunnel, .orbit, .constellation, .rocket, .snow, .jellyfish, .ink, .phoenix, .blossom, .ukiyo, .fluid,
+        .liquid, .ferro, .cymatics, .fountain, .rose, .cover, .chip, .mobius, .outrun, .concert, .watch, .train, .whale, .coaster
     ]
     /// 環境變數 `PULSEFLOAT_THEMES`：`koi,ink` 只檢查這幾個主題，`2/4` 是四份裡的第二份（`scripts/test.sh` 用它分頭跑）。
     private static let choice = ProcessInfo.processInfo.environment["PULSEFLOAT_THEMES"] ?? ""
@@ -42,11 +41,6 @@ final class PointerContractTests: XCTestCase {
         try XCTUnwrap(renderer.renderOffscreen(frame: frame, dt: dt, width: width, height: height))
     }
 
-    /// SceneKit 重畫同一個場景偶爾差一兩階（見 `SceneRendererTests`）。
-    private func isSame(_ a: SceneImage, _ b: SceneImage, _ theme: ThemeID) -> Bool {
-        a.pixels == b.pixels || (theme.isScene && zip(a.pixels, b.pixels).lazy.filter { $0 != $1 }.count <= 40)
-    }
-
     /// 演完幾個同時進行的手勢，每一幀交給 `each`。
     private func play(_ gestures: [PointerGesture], on renderer: SceneRenderer, _ audio: DemoAudio, each: (Double, SceneImage) -> Void = { _, _ in }) throws {
         let start = gestures.contains(.press) ? -0.35 : 0, end = gestures.map(\.end).max() ?? 0
@@ -76,7 +70,7 @@ final class PointerContractTests: XCTestCase {
             try play([.press, .shake], on: renderer, audio)
             let after = try settle(renderer, audio, seconds: 3)
             XCTAssertTrue(renderer.isAtRest, "\(theme) 滑鼠離開 3 秒後還在動")
-            XCTAssertTrue(isSame(rest, after, theme), "\(theme) 碰過之後回不到原本的靜止畫面")
+            XCTAssertTrue(rest.pixels == after.pixels, "\(theme) 碰過之後回不到原本的靜止畫面")
         }
     }
 

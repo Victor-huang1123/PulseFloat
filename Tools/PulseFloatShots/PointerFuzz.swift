@@ -56,8 +56,7 @@ private final class FuzzRound {
         guard let seconds = settle(touched, seconds: 8), settle(plain, seconds: 1) != nil else { return .failure(FuzzProblem(text: "放手 8 秒後還在動")) }
         guard let (a, b) = step() else { return .failure(FuzzProblem(text: "畫不出來")) }
         let differing = zip(a.pixels, b.pixels).lazy.filter { $0 != $1 }.count
-        // SceneKit 重畫同一個場景偶爾差一兩階。
-        guard differing <= (theme.isScene ? 40 : 0) else { return .failure(FuzzProblem(text: "靜止畫面和沒碰過的不同（\(differing) 個值）")) }
+        guard differing == 0 else { return .failure(FuzzProblem(text: "靜止畫面和沒碰過的不同（\(differing) 個值）")) }
         return .success(seconds - (leaves ? 0 : 2.5))
     }
 

@@ -27,7 +27,6 @@ extension SceneRenderer {
         guard themeHoldsPointer || !pointerTracker.isDormant else { return }
         let points = size.map { SIMD2(Float($0.width), Float($0.height)) / max(0.1, contentScale) } ?? SIMD2(155 * Float(settings.aspect), 155)
         pointerTracker.advance(dt: dt, size: points, calm: prefersReducedMotion)
-        theme?.setPointer(pointerTracker.field)
         gpuTheme?.setPointer(pointerTracker.field)
         themeHoldsPointer = !pointerTracker.field.isIdle
     }

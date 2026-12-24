@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import PulseFloatCore
 
-/// 每幀耗時（毫秒）。CPU 與 GPU 分開量：CPU 是主執行緒上的 update + SceneKit encode，
+/// 每幀耗時（毫秒）。CPU 與 GPU 分開量：CPU 是主執行緒上的 update + encode，
 /// GPU 是 command buffer 的 gpuEndTime − gpuStartTime（即時畫面會落後 1–2 幀回報）。
 public struct SceneTiming: Sendable, Equatable {
     public var cpuUpdateMs: Double = 0

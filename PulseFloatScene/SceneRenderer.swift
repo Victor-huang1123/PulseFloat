@@ -1,10 +1,9 @@
 import Metal
 import PulseFloatCore
 import QuartzCore
-import SceneKit
 import Synchronization
 
-/// 把 GPU 主題（SceneKit 主題經 `SCNRenderer`，Metal 主題直接編碼）畫進 CAMetalLayer（即時）或離屏貼圖（測試、截圖、預覽）。
+/// 把 GPU 主題畫進 CAMetalLayer（即時）或離屏貼圖（測試、截圖、預覽）。
 /// 即時畫面切換主題時由 `TransitionPass` 做轉場；換歌時由 `SongWavePass` 疊上一圈玻璃波。
 /// 由 App 唯一的畫面時鐘在主執行緒驅動；主題回報靜止且沒有任何改變時不重繪（GPU 也不工作）。
 @MainActor
@@ -13,14 +12,11 @@ public final class SceneRenderer {
     /// 共用的 shader 與 pipeline 快取。
     public let context: GPUContext
     private let queue: any MTLCommandQueue
-    private let renderer: SCNRenderer
     public private(set) var themeID: ThemeID?
-    /// SceneKit 主題（目前是 Metal 主題時為 nil）。
-    public private(set) var theme: (any SceneTheme)?
-    /// Metal 主題（目前是 SceneKit 主題時為 nil）。
+    /// 目前的主題；還沒選或不是 GPU 主題時為 nil。
     public private(set) var gpuTheme: (any GPUTheme)?
     /// 目前有可以繪製的主題。
-    public var hasTheme: Bool { theme != nil || gpuTheme != nil }
+    public var hasTheme: Bool { gpuTheme != nil }
     /// 每 pt 的像素數；宿主依螢幕設定，離屏繪製預設 2。
     public var contentScale: Float = 2
     /// 切換主題與外觀時是否做轉場（即時畫面開啟；測試、截圖、縮圖預設關閉）。
@@ -41,9 +37,6 @@ public final class SceneRenderer {
     private var needsRender = true
     /// 最後一次真正畫出來的畫面是否已經是靜止狀態；否則即使主題已靜止也要再畫一次最終的靜止畫面。
     private var renderedAtRest = false
-    private var colorTexture: (any MTLTexture)?
-    private var depthTexture: (any MTLTexture)?
-    private var targetKey = ""
     private var offscreenTarget: (any MTLTexture)?
     private let gpuClock = GPUClock()
 
@@ -76,11 +69,6 @@ public final class SceneRenderer {
         device = context.device
         // 所有 GPU 工作走同一個佇列，貼圖上傳、模擬與繪製的先後順序才有保證。
         queue = context.queue
-        renderer = SCNRenderer(device: context.device, options: nil)
-        renderer.autoenablesDefaultLighting = false
-        renderer.isJitteringEnabled = false
-        renderer.isTemporalAntialiasingEnabled = false
-        renderer.isPlaying = false
     }
 
     /// MSAA 取樣數：LOW 1、MEDIUM/HIGH 4。
@@ -93,15 +81,11 @@ public final class SceneRenderer {
             themeID = id
             // 新主題從沒有人碰過的樣子開始。
             (pointerTracker, themeHoldsPointer) = (PointerTracker(), false)
-            theme = SceneThemeFactory.make(id)
-            gpuTheme = theme == nil ? GPUThemeFactory.make(id, context: context) : nil
+            gpuTheme = GPUThemeFactory.make(id, context: context)
             forwardCamera()
             forwardArtwork()
             self.settings = settings
-            theme?.apply(settings)
             gpuTheme?.apply(settings)
-            renderer.scene = theme?.scene
-            renderer.pointOfView = theme?.pointOfView
             timing = SceneTiming()
             needsRender = true
         } else {
@@ -118,9 +102,7 @@ public final class SceneRenderer {
             beginTransition(.fade)
         }
         self.settings = settings
-        theme?.apply(settings)
         gpuTheme?.apply(settings)
-        renderer.pointOfView = theme?.pointOfView
         needsRender = true
     }
 
@@ -154,13 +136,11 @@ public final class SceneRenderer {
         setNowPlaying(image.map { CenterArtwork(id: "image-\(ObjectIdentifier($0).hashValue)", image: $0, kind: .cover) })
     }
 
-    /// SceneKit 主題只放歌曲封面；Metal 主題也接受 App 圖示。
     private func forwardArtwork() {
-        theme?.setArtwork(artwork?.kind == .cover ? artwork?.image : nil)
         gpuTheme?.setArtwork(artwork)
     }
 
-    /// 使用者設定的鏡頭；中間換過 Metal 主題（例如選單預覽）再換回 3D 主題也要保留。
+    /// 使用者設定的鏡頭；中間換過別的主題（例如選單預覽）再換回立體主題也要保留。
     private var userCamera: (yaw: Float, pitch: Float, zoom: Float) = (0, 0, 1)
 
     /// 使用者在雕塑模式旋轉／縮放鏡頭（明確的操作，靜音時也會重繪一次）。
@@ -171,7 +151,6 @@ public final class SceneRenderer {
     }
 
     private func forwardCamera() {
-        theme?.stage.setUserCamera(yaw: userCamera.yaw, pitch: userCamera.pitch, zoom: userCamera.zoom)
         gpuTheme?.setUserCamera(yaw: userCamera.yaw, pitch: userCamera.pitch, zoom: userCamera.zoom)
     }
 
@@ -266,7 +245,7 @@ public final class SceneRenderer {
     /// 主題目前是否靜止（轉場進行中、滑鼠還碰著時不算）。
     public var isAtRest: Bool {
         transition == nil && songWave.strength == 0 && !themeHoldsPointer && pointerTracker.isDormant
-            && (theme?.isAtRest ?? gpuTheme?.isAtRest ?? true)
+            && (gpuTheme?.isAtRest ?? true)
     }
 
     /// size 是這一幀的像素尺寸；只前進狀態、還沒畫過時為 nil。
@@ -277,7 +256,6 @@ public final class SceneRenderer {
         var frame = frame
         if prefersReducedMotion { (frame.features.drop, frame.features.tension) = (0, 0) }
         advancePointer(dt: dt, size: size)
-        theme?.update(frame: frame, dt: dt)
         gpuTheme?.setOccasion(occasion, calm: prefersReducedMotion)
         gpuTheme?.update(frame: frame, dt: dt)
         lastKick = max(BeatField.unit(frame.features.kick), lastKick * exp(-Float(dt) / 0.11))
@@ -351,43 +329,7 @@ public final class SceneRenderer {
     }
 
     private func encodeTheme(_ commandBuffer: any MTLCommandBuffer, target: any MTLTexture) {
-        if let gpuTheme {
-            gpuTheme.encode(GPUPass(context: context, commandBuffer: commandBuffer, target: target, scale: contentScale))
-        } else {
-            encodeScene(commandBuffer, target: target, width: target.width, height: target.height)
-        }
-    }
-
-    private func encodeScene(_ commandBuffer: any MTLCommandBuffer, target: any MTLTexture, width: Int, height: Int) {
-        let samples = Self.sampleCount(settings.quality)
-        let key = "\(width)x\(height)x\(samples)"
-        if key != targetKey { makeTargets(width: width, height: height, samples: samples, key: key) }
-        let pass = MTLRenderPassDescriptor()
-        if samples > 1, let colorTexture {
-            pass.colorAttachments[0].texture = colorTexture
-            pass.colorAttachments[0].resolveTexture = target
-            pass.colorAttachments[0].storeAction = .multisampleResolve
-        } else {
-            pass.colorAttachments[0].texture = target
-            pass.colorAttachments[0].storeAction = .store
-        }
-        pass.colorAttachments[0].loadAction = .clear
-        pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-        pass.depthAttachment.texture = depthTexture
-        pass.depthAttachment.loadAction = .clear
-        pass.depthAttachment.storeAction = .dontCare
-        pass.depthAttachment.clearDepth = 1
-        renderer.pointOfView = theme?.pointOfView
-        // 節點的修改先停在隱式交易裡，要等 run loop 結束才會進入呈現樹；我們在同一個時鐘回呼裡就要畫，所以先套用。
-        SCNTransaction.flush()
-        renderer.render(withViewport: CGRect(x: 0, y: 0, width: width, height: height), commandBuffer: commandBuffer, passDescriptor: pass)
-    }
-
-    private func makeTargets(width: Int, height: Int, samples: Int, key: String) {
-        targetKey = key
-        // 多重取樣的貼圖是 memoryless（見 `GPUContext.texture`）：SCNRenderer 會一直留住最後一次的附件，換成 Metal 主題後也放不掉。
-        colorTexture = samples > 1 ? context.texture(width: width, height: height, format: .bgra8Unorm, samples: samples, label: "scene color") : nil
-        depthTexture = context.texture(width: width, height: height, format: .depth32Float, usage: .renderTarget, samples: samples, label: "scene depth")
+        gpuTheme?.encode(GPUPass(context: context, commandBuffer: commandBuffer, target: target, scale: contentScale))
     }
 }
 

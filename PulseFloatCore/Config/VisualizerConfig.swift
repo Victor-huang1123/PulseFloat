@@ -88,11 +88,11 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
     case pixel
     /// 雲霄飛車：海邊的夜間遊樂園，爆點就是俯衝的那一刻（Metal）。
     case coaster
-    /// 黑洞：事件視界、光子環與吸積盤（SceneKit 3D）。
+    /// 黑洞：事件視界、光子環與吸積盤（立體）。
     case blackHole = "blackhole"
-    /// 粒子球：數萬顆粒子組成、隨頻段起伏的球（SceneKit 3D）。
+    /// 粒子球：數萬顆粒子組成、隨頻段起伏的球（立體）。
     case particleSphere = "particles"
-    /// 音訊地形：頻譜歷史堆成的山脈地形（SceneKit 3D）。
+    /// 音訊地形：頻譜歷史堆成的山脈地形（立體）。
     case terrain
 
     /// 選單與示範影片顯示的名稱。
@@ -176,7 +176,7 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
     /// 使用雕塑材質色彩的主題（無限 Möbius 與 3D 主題）。
     public var usesSculptureStyle: Bool { self == .mobius || self == .analysis || isScene }
 
-    /// 是否為有鏡頭的立體主題：可以選精簡或雕塑、用 ⌥ 拖曳轉動。音訊地形由 Metal 繪製，其他由 SceneKit 繪製。
+    /// 是否為有鏡頭的立體主題：可以選精簡或雕塑、用 ⌥ 拖曳轉動。
     public var isScene: Bool {
         switch self {
         case .blackHole, .particleSphere, .terrain: true
@@ -185,7 +185,7 @@ public enum ThemeID: String, CaseIterable, Codable, Sendable {
     }
 }
 
-/// SceneKit 主題的呈現方式；可跨執行緒傳遞。
+/// 立體主題的呈現方式；可跨執行緒傳遞。
 public enum ScenePresentation: String, CaseIterable, Codable, Sendable {
     /// 精簡：填滿浮動條、鏡頭固定、沒有台座。
     case compact
@@ -201,7 +201,7 @@ public enum TerrainSurface: String, CaseIterable, Codable, Sendable {
     case surface
 }
 
-/// SceneKit 主題的畫質；可跨執行緒傳遞。
+/// GPU 主題的畫質；可跨執行緒傳遞。
 public enum RenderQuality: String, CaseIterable, Codable, Sendable {
     case low
     case medium
@@ -451,9 +451,9 @@ public struct VisualizerConfig: Codable, Equatable, Sendable {
         public var opacity: Double
         /// 3D 雕塑主題（無限、解析）的色彩風格。
         public var sculptureStyle: SculptureStyle
-        /// SceneKit 主題的呈現方式，預設精簡。
+        /// 立體主題的呈現方式，預設精簡。
         public var presentation: ScenePresentation
-        /// SceneKit 主題的畫質，預設中等。
+        /// GPU 主題的畫質，預設中等。
         public var quality: RenderQuality
         /// 音訊地形的外觀，預設線框。
         public var terrainSurface: TerrainSurface
