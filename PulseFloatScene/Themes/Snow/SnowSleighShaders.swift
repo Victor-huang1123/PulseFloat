@@ -81,39 +81,33 @@ extension SnowShaders {
     }
 
     // 平面的距離場假裝成鼓起的立體：d 是距離、deep 是厚度；回傳朝畫面右上的月光、左上的極光、下方的雪光。
-    inline float3 relief(float d, float deep) {
-        float2 g = float2(dfdx(d), dfdy(d)); float m = length(g);
+    inline float3 relief(float d, float2 g, float deep) {
+        float m = length(g);
         float2 n = m > 1e-6 ? g / m : float2(0);
         float h = saturate(-d / deep); float side = sqrt(max(0.0, 1 - h * h));
         float3 v = float3(n * side, h);
         return float3(saturate(dot(v, normalize(float3(0.62, -0.62, 0.42)))), saturate(dot(v, normalize(float3(-0.60, -0.66, 0.35)))), saturate(v.y));
     }
+    inline float3 relief(float d, float deep) { return relief(d, float2(dfdx(d), dfdy(d)), deep); }
     inline float ink(float d) { float2 g = float2(dfdx(d), dfdy(d)); return saturate(0.5 - d / max(length(g), 1e-5)); }
 
     struct Ink { float3 c; float a; };
     inline void lay(thread Ink &k, float3 c, float a) { k.c = mix(k.c, c, a); k.a = max(k.a, a); }
 
-    inline float3 shade(float3 base, float d, float deep, constant SnowView &V, float aurora) {
-        float3 l = relief(d, deep);
+    inline float3 shade(float3 base, float d, float2 g, float deep, constant SnowView &V, float aurora) {
+        float3 l = relief(d, g, deep);
         float rim = smoothstep(-0.075, -0.004, d);
         float3 sky = mix(float3(0.42, 0.56, 0.90), V.tones[1].rgb, 0.55);
         float3 c = base * (0.26 + 0.95 * l.x * float3(0.92, 0.97, 1.05) + (0.18 + 0.55 * aurora) * l.y * sky + 0.16 * l.z * float3(0.6, 0.75, 1.1));
         c += rim * (0.62 * pow(l.x, 2.0) * float3(0.80, 0.90, 1.0) + (0.22 + 0.55 * aurora) * pow(l.y, 2.0) * sky);
         return c;
     }
+    inline float3 shade(float3 base, float d, float deep, constant SnowView &V, float aurora) {
+        return shade(base, d, float2(dfdx(d), dfdy(d)), deep, V, aurora);
+    }
 
-    inline Ink deer(SleighOut in, constant SnowView &V, bool lead) {
-        float2 p = in.p; float aurora = V.drop.z, thin = max(0.0, 0.36 / in.more.y - 0.012);
-        float3 hide = float3(0.56, 0.325, 0.180), pale = float3(0.90, 0.76, 0.58), horn = float3(0.66, 0.53, 0.38);
-        Ink k = { float3(0), 0 };
-        // 遠側的兩條腿與角暗一階。
-        float back = min(leg(p, in.fore2, in.fore3, false), leg(p, in.hind2, in.hind3, true)) - thin;
-        lay(k, shade(hide * 0.50, back, 0.05, V, aurora * 0.4), ink(back));
-        float2 nod = float2(0, in.more.x);
-        float2 poll = float2(0.575, 0.475) + nod;
-        float far = antler(p, poll + float2(0.035, 0.03), thin);
-        lay(k, horn * 0.55, ink(far));
-        // 尾巴、臀、胸、腹、頸、頭是一整塊連續的曲面。
+    // 尾巴、臀、胸、腹、頸、頭是一整塊連續的曲面。
+    inline float torso(float2 p, SleighOut in, float2 nod) {
         float body = bone(p, float2(-0.31, 0.035), float2(0.02, 0.0), 0.205, 0.175);
         body = smin(body, bone(p, float2(0.0, -0.015), float2(0.285, 0.015), 0.175, 0.215), 0.07);
         body = smin(body, bone(p, float2(0.33, 0.10), float2(0.545, 0.40) + nod, 0.155, 0.080), 0.085);
@@ -123,25 +117,54 @@ extension SnowShaders {
         body = smin(body, head, 0.05);
         body = smin(body, bone(p, float2(0.535, 0.50) + nod, float2(0.43, 0.545) + nod, 0.034, 0.012), 0.02);
         float near = min(leg(p, in.fore0, in.fore1, false), leg(p, in.hind0, in.hind1, true));
-        body = smin(body, near, 0.055) - thin;
+        return smin(body, near, 0.055);
+    }
+    // 用 2×2 像素的差分求法線，細腿與鹿角的稜線會變成鋸齒；放大時改成在四周各取一點。
+    enum DeerPart { deerBack, deerBody, deerHorn };
+    template <DeerPart part> inline float field(float2 p, SleighOut in, float2 nod, float thin) {
+        if (part == deerBack) return min(leg(p, in.fore2, in.fore3, false), leg(p, in.hind2, in.hind3, true)) - thin;
+        if (part == deerBody) return torso(p, in, nod) - thin;
+        return antler(p, float2(0.575, 0.475) + nod, thin);
+    }
+    template <DeerPart part> inline float2 slope(float2 p, SleighOut in, float2 nod, float thin, float d) {
+        float scale = in.more.y;
+        if (scale < 34) return float2(dfdx(d), dfdy(d));
+        float e = max(1.1 / scale, 0.011);
+        return float2(field<part>(p + float2(e, 0), in, nod, thin) - field<part>(p - float2(e, 0), in, nod, thin),
+                      field<part>(p - float2(0, e), in, nod, thin) - field<part>(p + float2(0, e), in, nod, thin));
+    }
+
+    inline Ink deer(SleighOut in, constant SnowView &V, bool lead) {
+        float2 p = in.p; float aurora = V.drop.z, thin = max(0.0, 0.36 / in.more.y - 0.012);
+        float3 hide = float3(0.56, 0.325, 0.180), pale = float3(0.90, 0.76, 0.58), horn = float3(0.66, 0.53, 0.38);
+        Ink k = { float3(0), 0 };
+        // 遠側的兩條腿與角暗一階。
+        float2 nod = float2(0, in.more.x);
+        float back = field<deerBack>(p, in, nod, thin);
+        lay(k, shade(hide * 0.50, back, slope<deerBack>(p, in, nod, thin, back), 0.05, V, aurora * 0.4), ink(back));
+        float2 poll = float2(0.575, 0.475) + nod;
+        float far = antler(p, poll + float2(0.035, 0.03), thin);
+        lay(k, horn * 0.55, ink(far));
+        float body = field<deerBody>(p, in, nod, thin);
+        float2 lean = slope<deerBody>(p, in, nod, thin, body);
         // 胸前的鬃毛、腹部與臀部是淺色的。
         float ruff = smoothstep(0.17, 0.02, bone(p, float2(0.42, -0.06), float2(0.585, 0.30) + nod, 0.05, 0.03));
         float belly = smoothstep(-0.06, -0.19, p.y) * smoothstep(0.36, 0.10, abs(p.x)) * 0.55, rump = smoothstep(0.17, 0.05, length(p - float2(-0.52, 0.06)));
         float3 coat = mix(hide, pale, saturate(0.80 * ruff + belly + 0.8 * rump));
         coat = mix(coat, hide * 0.42, smoothstep(-0.42, -0.62, p.y) * 0.75);
         coat *= 0.90 + 0.20 * vnoise(p * float2(26, 40));
-        lay(k, shade(coat, body, 0.17, V, aurora), ink(body));
+        lay(k, shade(coat, body, lean, 0.17, V, aurora), ink(body));
         // 紅色的胸帶、背上的鞍帶與金鈴。
         float strap = abs(dot(p - float2(0.305, 0.02), normalize(float2(1, -0.42)))) - 0.028;
         strap = min(strap, abs(p.x + 0.02 + 0.10 * p.y) - 0.024);
-        lay(k, shade(float3(0.78, 0.07, 0.08), body, 0.17, V, aurora), ink(max(max(strap, -0.235 - p.y), body + 0.004)) * step(p.y, 0.30));
+        lay(k, shade(float3(0.78, 0.07, 0.08), body, lean, 0.17, V, aurora), ink(max(max(strap, -0.235 - p.y), body + 0.004)) * step(p.y, 0.30));
         if (in.more.y > 34) {
             float2 q = p - float2(0.305, 0.02), way = normalize(float2(0.42, 1));
             float along = dot(q, way), bell = length(float2(dot(q, float2(way.y, -way.x)), (fract(along / 0.085 + 0.5) - 0.5) * 0.085)) - 0.022;
             lay(k, V.gold.rgb * (0.75 + 0.6 * relief(bell, 0.02).x), ink(max(bell, body + 0.012)) * step(abs(along - 0.01), 0.19));
         }
-        float close = antler(p, poll, thin);
-        lay(k, shade(horn, close, 0.022, V, aurora), ink(close));
+        float close = field<deerHorn>(p, in, nod, thin);
+        lay(k, shade(horn, close, slope<deerHorn>(p, in, nod, thin, close), 0.022, V, aurora), ink(close));
         // 眼睛與鼻子；領頭的是紅鼻子。
         lay(k, float3(0.02), ink(length(p - float2(0.655, 0.445) - nod) - 0.017));
         lay(k, lead ? float3(1.0, 0.16, 0.10) : float3(0.05, 0.03, 0.03), ink(length(p - float2(0.858, 0.365) - nod) - (lead ? 0.052 : 0.028)));

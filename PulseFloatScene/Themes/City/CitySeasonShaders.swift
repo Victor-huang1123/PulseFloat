@@ -148,15 +148,15 @@ enum CitySeasonShader {
         float k0 = 1 - exp(-7.5 * t0) * cos(5.5 * t0), k1 = 1 - exp(-7.5 * t1) * cos(5.5 * t1);
         float2 centre = b.place.xy, goal = (p - heart) * b.place.z;
         float2 at = centre + heart * b.place.z + goal * k0 + float2(0, 34 * sag0 * sag0), ahead = centre + heart * b.place.z + goal * k1 + float2(0, 34 * sag1 * sag1);
-        if (distance(at, ahead) < 0.02) { ahead = at + float2(0, 1); }
+        if (age > 0.6 || distance(at, ahead) < 0.02) { ahead = at + float2(0, 1); }
         // 停住之後光跡縮成一點，字才清楚。
         float settled = smoothstep(0.25, 0.6, age);
-        at += float2(0, (step - 0.5) * 1.0) * settled;
+        at += float2(0, (step - 0.5) * 1.9) * settled;
         float glitter = hash21(float2(float(iid), floor(age * 15.0 + rnd.z * 9.0)));
-        float light = age <= 0 ? 0.0 : mix(pow(1 - step, 1.5), 0.55 + 0.75 * step * (glitter > 0.6 ? 1.6 : 0.5), settled) * (1 - smoothstep(1.60 + 0.3 * rnd.y, 2.25, b.place.w));
+        float light = age <= 0 ? 0.0 : mix(pow(1 - step, 1.5), 0.85 * sin(PI * step) * (glitter > 0.6 ? 1.6 : 0.8), settled) * (1 - smoothstep(1.60 + 0.3 * rnd.y, 2.25, b.place.w));
         light *= (1 + 1.2 * exp(-max(age, 0.0) / 0.10)) * b.first.a * 2.3;
         float3 color = mix(pow(mix(b.first.rgb, b.second.rgb, digit / 3), 1.2), float3(1, 0.96, 0.86), 0.12);
-        SparkOut out = spark_ribbon(at, ahead, color, light, mix(0.62, 0.95, settled), vid, view);
+        SparkOut out = spark_ribbon(at, ahead, color, light, mix(0.62, 0.80, settled), vid, view);
         out.front = 0.9;
         return out;
     }
