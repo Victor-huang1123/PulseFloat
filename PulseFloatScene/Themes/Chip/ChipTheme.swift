@@ -54,7 +54,7 @@ final class ChipTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        motion.update(frame: frame, beat: beat, amount: settings.effects.amount)
+        motion.update(frame: frame, beat: beat, amount: settings.amount)
     }
 
     func encode(_ pass: GPUPass) {
@@ -82,7 +82,7 @@ final class ChipTheme: GPUTheme {
         glow.endEncoding()
         let levels = pass.isThumbnail ? 3 : settings.quality == .low ? 4 : settings.quality == .medium ? 5 : 6
         guard let light = bloom.blur(glowSource, commandBuffer: pass.commandBuffer, levels: levels, spread: 0.6) else { return }
-        bloom.composite(light, over: pass.target, commandBuffer: pass.commandBuffer, intensity: 0.42 + 0.20 * settings.effects.amount, haze: 0.8,
+        bloom.composite(light, over: pass.target, commandBuffer: pass.commandBuffer, intensity: 0.42 + 0.20 * settings.amount, haze: 0.8,
                         edge: 20, scale: pass.scale)
     }
 
@@ -108,7 +108,7 @@ final class ChipTheme: GPUTheme {
             waveCount = theme.waves.count
             uniforms = theme.makeUniforms(pass)
             isDropping = theme.motion.gate > 0 || theme.beat.drop.strength > 0
-            audio = theme.beat.uniforms(pass, colors: theme.colors.heat, effects: theme.settings.effects)
+            audio = theme.beat.uniforms(pass, colors: theme.colors.heat, amount: theme.settings.amount)
         }
     }
 
@@ -163,7 +163,7 @@ final class ChipTheme: GPUTheme {
             net += 1
         }
         // 分區斷電時搜尋的波前也跟著暗。
-        let amount = min(1.3, 0.35 + 0.65 * settings.effects.amount) * (1 - 0.55 * motion.gate)
+        let amount = min(1.3, 0.35 + 0.65 * settings.amount) * (1 - 0.55 * motion.gate)
         var i = 0
         while i < motion.active.count {
             let item = motion.active[i], t = item.age, base = 1 + item.net * ChipMotion.candidates
@@ -186,7 +186,7 @@ final class ChipTheme: GPUTheme {
     }
 
     private func makeUniforms(_ pass: GPUPass) -> Uniforms {
-        let size = pass.size, amount = settings.effects.amount
+        let size = pass.size, amount = settings.amount
         let scene = ChipDrop(gate: motion.gate, drop: beat.drop)
         let yaw = -0.105 + motion.sway * 0.075 * beat.wave(0.23) + scene.yaw, pitch = 0.72 + motion.sway * 0.030 * beat.wave(0.31, 1)
         let forward = SIMD3(sin(yaw) * cos(pitch), cos(yaw) * cos(pitch), sin(pitch))

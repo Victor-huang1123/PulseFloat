@@ -7,6 +7,8 @@ struct TrainMotion {
     /// 走過的公尺數 0..<`TrainWorld.lap`。
     private(set) var travel = 0.0
     private(set) var speed: Float = 0
+    /// 大鼓給的推力，還沒變成速度的部分。
+    private var thrust: Float = 0
     /// 燈亮的程度，由左到右 50 扇。
     private(set) var lights = [Float](repeating: 0, count: TrainWorld.windows)
     private var raw = [Float](repeating: 0, count: TrainWorld.windows)
@@ -37,16 +39,15 @@ struct TrainMotion {
         }
         follow(&calm, frame.isVisuallySilent || beat.activity < 0.12 ? 1 : 0, 0.26, 0.30)
         follow(&hush, drop ? 0 : beat.tension, 0.06, drop ? 0.05 : 0.30)
-        follow(&lean, drop ? 0 : beat.tension * beat.tension * (3 - 2 * beat.tension), 0.12, 0.34)
-        // 平時的速度跟著能量，大鼓推一把：打下的那一幀就先往前跳，再慢慢回到巡航。
+        follow(&lean, drop ? 0 : beat.tension * beat.tension * (3 - 2 * beat.tension), 0.28, frame.isVisuallySilent ? 0.30 : 0.55)
+        // 平時的速度跟著能量，大鼓推一把：打下的那一幀由燈與蒸汽反應，車與橋在幾幀內順順地加速，不會一格跳出去。
         let cruise = (1 - calm) * (2.0 + 3.2 * beat.energy) * (1 - 0.80 * hush)
-        follow(&speed, cruise, 0.10, 0.16)
-        var step = Double(speed * dt)
-        if let hit = beat.kickHit {
-            speed += 13 * hit.strength * hit.strength * (0.55 + 0.45 * amount)
-            step += Double(0.30 * hit.strength * (0.55 + 0.45 * amount))
-            moved = true
-        }
+        if let hit = beat.kickHit { thrust = max(thrust, 9 * hit.strength * hit.strength * (0.55 + 0.45 * amount)) }
+        let push = thrust < 0.01 ? thrust : thrust * (1 - exp(-dt / 0.045))
+        thrust -= push
+        follow(&speed, cruise, 0.10, 0.20)
+        speed += push
+        let step = Double(speed * dt)
         if step != 0 {
             travel = (travel + step).truncatingRemainder(dividingBy: TrainWorld.lap)
             moved = true
@@ -58,7 +59,7 @@ struct TrainMotion {
             i += 1
         }
         settleLights(beat, amount: amount)
-        isStill = !moved && frame.isVisuallySilent
+        isStill = !moved && thrust == 0 && frame.isVisuallySilent
     }
 
     /// 每扇窗和左右幾扇的平均相比再拉開差距：滿檔的音樂裡，一排光柱仍然看得出頻譜的起伏。
@@ -109,17 +110,18 @@ struct TrainMotion {
     var bogieAngle: Float { Float(-(travel / TrainWorld.lap * TrainWorld.bogieTurns).truncatingRemainder(dividingBy: 1) * 2 * .pi) }
     var carAngle: Float { Float(-(travel / TrainWorld.lap * TrainWorld.carTurns).truncatingRemainder(dividingBy: 1) * 2 * .pi) }
 
-    /// 大鼓的衝擊沿著車鉤往後傳：第 vehicle 節車往前的位移（公尺）。機車在打下的那一幀就動。
+    /// 大鼓的衝擊沿著車鉤往後傳：第 vehicle 節車往前的位移（公尺）。
     static func shunt(_ beat: BeatField, vehicle: Int, amount: Float) -> Float {
         var sum: Float = 0, i = 0
         while i < beat.kicks.slots.count {
             let hit = beat.kicks.slots[i], t = hit.age - 0.034 * Float(vehicle)
             if hit.strength > 0, t >= 0 {
-                let rise = vehicle == 0 ? 1 : min(1, (t + 1.0 / 60) / 0.034)
-                sum += hit.strength * hit.strength * rise * exp(-t / 0.13) * cos(t * 17) * (1 - 0.06 * Float(vehicle))
+                // 0.06 秒頂到最前面，再順順地滑回來，不來回抖。
+                let x = t / 0.06
+                sum += hit.strength * hit.strength * x * exp(1 - x) * (1 - 0.06 * Float(vehicle))
             }
             i += 1
         }
-        return min(0.55, sum * 0.30 * amount)
+        return min(0.30, sum * 0.17 * amount)
     }
 }

@@ -102,9 +102,9 @@ final class CityTheme: GPUTheme {
         if let hit = beat.snapHit { snapSeed = hit.seed }
         drop.update(beat: beat)
         // 張力與爆點的開頭不再有新的煙火升空；打擊仍然會開花。
-        show.update(beat: beat, amount: settings.effects.amount, holding: drop.holdsLaunches, muted: season?.mutesFireworks == true)
+        show.update(beat: beat, amount: settings.amount, holding: drop.holdsLaunches, muted: season?.mutesFireworks == true)
         if let season {
-            season.update(beat: beat, dt: dt, amount: settings.effects.amount, width: max(100, cityWidth))
+            season.update(beat: beat, dt: dt, amount: settings.amount, width: max(100, cityWidth))
             if season.flows { drift += beat.dt }
         }
         react(dt: step)
@@ -115,7 +115,7 @@ final class CityTheme: GPUTheme {
         var hand = touch ?? CityTouch()
         touch = nil
         let story = max(beat.tension, drop.isActive ? max(0, 1.2 - drop.pulse.age / 1.6) : 0)
-        hand.update(pointer, city: city, width: cityWidth, weight: 1 - 0.6 * min(1, story * 1.5), amount: settings.effects.amount, dt: dt)
+        hand.update(pointer, city: city, width: cityWidth, weight: 1 - 0.6 * min(1, story * 1.5), amount: settings.amount, dt: dt)
         if hand.isActive { touch = hand }
     }
 
@@ -131,7 +131,7 @@ final class CityTheme: GPUTheme {
         show.resize(size)
         prepareTextures(pass)
         fillView(pass, size: size, unit: unit)
-        season?.adjust(&view, paint: (colors.tones, colors.gold, colors.silver), amount: 0.55 + 0.45 * settings.effects.amount, kick: beat.kick)
+        season?.adjust(&view, paint: (colors.tones, colors.gold, colors.silver), amount: 0.55 + 0.45 * settings.amount, kick: beat.kick)
         let staged = drop.isStaged || season?.isStaged == true || touch != nil
         fillTowers()
         guard let sparkTexture, let cityTexture, let lightTexture, let towerBuffer = ring.upload(towers) else {
@@ -198,8 +198,8 @@ final class CityTheme: GPUTheme {
         let grid = max(0.5, pow(unit / 2, 0.38))
         view.removeAll(keepingCapacity: true)
         view.append(SIMD4(size.x, size.y, unit, pass.scale))
-        view.append(SIMD4(surface, size.y - surface, quality, settings.effects.amount))
-        view.append(SIMD4(beat.kick, beat.snap * min(1.2, 0.4 + 0.6 * settings.effects.amount), snapSeed, Float(beat.time) + drift))
+        view.append(SIMD4(surface, size.y - surface, quality, settings.amount))
+        view.append(SIMD4(beat.kick, beat.snap * min(1.2, 0.4 + 0.6 * settings.amount), snapSeed, Float(beat.time) + drift))
         view.append(SIMD4(beat.activity, tower, crown, grid))
         var i = 0
         while i < 3 { view.append(SIMD4(colors.tones[i], 1)); i += 1 }
@@ -208,7 +208,7 @@ final class CityTheme: GPUTheme {
         view.append(SIMD4(colors.body, colors.neutral))
         view.append(SIMD4(colors.haze, (0.80 + 0.30 * beat.activity * beat.energy) * (1 - 0.45 * drop.dark)))
         // 每一發爆炸都是一盞燈，引爆的那一幀最亮。
-        let amount = 0.55 + 0.45 * settings.effects.amount
+        let amount = 0.55 + 0.45 * settings.amount
         var lights = 0
         let mark = view.count
         while drop.isActive, lights <= CityDrop.willowCount { view.append(dropLight(lights, size: size, surface: surface, amount: amount)); lights += 1 }
@@ -292,10 +292,10 @@ final class CityTheme: GPUTheme {
         if let jets = show.jets { draw(encoder, packed(jets, sparks: sparks * 0.55, points: points)) }
         drawTouch(encoder, size: SIMD2(view[0].x, view[0].y), surface: view[1].x, sparks: sparks, points: points)
         let paint = (tones: colors.tones, gold: colors.gold, silver: colors.silver)
-        season?.draw(encoder, flower: pipeline, view: view, paint: paint, beat: beat, amount: settings.effects.amount, quality: settings.quality == .low ? 0 : settings.quality == .medium ? 1 : 2)
+        season?.draw(encoder, flower: pipeline, view: view, paint: paint, beat: beat, amount: settings.amount, quality: settings.quality == .low ? 0 : settings.quality == .medium ? 1 : 2)
         if drop.isActive {
             drawDrop(encoder, points: points)
-            season?.drawYear(encoder, pulse: drop.pulse, view: view, paint: paint, amount: settings.effects.amount)
+            season?.drawYear(encoder, pulse: drop.pulse, view: view, paint: paint, amount: settings.amount)
         }
     }
 
@@ -315,7 +315,7 @@ final class CityTheme: GPUTheme {
         let shrink = min(1, view[0].x / 402)
         var i = 0
         while i < CityDrop.willowCount, season?.writesYear != true {
-            draw(2, (190 * rich).rounded(), drop.willow(i, size: SIMD2(view[0].x, view[0].y), amount: settings.effects.amount))
+            draw(2, (190 * rich).rounded(), drop.willow(i, size: SIMD2(view[0].x, view[0].y), amount: settings.amount))
             i += 1
         }
         draw(0, 176 * (6 * rich).rounded(), SIMD4(0, CityLayout.landmarkHeight, 88 * (0.55 + 0.45 * shrink), 0))
@@ -329,7 +329,7 @@ final class CityTheme: GPUTheme {
             let rise = min(1, 0.15 + age / CityDrop.climb), glow = 0.5 * max(0, 1 - age / 1.9) + 0.5 * exp(-age / 0.2)
             return SIMD4(size.x * CityLayout.landmark, surface - CityLayout.landmarkHeight * 0.75 * rise, power * glow, 62)
         }
-        let w = drop.willow(index - 1, size: size, amount: settings.effects.amount), since = age - w.w
+        let w = drop.willow(index - 1, size: size, amount: settings.amount), since = age - w.w
         return since > 0 ? SIMD4(w.x, w.y, power * (0.7 * exp(-since / 0.2) + 0.40 * max(0, 1 - since / 1.6)), w.z) : .zero
     }
 

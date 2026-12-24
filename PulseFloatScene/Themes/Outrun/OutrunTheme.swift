@@ -50,7 +50,7 @@ final class OutrunTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        motion.update(frame: frame, beat: beat, amount: settings.effects.amount)
+        motion.update(frame: frame, beat: beat, amount: settings.amount)
     }
 
     func encode(_ pass: GPUPass) {
@@ -62,15 +62,15 @@ final class OutrunTheme: GPUTheme {
             return
         }
         let view = OutrunScene(width: Float(scene.width), height: Float(scene.height), motion: motion, beat: beat, tones: tones,
-                               amount: settings.effects.amount, detail: Float(quality))
-        let audio = beat.uniforms(pass, colors: (SIMD3(repeating: 1), SIMD3(repeating: 1), SIMD3(repeating: 1)), effects: settings.effects)
+                               amount: settings.amount, detail: Float(quality))
+        let audio = beat.uniforms(pass, colors: (SIMD3(repeating: 1), SIMD3(repeating: 1), SIMD3(repeating: 1)), amount: settings.amount)
         encodeMirror(pass, mirror, view: view, heights: heights)
         encodeScene(pass, scene, mirror: mirror, view: view, audio: audio, heights: heights, thumbnail: pass.isThumbnail)
 
         let bloom = glow.blur(scene, commandBuffer: pass.commandBuffer, levels: quality == 0 ? 4 : quality == 1 ? 6 : 7, spread: 0.55, threshold: 0.75)
         pass.fullscreen(context.renderPipeline(OutrunShaders.source, fragment: "outrun_composite_fragment"), label: "outrun composite") { encoder in
             encoder.setUniforms(view, index: 0, vertex: false)
-            encoder.setUniforms(SIMD4<Float>(bloom == nil ? 0 : 0.30 * (0.7 + 0.3 * settings.effects.amount), pass.scale, 0, 0), index: 1, vertex: false)
+            encoder.setUniforms(SIMD4<Float>(bloom == nil ? 0 : 0.30 * (0.7 + 0.3 * settings.amount), pass.scale, 0, 0), index: 1, vertex: false)
             encoder.setFragmentTexture(scene, index: 0)
             encoder.setFragmentTexture(bloom ?? scene, index: 1)
         }

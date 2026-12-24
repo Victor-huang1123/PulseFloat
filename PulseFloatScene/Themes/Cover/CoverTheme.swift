@@ -84,7 +84,7 @@ final class CoverTheme: GPUTheme {
     func update(frame: SpectrumFrame, dt: Double) {
         hasStarted = true
         beat.update(frame: frame, dt: dt)
-        motion.update(beat: beat, values: frame.values, amount: settings.effects.amount)
+        motion.update(beat: beat, values: frame.values, amount: settings.amount)
         drop.update(beat: beat)
         guard change.advance(beat.dt, hurried: waiting != nil) else { return }
         current = next
@@ -112,7 +112,7 @@ final class CoverTheme: GPUTheme {
             pass.encoder(label: "cover clear")?.endEncoding()
             return
         }
-        let uniforms = makeUniforms(layout), audio = beat.uniforms(pass, colors: palette, effects: settings.effects)
+        let uniforms = makeUniforms(layout), audio = beat.uniforms(pass, colors: palette, amount: settings.amount)
         encoder.label = "cover particles"
         let simulate = isStaging ? staged : calm
         encoder.setComputePipelineState(simulate)
@@ -183,7 +183,7 @@ final class CoverTheme: GPUTheme {
     }
 
     private func makeUniforms(_ layout: Layout) -> Uniforms {
-        let amount = settings.effects.amount, time = Float(beat.time), activity = beat.activity
+        let amount = settings.amount, time = Float(beat.time), activity = beat.activity
         // 快門：用上一瞬間的位置拉出動態模糊；完全靜止時為 0，圓點就是圓點。
         let shutter = 0.013 * activity, changeShutter: Float = change.isSettled ? 0 : 0.011
         return Uniforms(

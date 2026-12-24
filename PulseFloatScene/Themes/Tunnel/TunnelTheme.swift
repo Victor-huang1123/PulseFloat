@@ -49,11 +49,11 @@ final class TunnelTheme: GPUTheme {
         drop.update(beat: beat)
         motion.warp = drop.warp
         motion.hush = drop.hush
-        motion.update(values: frame.values, beat: beat, amount: settings.effects.amount)
+        motion.update(values: frame.values, beat: beat, amount: settings.amount)
     }
 
     func encode(_ pass: GPUPass) {
-        let audio = beat.uniforms(pass, colors: colors, effects: settings.effects)
+        let audio = beat.uniforms(pass, colors: colors, amount: settings.amount)
         let uniforms = makeUniforms(pass)
         guard let cells = cellRing.upload(motion.cells) else { return }
         let glowing = settings.quality != .low && !pass.isThumbnail
@@ -109,7 +109,7 @@ final class TunnelTheme: GPUTheme {
         let aspect = min(5, max(0.6, Float(pass.width) / Float(max(1, pass.height))))
         // 視窗上緣的視角斜率：略小於 1，視窗邊緣看到的是離鏡頭一點距離的牆。
         let slope: Float = 0.84 * drop.stretch
-        let flash = beat.kick * beat.kick * settings.effects.amount
+        let flash = beat.kick * beat.kick * settings.amount
         let look = motion.gaze()
         return TunnelUniforms(
             shape: SIMD4(aspect * 0.98, 1, 0.58, 0),
@@ -119,7 +119,7 @@ final class TunnelTheme: GPUTheme {
             light: SIMD4(min(1.4, flash), min(1.3, flash), 2 * slope / Float(max(1, pass.height)), 26),
             portal: SIMD4(portal, motion.rowSeed), deep: SIMD4(deep, 1),
             warp: SIMD4(drop.warp, drop.tension, drop.morph, Float(motion.travel.truncatingRemainder(dividingBy: 128))), form: drop.form,
-            stage: SIMD4(drop.front, motion.blur, drop.flash * min(1.2, settings.effects.amount), spectral))
+            stage: SIMD4(drop.front, motion.blur, drop.flash * min(1.2, settings.amount), spectral))
     }
 
     private func emissionTexture(_ pass: GPUPass) -> (any MTLTexture)? {

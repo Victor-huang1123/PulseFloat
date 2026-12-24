@@ -126,10 +126,13 @@ final class FloatingPanelController {
         onConfigChange?(config)
     }
 
-    /// 動態強度（鼓點、火花、光暈的反應幅度）；所有主題共用。
-    func setEffects(_ effects: EffectLevel) {
-        guard config.look.effects != effects else { return }
-        config.look.effects = effects
+    /// 跳動力度 0...2（大鼓與爆點讓畫面跳多大）；所有主題共用，即時套用並存檔。
+    func setForce(_ force: Double) {
+        var next = config
+        next.look.force = force
+        next = next.clamped()
+        guard next.look.force != config.look.force else { return }
+        config = next
         visualizerView.update(config: config)
         onConfigChange?(config)
     }

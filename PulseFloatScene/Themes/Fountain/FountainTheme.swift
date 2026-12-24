@@ -35,13 +35,13 @@ final class FountainTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        motion.update(frame: frame, beat: beat, amount: settings.effects.amount)
+        motion.update(frame: frame, beat: beat, amount: settings.amount)
     }
 
     func encode(_ pass: GPUPass) {
         let quality = pass.isThumbnail ? 0 : settings.quality == .low ? 0 : settings.quality == .medium ? 1 : 2
         let view = makeView(pass, quality: quality)
-        stage.light(motion, beat: beat, radius: view.basin.x, amount: min(1.3, settings.effects.amount))
+        stage.light(motion, beat: beat, radius: view.basin.x, amount: min(1.3, settings.amount))
         prepareTextures(pass, quality: quality)
         guard let water, let half, let history = historyRing.upload(motion.history), let jets = jetRing.upload(stage.jets) else {
             pass.encoder()?.endEncoding()
@@ -67,7 +67,7 @@ final class FountainTheme: GPUTheme {
         // 比例接近方形的視窗以寬度決定大小，上下多出來的部分是透明的。
         let width = Float(pass.width), height = Float(pass.height)
         let unit = max(0.01, min(height / FountainStage.height, width / (FountainStage.height * 1.7)))
-        let drop = beat.drop, angle = beat.angle(0.11), amount = settings.effects.amount
+        let drop = beat.drop, angle = beat.angle(0.11), amount = settings.amount
         func pack(_ shot: FountainMotion.Shot) -> SIMD4<Float> { SIMD4(shot.x, shot.age, shot.strength, shot.dry ? -1 : shot.seed) }
         return FountainView(
             frame: SIMD4(width / unit, height / unit, (height / unit - FountainStage.height) / 2, unit),

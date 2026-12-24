@@ -33,24 +33,35 @@ final class TrainThemeTests: XCTestCase {
         }
     }
 
-    func testKickPushesTheTrainOnTheHitFrameAndTheShuntRunsBack() {
-        func advance(_ kick: Float) -> Double {
-            var beat = BeatField(), motion = TrainMotion()
+    func testKickPushesTheTrainSmoothlyAndTheShuntRunsBack() {
+        /// 打下之後每一幀走了多遠。
+        func steps(_ kick: Float) -> [Double] {
+            var beat = BeatField(), motion = TrainMotion(), steps: [Double] = []
             for i in 0..<60 { beat.update(frame: frame(i), dt: dt); motion.update(frame: frame(i), beat: beat, amount: 1) }
-            let before = motion.travel
-            beat.update(frame: frame(60, kick: kick), dt: dt)
-            motion.update(frame: frame(60, kick: kick), beat: beat, amount: 1)
-            return motion.travel - before
+            for i in 60..<90 {
+                let before = motion.travel, next = frame(i, kick: i == 60 ? kick : 0)
+                beat.update(frame: next, dt: dt)
+                motion.update(frame: next, beat: beat, amount: 1)
+                steps.append(motion.travel - before)
+            }
+            return steps
         }
-        let idle = advance(0), weak = advance(0.4), strong = advance(1)
-        XCTAssertGreaterThan(strong, idle + 0.25, "打下的那一幀車輪就要往前跳")
-        XCTAssertGreaterThan(strong - idle, 2 * (weak - idle))
-        var beat = BeatField()
-        beat.update(frame: frame(0, kick: 1), dt: dt)
-        XCTAssertGreaterThan(TrainMotion.shunt(beat, vehicle: 0, amount: 1), 0.2)
-        XCTAssertEqual(TrainMotion.shunt(beat, vehicle: 6, amount: 1), 0, "最後一節還沒感覺到")
-        for i in 1..<14 { beat.update(frame: frame(i), dt: dt) }
-        XCTAssertGreaterThan(TrainMotion.shunt(beat, vehicle: 6, amount: 1), 0.05)
+        let idle = steps(0), weak = steps(0.4), strong = steps(1)
+        let far = strong.reduce(0, +) - idle.reduce(0, +), near = weak.reduce(0, +) - idle.reduce(0, +)
+        XCTAssertGreaterThan(far, 0.9, "大鼓要把車往前推")
+        XCTAssertGreaterThan(far, 3 * near)
+        XCTAssertGreaterThan(strong[0], idle[0] + 0.02, "打下的那一幀就開始加速")
+        for i in 1..<strong.count { XCTAssertLessThan(abs(strong[i] - strong[i - 1]), 0.05, "第 \(i) 幀突然跳了一下") }
+        var beat = BeatField(), engine: [Float] = [], last: [Float] = []
+        for i in 0..<40 {
+            beat.update(frame: frame(i, kick: i == 0 ? 1 : 0), dt: dt)
+            engine.append(TrainMotion.shunt(beat, vehicle: 0, amount: 1))
+            last.append(TrainMotion.shunt(beat, vehicle: 6, amount: 1))
+        }
+        XCTAssertEqual(last[0], 0, "最後一節還沒感覺到")
+        let peak = engine.firstIndex(of: engine.max() ?? 0) ?? 0, tail = last.firstIndex(of: last.max() ?? 0) ?? 0
+        XCTAssertTrue((2...6).contains(peak) && tail > peak + 8, "由車頭往後傳：\(peak)、\(tail)")
+        XCTAssertTrue(engine.allSatisfy { $0 >= 0 && $0 < 0.2 }, "只往前頂一下，不來回抖")
     }
 
     func testDropFliesThroughTheRingAndLandsExactlyWhereItStarted() {

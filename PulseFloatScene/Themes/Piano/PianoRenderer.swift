@@ -238,7 +238,7 @@ struct PianoRenderer {
         return Frame(
             view: SIMD4(width, height, unit, pass.scale),
             camera: SIMD4(sin(PianoLayout.pitch), cos(PianoLayout.pitch), PianoLayout.distance, line),
-            state: SIMD4(live, motion.tension, motion.stage, settings.effects.amount),
+            state: SIMD4(live, motion.tension, motion.stage, settings.amount),
             look: SIMD4(quality, pass.isThumbnail ? 1 : 0, beat.kick, beat.snap),
             low: SIMD4(tones.low, 1), mid: SIMD4(tones.mid, 1), high: SIMD4(tones.high, 1), felt: SIMD4(tones.felt, 1), lamp: SIMD4(tones.lamp, 1),
             drift: live > 0 ? live * SIMD4(beat.wave(0.31), beat.wave(0.23, 1.3), beat.wave(0.27, 2.1), beat.wave(0.17, 0.4)) : .zero,

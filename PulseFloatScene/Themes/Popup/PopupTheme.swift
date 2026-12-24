@@ -70,7 +70,7 @@ final class PopupTheme: GPUTheme {
     }
 
     private func lens(width: Float, height: Float) -> PopupLens {
-        PopupLens(width: width, height: height, thump: PopupMotion.bounce(beat, layer: 2) * min(1.4, settings.effects.amount), yaw: 0.022 * motion.swing * beat.wave(0.21))
+        PopupLens(width: width, height: height, thump: PopupMotion.bounce(beat, layer: 2) * min(1.4, settings.amount), yaw: 0.022 * motion.swing * beat.wave(0.21))
     }
 
     // MARK: - 繪製
@@ -81,11 +81,11 @@ final class PopupTheme: GPUTheme {
             return
         }
         pipelines.bake(pass)
-        let stage = PopupStage(motion: motion, beat: beat, amount: settings.effects.amount, isThumbnail: pass.isThumbnail, touch: touch)
+        let stage = PopupStage(motion: motion, beat: beat, amount: settings.amount, isThumbnail: pass.isThumbnail, touch: touch)
         stage.build(into: &cards)
         partition()
         guard let buffer = cardRing.upload(cards) else { return }
-        let scene = uniforms(pass, hero: heroMap == nil ? .zero : stage.heroLight), audio = beat.uniforms(pass, colors: colors, effects: settings.effects)
+        let scene = uniforms(pass, hero: heroMap == nil ? .zero : stage.heroLight), audio = beat.uniforms(pass, colors: colors, amount: settings.amount)
         encodeShadows(pass, pipelines, scene, buffer, to: shadowMap)
         if scene.hero.w > 0 {
             var close = scene
@@ -186,7 +186,7 @@ final class PopupTheme: GPUTheme {
     // MARK: - 鏡頭、檯燈與翻頁
 
     private func uniforms(_ pass: GPUPass, hero: SIMD4<Float>) -> Uniforms {
-        let amount = settings.effects.amount, width = Float(pass.width), height = Float(pass.height), small = pass.isThumbnail
+        let amount = settings.amount, width = Float(pass.width), height = Float(pass.height), small = pass.isThumbnail
         let isDropping = beat.drop.strength > 0, age = beat.drop.age, thump = PopupMotion.bounce(beat, layer: 2) * min(1.4, amount)
         let lens = lens(width: width, height: height), unit = lens.unit, center = lens.center, right = lens.right, up = lens.up, back = lens.back
 

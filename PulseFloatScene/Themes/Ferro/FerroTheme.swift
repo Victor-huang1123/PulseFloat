@@ -43,8 +43,8 @@ final class FerroTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        drop.update(beat: beat, amount: settings.effects.amount)
-        field.update(beat: beat, values: frame.values, amount: settings.effects.amount, drop: drop)
+        drop.update(beat: beat, amount: settings.amount)
+        field.update(beat: beat, values: frame.values, amount: settings.amount, drop: drop)
     }
 
     func encode(_ pass: GPUPass) {
@@ -60,7 +60,7 @@ final class FerroTheme: GPUTheme {
             pass.encoder(label: "ferro")?.endEncoding()
             return
         }
-        let audio = beat.uniforms(pass, colors: Palette(settings.palette).simd, effects: settings.effects)
+        let audio = beat.uniforms(pass, colors: Palette(settings.palette).simd, amount: settings.amount)
         let uniforms = uniforms(pass)
 
         pass.fullscreen(raise, to: heights, label: "ferro field") {
@@ -99,7 +99,7 @@ final class FerroTheme: GPUTheme {
     private func uniforms(_ pass: GPUPass) -> Uniforms {
         // 構圖固定 2.6 : 1，其他比例整體縮小置中。
         let unit = max(1, min(Float(pass.height), Float(pass.width) / 2.6))
-        let amount = settings.effects.amount, surge = beat.kick * min(1.3, amount)
+        let amount = settings.amount, surge = beat.kick * min(1.3, amount)
         let thickness: Float = 0.062
         // 鄰近的尖刺會疊加，上界留一點餘裕。
         let top = thickness + field.tallest * 1.25 + 0.03 + drop.bulge

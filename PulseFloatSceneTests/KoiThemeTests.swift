@@ -74,7 +74,7 @@ final class KoiThemeTests: XCTestCase {
         let context = try XCTUnwrap(GPUContext.shared)
         for step in [dt, 0.05] {
             let theme = KoiTheme(context: context)
-            theme.apply(SceneSettings(effects: .vivid))
+            theme.apply(SceneSettings(force: 1.6))
             for i in 0..<150 { theme.update(frame: frame(level: 0.9, kick: i % 25 == 24 ? 1 : 0, tension: Float(i) / 150), dt: step) }
             theme.update(frame: frame(level: 1, kick: 1, drop: 1), dt: step)
             for _ in 0..<8 { theme.update(frame: frame(level: 1), dt: step) }

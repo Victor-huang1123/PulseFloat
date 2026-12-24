@@ -63,7 +63,7 @@ final class RocketTheme: GPUTheme {
         let unit = max(0.01, min(Float(pass.height) / 10, Float(pass.width) / 15)), width = Float(pass.width) / unit
         let x = -0.10 * width, age: Float? = beat.drop.strength > 0 ? beat.drop.age : nil
         rig.pose(motion: motion, age: age, x: x, sun: 0.31 * width / 1.42)
-        RocketLights.collect(RocketLights.Scene(beat: beat, motion: motion, rig: rig, x: x, width: width, amount: settings.effects.amount, tones: tones, isSmall: small), into: &sparks)
+        RocketLights.collect(RocketLights.Scene(beat: beat, motion: motion, rig: rig, x: x, width: width, amount: settings.amount, tones: tones, isSmall: small), into: &sparks)
         fillLevels(x: x, width: width)
         let view = makeView(pass, targets, unit: unit, width: width, x: x, age: age, quality: quality)
 
@@ -81,7 +81,7 @@ final class RocketTheme: GPUTheme {
         guard let scene = targets.scene, let source = targets.glow else { return }
         pass.fullscreen(targets.halo, to: source, label: "rocket halo") { $0.setFragmentTexture(scene, index: 0) }
         let glow = bloom.blur(source, commandBuffer: pass.commandBuffer, levels: quality == .low ? 3 : 5, spread: 0.6) ?? source
-        let audio = beat.uniforms(pass, colors: tones, effects: settings.effects)
+        let audio = beat.uniforms(pass, colors: tones, amount: settings.amount)
         pass.fullscreen(targets.finish, label: "rocket finish") {
             $0.setUniforms(view, index: 0, vertex: false)
             $0.setUniforms(audio, index: 1, vertex: false)
@@ -145,7 +145,7 @@ final class RocketTheme: GPUTheme {
     private func rings() -> (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>) {
         var best = (SIMD4<Float>.zero, SIMD4<Float>.zero, SIMD4<Float>.zero), i = 0
         while i < beat.kicks.slots.count {
-            let hit = beat.kicks.slots[i], gain = hit.strength * hit.strength * min(1.4, 0.4 + 0.6 * settings.effects.amount)
+            let hit = beat.kicks.slots[i], gain = hit.strength * hit.strength * min(1.4, 0.4 + 0.6 * settings.amount)
             let ring = SIMD4(hit.age, gain, gain * exp(-hit.age * 2.3), 0)
             if ring.z > best.0.z { best = (ring, best.0, best.1) } else if ring.z > best.1.z { best = (best.0, ring, best.1) } else if ring.z > best.2.z { best.2 = ring }
             i += 1
@@ -154,7 +154,7 @@ final class RocketTheme: GPUTheme {
     }
 
     private func makeView(_ pass: GPUPass, _ targets: RocketTargets, unit: Float, width: Float, x: Float, age: Float?, quality: RenderQuality) -> View {
-        let amount = settings.effects.amount, show = motion.show, countdown = motion.countdown, t = age ?? 0, flying = age != nil
+        let amount = settings.amount, show = motion.show, countdown = motion.countdown, t = age ?? 0, flying = age != nil
         let space = flying ? RocketFilm.space(t) : 0, climb = flying ? RocketFilm.climb(t) : 0
         // 快門約 1/130 秒。
         let speed = flying ? (RocketFilm.climb(t + 0.004) - RocketFilm.climb(t - 0.004)) / 0.008 / 130 * (1 - 0.8 * space) : 0

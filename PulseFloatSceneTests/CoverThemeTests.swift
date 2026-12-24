@@ -10,9 +10,9 @@ final class CoverThemeTests: XCTestCase {
     /// 封面半邊長（px）；與 `CoverTheme.Layout` 的 0.41 相同，只用來框出量測範圍。
     private var half: Double { 0.41 * Double(height) }
 
-    private func makeRenderer(_ artwork: CenterArtwork?, palette: PaletteID = .glacier, effects: EffectLevel = .standard) throws -> SceneRenderer {
+    private func makeRenderer(_ artwork: CenterArtwork?, palette: PaletteID = .glacier, force: Double = 1) throws -> SceneRenderer {
         let renderer = try XCTUnwrap(SceneRenderer(), "這台機器沒有 Metal 裝置")
-        renderer.setTheme(.cover, settings: SceneSettings(palette: palette, quality: .high, effects: effects))
+        renderer.setTheme(.cover, settings: SceneSettings(palette: palette, quality: .high, force: force))
         renderer.setNowPlaying(artwork)
         return renderer
     }

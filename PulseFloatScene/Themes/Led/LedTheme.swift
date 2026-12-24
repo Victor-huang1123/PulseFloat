@@ -52,10 +52,10 @@ final class LedTheme: GPUTheme {
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
         wander = approach(wander, beat.activity, dt: beat.dt, attack: 0.8, release: 0.35, snap: 2e-3)
-        panel.update(frame: frame, beat: beat, amount: settings.effects.amount)
+        panel.update(frame: frame, beat: beat, amount: settings.amount)
         show.update(beat)
         show.arrange(layout, distance: distance)
-        show.paint(&panel, amount: settings.effects.amount)
+        show.paint(&panel, amount: settings.amount)
         guard !pointer.isIdle || !touch.isStill else { return }
         touch.update(pointer, layout: layout, scale: scale, dt: beat.dt)
         touch.paint(&panel, strength: show.isActive ? 0.4 : 1)
@@ -144,7 +144,7 @@ final class LedTheme: GPUTheme {
             view: SIMD4(size.x, size.y, pass.scale, distance),
             grid: SIMD4(layout.origin.x, layout.origin.y, layout.pitch, layout.pitch * (pass.isThumbnail ? 0.45 : 0.415)),
             cells: SIMD4(Float(layout.columns), Float(layout.rows), show.vignette, 0),
-            look: SIMD4(show.isApart ? 1 : 0, max(0, spare), pass.isThumbnail ? 2 : min(9 * pass.scale, layout.pitch * 0.7), 0.09 + (0.07 + show.glare) * settings.effects.amount),
+            look: SIMD4(show.isApart ? 1 : 0, max(0, spare), pass.isThumbnail ? 2 : min(9 * pass.scale, layout.pitch * 0.7), 0.09 + (0.07 + show.glare) * settings.amount),
             // 光慢慢走過整面牆：每顆圓頂的高光各自朝著它。
             sun: SIMD4((0.18 + 0.36 * wander * beat.wave(0.13, 0.9)) * size.x, (-0.62 + 0.16 * wander * beat.wave(0.19)) * size.y, 95 * unit, 0),
             deep: SIMD4(shade * shade * 0.035 + SIMD3(0.018, 0.020, 0.026), 1),

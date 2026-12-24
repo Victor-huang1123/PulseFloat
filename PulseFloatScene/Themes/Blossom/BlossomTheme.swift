@@ -51,7 +51,7 @@ final class BlossomTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        let amount = settings.effects.amount
+        let amount = settings.amount
         wind.update(beat: beat, values: frame.values, amount: amount)
         let capacity: Float = settings.quality == .high ? 1 : (settings.quality == .medium ? 0.65 : 0.35)
         petals.update(beat: beat, wind: wind, tree: tree, amount: amount, capacity: capacity)
@@ -90,7 +90,7 @@ final class BlossomTheme: GPUTheme {
             return
         }
         let uniforms = makeUniforms(pass)
-        let audio = beat.uniforms(pass, colors: Palette(settings.palette).simd, effects: settings.effects)
+        let audio = beat.uniforms(pass, colors: Palette(settings.palette).simd, amount: settings.amount)
         if let encoder = pass.encoder(to: canvas, label: "blossom tree") {
             encoder.setUniforms(uniforms, index: 0)
             encoder.setUniforms(audio, index: 1)

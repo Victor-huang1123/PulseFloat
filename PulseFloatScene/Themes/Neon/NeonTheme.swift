@@ -51,7 +51,7 @@ final class NeonTheme: GPUTheme {
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
         drop.update(beat)
-        tubes.update(frame: frame, beat: beat, amount: settings.effects.amount)
+        tubes.update(frame: frame, beat: beat, amount: settings.amount)
     }
 
     func encode(_ pass: GPUPass) {
@@ -69,7 +69,7 @@ final class NeonTheme: GPUTheme {
             let arc = tubes.arcs[index]
             return SIMD4(arc.head, arc.power, arc.age * 30, arc.direction * (arc.seed + 1))
         }
-        let amount = settings.effects.amount
+        let amount = settings.amount
         let detail: Float = settings.quality == .low ? 0 : (settings.quality == .medium ? 1 : 2)
         let uniforms = Uniforms(
             view: SIMD4(size.x, size.y, pass.scale, Float(beat.time)),

@@ -27,19 +27,21 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private var presentationItems: [NSMenuItem] = []
     private var qualityItems: [NSMenuItem] = []
     private var surfaceItems: [NSMenuItem] = []
-    private var effectItems: [NSMenuItem] = []
+    private lazy var forceRow = SliderRow(title: "跳動力度", range: 0...2, detent: 1, help: "大鼓與爆點讓畫面跳多大；關掉就只跟著頻譜動。所有主題共用。") { [weak self] in
+        self?.panelController.setForce($0)
+    }
+    private lazy var opacityRow = SliderRow(title: "透明度", range: 0.3...1, help: "浮動視窗的透明度。") { [weak self] in
+        self?.panelController.setOpacity($0)
+    }
     // 只和部分主題有關的項目：打開選單時依目前主題顯示或隱藏，避免誤導。
     private var paletteMenuItem: NSMenuItem?
     private var styleMenuItem: NSMenuItem?
     private var cameraMenuItem: NSMenuItem?
     private var qualityMenuItem: NSMenuItem?
     private var surfaceMenuItem: NSMenuItem?
-    private let opacityValueLabel = NSTextField(labelWithString: "100%")
     private let sceneTimingItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private var previewTask: Task<Void, Never>?
     private var isPreviewing = false
-    private let opacitySlider = NSSlider(value: 1, minValue: 0.3, maxValue: 1, target: nil, action: nil)
-    private let opacityLabel = NSTextField(labelWithString: "透明度")
     private let audioStatus: () -> String
     private let audioStatusItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let isDockIconVisible: () -> Bool
@@ -132,9 +134,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         styleMenuItem = styleItem
         menu.addItem(styleItem)
 
-        makeChoiceMenu(title: "動態強度", choices: [
-            (EffectLevel.calm.rawValue, "柔和"), (EffectLevel.standard.rawValue, "標準"), (EffectLevel.vivid.rawValue, "強烈"),
-        ], action: #selector(selectEffects(_:)), into: &effectItems, in: menu).submenu?.delegate = self
         cameraMenuItem = makeChoiceMenu(title: "鏡頭", choices: [
             (ScenePresentation.compact.rawValue, "填滿視窗"),
             (ScenePresentation.sculpture.rawValue, "立體展示（⌥ 拖曳旋轉）"),
@@ -152,7 +151,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         ], action: #selector(selectTerrainSurface(_:)), into: &surfaceItems, in: menu)
 
         menu.addItem(.separator())
-        menu.addItem(makeOpacityItem())
+        for row in [forceRow, opacityRow] {
+            let item = NSMenuItem()
+            item.view = row
+            menu.addItem(item)
+        }
         let modes = NSMenu()
         modes.autoenablesItems = false
         for mode in WindowMode.allCases {
@@ -214,7 +217,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     // MARK: - 滑過就預覽
 
-    /// 主題、配色、材質、動態強度：滑過選項就在浮動視窗裡用目前的音樂預覽，沒有選就換回來。
+    /// 主題、配色、材質：滑過選項就在浮動視窗裡用目前的音樂預覽，沒有選就換回來。
     func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
         guard menu !== statusItem.menu else { return }
         var look = panelController.config.look
@@ -225,8 +228,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             look.palette = palette
         } else if styleItems.contains(item), let style = SculptureStyle(rawValue: raw) {
             look.sculptureStyle = style
-        } else if effectItems.contains(item), let effects = EffectLevel(rawValue: raw) {
-            look.effects = effects
         } else {
             return
         }
@@ -284,7 +285,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let look = panelController.config.look
         for item in presentationItems { item.state = (item.representedObject as? String) == look.presentation.rawValue ? .on : .off }
         for item in qualityItems { item.state = (item.representedObject as? String) == look.quality.rawValue ? .on : .off }
-        for item in effectItems { item.state = (item.representedObject as? String) == look.effects.rawValue ? .on : .off }
         for item in surfaceItems { item.state = (item.representedObject as? String) == look.terrainSurface.rawValue ? .on : .off }
         if let timing = panelController.visualizerView.sceneTiming {
             sceneTimingItem.title = String(format: "CPU %.2f ms・GPU %.2f ms", timing.cpuMs, timing.gpuMs)
@@ -295,9 +295,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         }
         themeMenu?.refresh(look: look)
         coloredIconItem?.state = panelController.config.menubar.colored ? .on : .off
-        opacitySlider.doubleValue = panelController.config.look.opacity
-        updateOpacityLabel()
-        alignOpacityRow(indented: menu.items.contains { !$0.isHidden && $0.state != .off })
+        let indented = menu.items.contains { !$0.isHidden && $0.state != .off }
+        (forceRow.value, opacityRow.value) = (look.force, look.opacity)
+        for row in [forceRow, opacityRow] { row.align(indented: indented) }
         for item in windowModeItems {
             item.state = (item.representedObject as? String) == panelController.config.look.windowMode.rawValue ? .on : .off
         }
@@ -409,11 +409,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         panelController.setQuality(value)
     }
 
-    @objc private func selectEffects(_ item: NSMenuItem) {
-        guard let raw = item.representedObject as? String, let value = EffectLevel(rawValue: raw) else { return }
-        panelController.setEffects(value)
-    }
-
     @objc private func selectTerrainSurface(_ item: NSMenuItem) {
         guard let raw = item.representedObject as? String, let value = TerrainSurface(rawValue: raw) else { return }
         panelController.setTerrainSurface(value)
@@ -487,49 +482,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         guard let rawValue = item.representedObject as? String,
               let style = SculptureStyle(rawValue: rawValue) else { return }
         panelController.setSculptureStyle(style)
-    }
-
-    /// 選單裡的「透明度」：一列，滑桿跟著選單寬度伸長；拖曳時即時套用，選單保持開啟。
-    private func makeOpacityItem() -> NSMenuItem {
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 220, height: 28))
-        container.autoresizingMask = [.width]
-        opacityLabel.font = NSFont.menuFont(ofSize: 0)
-        opacityLabel.stringValue = "透明度"
-        opacityLabel.frame = NSRect(x: 20, y: 5, width: 48, height: 18)
-        opacitySlider.frame = NSRect(x: 70, y: 4, width: 96, height: 20)
-        opacitySlider.autoresizingMask = [.width]
-        opacitySlider.controlSize = .small
-        opacitySlider.isContinuous = true
-        opacitySlider.target = self
-        opacitySlider.action = #selector(opacityChanged(_:))
-        opacitySlider.setAccessibilityLabel("浮動視窗透明度")
-        opacityValueLabel.font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
-        opacityValueLabel.textColor = .secondaryLabelColor
-        opacityValueLabel.alignment = .right
-        opacityValueLabel.frame = NSRect(x: 168, y: 6, width: 38, height: 16)
-        opacityValueLabel.autoresizingMask = [.minXMargin]
-        container.addSubview(opacityLabel)
-        container.addSubview(opacitySlider)
-        container.addSubview(opacityValueLabel)
-        let item = NSMenuItem()
-        item.view = container
-        return item
-    }
-
-    /// 對齊其他項目的標題：選單裡有打勾的項目時，系統會在左邊多留一欄。
-    private func alignOpacityRow(indented: Bool) {
-        opacityLabel.frame.origin.x = indented ? 28 : 14
-        opacitySlider.frame.origin.x = opacityLabel.frame.maxX + 2
-        opacitySlider.frame.size.width = opacityValueLabel.frame.minX - 2 - opacitySlider.frame.minX
-    }
-
-    private func updateOpacityLabel() {
-        opacityValueLabel.stringValue = "\(Int((opacitySlider.doubleValue * 100).rounded()))%"
-    }
-
-    @objc private func opacityChanged(_ sender: NSSlider) {
-        panelController.setOpacity(sender.doubleValue)
-        updateOpacityLabel()
     }
 
     @objc private func toggleColoredIcon() {

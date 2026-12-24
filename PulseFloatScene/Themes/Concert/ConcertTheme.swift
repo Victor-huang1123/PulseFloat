@@ -55,8 +55,8 @@ final class ConcertTheme: GPUTheme {
         let quality = pass.isThumbnail || settings.quality == .low ? 0 : settings.quality == .medium ? 1 : 2
         let detail: Float = pass.isThumbnail ? 1 : quality == 0 ? 0.5 : quality == 1 ? 0.75 : 1
         let view = makeView(pass, unit: unit, quality: quality, detail: detail)
-        let audio = beat.uniforms(pass, colors: (colors.lamps[0], colors.lamps[1], colors.lamps[2]), effects: settings.effects)
-        desk.fill(motion: motion, beat: beat, colors: colors, amount: settings.effects.amount)
+        let audio = beat.uniforms(pass, colors: (colors.lamps[0], colors.lamps[1], colors.lamps[2]), amount: settings.amount)
+        desk.fill(motion: motion, beat: beat, colors: colors, amount: settings.amount)
         bake.prepare(pass, view: view, detail: detail)
         guard let light = bake.light, let halo = bake.halo, let set = bake.set, let noise = bake.noise,
               let beams = beamRing.upload(desk.beams), let signal = signalRing.upload(motion.signal) else {
@@ -121,7 +121,7 @@ final class ConcertTheme: GPUTheme {
     // MARK: - 每幀
 
     private func makeView(_ pass: GPUPass, unit: Float, quality: Int, detail: Float) -> ConcertView {
-        let amount = settings.effects.amount, show = motion.show, tension = motion.tension
+        let amount = settings.amount, show = motion.show, tension = motion.tension
         let width = Float(pass.width) / unit, spare = max(0, Float(pass.height) / unit - ConcertStage.height) / 2
         func drift(_ x: Double, _ y: Double) -> SIMD2<Float> { SIMD2(Float(beat.angle(x * 2 * .pi) / (2 * .pi)), Float(beat.angle(y * 2 * .pi) / (2 * .pi))) }
         let slow = drift(0.012, 0.004), fast = drift(0.021, 0.009)

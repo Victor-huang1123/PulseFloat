@@ -50,7 +50,7 @@ final class WatchTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        motion.update(frame: frame, beat: beat, amount: settings.effects.amount)
+        motion.update(frame: frame, beat: beat, amount: settings.amount)
     }
 
     // MARK: - 繪製
@@ -60,10 +60,10 @@ final class WatchTheme: GPUTheme {
             pass.encoder(label: "watch clear")?.endEncoding()
             return
         }
-        let amount = settings.effects.amount, small = pass.isThumbnail
+        let amount = settings.amount, small = pass.isThumbnail
         motion.pose(WatchParts.shared, beat: beat, amount: amount, into: &instances)
         guard let parts = partRing.upload(instances) else { return }
-        let scene = uniforms(pass), audio = beat.uniforms(pass, colors: tones, effects: settings.effects)
+        let scene = uniforms(pass), audio = beat.uniforms(pass, colors: tones, amount: settings.amount)
         encodeHeights(pass, pipelines, scene, parts)
         if scene.look.z > 0 { encodeShadows(pass, pipelines, scene, parts) }
 
@@ -203,7 +203,7 @@ final class WatchTheme: GPUTheme {
     // MARK: - 鏡頭與燈光
 
     private func uniforms(_ pass: GPUPass) -> Uniforms {
-        let amount = settings.effects.amount, width = Float(pass.width), height = Float(pass.height), small = pass.isThumbnail
+        let amount = settings.amount, width = Float(pass.width), height = Float(pass.height), small = pass.isThumbnail
         let drop = beat.drop.strength > 0, age = beat.drop.age
         let shot = drop ? WatchDrop.camera(age) : (yaw: Float(0), pitch: Float(0), zoom: Float(1), close: Float(0))
         // 音樂進行中鏡頭極慢地漂，反光才會在金屬上流動。

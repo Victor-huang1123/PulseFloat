@@ -27,9 +27,9 @@ final class RadialThemeTests: XCTestCase {
         return SpectrumFrame(values: values, peaks: values, bass: low, features: f)
     }
 
-    private func makeRenderer(effects: EffectLevel = .standard) throws -> SceneRenderer {
+    private func makeRenderer(force: Double = 1) throws -> SceneRenderer {
         let renderer = try XCTUnwrap(SceneRenderer(), "這台機器沒有 Metal 裝置")
-        renderer.setTheme(.radial, settings: SceneSettings(effects: effects))
+        renderer.setTheme(.radial, settings: SceneSettings(force: force))
         return renderer
     }
 
@@ -74,8 +74,8 @@ final class RadialThemeTests: XCTestCase {
 
     func testKickSendsAWaveOutwardsAndEffectsScaleIt() throws {
         // 同樣的音量，一個有打鼓、一個沒有；兩者的差就是鼓的反應。回傳差異的總量與離中心的平均距離。
-        func reaction(_ effects: EffectLevel, frames: Int) throws -> (total: Double, distance: Double) {
-            let kicked = try makeRenderer(effects: effects), steady = try makeRenderer(effects: effects)
+        func reaction(_ force: Double, frames: Int) throws -> (total: Double, distance: Double) {
+            let kicked = try makeRenderer(force: force), steady = try makeRenderer(force: force)
             var i = 0
             while i < 40 {
                 for renderer in [kicked, steady] { renderer.advance(frame: frame(low: 0.4), dt: dt) }
@@ -107,10 +107,10 @@ final class RadialThemeTests: XCTestCase {
             }
             return (total, weighted / max(1, total))
         }
-        let early = try reaction(.standard, frames: 8), late = try reaction(.standard, frames: 36)
+        let early = try reaction(1, frames: 8), late = try reaction(1, frames: 36)
         XCTAssertGreaterThan(early.total, 500, "打鼓要在圓環外看得到")
         XCTAssertGreaterThan(late.distance, early.distance + 40, "波環應該往視窗兩端走")
-        XCTAssertGreaterThan(try reaction(.vivid, frames: 14).total, try reaction(.calm, frames: 14).total * 1.2, "動態強度要改變反應幅度")
+        XCTAssertGreaterThan(try reaction(1.6, frames: 14).total, try reaction(0.5, frames: 14).total * 1.2, "動態強度要改變反應幅度")
     }
 
     func testCentreShowsCoverIconOrVinylAndSettles() throws {

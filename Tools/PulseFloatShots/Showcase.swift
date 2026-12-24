@@ -45,7 +45,7 @@ func exportShowcase(to url: URL, scenes: [ShowcaseScene]) async -> Bool {
     renderer.transitionsEnabled = true
     func settings(_ scene: ShowcaseScene) -> SceneSettings {
         SceneSettings(style: scene.style, palette: scene.palette, presentation: .compact, quality: .high,
-                      aspect: Double(viewWidth) / Double(viewHeight), effects: effects)
+                      aspect: Double(viewWidth) / Double(viewHeight), force: force)
     }
     renderer.setTheme(first.theme, settings: settings(first))
     renderer.setNowPlaying(nowPlaying)

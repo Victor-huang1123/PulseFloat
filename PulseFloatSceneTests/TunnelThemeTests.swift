@@ -23,7 +23,7 @@ final class TunnelThemeTests: XCTestCase {
         func image(kick: Float) throws -> SceneImage {
             let renderer = try XCTUnwrap(SceneRenderer(), "這台機器沒有 Metal 裝置")
             // 柔和模式的視野推近最小，兩張圖的差異幾乎只有光。
-            renderer.setTheme(.tunnel, settings: SceneSettings(effects: .calm))
+            renderer.setTheme(.tunnel, settings: SceneSettings(force: 0.5))
             let quiet = frame(low: 0.2, high: 0.2)
             var i = 0
             while i < 30 { renderer.advance(frame: quiet, dt: dt); i += 1 }

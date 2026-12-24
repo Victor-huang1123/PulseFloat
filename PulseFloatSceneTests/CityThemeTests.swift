@@ -44,7 +44,7 @@ final class CityThemeTests: XCTestCase {
 
     func testDenseHitsStayBoundedAndTheSkyClearsWithinThreeSeconds() throws {
         let theme = CityTheme(context: try XCTUnwrap(GPUContext.shared, "這台機器沒有 Metal 裝置"))
-        theme.apply(SceneSettings(effects: .vivid))
+        theme.apply(SceneSettings(force: 1.6))
         var i = 0
         while i < 600 {
             theme.update(frame: frame(i, kick: i % 10 == 0 ? 1 : 0, snap: i % 7 == 0 ? 1 : 0), dt: dt)

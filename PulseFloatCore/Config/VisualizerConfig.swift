@@ -208,25 +208,6 @@ public enum RenderQuality: String, CaseIterable, Codable, Sendable {
     case high
 }
 
-/// 動態強度：鼓點、火花、光暈與鏡頭的反應幅度；可跨執行緒傳遞。
-public enum EffectLevel: String, CaseIterable, Codable, Sendable {
-    /// 柔和：放在角落當安靜的點綴。
-    case calm
-    /// 標準。
-    case standard
-    /// 強烈：鼓點與光暈全開。
-    case vivid
-
-    /// 特效幅度的倍率。
-    public var amount: Float {
-        switch self {
-        case .calm: 0.5
-        case .standard: 1
-        case .vivid: 1.6
-        }
-    }
-}
-
 /// 3D 雕塑（無限、解析）的色彩風格；可跨執行緒傳遞。
 public enum SculptureStyle: String, CaseIterable, Codable, Sendable {
     /// 瓷白（萊茵生命預設）。
@@ -457,8 +438,8 @@ public struct VisualizerConfig: Codable, Equatable, Sendable {
         public var quality: RenderQuality
         /// 音訊地形的外觀，預設線框。
         public var terrainSurface: TerrainSurface
-        /// 動態強度（鼓點、火花、光暈的反應幅度），預設標準。
-        public var effects: EffectLevel
+        /// 跳動力度：大鼓與爆點讓畫面跳多大。0 只跟著頻譜動，1 標準，2 最用力；範圍 0...2。
+        public var force: Double
         /// 畫面會不會回應滑鼠（劃過、按下、拖動視窗），預設會。
         public var touch: Bool
 
@@ -475,7 +456,7 @@ public struct VisualizerConfig: Codable, Equatable, Sendable {
             presentation: ScenePresentation = .compact,
             quality: RenderQuality = .medium,
             terrainSurface: TerrainSurface = .wireframe,
-            effects: EffectLevel = .standard,
+            force: Double = 1,
             touch: Bool = true
         ) {
             self.theme = theme
@@ -489,7 +470,7 @@ public struct VisualizerConfig: Codable, Equatable, Sendable {
             self.presentation = presentation
             self.quality = quality
             self.terrainSurface = terrainSurface
-            self.effects = effects
+            self.force = force
             self.touch = touch
         }
 
@@ -505,8 +486,20 @@ public struct VisualizerConfig: Codable, Equatable, Sendable {
             case presentation
             case quality
             case terrainSurface
-            case effects
+            case force
             case touch
+        }
+
+        /// 0.6 以前的三段「動態強度」。
+        private enum LegacyKeys: String, CodingKey { case effects }
+
+        private static func legacyForce(_ decoder: any Decoder) -> Double? {
+            let container = try? decoder.container(keyedBy: LegacyKeys.self)
+            switch try? container?.decodeIfPresent(String.self, forKey: .effects) {
+            case "calm": return 0.5
+            case "vivid": return 1.6
+            default: return nil
+            }
         }
 
         /// 解碼缺少、null 或型別不符的欄位時補預設值；未知 key 忽略，有效數值保留原值。
@@ -531,8 +524,7 @@ public struct VisualizerConfig: Codable, Equatable, Sendable {
             quality = qualityValue.flatMap(RenderQuality.init(rawValue:)) ?? defaults.quality
             let surfaceValue = (try? container.decodeIfPresent(String.self, forKey: .terrainSurface))
             terrainSurface = surfaceValue.flatMap(TerrainSurface.init(rawValue:)) ?? defaults.terrainSurface
-            let effectsValue = (try? container.decodeIfPresent(String.self, forKey: .effects))
-            effects = effectsValue.flatMap(EffectLevel.init(rawValue:)) ?? defaults.effects
+            force = (try? container.decodeIfPresent(Double.self, forKey: .force)) ?? Self.legacyForce(decoder) ?? defaults.force
             touch = (try? container.decodeIfPresent(Bool.self, forKey: .touch)) ?? defaults.touch
         }
     }
@@ -643,6 +635,7 @@ public struct VisualizerConfig: Codable, Equatable, Sendable {
         result.motion.peakGravity = Self.clamp(motion.peakGravity, to: 0.5...10, fallback: Self.default.motion.peakGravity)
         result.look.barGap = Self.clamp(look.barGap, to: 0.05...0.6, fallback: Self.default.look.barGap)
         result.look.opacity = Self.clamp(look.opacity, to: 0.3...1, fallback: Self.default.look.opacity)
+        result.look.force = Self.clamp(look.force, to: 0...2, fallback: Self.default.look.force)
         // 舊設定的「解析 Analysis OS」併入「無限 Möbius」。
         if result.look.theme == .analysis { result.look.theme = .mobius }
         result.menubar.count = min(max(menubar.count, 5), 9)

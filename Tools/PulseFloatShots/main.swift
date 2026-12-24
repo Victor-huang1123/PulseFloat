@@ -30,7 +30,7 @@ import UniformTypeIdentifiers
 //   --transition a,b   transition-a-b.png：主題 a → b 的 12 格轉場。
 //   --perf             report.md／perf.json：CPU、GPU 每幀時間。--quick 減少取樣；--perf-drop 每 2.5 秒放一次爆點，量大場面進行中的時間。
 //   --audio <音檔>     用真實音樂取代合成的示範音樂（總表、影格、影片、效能都適用）。
-//   --palette ember --style amber --effects vivid --quality high --size 804x310
+//   --palette ember --style amber --force 1.6 --quality high --size 804x310
 //   --mirror --gap 0.28 --bands 64   直條的鏡像、柱間距與頻段數。--presentation sculpture 雕塑模式；--surface surface 音訊地形的曲面。
 //   --artwork <圖檔>（預設是程式畫的示範封面；--artwork app 是 App 圖示；--no-artwork 不放）
 //   --pipelines <檔案>  （取代輸出資料夾）重新產生 PipelineCatalog.swift：背景預先編譯的 pipeline 清單。
@@ -45,7 +45,7 @@ if arguments.count == 3, arguments[1] == "--pipelines" {
 }
 guard arguments.count >= 2, !arguments[1].hasPrefix("-") else {
     print("usage: PulseFloatShots <outDir> [--themes a,b|all] [--strip] [--rest] [--drop] [--song] [--pointer sweep|circle|press|hold|shake|demo] [--pointer-fuzz n] [--cursor] [--calm] [--light] [--styles] [--video s] [--reel s] [--showcase a:s,b:s] [--transition a,b] [--cells] [--perf] [--perf-drop] [--no-sheet]")
-    print("       [--audio file] [--at s] [--palette id] [--style id] [--effects id] [--quality id] [--size WxH] [--artwork file|app] [--no-artwork] [--step ms] [--silence] [--mirror] [--gap f] [--bands n] [--occasion christmas|newyear:s]（說明見 main.swift 開頭）")
+    print("       [--audio file] [--at s] [--palette id] [--style id] [--force 0...2] [--quality id] [--size WxH] [--artwork file|app] [--no-artwork] [--step ms] [--silence] [--mirror] [--gap f] [--bands n] [--occasion christmas|newyear:s]（說明見 main.swift 開頭）")
     print("       PulseFloatShots --pipelines <PipelineCatalog.swift>")
     exit(2)
 }
@@ -62,7 +62,7 @@ let themes: [ThemeID] = themeNames == "all" ? ThemeID.selectable : themeNames.sp
     return theme
 }
 let palette = option("--palette").flatMap(PaletteID.init(rawValue:)) ?? .aurora
-let effects = option("--effects").flatMap(EffectLevel.init(rawValue:)) ?? .standard
+let force = option("--force").flatMap(Double.init) ?? 1
 let baseQuality = option("--quality").flatMap(RenderQuality.init(rawValue:)) ?? .high
 let baseStyle = option("--style").flatMap(SculptureStyle.init(rawValue:))
 let quick = arguments.contains("--quick")
@@ -190,7 +190,7 @@ func kickFrame(after start: Double) -> Int {
 func settings(_ theme: ThemeID, presentation: ScenePresentation = .compact, style: SculptureStyle? = nil, quality: RenderQuality = baseQuality,
               palette: PaletteID = palette) -> SceneSettings {
     SceneSettings(style: style ?? defaultStyle(theme), palette: palette, presentation: option("--presentation").flatMap(ScenePresentation.init(rawValue:)) ?? presentation, quality: quality,
-                  aspect: Double(width) / Double(height), terrainSurface: option("--surface").flatMap(TerrainSurface.init(rawValue:)) ?? .wireframe, effects: effects,
+                  aspect: Double(width) / Double(height), terrainSurface: option("--surface").flatMap(TerrainSurface.init(rawValue:)) ?? .wireframe, force: force,
                   mirror: arguments.contains("--mirror"), barGap: option("--gap").flatMap(Double.init) ?? 0.28)
 }
 

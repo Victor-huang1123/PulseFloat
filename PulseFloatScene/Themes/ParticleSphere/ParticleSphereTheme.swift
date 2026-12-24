@@ -148,7 +148,7 @@ final class ParticleSphereTheme: GPUTheme {
     }
 
     private func makeUniforms(_ pass: GPUPass, count: Int) -> ParticleSphereUniforms {
-        let size = SIMD2(Float(pass.width), Float(pass.height)), aspect = size.x / max(1, size.y), amount = settings.effects.amount
+        let size = SIMD2(Float(pass.width), Float(pass.height)), aspect = size.x / max(1, size.y), amount = settings.amount
         let drop = beat.drop, filming = drop.strength > 0, age = drop.age + 0.05
         var out = ParticleSphereUniforms()
 
@@ -209,7 +209,7 @@ final class ParticleSphereTheme: GPUTheme {
             }
         }
         let center = uniforms.viewProjection * SIMD4<Float>(0, 0, 0, 1), w = max(0.01, center.w), drop = beat.drop
-        let amount = settings.effects.amount, away = Self.smooth(motion.phase)
+        let amount = settings.amount, away = Self.smooth(motion.phase)
         let core = heart(motion.from) * (1 - away) + heart(motion.to) * away
         var flare = core * (1 + 1.1 * beat.kick * amount), beam = 0.25 * beat.kick * amount
         flare += motion.pull * motion.pull * 2.6

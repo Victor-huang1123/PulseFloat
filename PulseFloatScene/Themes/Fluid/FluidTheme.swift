@@ -130,7 +130,7 @@ final class FluidTheme: GPUTheme {
         if let hit = beat.dropHit {
             // 爆點自己推墨，那一下大鼓不再另外冒一股；光帶從中央被撞開，波往兩端跑。
             wash = 1
-            ripples[nextRipple] = SIMD3(0.5, 0, (0.9 + 0.7 * hit.strength) * settings.effects.amount)
+            ripples[nextRipple] = SIMD3(0.5, 0, (0.9 + 0.7 * hit.strength) * settings.amount)
             nextRipple = (nextRipple + 1) % ripples.count
         } else if let hit = beat.kickHit { strike(hit) }
         if let hit = beat.snapHit { glint(hit) }
@@ -167,7 +167,7 @@ final class FluidTheme: GPUTheme {
             // seed 是黃金比例序列，相鄰兩下自然錯開。
             site = 0.5 + (hit.seed - 0.5) * 2 * (0.25 + 0.05 * width) * (1 - 0.35 * abs(balance)) + balance * 0.13
         }
-        ripples[nextRipple] = SIMD3(site, 0, (0.20 + 0.80 * hit.strength) * settings.effects.amount)
+        ripples[nextRipple] = SIMD3(site, 0, (0.20 + 0.80 * hit.strength) * settings.amount)
         nextRipple = (nextRipple + 1) % ripples.count
         guard drive > 0 else { return }
         let push = drop.plumes
@@ -193,7 +193,7 @@ final class FluidTheme: GPUTheme {
         glintCount &+= 1
         let seed = Self.fraction(Float(glintCount % 4096) * 0.754_878)
         glints[nextGlint] = SIMD3(0.5 + (seed - 0.42) * 0.86 + balance * 0.08, 0.035 + 0.05 * Self.fraction(seed * 5.7),
-                                  hit.strength * settings.effects.amount)
+                                  hit.strength * settings.amount)
         nextGlint = (nextGlint + 1) % glints.count
     }
 
@@ -284,11 +284,11 @@ final class FluidTheme: GPUTheme {
             grid: SIMD4(Float(grid.velocityWidth), Float(grid.velocityHeight), Float(grid.dyeWidth), Float(grid.dyeHeight)),
             space: SIMD4(grid.aspect, Self.step, Float(beat.time) * moving, live),
             bands: SIMD4(beat.bass, beat.mid, beat.treble, beat.energy) * moving,
-            flow: SIMD4(balance, width, settings.effects.amount, eased(sway)),
+            flow: SIMD4(balance, width, settings.amount, eased(sway)),
             light: SIMD4(pending * live, detail, 1 / Float(max(1, pass.height)), neutral),
             color0: SIMD4(colors.0, 1), color1: SIMD4(colors.1, 1), color2: SIMD4(colors.2, 1),
             count: SIMD4(Float(plumes.count), wash * moving, 0, 0))
-        if live > 0 { drop.write(&uniforms, beat: beat, aspect: grid.aspect, amount: settings.effects.amount) }
+        if live > 0 { drop.write(&uniforms, beat: beat, aspect: grid.aspect, amount: settings.amount) }
         return uniforms
     }
 
@@ -346,7 +346,7 @@ final class FluidTheme: GPUTheme {
             forcing[index] = ribbon[index]
             index += 1
         }
-        let amount = settings.effects.amount
+        let amount = settings.amount
         var step = 0
         while step < steps {
             index = 0

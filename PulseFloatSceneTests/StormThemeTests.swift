@@ -22,9 +22,9 @@ final class StormThemeTests: XCTestCase {
         return SpectrumFrame(values: values, peaks: values, bass: 0.5, features: f)
     }
 
-    private func makeTheme(_ effects: EffectLevel = .standard) throws -> StormTheme {
+    private func makeTheme(_ force: Double = 1) throws -> StormTheme {
         let theme = StormTheme(context: try XCTUnwrap(GPUContext.shared, "這台機器沒有 Metal 裝置"))
-        theme.apply(SceneSettings(effects: effects))
+        theme.apply(SceneSettings(force: force))
         return theme
     }
 
@@ -49,7 +49,7 @@ final class StormThemeTests: XCTestCase {
     }
 
     func testDenseHitsKeepMostFlashesInsideTheCloud() throws {
-        let theme = try makeTheme(.vivid)
+        let theme = try makeTheme(1.6)
         var grounded = 0, i = 0
         while i < 600 {
             theme.update(frame: frame(i, kick: i % 10 == 0 ? 1 : 0, snap: i % 7 == 0 ? 1 : 0), dt: dt)

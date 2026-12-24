@@ -96,7 +96,7 @@ final class MobiusThemeTests: XCTestCase {
     /// 滿格頻譜、連續大鼓、最強特效、鏡頭掃過整個擺動範圍：雕塑不能碰到視窗邊緣。
     func testLoudestPassageStaysInsideTheWindow() throws {
         for size in [(width: 520, height: 200), (width: 402, height: 155), (width: 600, height: 400)] {
-            let renderer = try makeRenderer(SceneSettings(style: .graphite, effects: .vivid))
+            let renderer = try makeRenderer(SceneSettings(style: .graphite, force: 1.6))
             var beat = ScriptedBeat(values: [Float](repeating: 1, count: 64))
             beat.clockRate = 8
             var i = 0
@@ -117,7 +117,7 @@ final class MobiusThemeTests: XCTestCase {
     /// 剪開的環帶翻轉一圈時也不能碰到視窗邊緣；合起來之後和沒有爆點時一樣。
     func testCutLoopStaysInsideTheWindowAndClosesAgain() throws {
         for (size, start) in [((width: 520, height: 200), 90), ((width: 402, height: 155), 170), ((width: 600, height: 400), 250), ((width: 402, height: 155), 330), ((width: 1800, height: 700), 120), ((width: 1800, height: 700), 210)] {
-            let renderer = try makeRenderer(SceneSettings(style: .graphite, effects: .vivid)), plain = try makeRenderer(SceneSettings(style: .graphite, effects: .vivid))
+            let renderer = try makeRenderer(SceneSettings(style: .graphite, force: 1.6)), plain = try makeRenderer(SceneSettings(style: .graphite, force: 1.6))
             var beat = ScriptedBeat(values: [Float](repeating: 1, count: 64))
             // 鏡頭擺到不同的角度。
             beat.clockRate = 4
@@ -154,7 +154,7 @@ final class MobiusThemeTests: XCTestCase {
         XCTAssertLessThan(a.difference(try image(tense, frame, size), x: 0..<size.width, y: 0..<size.height), 2)
     }
 
-    func testStyleAndEffectLevelChangeTheImage() throws {
+    func testStyleAndForceChangeTheImage() throws {
         func shot(_ settings: SceneSettings) throws -> SceneImage {
             let renderer = try makeRenderer(settings)
             var beat = ScriptedBeat(values: [Float](repeating: 0.5, count: 64))
@@ -163,12 +163,12 @@ final class MobiusThemeTests: XCTestCase {
         }
         let base = try shot(SceneSettings(style: .porcelain))
         XCTAssertGreaterThan(base.difference(try shot(SceneSettings(style: .graphite)), x: 0..<width, y: 0..<height), 5)
-        XCTAssertGreaterThan(base.difference(try shot(SceneSettings(style: .porcelain, effects: .vivid)), x: 0..<width, y: 0..<height), 0.3)
+        XCTAssertGreaterThan(base.difference(try shot(SceneSettings(style: .porcelain, force: 1.6)), x: 0..<width, y: 0..<height), 0.3)
     }
 
     /// 壞掉的輸入之後恢復正常：狀態沒有殘留，靜止畫面和全新的主題逐像素相同，強烈特效也會收斂。
     func testBadInputLeavesNoTraceAndSettlesToTheSameRestPose() throws {
-        let renderer = try makeRenderer(SceneSettings(effects: .vivid)), fresh = try makeRenderer(SceneSettings(effects: .vivid))
+        let renderer = try makeRenderer(SceneSettings(force: 1.6)), fresh = try makeRenderer(SceneSettings(force: 1.6))
         var beat = ScriptedBeat(values: [Float](repeating: 0.9, count: 64))
         for i in 0..<120 { renderer.advance(frame: beat.next(i % 20 == 0 ? .kick : .none), dt: ScriptedBeat.dt) }
         var broken = beat.next(.kick)

@@ -45,7 +45,7 @@ final class PhoenixTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        motion.update(beat: beat, values: frame.values, amount: settings.effects.amount)
+        motion.update(beat: beat, values: frame.values, amount: settings.amount)
     }
 
     func encode(_ pass: GPUPass) {
@@ -104,7 +104,7 @@ final class PhoenixTheme: GPUTheme {
         case .high: (70, 14, 56, 260)
         }
         encoder.setRenderPipelineState(pipeline)
-        encoder.setUniforms(beat.uniforms(pass, colors: (tones.bright, tones.body, tones.deep), effects: settings.effects), index: 2, fragment: false)
+        encoder.setUniforms(beat.uniforms(pass, colors: (tones.bright, tones.body, tones.deep), amount: settings.amount), index: 2, fragment: false)
         // 兩翼第一根飛羽的位置：低 16 位元是左翼、高 16 位元是右翼。
         let first = (plumage.giantCount + PhoenixLayout.firstFlight) | (plumage.giantCount + PhoenixLayout.firstRight) << 16
         encoder.setUniforms(SIMD4<Int32>(Int32(counts.kick), Int32(counts.snap), Int32(counts.idle), Int32(first)), index: 3, fragment: false)
@@ -131,7 +131,7 @@ final class PhoenixTheme: GPUTheme {
             deep: SIMD4(tones.deep, Float(motion.flow)),
             body: SIMD4(tones.body, motion.live),
             bright: SIMD4(tones.bright, detail),
-            hot: SIMD4(tones.hot, settings.effects.amount),
+            hot: SIMD4(tones.hot, settings.amount),
             gold: SIMD4(tones.gold, tones.isNeutral ? 1 : 0),
             drop: SIMD4(isDropping ? drop.age : 10, drop.strength, motion.gather, drop.seed),
             head: plumage.head,

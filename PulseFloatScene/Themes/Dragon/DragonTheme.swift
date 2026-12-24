@@ -46,7 +46,7 @@ final class DragonTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        motion.update(frame: frame, beat: beat, amount: settings.effects.amount, pointer: pointer)
+        motion.update(frame: frame, beat: beat, amount: settings.amount, pointer: pointer)
     }
 
     func setPointer(_ pointer: PointerField) { self.pointer = pointer }
@@ -54,7 +54,7 @@ final class DragonTheme: GPUTheme {
     // MARK: - 繪製
 
     func encode(_ pass: GPUPass) {
-        sky.arrange(beat: beat, motion: motion, amount: settings.effects.amount)
+        sky.arrange(beat: beat, motion: motion, amount: settings.amount)
         guard let pipelines, prepareTargets(pass), let stations = stationRing.upload(motion.spine.stations), let clouds = cloudRing.upload(sky.clouds) else {
             pass.encoder(label: "dragon clear")?.endEncoding()
             return
@@ -184,7 +184,7 @@ final class DragonTheme: GPUTheme {
     }
 
     private func bind(_ encoder: any MTLRenderCommandEncoder, _ pass: GPUPass, _ scene: Uniforms) {
-        encoder.setUniforms(beat.uniforms(pass, colors: Palette(settings.palette).simd, effects: settings.effects), index: 0, vertex: false)
+        encoder.setUniforms(beat.uniforms(pass, colors: Palette(settings.palette).simd, amount: settings.amount), index: 0, vertex: false)
         encoder.setUniforms(scene, index: 1)
         rows.withUnsafeBytes { raw in
             guard let base = raw.baseAddress else { return }
@@ -202,7 +202,7 @@ final class DragonTheme: GPUTheme {
     }
 
     private func uniforms(_ pass: GPUPass) -> Uniforms {
-        let amount = settings.effects.amount, width = Float(pass.width), height = Float(pass.height), swing = motion.swing
+        let amount = settings.amount, width = Float(pass.width), height = Float(pass.height), swing = motion.swing
         let drop = beat.drop.strength > 0, t = beat.drop.age, coil = simd_smoothstep(0, 1, motion.coil)
         let unit = min(width / 5.2, height / 2), axes = motion.headAxes, waves = DragonMotion.waves(beat, amount: amount)
         let shake = drop ? 0.030 * exp(-t / 0.22) * sin(t * 62) * min(1.3, amount) : 0

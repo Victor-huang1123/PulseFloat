@@ -79,16 +79,16 @@ final class OrbitThemeTests: XCTestCase {
         XCTAssertGreaterThan(earlyNear, try difference(after: 4, x: farLeft), "光還沒跑到最左邊")
     }
 
-    func testEffectLevelAndPaletteChangeTheImage() throws {
+    func testForceAndPaletteChangeTheImage() throws {
         func image(_ settings: SceneSettings) throws -> SceneImage {
             let renderer = try makeRenderer(settings)
             let audio = DemoAudio(seed: 4)
             while audio.seconds < 2.1 { renderer.advance(frame: audio.next(dt: dt), dt: dt) }
             return try XCTUnwrap(renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: width, height: height))
         }
-        let calm = try image(SceneSettings(palette: .glacier, effects: .calm))
-        let vivid = try image(SceneSettings(palette: .glacier, effects: .vivid))
-        let ember = try image(SceneSettings(palette: .ember, effects: .calm))
+        let calm = try image(SceneSettings(palette: .glacier, force: 0.5))
+        let vivid = try image(SceneSettings(palette: .glacier, force: 1.6))
+        let ember = try image(SceneSettings(palette: .ember, force: 0.5))
         XCTAssertFalse(calm.pixels == vivid.pixels)
         XCTAssertFalse(calm.pixels == ember.pixels)
         XCTAssertGreaterThan(light(vivid, x: 0...1, y: 0...1), light(calm, x: 0...1, y: 0...1))

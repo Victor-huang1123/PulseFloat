@@ -56,11 +56,10 @@ enum TrainDrop {
 
     /// 鏡頭：縮放（1 是平常）、主點往下移（pt，露出更多天空）、往右移（公尺）、側傾。
     static func camera(_ age: Float) -> (zoom: Float, drop: Float, pan: Float, roll: Float) {
-        let wide = ramp(0.02, 0.42, age) * (1 - ramp(1.86, end, age))
-        let near = ramp(0.66, 1.08, age) * (1 - ramp(1.16, 1.62, age))
-        let kick = ramp(0, 0.05, age) * (1 - ramp(0.05, 0.4, age))
-        return (1 - 0.20 * wide + 0.16 * near + 0.03 * kick, 15 * wide - 9 * near, 2.2 * ramp(0, 0.3, age) * (1 - ramp(0.3, 0.95, age)),
-                0.06 * near - 0.035 * wide * (1 - near))
+        let wide = ramp(0, 0.50, age) * (1 - ramp(1.80, end, age))
+        let near = ramp(0.60, 1.12, age) * (1 - ramp(1.16, 1.78, age))
+        return (1 - 0.18 * wide + 0.08 * near, 14 * wide - 5 * near, 1.2 * ramp(0, 0.42, age) * (1 - ramp(0.42, 1.15, age)),
+                0.03 * near - 0.015 * wide * (1 - near))
     }
 
     /// 銀河亮起來：星環被撞開的那一刻到頂，落地前退回平常。

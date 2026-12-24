@@ -254,7 +254,7 @@ public final class SceneRenderer {
         let wasAtRest = isAtRest
         let dt = Self.clampDT(rawDT)
         var frame = frame
-        if prefersReducedMotion { (frame.features.drop, frame.features.tension) = (0, 0) }
+        weigh(&frame.features)
         advancePointer(dt: dt, size: size)
         gpuTheme?.setOccasion(occasion, calm: prefersReducedMotion)
         gpuTheme?.update(frame: frame, dt: dt)
@@ -294,6 +294,25 @@ public final class SceneRenderer {
         needsRender = true
     }
 
+    /// 套用跳動力度。小於 1 時鼓點與爆點變輕，0 就完全不演；大於 1 時連輕的鼓點也打得更重（幅度另外由 `SceneSettings.amount` 放大）。
+    private func weigh(_ features: inout AudioFeatures) {
+        let force = Float(settings.force)
+        if force < 1 {
+            let scale = pow(force, 0.75)
+            features.kick *= scale
+            features.snap *= scale
+            features.drop *= scale
+            features.tension *= scale
+            features.onsetEnvelope *= scale
+        } else if force > 1 {
+            let curve = 1 / force
+            features.kick = pow(features.kick, curve)
+            features.snap = pow(features.snap, curve)
+            features.drop = pow(features.drop, curve)
+        }
+        if prefersReducedMotion { (features.drop, features.tension) = (0, 0) }
+    }
+
     private static func clampDT(_ dt: Double) -> Double { dt.isFinite ? min(0.05, max(0, dt)) : 0 }
 
     /// 目前的完整畫面：轉場或換歌的玻璃波進行中先畫進中繼貼圖再合成，否則直接畫到 target。
@@ -314,12 +333,12 @@ public final class SceneRenderer {
         encodeTheme(commandBuffer, target: stageTexture)
         guard let transition else {
             songWavePass.encode(commandBuffer, from: stageTexture, target: target, pulse: songWave, scale: contentScale,
-                                amount: settings.effects.amount, accent: accent)
+                                amount: settings.amount, accent: accent)
             return
         }
         transitionPass.encode(commandBuffer, from: transition.from, to: stageTexture, target: target, style: transition.style,
                               progress: Float(transition.elapsed / transition.style.duration), scale: contentScale, seed: transition.seed,
-                              kick: lastKick, amount: settings.effects.amount, accent: accent)
+                              kick: lastKick, amount: settings.amount, accent: accent)
     }
 
     /// 轉場的光用配色的主色；材質主題沒有用配色時用中性的冷白。

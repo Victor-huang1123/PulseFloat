@@ -100,7 +100,7 @@ final class FluidThemeTests: XCTestCase {
             return last
         }
         let base = try image(SceneSettings(), frames: 60)
-        for other in [SceneSettings(palette: .ember), SceneSettings(effects: .vivid), SceneSettings(quality: .low)] {
+        for other in [SceneSettings(palette: .ember), SceneSettings(force: 1.6), SceneSettings(quality: .low)] {
             XCTAssertGreaterThan(difference(base, try image(other, frames: 60)).sum, 50_000)
         }
         // 靜止時換配色也要立即反映。
@@ -136,7 +136,7 @@ final class FluidThemeTests: XCTestCase {
     }
 
     func testResizeKeepsTheFlowAndTheWindowEdgeStaysClear() throws {
-        let renderer = try makeRenderer(SceneSettings(effects: .vivid))
+        let renderer = try makeRenderer(SceneSettings(force: 1.6))
         let audio = DemoAudio(seed: 11)
         while audio.seconds < 9 { _ = try render(renderer, audio.next(dt: dt)) }
         let before = try render(renderer, audio.next(dt: dt))

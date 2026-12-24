@@ -39,7 +39,7 @@ final class TrainTheme: GPUTheme {
     }
 
     func update(frame: SpectrumFrame, dt: Double) {
-        let amount = settings.effects.amount
+        let amount = settings.amount
         beat.update(frame: frame, dt: dt)
         motion.update(frame: frame, beat: beat, amount: amount)
         consist.place(beat, amount: amount)
@@ -59,13 +59,13 @@ final class TrainTheme: GPUTheme {
         steam.fill(&puffs, calm: motion.calm, funnel: consist.engine.point(TrainEngine.funnel), limit: small ? 40 : low ? 80 : TrainSteam.capacity)
         guard let parts = trainRing.upload(instances) else { return }
         let uniforms = makeScene(pass), white = SIMD3<Float>(repeating: 1)
-        let audio = beat.uniforms(pass, colors: (white, white, white), effects: settings.effects)
+        let audio = beat.uniforms(pass, colors: (white, white, white), amount: settings.amount)
         encodeMirror(pass, pipelines, uniforms, parts)
         encodeScene(pass, pipelines, uniforms, audio, parts, mirror: mirror)
         guard let glow = bloom.blur(scene, commandBuffer: pass.commandBuffer, levels: small ? 3 : low ? 4 : 6, spread: 0.5, threshold: 0.55) else { return }
         pass.fullscreen(pipelines.composite, label: "train composite") { encoder in
             encoder.setUniforms(uniforms, index: 0, vertex: false)
-            encoder.setUniforms(SIMD4<Float>(0.34 * (0.75 + 0.25 * settings.effects.amount), 0, pass.size.x, pass.size.y), index: 1, vertex: false)
+            encoder.setUniforms(SIMD4<Float>(0.34 * (0.75 + 0.25 * settings.amount), 0, pass.size.x, pass.size.y), index: 1, vertex: false)
             encoder.setFragmentTexture(scene, index: 0)
             encoder.setFragmentTexture(glow, index: 1)
         }
@@ -181,16 +181,16 @@ final class TrainTheme: GPUTheme {
 
     private func makeScene(_ pass: GPUPass) -> TrainScene {
         guard let scene else { return TrainScene() }
-        let width = Float(scene.width), height = Float(scene.height), small = pass.isThumbnail, amount = settings.effects.amount
+        let width = Float(scene.width), height = Float(scene.height), small = pass.isThumbnail, amount = settings.amount
         let isDrop = beat.drop.strength > 0, age = beat.drop.age, path = TrainPath.shared
         let shot = isDrop ? TrainDrop.camera(age) : (zoom: Float(1), drop: Float(0), pan: Float(0), roll: Float(0))
         let unit = min(width / 402, height / 155) * (small ? 2.4 : 1), pt = unit * (small ? 1 / 2.4 : 1)
         let lean = motion.lean * (small ? 0.4 : 1), kick = min(1, beat.kick) * amount * (isDrop ? 0.4 : 1)
-        let zoom = shot.zoom * (1 + 0.07 * lean) * (1 + 0.012 * kick)
+        let zoom = shot.zoom * (1 + 0.07 * lean) * (1 + 0.004 * kick)
         var out = TrainScene()
         let c = cos(shot.roll), s = sin(shot.roll), vertical = SIMD3<Float>(0, 1, 0)
         let right = TrainWorld.right * c + vertical * s, up = vertical * c - TrainWorld.right * s
-        let eye = SIMD3<Float>(0, TrainWorld.eyeHeight, 0) + TrainWorld.back * TrainWorld.distance + TrainWorld.right * (7.5 * lean + shot.pan)
+        let eye = SIMD3<Float>(0, TrainWorld.eyeHeight, 0) + TrainWorld.back * TrainWorld.distance + TrainWorld.right * (4.5 * lean + shot.pan)
         out.eye = SIMD4(eye, 470 * unit * zoom)
         out.right = SIMD4(right, width / 2 + (small ? -71 : 3) * unit)
         out.up = SIMD4(up, height / 2 + ((small ? 24 : 26) + shot.drop) * unit)

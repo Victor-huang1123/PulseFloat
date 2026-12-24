@@ -6,7 +6,7 @@ import simd
 struct KoiScene {
     let beat: BeatField
     let tones: KoiTones
-    let effects: EffectLevel
+    let amount: Float
     let palette: PaletteID
     /// 完整的水面解析度與細節；低畫質與縮圖關掉。
     let isFine: Bool
@@ -75,7 +75,7 @@ final class KoiRenderer {
             fillMarks(scene)
             drawFront(scene, frame: frameBuffer, fish: fishBuffer, pass: pass)
         }
-        let audio = scene.beat.uniforms(pass, colors: Palette(scene.palette).simd, effects: scene.effects)
+        let audio = scene.beat.uniforms(pass, colors: Palette(scene.palette).simd, amount: scene.amount)
         pass.fullscreen(context.renderPipeline(Self.source, fragment: scene.touch == nil ? "koi_surface" : "koi_surface_touch"), label: "koi surface") { encoder in
             encoder.setFragmentTexture(under, index: 0)
             encoder.setFragmentTexture(surface, index: 1)
@@ -89,7 +89,7 @@ final class KoiRenderer {
             if let touch = scene.touch { bind(touch, world: world, to: encoder) }
         }
         if hasFront, let halo = stage.halo, let bloom = glow.blur(halo, commandBuffer: pass.commandBuffer, levels: scene.isRich ? 5 : 4, spread: 0.6, threshold: 0.35) {
-            glow.composite(bloom, over: pass.target, commandBuffer: pass.commandBuffer, intensity: 0.52 + 0.20 * scene.effects.amount, haze: 0.8,
+            glow.composite(bloom, over: pass.target, commandBuffer: pass.commandBuffer, intensity: 0.52 + 0.20 * scene.amount, haze: 0.8,
                            edge: 16, scale: pass.scale)
         }
     }
@@ -104,7 +104,7 @@ final class KoiRenderer {
     // MARK: - 資料
 
     private func fillFrame(_ scene: KoiScene, pass: GPUPass, hasFront: Bool) {
-        let world = scene.school.world, beat = scene.beat, tones = scene.tones, amount = scene.effects.amount
+        let world = scene.school.world, beat = scene.beat, tones = scene.tones, amount = scene.amount
         frame.removeAll(keepingCapacity: true)
         frame.append(SIMD4(world.x, world.y, Float(pass.height) / world.y, scene.live))
         frame.append(SIMD4(0.80 + 0.40 * scene.energy, beat.kick * scene.live * amount, beat.snap * scene.live, scene.energy))

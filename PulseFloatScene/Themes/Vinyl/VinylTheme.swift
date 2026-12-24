@@ -93,7 +93,7 @@ final class VinylTheme: GPUTheme {
     func update(frame: SpectrumFrame, dt: Double) {
         hasStarted = true
         beat.update(frame: frame, dt: dt)
-        if motion.update(beat: beat, amount: settings.effects.amount), let next = waiting {
+        if motion.update(beat: beat, amount: settings.amount), let next = waiting {
             label = next
             waiting = nil
         }
@@ -121,7 +121,7 @@ final class VinylTheme: GPUTheme {
         bake(pass)
         guard baked.count == 3, let art = labelTexture() else { return }
         let uniforms = makeUniforms(pass, art: art)
-        let audio = beat.uniforms(pass, colors: tones.spectrum, effects: settings.effects)
+        let audio = beat.uniforms(pass, colors: tones.spectrum, amount: settings.amount)
         // 兩個版本都在第一次繪製時備妥，爆點那一幀才不用等編譯。
         let calm = context.renderPipeline(VinylShaders.source, fragment: "vinyl_scene", format: pass.target.pixelFormat)
         let staged = context.renderPipeline(VinylShaders.source, fragment: "vinyl_scene_drop", format: pass.target.pixelFormat)

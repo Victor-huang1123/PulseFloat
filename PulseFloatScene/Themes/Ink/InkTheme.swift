@@ -72,8 +72,8 @@ final class InkTheme: GPUTheme {
         } else {
             gate = approach(gate, beat.tension, dt: beat.dt, attack: 0.30, release: 0.45, snap: 0.004)
         }
-        ridges.update(beat: beat, values: frame.values, amount: settings.effects.amount)
-        marks.update(beat: beat, ridges: ridges, amount: settings.effects.amount)
+        ridges.update(beat: beat, values: frame.values, amount: settings.amount)
+        marks.update(beat: beat, ridges: ridges, amount: settings.amount)
     }
 
     // MARK: - 繪製
@@ -109,7 +109,7 @@ final class InkTheme: GPUTheme {
 
     /// 甩出的墨點與鶴群。
     private func drawDrop(_ encoder: any MTLRenderCommandEncoder, _ uniforms: Uniforms) {
-        let drop = InkDrop(beat.drop), amount = settings.effects.amount
+        let drop = InkDrop(beat.drop), amount = settings.amount
         drop.splashes(into: &splashes, aspect: uniforms.sheet.z / uniforms.sheet.w, amount: amount)
         drop.cranes(into: &cranes, amount: amount)
         if let sprites = splashRing.upload(splashes),
@@ -136,7 +136,7 @@ final class InkTheme: GPUTheme {
         u.sheet = SIMD4(left, top, max(1, width - left * 2), max(1, height - top * 2))
         let quality: Float = pass.isThumbnail || settings.quality == .low ? 0 : settings.quality == .medium ? 1 : 2
         u.clock = SIMD4(Float(beat.time), beat.activity, quality, pigments.isIndigo ? 1 : 0)
-        u.beat = SIMD4(beat.kick * settings.effects.amount, beat.snap, beat.bass, beat.energy)
+        u.beat = SIMD4(beat.kick * settings.amount, beat.snap, beat.bass, beat.energy)
         let drift = beat.wave(0.11) * 0.035
         u.boat = SIMD4(0.545 + drift, 0.828, marks.boat.x * 0.22, marks.boat.y * 0.55)
         u.paper = SIMD4(pigments.paper, 1)

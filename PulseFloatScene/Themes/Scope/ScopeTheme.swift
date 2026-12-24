@@ -87,7 +87,7 @@ final class ScopeTheme: GPUTheme {
         guard prepare(pass, detail: detail) else { return }
         let sizes = pointCounts(detail)
         let uniforms = makeUniforms(pass, detail: detail, sizes: sizes)
-        let audio = beat.uniforms(pass, colors: Palette(settings.palette).simd, effects: settings.effects)
+        let audio = beat.uniforms(pass, colors: Palette(settings.palette).simd, amount: settings.amount)
         elapsed = 0
         guard let points = pointBuffer(sizes.trace + sizes.knot), let beamTexture,
               let wave = waveRing.upload(signal.samples), let levels = bandRing.upload(bands),
@@ -172,7 +172,7 @@ final class ScopeTheme: GPUTheme {
     private func makeUniforms(_ pass: GPUPass, detail: Int, sizes: (trace: Int, knot: Int)) -> Uniforms {
         // 電子束在磷光貼圖的像素裡畫；玻璃與刻度的比例都相對於視窗，兩者共用同一組座標。
         let width = Float(pass.width), height = Float(pass.height), scale = pass.scale
-        let unit = height * 0.5, amount = settings.effects.amount
+        let unit = height * 0.5, amount = settings.amount
         let tension = motion.tension, coil = motion.coil
         let swell = 1 + 0.42 * amount * beat.kick * beat.kick
         let drive = 1 + 0.85 * amount * beat.kick * (1 - 0.7 * tension)

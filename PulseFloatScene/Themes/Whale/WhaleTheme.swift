@@ -36,7 +36,7 @@ final class WhaleTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        motion.update(beat: beat, values: frame.values, amount: settings.effects.amount)
+        motion.update(beat: beat, values: frame.values, amount: settings.amount)
     }
 
     func encode(_ pass: GPUPass) {
@@ -47,7 +47,7 @@ final class WhaleTheme: GPUTheme {
             pass.encoder(label: "whale")?.endEncoding()
             return
         }
-        let audio = beat.uniforms(pass, colors: (tones.low, tones.mid, tones.high), effects: settings.effects)
+        let audio = beat.uniforms(pass, colors: (tones.low, tones.mid, tones.high), amount: settings.amount)
         drawWhales(pass, targets, mesh, textures, uniforms, nodes, audio)
         drawClouds(pass, targets, textures, uniforms, trail)
         pass.fullscreen(pipeline(fragment: "whale_scene", targets.scene), to: targets.scene, label: "whale scene") {

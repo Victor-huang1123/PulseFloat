@@ -66,7 +66,7 @@ final class FerroThemeTests: XCTestCase {
     func testLoudMusicStaysInsideTheWindowAndSilenceLeavesTheMirror() throws {
         let width = 402, height = 155
         let renderer = try XCTUnwrap(SceneRenderer())
-        renderer.setTheme(.ferro, settings: SceneSettings(quality: .low, effects: .vivid))
+        renderer.setTheme(.ferro, settings: SceneSettings(quality: .low, force: 1.6))
         var border: UInt8 = 0, count = 0
         while count < 60 {
             let sound = frame(level: 1, kick: count % 10 == 0 ? 1 : 0, snap: count % 6 == 0 ? 1 : 0)

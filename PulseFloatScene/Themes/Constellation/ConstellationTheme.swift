@@ -95,7 +95,7 @@ final class ConstellationTheme: GPUTheme {
         beat.update(frame: frame, dt: dt)
         drums.update(beat)
         drop.update(beat)
-        let step = beat.dt, amount = settings.effects.amount
+        let step = beat.dt, amount = settings.amount
         sky.update(values: frame.values, aspect: Float(settings.aspect), beat: beat, amount: amount)
 
         var index = 0
@@ -204,7 +204,7 @@ final class ConstellationTheme: GPUTheme {
         let toPoints = SIMD2(size.x / aspect, size.y)
         // 縮圖裡的星星相對要大一些才看得到。
         let unit = small ? max(0.12, size.y / 62) : max(0.25, size.y / 155)
-        var well = SIMD4<Float>(0, 0, drums.anticipation * settings.effects.amount, min(1.4, drums.thump * settings.effects.amount))
+        var well = SIMD4<Float>(0, 0, drums.anticipation * settings.amount, min(1.4, drums.thump * settings.amount))
         if let star = sky.bassStar, star < sky.stars.count {
             let place = sky.stars[star].place * toPoints
             well.x = place.x
@@ -219,7 +219,7 @@ final class ConstellationTheme: GPUTheme {
             return SIMD4(a.x, a.y, b.x, b.y)
         }
         var uniforms = StarUniforms(
-            audio: beat.uniforms(pass, colors: ink.tint, effects: settings.effects),
+            audio: beat.uniforms(pass, colors: ink.tint, amount: settings.amount),
             ink0: SIMD4(ink.line.0, ink.neutral), ink1: SIMD4(ink.line.1, 0), ink2: SIMD4(ink.line.2, 0),
             field: SIMD4(unit, stage.scale, small ? 1 : 0, quality == .high ? 2 : (quality == .medium ? 1 : 0)),
             spine: SIMD4(size.x * ConstellationSky.margin, size.x * (1 - 2 * ConstellationSky.margin), size.x, size.y),
@@ -231,14 +231,14 @@ final class ConstellationTheme: GPUTheme {
             zone0: sky.zones.lowHalf, zone1: sky.zones.highHalf,
             note: note.map { SIMD4($0.x, $0.y, half.x, half.y) } ?? SIMD4(0, 0, -1e4, -1e4),
             letter0: letters(0), letter1: letters(1), letter2: letters(2), letter3: letters(3), letter4: letters(4), letter5: letters(5))
-        if drop.isActive { uniforms.figure = drop.uniforms(size: size, amount: settings.effects.amount) }
+        if drop.isActive { uniforms.figure = drop.uniforms(size: size, amount: settings.amount) }
         // 剪影與線段在張力升起時就先準備好，爆點那一幀才不會卡住。
         if !drop.isActive || small { art = nil } else if art?.index != drop.index { art = FigureArt(context: context, index: drop.index) }
         gather(toPoints: toPoints, unit: unit, small: small)
         if drop.isActive { stage(size: size, toPoints: toPoints) }
         drawCloud(pass, uniforms, quality: quality)
         drawScene(pass, uniforms, to: scene)
-        let grade = SpaceStage.Grade(light: SIMD4((0.90 + 0.20 * settings.effects.amount) * (small ? 0.55 : 1), 1, 16 * max(0.3, size.y / 155), 11 * max(0.3, size.y / 155)),
+        let grade = SpaceStage.Grade(light: SIMD4((0.90 + 0.20 * settings.amount) * (small ? 0.55 : 1), 1, 16 * max(0.3, size.y / 155), 11 * max(0.3, size.y / 155)),
                                      frame: SIMD4(size.x, size.y, 0, 1.25))
         stage.finish(pass, grade: grade, levels: small ? 3 : (quality == .low ? 4 : 5), spread: 0.55, threshold: 0.60, labels: nil)
         if labelled { drawNotes(pass, size: size, toPoints: toPoints, unit: unit, note: note, hush: hush) }

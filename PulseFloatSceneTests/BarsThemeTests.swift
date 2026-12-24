@@ -85,7 +85,7 @@ final class BarsThemeTests: XCTestCase {
         var mirror = base; mirror.mirror = true; variants.append(mirror)
         var plain = base; plain.reflection = false; variants.append(plain)
         var gap = base; gap.barGap = 0.55; variants.append(gap)
-        var vivid = base; vivid.effects = .vivid; variants.append(vivid)
+        var vivid = base; vivid.force = 1.6; variants.append(vivid)
         var images: [[UInt8]] = []
         for settings in variants {
             let renderer = try makeRenderer(settings), audio = DemoAudio(seed: 7)

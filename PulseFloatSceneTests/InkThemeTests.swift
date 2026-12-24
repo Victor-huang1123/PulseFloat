@@ -80,7 +80,7 @@ final class InkThemeTests: XCTestCase {
     func testPictureSettlesWithinThreeSecondsEvenRightAfterAHit() throws {
         let context = try XCTUnwrap(GPUContext.shared)
         let theme = InkTheme(context: context)
-        theme.apply(SceneSettings(effects: .vivid))
+        theme.apply(SceneSettings(force: 1.6))
         for i in 0..<120 { theme.update(frame: frame(level: 0.9, kick: i % 20 == 19 ? 1 : 0, snap: i % 10 == 9 ? 1 : 0), dt: dt) }
         XCTAssertFalse(theme.isAtRest)
         // 真實頻譜的尾巴停在極小的正值。

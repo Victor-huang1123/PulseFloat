@@ -71,7 +71,7 @@ final class JellyfishTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        swarm.update(beat: beat, values: frame.values, amount: settings.effects.amount)
+        swarm.update(beat: beat, values: frame.values, amount: settings.amount)
         if beat.dropHit != nil { origin = swarm.heart }
     }
 
@@ -82,10 +82,10 @@ final class JellyfishTheme: GPUTheme {
             pass.encoder(label: "jellyfish")?.endEncoding()
             return
         }
-        let audio = beat.uniforms(pass, colors: tint, effects: settings.effects), frame = uniforms(pass)
+        let audio = beat.uniforms(pass, colors: tint, amount: settings.amount), frame = uniforms(pass)
         drawScene(pass, targets, detail, data: data, audio: audio, frame: frame)
         let light = glow.blur(targets.light, commandBuffer: pass.commandBuffer, levels: detail.glowLevels, spread: 0.55)
-        let look = SIMD4<Float>(0.85 * (0.75 + 0.25 * settings.effects.amount), 0.80, 0, 0)
+        let look = SIMD4<Float>(0.85 * (0.75 + 0.25 * settings.amount), 0.80, 0, 0)
         pass.fullscreen(resolve, label: "jellyfish resolve") {
             $0.setUniforms(frame, index: 0, vertex: false)
             $0.setUniforms(look, index: 1, vertex: false)
@@ -202,7 +202,7 @@ final class JellyfishTheme: GPUTheme {
             map: SIMD4(across, height, unit, pass.scale),
             view: SIMD4(width, height, swarm.drift, live),
             front: SIMD4(origin.x, origin.y, Self.frontRadius(age), age),
-            drop: SIMD4(blast.strength * live, blast.seed, swarm.tension * live, settings.effects.amount),
+            drop: SIMD4(blast.strength * live, blast.seed, swarm.tension * live, settings.amount),
             whale: SIMD4(0.29 - glide, -0.03 + 0.12 * glide, 0.50, -0.42),
             whale2: SIMD4(2.2 + age * 2.6, live, min(1, loose), 0.13),
             low: SIMD4(tint.0, 1), mid: SIMD4(tint.1, 1), high: SIMD4(tint.2, 1), deep: SIMD4(deep, 1),

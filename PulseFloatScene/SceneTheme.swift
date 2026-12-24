@@ -14,8 +14,8 @@ public struct SceneSettings: Equatable, Sendable {
     public var aspect: Double
     /// 音訊地形：線框或半透明曲面（其他主題忽略）。
     public var terrainSurface: TerrainSurface
-    /// 動態強度（鼓點、火花、光暈的幅度）。
-    public var effects: EffectLevel
+    /// 跳動力度 0...2：大鼓與爆點讓畫面跳多大，1 是標準。
+    public var force: Double
     /// 直條：上下鏡像。
     public var mirror: Bool
     /// 直條：倒影。
@@ -25,7 +25,7 @@ public struct SceneSettings: Equatable, Sendable {
 
     public init(style: SculptureStyle = .porcelain, palette: PaletteID = .aurora,
                 presentation: ScenePresentation = .compact, quality: RenderQuality = .medium, aspect: Double = 2.6,
-                terrainSurface: TerrainSurface = .wireframe, effects: EffectLevel = .standard,
+                terrainSurface: TerrainSurface = .wireframe, force: Double = 1,
                 mirror: Bool = false, reflection: Bool = true, barGap: Double = 0.28) {
         self.style = style
         self.palette = palette
@@ -33,15 +33,18 @@ public struct SceneSettings: Equatable, Sendable {
         self.quality = quality
         self.aspect = aspect.isFinite && aspect > 0.2 ? min(8, aspect) : 2.6
         self.terrainSurface = terrainSurface
-        self.effects = effects
+        self.force = force.isFinite ? min(2, max(0, force)) : 1
         self.mirror = mirror
         self.reflection = reflection
         self.barGap = barGap.isFinite ? min(0.6, max(0.05, barGap)) : 0.28
     }
 
+    /// 特效幅度的倍率 1...2。力度小於 1 時是打擊本身變輕（`SceneRenderer` 統一處理），幅度不再另外縮小。
+    public var amount: Float { Float(max(1, force)) }
+
     public init(look: VisualizerConfig.Look, aspect: Double) {
         self.init(style: look.sculptureStyle, palette: look.palette, presentation: look.presentation,
                   quality: look.quality, aspect: aspect, terrainSurface: look.terrainSurface,
-                  effects: look.effects, mirror: look.mirror, reflection: look.reflection, barGap: look.barGap)
+                  force: look.force, mirror: look.mirror, reflection: look.reflection, barGap: look.barGap)
     }
 }

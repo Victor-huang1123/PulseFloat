@@ -12,7 +12,7 @@ final class WhaleThemeTests: XCTestCase {
 
     private func makeRenderer() throws -> SceneRenderer {
         let renderer = try XCTUnwrap(SceneRenderer(), "這台機器沒有 Metal 裝置")
-        renderer.setTheme(.whale, settings: SceneSettings(palette: .glacier, quality: .high, effects: .standard))
+        renderer.setTheme(.whale, settings: SceneSettings(palette: .glacier, quality: .high, force: 1))
         return renderer
     }
 

@@ -52,7 +52,7 @@ final class CoasterTheme: GPUTheme {
     /// 這一刻的鏡頭；`ago` 是往回幾秒（快門打開的時候）。
     func shot(ago: Float = 0) -> CoasterRide.Shot {
         let track = CoasterTrack.shared, wide = CoasterRide.strolling(motion.life * beat.wave(0.17) * 0.9)
-        if beat.drop.strength > 0 { return CoasterRide.riding(beat.drop.age - ago, track, amount: settings.effects.amount, to: wide) }
+        if beat.drop.strength > 0 { return CoasterRide.riding(beat.drop.age - ago, track, amount: settings.amount, to: wide) }
         return CoasterRide.climbing(motion.tension, track, from: wide)
     }
 
@@ -72,7 +72,7 @@ final class CoasterTheme: GPUTheme {
         }
         placeCars()
         fillRows()
-        let uniforms = uniforms(pass), audio = beat.uniforms(pass, colors: Palette(settings.palette).simd, effects: settings.effects)
+        let uniforms = uniforms(pass), audio = beat.uniforms(pass, colors: Palette(settings.palette).simd, amount: settings.amount)
         encodeLayer(pass, kit, uniforms, audio, Layer(side: -1, scale: Float(mirror.width) / Float(pass.width), stage: kit.mirror))
         encodeLayer(pass, kit, uniforms, audio, Layer(side: 1, scale: Float(sharp.width) / Float(pass.width), stage: kit.scene))
         var scene = sharp
@@ -209,7 +209,7 @@ final class CoasterTheme: GPUTheme {
     }
 
     private func uniforms(_ pass: GPUPass) -> Uniforms {
-        let track = CoasterTrack.shared, now = shot(), dropping = beat.drop.strength > 0, amount = settings.effects.amount
+        let track = CoasterTrack.shared, now = shot(), dropping = beat.drop.strength > 0, amount = settings.amount
         let aspect = Float(pass.width) / Float(max(1, pass.height)), narrow = max(1, 2.4 / aspect)
         let lens = now.lens * narrow
         let (view, right, up) = Self.matrix(now, lens: lens, aspect: aspect)

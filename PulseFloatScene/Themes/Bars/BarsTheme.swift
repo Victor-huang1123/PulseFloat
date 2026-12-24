@@ -111,7 +111,7 @@ final class BarsTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        drop.update(beat, amount: settings.effects.amount)
+        drop.update(beat, amount: settings.amount)
         let step = beat.dt, count = frame.values.count
         if caps.count != count {
             caps = [BarsCap](repeating: BarsCap(), count: count)
@@ -148,7 +148,7 @@ final class BarsTheme: GPUTheme {
         let stage = BarsTouch.Stage(left: grid.left, pitch: grid.pitch / Float(grid.group), width: grid.width, rail: rail, maxHeight: size.y * heightFraction,
                                     gap: max(0.08 * grid.pitch, 0.8 * (grid.pitch - grid.barWidth)) / Float(grid.group),
                                     unit: min(1.8, max(0.9, (size.y / 155).squareRoot())), silence: 1 - BarsWave.smooth(0.03, 0.2, beat.activity),
-                                    strength: (1 - tension) * settings.effects.amount.squareRoot())
+                                    strength: (1 - tension) * settings.amount.squareRoot())
         touch.update(pointer, stage: stage, dt: dt, caps: &caps)
         if let press = pointer.press, !pointer.calm { throwChips(at: (press.x - grid.left) / max(1, grid.width), height: rail - press.y, stage) }
     }
@@ -157,7 +157,7 @@ final class BarsTheme: GPUTheme {
     private static func settled(_ value: Float) -> Float { value < 2e-5 ? 0 : value }
 
     private func updateKicks(_ dt: Float) {
-        let amount = settings.effects.amount
+        let amount = settings.amount
         sparkBudget = min(3 * amount, sparkBudget + dt * 5 * amount * amount)
         // 爆點的那一下由中央往兩側的光波代替。
         if let hit = beat.kickHit, beat.dropHit == nil {
@@ -210,11 +210,11 @@ final class BarsTheme: GPUTheme {
             if glints[index].origin == nil, dt > 0 {
                 let origin = locator.origin, strength = glints[index].strength
                 glints[index].origin = origin
-                twinkleDebt += 1.2 * strength * settings.effects.amount
+                twinkleDebt += 1.2 * strength * settings.amount
                 var band = 0
                 while band < caps.count {
                     let d = ((Float(band) + 0.5) / Float(caps.count) - origin) / 0.09
-                    if abs(d) < 2, peaks[band] > 0.02 { caps[band].toss(0.55 * strength * settings.effects.amount.squareRoot() * exp(-d * d)) }
+                    if abs(d) < 2, peaks[band] > 0.02 { caps[band].toss(0.55 * strength * settings.amount.squareRoot() * exp(-d * d)) }
                     band += 1
                 }
             }
@@ -239,7 +239,7 @@ final class BarsTheme: GPUTheme {
         }
         let count = values.count
         guard count > 3, beat.activity > 0.1 else { twinkleDebt = 0; return }
-        twinkleDebt += beat.treble * beat.treble * settings.effects.amount * 5 * dt
+        twinkleDebt += beat.treble * beat.treble * settings.amount * 5 * dt
         while twinkleDebt >= 1 {
             twinkleDebt -= 1
             let band = min(count - 1, Int(Float(count) * sparks.random(0.55, 1)))
@@ -259,7 +259,7 @@ final class BarsTheme: GPUTheme {
         let index = min(peaks.count - 1, max(0, Int(x * Float(peaks.count))))
         guard index >= 0 else { return }
         let top = max(peaks[index] * heightFraction * 100, min(0.8 * heightFraction, max(0.05, height / stage.maxHeight * heightFraction)) * 100)
-        var left = Int((3.5 + 2.5 * settings.effects.amount) * stage.strength)
+        var left = Int((3.5 + 2.5 * settings.amount) * stage.strength)
         while left > 0 {
             left -= 1
             let side: Float = left % 2 == 0 ? 1 : -1, rise = min(100 * railFraction - top - 3, sparks.random(9, 30))

@@ -56,7 +56,7 @@ final class KoiTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        let dt = beat.dt, amount = settings.effects.amount, awake = beat.activity > 0.02
+        let dt = beat.dt, amount = settings.amount, awake = beat.activity > 0.02
         live = awake ? min(1, live + dt / 0.25) : max(0, live - dt / Self.calmTime)
         energy = approach(energy, awake ? beat.energy : 0, dt: dt, attack: 0.12, release: 0.35)
         var index = 0
@@ -122,10 +122,10 @@ final class KoiTheme: GPUTheme {
         radiance = 1
         hasEmerged = false
         hasReturned = false
-        school.scatter(from: hero.position, amount: settings.effects.amount)
+        school.scatter(from: hero.position, amount: settings.amount)
         water.press(hero.position, radius: 9, force: 2.2)
         spray.reseed(hit.seed)
-        let amount = settings.effects.amount
+        let amount = settings.amount
         spray.burst(at: hero.position, count: Int(26 + 14 * amount), power: 132, size: 1.8, warm: 0.6, ring: 13)
         spray.burst(at: hero.position, count: Int(20 + 12 * amount), power: 88, size: 1.3, warm: 0.3, ring: 15)
     }
@@ -154,7 +154,7 @@ final class KoiTheme: GPUTheme {
         if !hasReturned, dragon.returned > 0 {
             hasReturned = true
             water.press(dragon.head, radius: 7, force: 1.6)
-            spray.burst(at: dragon.head, count: Int(12 + 8 * settings.effects.amount), power: 62, size: 1.5, warm: 0.7, drift: dragon.facing * 18, ring: 5)
+            spray.burst(at: dragon.head, count: Int(12 + 8 * settings.amount), power: 62, size: 1.5, warm: 0.7, drift: dragon.facing * 18, ring: 5)
         }
     }
 
@@ -186,7 +186,7 @@ final class KoiTheme: GPUTheme {
             scroll -= SIMD4(shift.x, shift.y, shift.x, shift.y)
         }
         let scene = KoiScene(
-            beat: beat, tones: tones, effects: settings.effects, palette: settings.palette, isFine: settings.quality != .low && !pass.isThumbnail,
+            beat: beat, tones: tones, amount: settings.amount, palette: settings.palette, isFine: settings.quality != .low && !pass.isThumbnail,
             isRich: settings.quality == .high, live: max(live, touch?.live ?? 0), scroll: scroll, energy: energy, spin: spin, radiance: radiance, levels: levels,
             school: school, dragon: dragon, spray: spray, touch: touch)
         renderer.draw(scene, water: water, pass: pass)

@@ -46,8 +46,8 @@ final class RainTheme: GPUTheme {
     func setPointer(_ pointer: PointerField) { self.pointer = pointer }
 
     func update(frame: SpectrumFrame, dt: Double) {
-        motion.update(frame: frame, dt: dt, amount: settings.effects.amount)
-        motion.touch(pointer, amount: settings.effects.amount)
+        motion.update(frame: frame, dt: dt, amount: settings.amount)
+        motion.touch(pointer, amount: settings.amount)
     }
 
     private struct Textures {
@@ -101,7 +101,7 @@ final class RainTheme: GPUTheme {
             return
         }
         let uniforms = motion.uniforms(street: street)
-        let audio = motion.beat.uniforms(pass, colors: street.colors, effects: settings.effects)
+        let audio = motion.beat.uniforms(pass, colors: street.colors, amount: settings.amount)
         if needsBake {
             needsBake = false
             bake(pass, textures, uniforms, audio)

@@ -84,7 +84,7 @@ final class StormTheme: GPUTheme {
         let dt = beat.dt
         updateLevels(frame.values, dt: dt)
         live = approach(live, beat.activity > 0.02 ? 1 : 0, dt: dt, attack: 0.25, release: 0.30, snap: 4e-3)
-        drop = StormDrop(beat.drop, amount: settings.effects.amount)
+        drop = StormDrop(beat.drop, amount: settings.amount)
         gloom = approach(gloom, beat.tension * beat.activity, dt: dt, attack: 0.12, release: 0.16, snap: 4e-3)
         let wanted = beat.activity * min(1, 0.34 + 0.75 * beat.energy + 0.6 * beat.tension)
         rain = approach(rain, wanted, dt: dt, attack: 0.45, release: 0.32, snap: 4e-3)
@@ -113,7 +113,7 @@ final class StormTheme: GPUTheme {
         let story = max(beat.tension, beat.drop.strength * max(0, 1 - beat.drop.age / BeatField.dropLifetime))
         var hand = touch ?? StormTouch()
         touch = nil
-        hand.update(pointer, aspect: aspect, base: base, ground: Self.ground, weight: 1 - 0.6 * min(1, story * 1.5), amount: settings.effects.amount, dt: dt)
+        hand.update(pointer, aspect: aspect, base: base, ground: Self.ground, weight: 1 - 0.6 * min(1, story * 1.5), amount: settings.amount, dt: dt)
         if hand.isActive { touch = hand }
     }
 
@@ -170,7 +170,7 @@ final class StormTheme: GPUTheme {
             bolt(at: x, strength: hit.strength, seed: hit.seed, delay: 0)
         } else {
             var dice = StormDice(hit.seed)
-            let power = hit.strength * (0.75 + 0.55 * hit.strength) * settings.effects.amount
+            let power = hit.strength * (0.75 + 0.55 * hit.strength) * settings.amount
             add(StormStrike(kind: .cloud, place: SIMD3(x * 0.9, base + 0.10 + 0.13 * dice.next(), 0.05), radius: 0.13 + 0.14 * hit.strength,
                             power: power, foot: x * stretch, age: 0, segments: []))
         }
@@ -182,7 +182,7 @@ final class StormTheme: GPUTheme {
         let foot = SIMD2(root.x + dice.spread(0.16), Self.ground - 0.004)
         let shape = StormChannel.ground(from: root, to: foot, strength: strength, dice: &dice)
         add(StormStrike(kind: .ground, place: SIMD3(x, base + 0.10, 0.06), radius: 0.20 + 0.06 * strength,
-                        power: strength * settings.effects.amount, foot: foot.x, age: -delay, segments: shape, pace: pace))
+                        power: strength * settings.amount, foot: foot.x, age: -delay, segments: shape, pace: pace))
     }
 
     /// 爆點：五道閃電在 0.1 秒內由左到右落下。
@@ -207,7 +207,7 @@ final class StormTheme: GPUTheme {
         sparkClock = 0
         sparkCount = (sparkCount + 1) % 4096
         var dice = StormDice((Float(sparkCount) * 0.618_034).truncatingRemainder(dividingBy: 1))
-        let x = dice.spread(0.8), power = (0.20 + 0.45 * beat.tension) * (0.5 + 0.5 * dice.next()) * settings.effects.amount
+        let x = dice.spread(0.8), power = (0.20 + 0.45 * beat.tension) * (0.5 + 0.5 * dice.next()) * settings.amount
         if sparkCount % 3 == 0 {
             let center = SIMD2(x * stretch, base + 0.01)
             add(StormStrike(kind: .spider, place: SIMD3(x, base + 0.02, 0.18), radius: 0.10, power: power, foot: center.x, age: 0,
@@ -225,7 +225,7 @@ final class StormTheme: GPUTheme {
         let x = -0.70 + 1.40 * hit.seed
         let center = SIMD2(x * stretch, base + 0.015 + dice.spread(0.012))
         let shape = StormChannel.spider(at: center, strength: hit.strength, reach: 0.18 + 0.22 * hit.strength, dice: &dice)
-        add(StormStrike(kind: .spider, place: SIMD3(x, base + 0.02, 0.18), radius: 0.15, power: 0.7 * hit.strength * settings.effects.amount,
+        add(StormStrike(kind: .spider, place: SIMD3(x, base + 0.02, 0.18), radius: 0.15, power: 0.7 * hit.strength * settings.amount,
                         foot: center.x, age: 0, segments: shape))
     }
 
@@ -267,7 +267,7 @@ final class StormTheme: GPUTheme {
             encoder.setFragmentTexture(noise, index: 0)
         }
         let palette = (uniforms.tint0.xyz, uniforms.tint1.xyz, uniforms.tint2.xyz)
-        let audio = beat.uniforms(pass, colors: palette, effects: settings.effects)
+        let audio = beat.uniforms(pass, colors: palette, amount: settings.amount)
         pass.fullscreen(context.renderPipeline(StormShaders.source, fragment: "storm_scene" + variant), label: "storm") { encoder in
             encoder.setUniforms(uniforms, index: 0, vertex: false)
             bindLights(encoder)
@@ -350,7 +350,7 @@ final class StormTheme: GPUTheme {
         func band(_ i: Int) -> SIMD4<Float> { SIMD4(smoothed(i), smoothed(i + 1), smoothed(i + 2), smoothed(i + 3)) }
         return StormUniforms(
             view: SIMD4(view, stretch, 1 / height, pass.scale / height),
-            levels: SIMD4(base, Self.ground, live, settings.effects.amount),
+            levels: SIMD4(base, Self.ground, live, settings.amount),
             phase: SIMD4(Float(drift), Float(boil), Float(fall), pass.isThumbnail ? 0 : max(rain, drop.rain)),
             mood: SIMD4(gloom, drop.bead, steps, Float(lights.count)),
             hole: SIMD4(-0.20, 0.645, drop.hole, drop.light), shock: SIMD4(drop.wave, drop.push, drop.flash, drop.splash),

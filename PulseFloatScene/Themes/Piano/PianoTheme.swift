@@ -33,7 +33,7 @@ final class PianoTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        motion.update(beat: beat, frame: frame, tones: tones, amount: settings.effects.amount)
+        motion.update(beat: beat, frame: frame, tones: tones, amount: settings.amount)
         guard !pointer.isIdle || touch != nil else { return }
         if touch == nil { touch = PianoTouch() }
         // 爆點與張力進行中，手指退到配角。

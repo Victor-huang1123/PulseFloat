@@ -70,7 +70,7 @@ final class ChipThemeTests: XCTestCase {
 
     func testSettlesWithinThreeSecondsAndStaysPixelIdentical() throws {
         let renderer = try XCTUnwrap(SceneRenderer()), audio = DemoAudio(seed: 9)
-        renderer.setTheme(.chip, settings: SceneSettings(effects: .vivid))
+        renderer.setTheme(.chip, settings: SceneSettings(force: 1.6))
         while audio.seconds < 9 { renderer.advance(frame: audio.next(dt: dt), dt: dt) }
         audio.program = .silence
         while audio.seconds < 12 { renderer.advance(frame: audio.next(dt: dt), dt: dt) }

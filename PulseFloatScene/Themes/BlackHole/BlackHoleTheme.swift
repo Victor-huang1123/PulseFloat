@@ -53,7 +53,7 @@ final class BlackHoleTheme: GPUTheme {
         beat.update(frame: frame, dt: dt)
         film.update(beat)
         artwork.update(dt: dt, duration: 0.7)
-        motion.update(beat: beat, values: frame.values, amount: settings.effects.amount, slow: 1 - 0.8 * film.pull)
+        motion.update(beat: beat, values: frame.values, amount: settings.amount, slow: 1 - 0.8 * film.pull)
         guard !pointer.isIdle || !touch.isStill else { return }
         let size = simd_max(pointer.size, SIMD2(repeating: 1))
         let lens = BlackHoleLens(camera: camera, aspect: size.x / size.y, orbit: orbit, film: film, touch: touch)
@@ -68,7 +68,7 @@ final class BlackHoleTheme: GPUTheme {
             pass.encoder(label: "black hole")?.endEncoding()
             return
         }
-        let uniforms = makeFrame(pass, scene: scene), audio = beat.uniforms(pass, colors: (palette.hot, palette.mid, palette.cool), effects: settings.effects)
+        let uniforms = makeFrame(pass, scene: scene), audio = beat.uniforms(pass, colors: (palette.hot, palette.mid, palette.cool), amount: settings.amount)
         pass.fullscreen(pipeline("hole_trace", scene), to: scene, label: "black hole light") { encoder in
             encoder.setUniforms(uniforms, index: 0, vertex: false)
             encoder.setUniforms(audio, index: 1, vertex: false)
@@ -93,7 +93,7 @@ final class BlackHoleTheme: GPUTheme {
 
     private func makeFrame(_ pass: GPUPass, scene: any MTLTexture) -> BlackHoleFrame {
         let lens = BlackHoleLens(camera: camera, aspect: Float(pass.width) / Float(max(1, pass.height)), orbit: orbit, film: film, touch: touch)
-        let amount = settings.effects.amount, small = pass.isThumbnail
+        let amount = settings.amount, small = pass.isThumbnail
         // 盤面的座標軸跟著鏡頭轉：低音永遠在左邊。
         let flat = SIMD3(lens.out.x, 0, lens.out.z), depth = simd_length(flat) > 1e-3 ? simd_normalize(flat) : SIMD3(0, 0, 1)
         let side = simd_cross(SIMD3(0, 1, 0), depth)

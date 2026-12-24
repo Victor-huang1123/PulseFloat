@@ -59,7 +59,7 @@ final class SnowTheme: GPUTheme {
             forest = context.device.makeBuffer(bytes: layout.forest, length: layout.forest.count * MemoryLayout<SnowLayout.ForestBulb>.stride, options: .storageModeShared)
         }
         let quality = pass.isThumbnail || settings.quality == .low ? 0 : settings.quality == .medium ? 1 : 2
-        let amount = settings.effects.amount
+        let amount = settings.amount
         lights.fill(layout: layout, motion: motion, beat: beat, colors: colors, amount: amount, detail: pass.isThumbnail ? 0 : quality + 1)
         let view = makeView(pass, unit: unit, quality: quality)
         bake.prepare(pass, layout: layout, view: view)
@@ -76,7 +76,7 @@ final class SnowTheme: GPUTheme {
         drawLight(pass, to: poolTexture, sprites, lights.lightEnd..<lights.poolEnd, view: view, forest: forest, bulbs: 0, matter: matter)
         let soft = glow.blur(lightTexture, commandBuffer: pass.commandBuffer, levels: quality == 0 ? 3 : 5, spread: 0.5) ?? lightTexture
 
-        let audio = beat.uniforms(pass, colors: (colors.tones[0], colors.tones[1], colors.tones[2]), effects: settings.effects)
+        let audio = beat.uniforms(pass, colors: (colors.tones[0], colors.tones[1], colors.tones[2]), amount: settings.amount)
         guard let encoder = pass.encoder(label: "snow") else { return }
         defer { encoder.endEncoding() }
         guard let composite = context.renderPipeline(SnowShaders.source, fragment: "snow_composite_fragment") else { return }
@@ -106,7 +106,7 @@ final class SnowTheme: GPUTheme {
     // MARK: - 每幀
 
     private func makeView(_ pass: GPUPass, unit: Float, quality: Int) -> SnowView {
-        let amount = settings.effects.amount, radius = SnowMotion.ring(beat), drop = beat.drop
+        let amount = settings.amount, radius = SnowMotion.ring(beat), drop = beat.drop
         let aurora = drop.strength * (colors.neutral ? 0.62 : 1) * (0.6 + 0.4 * min(1.25, amount)) * SnowMotion.smooth(0.02, 0.45, drop.age) * (1 - SnowMotion.smooth(1.25, 2.36, drop.age))
         return SnowView(
             frame: SIMD4(layout.width, SnowLayout.height, max(0, Float(pass.height) / unit - SnowLayout.height) / 2, unit),

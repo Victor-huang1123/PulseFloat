@@ -232,14 +232,14 @@ public struct BeatField: Sendable {
 
     /// 給 shader 用的 uniform。colors 是配色低／中／高（sRGB）。
     @MainActor
-    public func uniforms(_ pass: GPUPass, colors: (SIMD3<Float>, SIMD3<Float>, SIMD3<Float>), effects: EffectLevel) -> GPUAudio {
+    public func uniforms(_ pass: GPUPass, colors: (SIMD3<Float>, SIMD3<Float>, SIMD3<Float>), amount: Float) -> GPUAudio {
         func pack(_ pulses: BeatPulses, _ i: Int) -> SIMD4<Float> {
             guard i < pulses.slots.count else { return .zero }
             let p = pulses.slots[i]
             return SIMD4(p.age, p.strength, 0, p.seed)
         }
         return GPUAudio(
-            clock: SIMD4(Float(time), dt, activity, effects.amount),
+            clock: SIMD4(Float(time), dt, activity, amount),
             bands: SIMD4(bass, mid, treble, energy),
             tone: SIMD4(level, centroid, balance, stereoWidth),
             beat: SIMD4(kick, onset, flux, snap),

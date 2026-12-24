@@ -97,7 +97,7 @@ final class HUDThemeTests: XCTestCase {
         XCTAssertLessThan(steps[(swap - 3)...(swap + 2)].max() ?? 99, (steps[(swap + 3)...].max() ?? 0) + 0.4)
     }
 
-    func testPaletteAndEffectLevelChangeTheImageAndBadInputLeavesNoTrace() throws {
+    func testPaletteAndForceChangeTheImageAndBadInputLeavesNoTrace() throws {
         func shot(_ settings: SceneSettings) throws -> SceneImage {
             let renderer = try makeRenderer(settings)
             var beat = ScriptedBeat(values: [Float](repeating: 0.5, count: 64))
@@ -112,6 +112,6 @@ final class HUDThemeTests: XCTestCase {
         let base = try shot(SceneSettings(palette: .glacier))
         XCTAssertGreaterThan(base.visibleRatio, 0.2)
         XCTAssertGreaterThan(base.difference(try shot(SceneSettings(palette: .ember)), x: 0..<width, y: 0..<height), 3)
-        XCTAssertGreaterThan(base.difference(try shot(SceneSettings(palette: .glacier, effects: .vivid)), x: 0..<width, y: 0..<height), 0.3)
+        XCTAssertGreaterThan(base.difference(try shot(SceneSettings(palette: .glacier, force: 1.6)), x: 0..<width, y: 0..<height), 0.3)
     }
 }

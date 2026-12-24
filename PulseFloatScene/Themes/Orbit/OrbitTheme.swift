@@ -89,7 +89,7 @@ final class OrbitTheme: GPUTheme {
         beat.update(frame: frame, dt: dt)
         drums.update(beat)
         drop.update(beat)
-        let step = beat.dt, amount = settings.effects.amount, activity = beat.activity
+        let step = beat.dt, amount = settings.amount, activity = beat.activity
         moveBands(frame, dt: step, amount: amount)
 
         bass = approach(bass, beat.bass * activity, dt: step, attack: 0.05, release: 0.22)
@@ -204,12 +204,12 @@ final class OrbitTheme: GPUTheme {
             return SIMD4(place.x, place.y, Float(Self.scaleLabels[index].text.count) * 0.30 * fontSize, 0.45 * fontSize)
         }
 
-        let amount = settings.effects.amount, star = drop.star(unit: unit, amount: amount)
+        let amount = settings.amount, star = drop.star(unit: unit, amount: amount)
         let sunAngle = halfAngle * Self.sunPosition, sun = center + SIMD2(sin(sunAngle), -cos(sunAngle)) * (radius + star.x)
         // 張力把衛星的軌道拉向太陽、縮小。
         let path = SIMD4(size.x / 2, apex - size.y * 0.09, size.x * 0.42, size.y * 0.42), caught = SIMD4(sun.x, sun.y, size.x * 0.16, size.y * 0.17)
         var uniforms = OrbitUniforms(
-            audio: beat.uniforms(pass, colors: ink.tint, effects: settings.effects),
+            audio: beat.uniforms(pass, colors: ink.tint, amount: settings.amount),
             ink0: SIMD4(ink.line.0, ink.neutral), ink1: SIMD4(ink.line.1, 0), ink2: SIMD4(ink.line.2, 0), deep: SIMD4(ink.deep, 0),
             planet: SIMD4(center.x, center.y, radius, apex),
             span: SIMD4(halfAngle, longest, Float(count), stage.scale),
@@ -231,7 +231,7 @@ final class OrbitTheme: GPUTheme {
         }
         if drop.isActive && !small { drawDrop(pass, to: scene, drop.uniforms(uniforms, size: size, sun: sun, amount: amount)) }
         drawLabels(pass, size: size, center: center, radius: radius, halfAngle: halfAngle, unit: unit)
-        let grade = SpaceStage.Grade(light: SIMD4(0.85 + 0.15 * settings.effects.amount, 1, 20 * unit, 11 * unit),
+        let grade = SpaceStage.Grade(light: SIMD4(0.85 + 0.15 * settings.amount, 1, 20 * unit, 11 * unit),
                                      frame: SIMD4(size.x, size.y, labels == nil ? 0 : 1, 1.25))
         stage.finish(pass, grade: grade, levels: small ? 3 : (quality == .low ? 4 : 6), spread: 0.55, threshold: 0.55, labels: labels)
     }
@@ -269,7 +269,7 @@ final class OrbitTheme: GPUTheme {
             }
             if drop.isActive {
                 let place = 0.5 + 0.38 * (2 * (Float(index) + 0.5) / Float(shown) - 1)
-                height = min(1.15, height * drop.beamScale(reach: abs(place - 0.5 - 0.38 * Self.sunPosition), amount: settings.effects.amount))
+                height = min(1.15, height * drop.beamScale(reach: abs(place - 0.5 - 0.38 * Self.sunPosition), amount: settings.amount))
             }
             bands.append(SIMD4(height, max(height, peak), 0, 0))
             index += 1

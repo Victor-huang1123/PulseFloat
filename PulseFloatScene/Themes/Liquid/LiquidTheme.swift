@@ -59,8 +59,8 @@ final class LiquidTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        pool.update(beat: beat, values: frame.values, amount: settings.effects.amount)
-        scene.update(beat: beat, amount: settings.effects.amount)
+        pool.update(beat: beat, values: frame.values, amount: settings.amount)
+        scene.update(beat: beat, amount: settings.amount)
     }
 
     func encode(_ pass: GPUPass) {
@@ -88,7 +88,7 @@ final class LiquidTheme: GPUTheme {
         var uniforms = Uniforms(
             view: SIMD4(width / 2, height / 2, 1 / unit, min(0.09, 10 * pass.scale / unit)),
             surface: SIMD4(cohesion, Float(balls.count), Float(pool.ripples.count), detail),
-            lights: SIMD4(0.30 * beat.wave(0.23) * still, 0.10 * beat.wave(0.17) * still, 0.45 * beat.kick * min(1, settings.effects.amount), look.film),
+            lights: SIMD4(0.30 * beat.wave(0.23) * still, 0.10 * beat.wave(0.17) * still, 0.45 * beat.kick * min(1, settings.amount), look.film),
             material: SIMD4(look.roughness, look.exposure * (1 - 0.26 * scene.gather), look.tint, 0.34),
             phase0: SIMD4(beat.wave(8.7), beat.wave(10.1, 1.3), beat.wave(11.9, 2.6), 0.9 * scene.gather),
             phase1: SIMD4(beat.wave(14.3), beat.wave(16.9, 0.8), beat.wave(19.1, 2.1), 0),
@@ -121,7 +121,7 @@ final class LiquidTheme: GPUTheme {
                         label: "liquid highlights") { $0.setFragmentTexture(highlights, index: 0) }
         if let light = glow.blur(highlightsSmall, commandBuffer: pass.commandBuffer, levels: 4, spread: 0.5) {
             glow.composite(light, over: pass.target, commandBuffer: pass.commandBuffer,
-                           intensity: 0.34 * (0.7 + 0.3 * settings.effects.amount), haze: 0.3)
+                           intensity: 0.34 * (0.7 + 0.3 * settings.amount), haze: 0.3)
         }
     }
 
@@ -132,7 +132,7 @@ final class LiquidTheme: GPUTheme {
         balls.removeAll(keepingCapacity: true)
         // 張力與爆點期間平常的晃動收起來；平常 calm 是 1，算出來的值與沒有這個場面時相同。
         let calm = scene.calm
-        let capillary = 0.085 * pool.motion * (0.6 + 0.4 * settings.effects.amount) * (1 - 0.72 * scene.gather) * scene.landed
+        let capillary = 0.085 * pool.motion * (0.6 + 0.4 * settings.amount) * (1 - 0.72 * scene.gather) * scene.landed
         var index = 0
         while index < pool.bodies.count {
             let body = pool.bodies[index], shown = scene.place(body, index: index, beat: beat)

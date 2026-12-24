@@ -50,7 +50,7 @@ final class LanternTheme: GPUTheme {
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
         if let hit = beat.snapHit { glint = hit.seed }
-        row.update(beat: beat, values: frame.values, amount: settings.effects.amount, aspect: aspect)
+        row.update(beat: beat, values: frame.values, amount: settings.amount, aspect: aspect)
         react(dt: beat.dt)
     }
 
@@ -110,7 +110,7 @@ final class LanternTheme: GPUTheme {
         drawLanterns(encoder, "lantern_vertex", "lantern_paper", count: lit)
         if flying { drawLanterns(encoder, "lantern_pass_vertex", "lantern_paper", count: 10) }
         if !pass.isThumbnail, !beat.snaps.isEmpty {
-            encoder.setUniforms(beat.uniforms(pass, colors: Palette(settings.palette).simd, effects: settings.effects), index: 1, fragment: false)
+            encoder.setUniforms(beat.uniforms(pass, colors: Palette(settings.palette).simd, amount: settings.amount), index: 1, fragment: false)
             drawLanterns(encoder, "lantern_spark_vertex", "lantern_spark", count: 44 * 6)
         }
         fill(encoder, "lantern_bloom", blend: .premultiplied, textures: [glow])
@@ -170,7 +170,7 @@ final class LanternTheme: GPUTheme {
     }
 
     private func makeUniforms(_ pass: GPUPass) -> Uniforms {
-        let amount = settings.effects.amount, detail: Float, sea: Float
+        let amount = settings.amount, detail: Float, sea: Float
         switch settings.quality {
         case .low: (detail, sea) = (pass.isThumbnail ? 0 : 1, 900)
         case .medium: (detail, sea) = (pass.isThumbnail ? 0 : 1, 2400)

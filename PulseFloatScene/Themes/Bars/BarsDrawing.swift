@@ -33,7 +33,7 @@ extension BarsTheme {
 
         var uniforms = Uniforms()
         let light = lightQuality(pass)
-        uniforms.view = SIMD4(size.x, size.y, pass.scale, (0.5 + 0.4 * settings.effects.amount) * light.gain)
+        uniforms.view = SIMD4(size.x, size.y, pass.scale, (0.5 + 0.4 * settings.amount) * light.gain)
         uniforms.grid = SIMD4(grid.left, grid.pitch, grid.barWidth, Float(grid.count))
         uniforms.rail = SIMD4(rail, maxHeight, settings.mirror ? 2 : (settings.reflection ? 1 : 0), pass.isThumbnail ? 0 : 1)
         uniforms.gas = SIMD4(Float(beat.time), beat.activity, unit, Float(waves.count))
@@ -214,7 +214,7 @@ extension BarsTheme {
             bands[index].place.w += wire.trail
             let solid = BarsWave.smooth(0.01, 0.045, peak)
             bands[index].shape = SIMD4(height, cap, isFlying ? 0 : solid, value * value)
-            bands[index].state = SIMD4(bend * min(5, maxHeight * 0.024), min(1, flare), min(1, glint * settings.effects.amount.squareRoot()), solid)
+            bands[index].state = SIMD4(bend * min(5, maxHeight * 0.024), min(1, flare), min(1, glint * settings.amount.squareRoot()), solid)
             index += 1
         }
     }

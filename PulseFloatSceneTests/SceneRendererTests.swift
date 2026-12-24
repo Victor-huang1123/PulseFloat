@@ -199,6 +199,36 @@ final class SceneRendererTests: XCTestCase {
         }
     }
 
+    func testForceScalesBeatsAndDropsForEveryThemeAndZeroSwitchesThemOff() throws {
+        // 同樣的音量，一個有打鼓與爆點、一個沒有；兩張圖的差就是跳動的大小。
+        func reaction(_ force: Double, theme: ThemeID) throws -> Int {
+            func image(beats: Bool) throws -> [UInt8] {
+                let renderer = try XCTUnwrap(SceneRenderer())
+                renderer.setTheme(theme, settings: SceneSettings(palette: .glacier, force: force))
+                var i = 0
+                while i < 40 {
+                    var features = AudioFeatures.silent
+                    (features.activity, features.energy, features.time) = (1, 0.5, Double(i) / 60)
+                    if beats, i == 34 { (features.kick, features.drop) = (0.7, 0.8) }
+                    let values = [Float](repeating: 0.4, count: 48)
+                    renderer.advance(frame: SpectrumFrame(values: values, peaks: values, bass: 0.3, features: features), dt: 1.0 / 60)
+                    i += 1
+                }
+                var last = AudioFeatures.silent
+                (last.activity, last.energy, last.time) = (1, 0.5, 40.0 / 60)
+                let values = [Float](repeating: 0.4, count: 48)
+                let frame = SpectrumFrame(values: values, peaks: values, bass: 0.3, features: last)
+                return try XCTUnwrap(renderer.renderOffscreen(frame: frame, dt: 1.0 / 60, width: 402, height: 156)).pixels
+            }
+            return zip(try image(beats: true), try image(beats: false)).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+        }
+        for theme in [ThemeID.bars, .train, .radial] {
+            XCTAssertEqual(try reaction(0, theme: theme), 0, "\(theme) 關掉力度後仍跟著鼓點跳")
+            let soft = try reaction(0.4, theme: theme), normal = try reaction(1, theme: theme)
+            XCTAssertTrue(soft > 0 && soft < normal, "\(theme) \(soft) \(normal)")
+        }
+    }
+
     func testUserCameraSurvivesPreviewingAnotherTheme() throws {
         let settings = SceneSettings(presentation: .sculpture)
         func rest(turned: Bool, previewing: Bool) throws -> SceneImage {

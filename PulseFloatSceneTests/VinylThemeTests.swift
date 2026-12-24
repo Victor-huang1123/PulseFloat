@@ -8,9 +8,9 @@ final class VinylThemeTests: XCTestCase {
     private let width = 804, height = 310
     private let dt = 1.0 / 60
 
-    private func makeRenderer(_ artwork: CenterArtwork?, effects: EffectLevel = .standard) throws -> SceneRenderer {
+    private func makeRenderer(_ artwork: CenterArtwork?, force: Double = 1) throws -> SceneRenderer {
         let renderer = try XCTUnwrap(SceneRenderer(), "這台機器沒有 Metal 裝置")
-        renderer.setTheme(.vinyl, settings: SceneSettings(palette: .glacier, quality: .high, effects: effects))
+        renderer.setTheme(.vinyl, settings: SceneSettings(palette: .glacier, quality: .high, force: force))
         renderer.setNowPlaying(artwork)
         return renderer
     }

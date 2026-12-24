@@ -72,7 +72,7 @@ final class MobiusTheme: GPUTheme {
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
         cut.update(beat)
-        motion.update(beat: beat, frame: frame, amount: settings.effects.amount)
+        motion.update(beat: beat, frame: frame, amount: settings.amount)
         readoutAge += beat.dt
         if beat.level <= 0.001 {
             readout = Self.silentReadout
@@ -99,7 +99,7 @@ final class MobiusTheme: GPUTheme {
         let uniforms = makeUniforms(pass, skip: skip, shadowTaps: shadows ? (settings.quality == .high ? 14 : 8) : 0)
         if cut.isActive && !small && cutPipelines == nil { cutPipelines = MobiusCutPipelines(context) }
         var scene = SceneBuffers(uniforms: uniforms, states: states, pipelines: pipelines, instances: MobiusGeometry.finCount / skip)
-        if cut.isActive && !small, let cutPipelines { scene.cut = (cutPipelines, cut.uniforms(amount: settings.effects.amount, small: small)) }
+        if cut.isActive && !small, let cutPipelines { scene.cut = (cutPipelines, cut.uniforms(amount: settings.amount, small: small)) }
         if shadows { encodeShadowMap(pass, scene) }
         let ground = small ? nil : encodeGround(pass, scene)
         encodeSculpture(pass, scene, ground: ground)
@@ -156,7 +156,7 @@ final class MobiusTheme: GPUTheme {
         let key = simd_normalize(view.right * -0.50 + view.up * 0.70 + view.forward * 0.51)
         let lightRight = simd_normalize(simd_cross(SIMD3(0, 1, 0), key)), lightUp = simd_cross(key, lightRight)
         func base(_ i: Int, _ extra: Float) -> SIMD4<Float> { SIMD4(SceneMaterials.linear(look.base[min(i, look.base.count - 1)]), extra) }
-        let amount = settings.effects.amount
+        let amount = settings.amount
         // 縮圖裡鰭片只剩一兩個像素：導軌加粗並換成主體色，∞ 的輪廓才連得起來。
         let small = pass.isThumbnail, thickness: Float = small ? 0.0064 : 0.0052
         return Uniforms(

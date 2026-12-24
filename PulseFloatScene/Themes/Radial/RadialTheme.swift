@@ -87,8 +87,8 @@ final class RadialTheme: GPUTheme {
         beat.update(frame: frame, dt: dt)
         values = frame.values
         peaks = frame.peaks
-        pulse.update(frame: frame, beat: beat, amount: settings.effects.amount)
-        drop.update(beat, amount: settings.effects.amount)
+        pulse.update(frame: frame, beat: beat, amount: settings.amount)
+        drop.update(beat, amount: settings.amount)
         artwork.update(dt: dt, duration: 0.35)
         artMix = approach(artMix, artTarget, dt: beat.dt, attack: 0.2, release: 0.2)
         if let hit = beat.kickHit { throwEmbers(strength: hit.strength) }
@@ -108,7 +108,7 @@ final class RadialTheme: GPUTheme {
 
     private func geometry(_ size: SIMD2<Float>) -> Geometry {
         let short = min(size.x, size.y)
-        let amount = min(1.3, settings.effects.amount)
+        let amount = min(1.3, settings.amount)
         // 脈動最多 3%：封面只是輕輕呼吸，不是彈跳。
         let disc = short * (0.215 + 0.04 * artMix) * (1 + 0.03 * pulse.spring * amount)
         let base = disc + max(1, short * 0.024)
@@ -144,7 +144,7 @@ final class RadialTheme: GPUTheme {
         let g = geometry(lastSize)
         guard g.size.y >= 60 else { return }
         let plenty: Float = settings.quality == .low ? 6 : (settings.quality == .medium ? 11 : 16)
-        let wanted = Int((plenty * strength * strength * settings.effects.amount + 0.8).rounded())
+        let wanted = Int((plenty * strength * strength * settings.amount + 0.8).rounded())
         var tries = 0, made = 0
         while tries < 80 && made < wanted {
             tries += 1
@@ -196,7 +196,7 @@ final class RadialTheme: GPUTheme {
         if drop.squeeze > 0, !pass.isThumbnail { drop.drawInflow(on: canvas, g, rotation: rotation, palette: palette, count: settings.quality == .low ? 32 : 64) }
         drawSpokes(g, thumbnail: pass.isThumbnail)
         if !pass.isThumbnail { drawEmbers(g) }
-        canvas.end(pass, to: stage, clear: false, bloom: settings.quality == .low ? 0 : 0.55 + 0.25 * settings.effects.amount, haze: 0.95, spread: 0.5)
+        canvas.end(pass, to: stage, clear: false, bloom: settings.quality == .low ? 0 : 0.55 + 0.25 * settings.amount, haze: 0.95, spread: 0.5)
         // 3 往視窗邊緣淡出，再把封面圓盤放在最上面。
         let front = context.renderPipeline(Self.source, fragment: "radial_front", format: pass.target.pixelFormat)
         pass.fullscreen(front, label: "radial front") { encoder in
@@ -218,7 +218,7 @@ final class RadialTheme: GPUTheme {
         return Uniforms(
             view: SIMD4(g.size.x, g.size.y, pass.scale, Float(beat.time)),
             disc: SIMD4(g.center.x, g.center.y, g.disc, rotation),
-            ring: SIMD4(g.base, g.reach, pulse.spring, settings.effects.amount),
+            ring: SIMD4(g.base, g.reach, pulse.spring, settings.amount),
             flow: SIMD4(pulse.phase, g.size.x * 0.5 / Float(RadialPulse.historyRows), pass.isThumbnail ? 1 : 0, beat.bass),
             art: SIMD4(artwork.current == nil ? 0 : eased, artwork.previous == nil ? 0 : 1 - eased,
                        artwork.kind == .appIcon ? 1 : 0, artwork.previousKind == .appIcon ? 1 : 0),
@@ -231,7 +231,7 @@ final class RadialTheme: GPUTheme {
 
     /// 波環前緣的半徑：從放射線的中段出發，走到視窗兩端以外。
     private func front(_ wave: RadialPulse.Wave, _ g: Geometry) -> Float {
-        g.base + g.reach * 0.55 + (g.size.x * 0.5 - g.base) * wave.travel * (0.45 + 0.55 * min(1.1, settings.effects.amount))
+        g.base + g.reach * 0.55 + (g.size.x * 0.5 - g.base) * wave.travel * (0.45 + 0.55 * min(1.1, settings.amount))
     }
 
     /// 飛散的波環：每根放射線的「回聲」，長度就是打鼓那一刻的頻譜高度。
@@ -281,7 +281,7 @@ final class RadialTheme: GPUTheme {
 
     private func drawSpokes(_ g: Geometry, thumbnail: Bool) {
         // hi-hat：高音端外圈的光點輪流閃一下。
-        let glint = beat.snap * min(1.2, settings.effects.amount)
+        let glint = beat.snap * min(1.2, settings.amount)
         var index = 0
         while index < g.spokes {
             let t = (Float(index) + 0.5) / Float(g.spokes)

@@ -60,7 +60,7 @@ final class CymaticsTheme: GPUTheme {
             pass.encoder(label: "cymatics clear")?.endEncoding()
             return
         }
-        let audio = beat.uniforms(pass, colors: colors, effects: settings.effects)
+        let audio = beat.uniforms(pass, colors: colors, amount: settings.amount)
         pass.fullscreen(context.renderPipeline(source, fragment: "cymatics_field", format: .rgba16Float), to: field, label: "cymatics field") { encoder in
             encoder.setFragmentBuffer(uniforms, offset: 0, index: 0)
         }
@@ -169,7 +169,7 @@ final class CymaticsTheme: GPUTheme {
         append(motion.figure, to: &out)
         append(motion.previous, to: &out)
         out.append(SIMD4(motion.blend, motion.scatter, motion.drive, motion.phase))
-        out.append(SIMD4(motion.life, settings.effects.amount, Float(stage.grains), motion.lean))
+        out.append(SIMD4(motion.life, settings.amount, Float(stage.grains), motion.lean))
         var i = 0
         while i < motion.shocks.count {
             let shock = motion.shocks[i]

@@ -253,22 +253,27 @@ final class ThemeSelectionTests: XCTestCase {
         XCTAssertFalse(ThemeID.radial.usesSculptureStyle || ThemeID.orbit.usesSculptureStyle)
     }
 
-    func testEffectLevelRoundTripsAndUnknownValuesFallBack() throws {
+    func testForceRoundTripsClampsAndReadsTheOldThreeSteps() throws {
+        func look(_ json: String) throws -> VisualizerConfig.Look { try JSONDecoder().decode(VisualizerConfig.self, from: Data(json.utf8)).look }
         var config = VisualizerConfig()
-        config.look.effects = .vivid
-        config.look.theme = .fluid
-        let decoded = try JSONDecoder().decode(VisualizerConfig.self, from: JSONEncoder().encode(config))
-        XCTAssertEqual(decoded, config)
-        // 舊版存的設定沒有 effects；未來版本的未知值也不能讓整份設定作廢。
-        let old = try JSONDecoder().decode(VisualizerConfig.self, from: Data(#"{"look":{"theme":"bars","palette":"glacier","effects":"extreme"}}"#.utf8))
-        XCTAssertEqual(old.look.effects, .standard)
-        XCTAssertEqual(old.look.palette, .glacier)
-        XCTAssertTrue(EffectLevel.calm.amount < EffectLevel.standard.amount && EffectLevel.standard.amount < EffectLevel.vivid.amount)
+        config.look.force = 1.35
+        XCTAssertEqual(try JSONDecoder().decode(VisualizerConfig.self, from: JSONEncoder().encode(config)), config)
+        config.look.force = 9
+        XCTAssertEqual(config.clamped().look.force, 2)
+        config.look.force = .nan
+        XCTAssertEqual(config.clamped().look.force, 1)
+        // 0.6 以前存的是三段；未知的值不能讓整份設定作廢。
+        XCTAssertEqual(try look(#"{"look":{"theme":"rain","effects":"calm"}}"#).force, 0.5)
+        XCTAssertEqual(try look(#"{"look":{"theme":"rain","effects":"vivid"}}"#).force, 1.6)
+        XCTAssertEqual(try look(#"{"look":{"theme":"rain","effects":"standard"}}"#).force, 1)
+        let odd = try look(#"{"look":{"palette":"glacier","effects":"extreme","force":"loud"}}"#)
+        XCTAssertTrue(odd.force == 1 && odd.palette == .glacier)
+        XCTAssertEqual(try look(#"{"look":{"effects":"vivid","force":0.25}}"#).force, 0.25, "新的設定優先")
     }
 
     func testTouchDefaultsToOnForOldSettingsAndRoundTrips() throws {
         let old = try JSONDecoder().decode(VisualizerConfig.self, from: Data(#"{"look":{"theme":"rain","palette":"glacier","effects":"vivid"}}"#.utf8))
-        XCTAssertTrue(old.look.touch && old.look.theme == .rain && old.look.effects == .vivid)
+        XCTAssertTrue(old.look.touch && old.look.theme == .rain && old.look.force == 1.6)
         let broken = try JSONDecoder().decode(VisualizerConfig.self, from: Data(#"{"look":{"theme":"rain","touch":"maybe"}}"#.utf8))
         XCTAssertTrue(broken.look.touch && broken.look.theme == .rain)
         var config = VisualizerConfig()

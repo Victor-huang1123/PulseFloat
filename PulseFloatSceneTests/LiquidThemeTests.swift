@@ -81,7 +81,7 @@ final class LiquidThemeTests: XCTestCase {
 
     func testBeatMergesNeighboursThatSeparateInSilenceAndEdgesStayClear() throws {
         let renderer = try XCTUnwrap(SceneRenderer())
-        renderer.setTheme(.liquid, settings: SceneSettings(quality: .low, effects: .vivid))
+        renderer.setTheme(.liquid, settings: SceneSettings(quality: .low, force: 1.6))
         let audio = DemoAudio(seed: 7)
         // 主體與右邊第一顆液滴之間（x = −0.10、y = −0.02）。
         let gap = ((height / 2 + 4) * width + width / 2 - 20) * 4 + 3

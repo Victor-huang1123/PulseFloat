@@ -38,7 +38,7 @@ struct WhaleFrame: BitwiseCopyable {
     @MainActor
     init(_ pass: GPUPass, beat: BeatField, motion: WhaleMotion, tones: WhaleTones, settings: SceneSettings) {
         let width = Float(pass.width), height = Float(pass.height), dropping = beat.drop.strength > 0
-        let age: Float? = dropping ? beat.drop.age : nil, amount = settings.effects.amount, dive = motion.dive
+        let age: Float? = dropping ? beat.drop.age : nil, amount = settings.amount, dive = motion.dive
         view = SIMD4(width, height, max(1, min(height / 2, width / (2 * Self.aspect))), pass.scale)
         let detail: Float = pass.isThumbnail || settings.quality == .low ? 0 : (settings.quality == .medium ? 1 : 2)
         eye = SIMD4(0, -0.24, 4.6, detail)

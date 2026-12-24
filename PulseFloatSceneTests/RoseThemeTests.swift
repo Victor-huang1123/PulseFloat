@@ -11,7 +11,7 @@ final class RoseThemeTests: XCTestCase {
 
     private func makeRenderer(_ quality: RenderQuality = .high) throws -> SceneRenderer {
         let renderer = try XCTUnwrap(SceneRenderer(), "這台機器沒有 Metal 裝置")
-        renderer.setTheme(.rose, settings: SceneSettings(palette: .glacier, quality: quality, effects: .standard))
+        renderer.setTheme(.rose, settings: SceneSettings(palette: .glacier, quality: quality, force: 1))
         return renderer
     }
 

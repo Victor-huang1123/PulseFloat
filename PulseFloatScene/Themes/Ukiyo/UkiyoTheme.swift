@@ -39,7 +39,7 @@ final class UkiyoTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        motion.update(frame: frame, beat: beat, amount: settings.effects.amount)
+        motion.update(frame: frame, beat: beat, amount: settings.amount)
     }
 
     func encode(_ pass: GPUPass) {
@@ -161,7 +161,7 @@ final class UkiyoTheme: GPUTheme {
         return UkiyoView(
             frame: SIMD4(width, height, unit, Float(quality)),
             sea: SIMD4(98 + lift + 13 * motion.draw, line, motion.life, beat.snap),
-            mood: SIMD4(motion.draw, settings.effects.amount, max(motion.draw * 0.8, storm), min(0.6, 0.8 / unit)),
+            mood: SIMD4(motion.draw, settings.amount, max(motion.draw * 0.8, storm), min(0.6, 0.8 / unit)),
             drop: SIMD4(drop.age, drop.strength, drop.seed, thumbnail ? 1 : 0),
             paper: ink(inks.paper), key: ink(inks.key), deep: ink(inks.deep), mid: ink(inks.mid), pale: ink(inks.pale),
             earth: ink(inks.earth), accent: ink(inks.accent), foam: ink(inks.foam), skyTop: ink(inks.skyTop), skyLow: ink(inks.skyLow))

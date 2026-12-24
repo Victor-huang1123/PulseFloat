@@ -51,7 +51,7 @@ final class RoseTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        motion.update(beat: beat, values: frame.values, amount: settings.effects.amount)
+        motion.update(beat: beat, values: frame.values, amount: settings.amount)
     }
 
     func encode(_ pass: GPUPass) {
@@ -103,7 +103,7 @@ final class RoseTheme: GPUTheme {
         if motion.live > 0, settings.quality != .low, let pipeline = context.renderPipeline(
             RoseShaders.source, vertex: "rose_dust_vertex", fragment: "rose_spark", format: format, blend: .premultiplied) {
             encoder.setRenderPipelineState(pipeline)
-            encoder.setUniforms(beat.uniforms(pass, colors: (tones.light, tones.light, tones.light), effects: settings.effects), index: 1, fragment: false)
+            encoder.setUniforms(beat.uniforms(pass, colors: (tones.light, tones.light, tones.light), amount: settings.amount), index: 1, fragment: false)
             encoder.setVertexTexture(shafts, index: 0)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: settings.quality == .high ? 150 : 80)
         }
@@ -124,7 +124,7 @@ final class RoseTheme: GPUTheme {
             stars[index] = .zero
             if index < snaps.count, snaps[index].strength > 0.45 {
                 let snap = snaps[index], piece = RoseLayout.pieces[RoseMotion.facet(snap.seed, 0)]
-                let power = snap.strength * snap.strength * exp(-snap.age / 0.09) * settings.effects.amount
+                let power = snap.strength * snap.strength * exp(-snap.age / 0.09) * settings.amount
                 if power > 0.01, motion.lights[piece.id].y == 0 {
                     stars[index] = SIMD4(piece.center.x, piece.center.y, min(1.4, power), 0.25 + 0.5 * snap.age)
                     visible = true
@@ -209,6 +209,6 @@ final class RoseTheme: GPUTheme {
             stone: SIMD4(tones.stone, beat.tension),
             drift: live > 0 ? live * SIMD4(beat.wave(0.19), beat.wave(0.19, .pi / 2), beat.wave(0.13, 1), beat.wave(0.11, 2.4)) : .zero,
             sky: SIMD4(tones.glass[2], 0),
-            more: SIMD4(settings.effects.amount, detail, 0, 0))
+            more: SIMD4(settings.amount, detail, 0, 0))
     }
 }

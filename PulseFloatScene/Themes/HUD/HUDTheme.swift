@@ -58,7 +58,7 @@ final class HUDTheme: GPUTheme {
         motion.update(beat)
         if !frame.values.isEmpty { bands = min(128, frame.values.count) }
         spectrum.update(frame: frame, dt: beat.dt, flow: motion.flow)
-        meters.update(frame: frame, beat: beat, amount: settings.effects.amount)
+        meters.update(frame: frame, beat: beat, amount: settings.amount)
         advanceSparks()
         if !pointer.isIdle || !touch.isStill {
             touch.update(pointer, layout: HUDLayout(window: pointer.size), eye: eye(layout), spectrum: spectrum, frame: frame, dt: beat.dt)
@@ -74,7 +74,7 @@ final class HUDTheme: GPUTheme {
             if sparks[i].age >= sparks[i].life { sparks.swapAt(i, sparks.count - 1); sparks.removeLast() } else { i += 1 }
         }
         guard let hit = beat.snapHit, !motion.isActive else { return }
-        var count = Int((1.5 + 5 * hit.strength * settings.effects.amount).rounded())
+        var count = Int((1.5 + 5 * hit.strength * settings.amount).rounded())
         while count > 0, sparks.count < 28 {
             // 高頻的打擊落在刻度的高頻那一段。
             let x = 0.55 + 0.44 * random.next().squareRoot()
@@ -95,10 +95,10 @@ final class HUDTheme: GPUTheme {
     func encode(_ pass: GPUPass) {
         layout = HUDLayout(window: pass.size)
         guard let targets, targets.prepare(pass, quality: settings.quality), let data = dataRing.upload(spectrum.data) else { return }
-        let uniforms = makeUniforms(pass), audio = beat.uniforms(pass, colors: (tones.low, tones.mid, tones.high), effects: settings.effects)
+        let uniforms = makeUniforms(pass), audio = beat.uniforms(pass, colors: (tones.low, tones.mid, tones.high), amount: settings.amount)
         ink.begin(scale: pass.scale * layout.unit)
         HUDPanel(ink: ink, layout: layout, tones: tones, beat: beat, meters: meters, spectrum: spectrum, motion: motion,
-                 touch: touch, sparks: sparks, eye: eye(layout), amount: settings.effects.amount).draw()
+                 touch: touch, sparks: sparks, eye: eye(layout), amount: settings.amount).draw()
         encodeWaterfall(pass, targets, uniforms, audio, data)
         encodeFront(pass, targets, uniforms, audio, data)
         finish(pass, targets, uniforms)
@@ -117,7 +117,7 @@ final class HUDTheme: GPUTheme {
             world: SIMD4(drift, low, motion.travel * unit, HUDMotion.loop * unit),
             form: SIMD4(motion.canyon, motion.length, layout.bend, beat.activity * 0.9 * (1 - 0.6 * dive)),
             squash: SIMD4(motion.squash, motion.lineHeight(layout), motion.flash, dive),
-            front: SIMD4(motion.presence, motion.isBeyond ? 1 : 0, settings.effects.amount, thin),
+            front: SIMD4(motion.presence, motion.isBeyond ? 1 : 0, settings.amount, thin),
             touch: SIMD4(motion.ceiling, 0, Float(bands), 1 - beat.activity),
             color0: SIMD4(tones.low, 1), color1: SIMD4(tones.mid, 1), color2: SIMD4(tones.high, 1), deep: SIMD4(tones.deep, 1),
             pane: SIMD4(1, min(1, 0.55 * meters.flare), layout.isCompact ? 0 : 4 * unit, min(1, dive * 3)))

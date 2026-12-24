@@ -89,7 +89,7 @@ final class TerrainTheme: GPUTheme {
             pass.encoder()?.endEncoding()
             return
         }
-        let land = makeLand(pass), audio = beat.uniforms(pass, colors: colors, effects: settings.effects)
+        let land = makeLand(pass), audio = beat.uniforms(pass, colors: colors, amount: settings.amount)
         pass.fullscreen(context.renderPipeline(TerrainShaders.source, fragment: "terrain_field", format: .rgba16Float), to: field, label: "terrain field") {
             $0.setUniforms(land, index: 0)
             $0.setUniforms(audio, index: 1)
@@ -146,7 +146,7 @@ final class TerrainTheme: GPUTheme {
     }
 
     private func makeLand(_ pass: GPUPass) -> TerrainLand {
-        let aspect = min(12, max(0.4, Float(pass.width) / Float(max(1, pass.height)))), effects = settings.effects.amount
+        let aspect = min(12, max(0.4, Float(pass.width) / Float(max(1, pass.height)))), effects = settings.amount
         var base = TerrainStand()
         // 大鼓落下的那一幀整個鏡頭也沉一下。
         base.height -= 0.035 * beat.kick * effects

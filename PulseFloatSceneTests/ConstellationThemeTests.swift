@@ -134,16 +134,16 @@ final class ConstellationThemeTests: XCTestCase {
         XCTAssertEqual(sky.stars[5].level, 0.69, accuracy: 0.03)
     }
 
-    func testEffectLevelAndPaletteChangeTheImage() throws {
+    func testForceAndPaletteChangeTheImage() throws {
         func image(_ settings: SceneSettings) throws -> SceneImage {
             let renderer = try makeRenderer(settings)
             let audio = DemoAudio(seed: 4)
             while audio.seconds < 2.15 { renderer.advance(frame: audio.next(dt: dt), dt: dt) }
             return try XCTUnwrap(renderer.renderOffscreen(frame: audio.next(dt: dt), dt: dt, width: width, height: height))
         }
-        let calm = try image(SceneSettings(palette: .glacier, effects: .calm))
-        XCTAssertGreaterThan(difference(calm, try image(SceneSettings(palette: .glacier, effects: .vivid)), x: 0...1), 0.5)
-        XCTAssertGreaterThan(difference(calm, try image(SceneSettings(palette: .ember, effects: .calm)), x: 0...1), 1)
+        let calm = try image(SceneSettings(palette: .glacier, force: 0.5))
+        XCTAssertGreaterThan(difference(calm, try image(SceneSettings(palette: .glacier, force: 1.6)), x: 0...1), 0.5)
+        XCTAssertGreaterThan(difference(calm, try image(SceneSettings(palette: .ember, force: 0.5)), x: 0...1), 1)
     }
 
     func testRecoversFromMalformedFramesAndBandCountChanges() throws {

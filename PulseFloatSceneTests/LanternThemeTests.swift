@@ -11,7 +11,7 @@ final class LanternThemeTests: XCTestCase {
 
     private func makeRenderer() throws -> SceneRenderer {
         let renderer = try XCTUnwrap(SceneRenderer(), "這台機器沒有 Metal 裝置")
-        renderer.setTheme(.lantern, settings: SceneSettings(palette: .glacier, quality: .high, effects: .standard))
+        renderer.setTheme(.lantern, settings: SceneSettings(palette: .glacier, quality: .high, force: 1))
         return renderer
     }
 

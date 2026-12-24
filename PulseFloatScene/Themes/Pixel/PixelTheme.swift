@@ -33,7 +33,7 @@ final class PixelTheme: GPUTheme {
 
     func update(frame: SpectrumFrame, dt: Double) {
         beat.update(frame: frame, dt: dt)
-        game.update(beat, values: frame.values, amount: settings.effects.amount)
+        game.update(beat, values: frame.values, amount: settings.amount)
         react()
     }
 
@@ -58,7 +58,7 @@ final class PixelTheme: GPUTheme {
     func encode(_ pass: GPUPass) {
         let grid = Self.grid(width: pass.width, height: pass.height, thumbnail: pass.isThumbnail), fine = settings.quality != .low
         game.reach = Float(grid.columns) * (1 - PixelPainter.heroPlace(grid.rows))
-        painter.paint(game, beat, width: grid.columns, height: grid.rows, amount: settings.effects.amount, fine: fine, touch: touch)
+        painter.paint(game, beat, width: grid.columns, height: grid.rows, amount: settings.amount, fine: fine, touch: touch)
         bakeStrips()
         guard let strips, let canvas = uploadCanvas(grid.columns, grid.rows), !colors.isEmpty,
               let pipeline = context.renderPipeline(PixelShaders.source, fragment: "pixel_fragment") else {
